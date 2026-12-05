@@ -39,6 +39,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/mushaf-preview/
     - assets/data/
     - assets/audio/
     - assets/images/carplay-artwork.png

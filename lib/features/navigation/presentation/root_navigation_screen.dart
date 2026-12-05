@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../home/presentation/home_screen.dart';
+import '../../mushaf/presentation/mushaf_preview.dart';
 import '../../library/presentation/library_screens.dart';
 import '../../more/presentation/more_screen.dart';
 import '../../surahs/presentation/surahs_screen.dart';
@@ -43,6 +44,7 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
               children: [
                 HomeScreen(onOpenSurahs: _openSurahs),
                 SurahsScreen(focusSearch: _focusSurahsSearch),
+                const MushafPreview(),
                 const FavoritesScreen(),
                 const MoreScreen(),
               ],
@@ -75,6 +77,10 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
                 icon: Icon(Icons.menu_book_outlined),
                 selectedIcon: _SelectedNavIcon(Icons.menu_book_outlined),
                 label: 'السور'),
+            NavigationDestination(
+                icon: Icon(Icons.auto_stories_outlined),
+                selectedIcon: _SelectedNavIcon(Icons.auto_stories_outlined),
+                label: 'المصحف'),
             NavigationDestination(
                 icon: Icon(Icons.favorite_border_rounded),
                 selectedIcon: _SelectedNavIcon(Icons.favorite_border_rounded),
