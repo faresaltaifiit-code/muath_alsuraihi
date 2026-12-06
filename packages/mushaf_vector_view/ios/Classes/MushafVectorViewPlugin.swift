@@ -20,6 +20,7 @@ private final class VectorPageFactory: NSObject, FlutterPlatformViewFactory {
     return VectorPage(
       frame: frame,
       assetKey: registrar.lookupKey(forAsset: asset),
+      deltaKey: registrar.lookupKey(forAsset: asset.replacingOccurrences(of: ".ai", with: ".emerald.mud")),
       viewId: viewId,
       messenger: registrar.messenger()
     )
@@ -29,11 +30,19 @@ private final class VectorPageFactory: NSObject, FlutterPlatformViewFactory {
 private final class VectorPage: NSObject, FlutterPlatformView {
   private let pageView: PDFDrawingView
   private let channel: FlutterMethodChannel
-  init(frame: CGRect, assetKey: String, viewId: Int64, messenger: FlutterBinaryMessenger) {
-    pageView = PDFDrawingView(frame: frame, assetKey: assetKey)
+  init(frame: CGRect, assetKey: String, deltaKey: String, viewId: Int64, messenger: FlutterBinaryMessenger) {
+    pageView = PDFDrawingView(frame: frame, assetKey: assetKey, deltaKey: deltaKey)
     channel = FlutterMethodChannel(name: "mushaf_vector_view/page/\(viewId)", binaryMessenger: messenger)
     super.init()
     channel.setMethodCallHandler { [weak view = pageView] call, result in
+      if call.method == "setEmerald" {
+        guard let enabled = call.arguments as? Bool else {
+          result(FlutterError(code: "invalid_appearance", message: "Expected boolean", details: nil))
+          return
+        }
+        result(view?.setEmerald(enabled) ?? false)
+        return
+      }
       guard call.method == "setScale" else {
         result(FlutterMethodNotImplemented)
         return
@@ -52,11 +61,18 @@ private final class VectorPage: NSObject, FlutterPlatformView {
 
 private final class PDFDrawingView: UIView {
   override class var layerClass: AnyClass { CATiledLayer.self }
-  private let document: CGPDFDocument?
+  private let originalURL: URL?
+  private let deltaURL: URL?
+  private let pageID: String
+  private var document: CGPDFDocument?
   private let drawingLock = NSLock()
   private var pendingScale: DispatchWorkItem?
-  init(frame: CGRect, assetKey: String) {
-    if let url = Bundle.main.url(forResource: assetKey, withExtension: nil) {
+  init(frame: CGRect, assetKey: String, deltaKey: String) {
+    let sourceURL = Bundle.main.url(forResource: assetKey, withExtension: nil)
+    originalURL = sourceURL
+    deltaURL = Bundle.main.url(forResource: deltaKey, withExtension: nil)
+    pageID = URL(fileURLWithPath: assetKey).deletingPathExtension().lastPathComponent
+    if let url = sourceURL {
       document = CGPDFDocument(url as CFURL)
     } else {
       document = nil
@@ -73,6 +89,20 @@ private final class PDFDrawingView: UIView {
     }
   }
   required init?(coder: NSCoder) { return nil }
+  func setEmerald(_ enabled: Bool) -> Bool {
+    let original = originalURL.flatMap { CGPDFDocument($0 as CFURL) }
+    let transformed: CGPDFDocument?
+    if enabled, let originalURL = originalURL, let deltaURL = deltaURL {
+      transformed = MushafEmeraldDelta.document(originalURL: originalURL, deltaURL: deltaURL, page: pageID)
+    } else {
+      transformed = nil
+    }
+    drawingLock.lock()
+    document = transformed ?? original
+    drawingLock.unlock()
+    setNeedsDisplay()
+    return !enabled || transformed != nil
+  }
   func scheduleScale(_ scale: CGFloat) {
     pendingScale?.cancel()
     let bounded = min(max(scale, 1), 3)

@@ -128,6 +128,32 @@ void main() {
     expect(tester.getTopLeft(find.text('mock page 1')), before);
   });
 
+  testWidgets('zoom controls update scale and persist the preferred size', (tester) async {
+    await mount(tester);
+    await tester.tapAt(const Offset(195, 400));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('تكبير'));
+    await tester.pumpAndSettle();
+    expect(find.text('125٪'), findsOneWidget);
+    expect((await SharedPreferences.getInstance()).getDouble('mushaf_preferred_zoom'), 1.25);
+    await tester.pumpWidget(const SizedBox());
+    await mount(tester);
+    final restored = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer).first);
+    expect(restored.transformationController!.value.getMaxScaleOnAxis(), closeTo(1.25, .01));
+    await tester.tapAt(const Offset(195, 400));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('تصغير'));
+    await tester.pumpAndSettle();
+    expect(find.text('100٪'), findsOneWidget);
+    await tester.tap(find.byTooltip('تكبير'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الحجم الأصلي'));
+    await tester.pumpAndSettle();
+    expect(find.text('100٪'), findsOneWidget);
+  });
+
   testWidgets('landscape taps toggle controls over a non-hit-testable page and preserve scrolling', (tester) async {
     tester.view.physicalSize = const Size(844, 390);
     tester.view.devicePixelRatio = 1;
@@ -160,6 +186,32 @@ void main() {
     await tester.dragFrom(const Offset(422, 300), const Offset(0, -200));
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(page).dy, lessThan(before.dy));
+  });
+
+  testWidgets('landscape zoom controls change the current page scale and reset it', (tester) async {
+    await mount(tester);
+    tester.view.physicalSize = const Size(844, 390);
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(422, 250));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('تكبير'));
+    await tester.pumpAndSettle();
+    expect(find.text('125٪'), findsOneWidget);
+    final viewer = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer).first);
+    expect(viewer.transformationController!.value.getMaxScaleOnAxis(), closeTo(1.25, .01));
+    expect(viewer.panEnabled, isTrue);
+    final before = viewer.transformationController!.value.getTranslation().x;
+    await tester.dragFrom(const Offset(422, 280), const Offset(80, 0));
+    await tester.pumpAndSettle();
+    expect(viewer.transformationController!.value.getTranslation().x, greaterThan(before));
+    final list = tester.widget<ListView>(find.byKey(const ValueKey('qcf4-landscape')));
+    final priorOffset = list.controller!.offset;
+    await tester.dragFrom(const Offset(422, 280), const Offset(0, -120));
+    await tester.pumpAndSettle();
+    expect(list.controller!.offset, greaterThan(priorOffset));
+    await tester.tap(find.text('الحجم الأصلي'));
+    await tester.pumpAndSettle();
+    expect(viewer.transformationController!.value.getMaxScaleOnAxis(), closeTo(1, .01));
   });
 
   testWidgets('landscape taps work after rotation with controls shown or hidden', (tester) async {

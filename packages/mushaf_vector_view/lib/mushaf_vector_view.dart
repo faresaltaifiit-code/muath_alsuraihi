@@ -8,10 +8,11 @@ import 'package:flutter/services.dart';
 
 /// Displays the original PDF-compatible Illustrator asset without editing it.
 class MushafVectorView extends StatefulWidget {
-  const MushafVectorView({super.key, required this.asset, this.transformation});
+  const MushafVectorView({super.key, required this.asset, this.transformation, this.emerald = false});
 
   final String asset;
   final TransformationController? transformation;
+  final bool emerald;
 
   @override
   State<MushafVectorView> createState() => _MushafVectorViewState();
@@ -35,6 +36,17 @@ class _MushafVectorViewState extends State<MushafVectorView> {
       widget.transformation?.addListener(_notifyScale);
       _notifyScale();
     }
+    if (oldWidget.emerald != widget.emerald) _notifyAppearance();
+  }
+
+  void _notifyAppearance() {
+    final channel = _channel;
+    if (channel == null) return;
+    unawaited(channel.invokeMethod<bool>('setEmerald', widget.emerald).then((success) {
+      if (success == false) debugPrint('Emerald page unavailable; using original page');
+    }).catchError((Object error) {
+      debugPrint('Mushaf appearance update failed: $error');
+    }));
   }
 
   void _notifyScale() {
@@ -71,6 +83,7 @@ class _MushafVectorViewState extends State<MushafVectorView> {
         _channel = MethodChannel('mushaf_vector_view/page/$id');
         _lastScale = null;
         _notifyScale();
+        _notifyAppearance();
       },
     );
   }
