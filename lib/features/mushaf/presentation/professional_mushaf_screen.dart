@@ -207,6 +207,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
                     scrollCacheExtent: ScrollCacheExtent.pixels(box.maxHeight),
                     padding: EdgeInsets.zero,
                     itemBuilder: (context, index) => GestureDetector(
+                      behavior: HitTestBehavior.opaque,
                       onTap: () =>
                           setState(() => _showControls = !_showControls),
                       child: SizedBox(

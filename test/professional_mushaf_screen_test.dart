@@ -128,6 +128,60 @@ void main() {
     expect(tester.getTopLeft(find.text('mock page 1')), before);
   });
 
+  testWidgets('landscape taps toggle controls over a non-hit-testable page and preserve scrolling', (tester) async {
+    tester.view.physicalSize = const Size(844, 390);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(
+      home: Directionality(
+        textDirection: TextDirection.rtl,
+        child: ProfessionalMushafScreen(
+          pageBuilder: (_, page) => IgnorePointer(
+            child: SizedBox.expand(
+              key: ValueKey('landscape-page-$page'),
+              child: Center(child: Text('page $page')),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final page = find.byKey(const ValueKey('landscape-page-1'));
+    final before = tester.getTopLeft(page);
+    await tester.tapAt(const Offset(422, 200));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('العلامة المرجعية'), findsOneWidget);
+    expect(tester.getTopLeft(page), before);
+    await tester.tapAt(const Offset(422, 200));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('العلامة المرجعية'), findsNothing);
+    expect(tester.getTopLeft(page), before);
+    await tester.dragFrom(const Offset(422, 300), const Offset(0, -200));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(page).dy, lessThan(before.dy));
+  });
+
+  testWidgets('landscape taps work after rotation with controls shown or hidden', (tester) async {
+    await mount(tester);
+    await tester.tapAt(const Offset(195, 400));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('العلامة المرجعية'), findsOneWidget);
+    tester.view.physicalSize = const Size(844, 390);
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(422, 200));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('العلامة المرجعية'), findsNothing);
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    tester.view.physicalSize = const Size(844, 390);
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(422, 200));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('العلامة المرجعية'), findsOneWidget);
+  });
+
   testWidgets('bookmark and last page persist across reopen', (tester) async {
     await mount(tester);
     await tester.dragFrom(const Offset(60, 400), const Offset(280, 0));
