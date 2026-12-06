@@ -11,11 +11,14 @@ class ProfessionalMushafScreen extends StatefulWidget {
     super.key,
     this.onExit,
     this.pageBuilder,
+    this.preferencesLoader,
   });
 
   final VoidCallback? onExit;
   @visibleForTesting
   final Qcf4PageBuilder? pageBuilder;
+  @visibleForTesting
+  final Future<SharedPreferences> Function()? preferencesLoader;
 
   @override
   State<ProfessionalMushafScreen> createState() =>
@@ -36,6 +39,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
   bool _showControls = false;
   Orientation? _orientation;
   Offset _doubleTap = Offset.zero;
+  int _pageRevision = 0;
 
   TransformationController _transform(int page) =>
       _transforms.putIfAbsent(page, () {
@@ -75,15 +79,17 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
   }
 
   Future<void> _restoreReading() async {
-    final preferences = await SharedPreferences.getInstance();
+    final revision = _pageRevision;
+    final preferences = await (widget.preferencesLoader?.call() ??
+        SharedPreferences.getInstance());
     final saved = (preferences.getInt('qcf4_last_page') ?? 1).clamp(1, 4);
     if (!mounted) return;
     setState(() {
-      _page = saved;
+      if (_pageRevision == revision) _page = saved;
       _bookmark = preferences.getInt('qcf4_bookmark_page');
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _jumpTo(saved);
+      if (mounted && _pageRevision == revision) _jumpTo(saved);
     });
   }
 
@@ -98,6 +104,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
 
   void _changePage(int page) {
     if (_page == page) return;
+    _pageRevision++;
     _transform(_page).value = Matrix4.identity();
     _transform(page).value = Matrix4.identity();
     setState(() => _page = page);

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muath_alsuraihi/features/mushaf/presentation/professional_mushaf_screen.dart';
@@ -92,4 +94,31 @@ void main() {
     final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
     expect(scaffold.backgroundColor, const Color(0xff0d211a));
   });
+
+  testWidgets('late restoration does not replace a page selected by the reader', (tester) async {
+    final delayed = Completer<SharedPreferences>();
+    final prefs = await SharedPreferences.getInstance();
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(
+      home: Directionality(
+        textDirection: TextDirection.rtl,
+        child: ProfessionalMushafScreen(
+          preferencesLoader: () => delayed.future,
+          pageBuilder: (context, page) => Center(child: Text('mock page $page')),
+        ),
+      ),
+    ));
+    await tester.pump();
+    await tester.dragFrom(const Offset(330, 400), const Offset(-280, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('mock page 2'), findsOneWidget);
+    await prefs.setInt('qcf4_last_page', 4);
+    delayed.complete(prefs);
+    await tester.pumpAndSettle();
+    expect(find.text('mock page 2'), findsOneWidget);
+  });
 }
+
