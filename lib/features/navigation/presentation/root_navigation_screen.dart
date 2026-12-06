@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../home/presentation/home_screen.dart';
-import '../../mushaf/presentation/mushaf_preview.dart';
+import '../../mushaf/presentation/professional_mushaf_screen.dart';
 import '../../library/presentation/library_screens.dart';
 import '../../more/presentation/more_screen.dart';
 import '../../surahs/presentation/surahs_screen.dart';
@@ -44,7 +44,12 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
               children: [
                 HomeScreen(onOpenSurahs: _openSurahs),
                 SurahsScreen(focusSearch: _focusSurahsSearch),
-                MushafPreview(onExit: () => setState(() => _index = 0)),
+                if (_index == 2)
+                  ProfessionalMushafScreen(
+                    onExit: () => setState(() => _index = 0),
+                  )
+                else
+                  const SizedBox.shrink(),
                 const FavoritesScreen(),
                 const MoreScreen(),
               ],

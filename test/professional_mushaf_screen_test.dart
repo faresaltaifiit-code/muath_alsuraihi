@@ -1,0 +1,95 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:muath_alsuraihi/features/mushaf/presentation/professional_mushaf_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  Future<void> mount(WidgetTester tester, {Brightness brightness = Brightness.light}) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(brightness: brightness),
+      home: Directionality(
+        textDirection: TextDirection.rtl,
+        child: ProfessionalMushafScreen(
+          pageBuilder: (context, page) => Center(child: Text('mock page $page')),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('four pages and RTL gestures in portrait', (tester) async {
+    await mount(tester);
+    expect(tester.widget<PageView>(find.byType(PageView)).childrenDelegate.estimatedChildCount, 4);
+    expect(find.text('mock page 1'), findsOneWidget);
+    await tester.dragFrom(const Offset(330, 400), const Offset(-280, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('mock page 2'), findsOneWidget);
+    expect(find.text('البقرة'), findsOneWidget);
+  });
+
+  testWidgets('rotation preserves page and enables continuous vertical reading', (tester) async {
+    await mount(tester);
+    await tester.dragFrom(const Offset(330, 400), const Offset(-280, 0));
+    await tester.pumpAndSettle();
+    tester.view.physicalSize = const Size(844, 390);
+    await tester.pumpAndSettle();
+    expect(find.byType(PageView), findsNothing);
+    final list = tester.widget<ListView>(find.byKey(const ValueKey('qcf4-landscape')));
+    expect(list.childrenDelegate.estimatedChildCount, 4);
+    expect(find.text('mock page 2'), findsOneWidget);
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    expect(find.text('mock page 2'), findsOneWidget);
+  });
+
+  testWidgets('double tap zooms and locks paging without showing toolbar', (tester) async {
+    await mount(tester);
+    await tester.tapAt(const Offset(195, 400));
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.tapAt(const Offset(195, 400));
+    await tester.pumpAndSettle();
+    final viewer = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer).first);
+    expect(viewer.transformationController!.value.getMaxScaleOnAxis(), closeTo(2, .01));
+    expect(tester.widget<PageView>(find.byType(PageView)).physics, isA<NeverScrollableScrollPhysics>());
+    expect(find.byTooltip('حفظ علامة الصفحة'), findsNothing);
+  });
+
+  testWidgets('single tap shows overlay without moving the page', (tester) async {
+    await mount(tester);
+    final before = tester.getTopLeft(find.text('mock page 1'));
+    await tester.tapAt(const Offset(195, 400));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('حفظ علامة الصفحة'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('mock page 1')), before);
+  });
+
+  testWidgets('bookmark and last page persist across reopen', (tester) async {
+    await mount(tester);
+    await tester.dragFrom(const Offset(330, 400), const Offset(-280, 0));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(195, 400));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('حفظ علامة الصفحة'));
+    await tester.pumpAndSettle();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getInt('qcf4_bookmark_page'), 2);
+    expect(prefs.getInt('qcf4_last_page'), 2);
+    await tester.pumpWidget(const SizedBox());
+    await mount(tester);
+    expect(find.text('mock page 2'), findsOneWidget);
+  });
+
+  testWidgets('dark mode uses a dark reading background', (tester) async {
+    await mount(tester, brightness: Brightness.dark);
+    final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
+    expect(scaffold.backgroundColor, const Color(0xff0d211a));
+  });
+}
