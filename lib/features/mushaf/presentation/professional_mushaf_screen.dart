@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/material.dart';
 import 'package:mushaf_vector_view/mushaf_vector_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -203,7 +204,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
                     key: const ValueKey('qcf4-landscape'),
                     controller: _vertical,
                     itemCount: 4,
-                    cacheExtent: box.maxHeight,
+                    scrollCacheExtent: ScrollCacheExtent.pixels(box.maxHeight),
                     padding: EdgeInsets.zero,
                     itemBuilder: (context, index) => GestureDetector(
                       onTap: () =>
