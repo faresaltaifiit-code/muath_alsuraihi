@@ -160,6 +160,40 @@ void main() {
     expect(find.textContaining('الصفحة 2'), findsOneWidget);
   });
 
+  testWidgets('landscape stays enlarged after zooming out and turning a page',
+      (tester) async {
+    tester.view.physicalSize = const Size(844, 390);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const PreviewApp());
+    await tester.pumpAndSettle();
+    var viewer = find.byType(InteractiveViewer).first;
+    var controller =
+        tester.widget<InteractiveViewer>(viewer).transformationController!;
+    final base = controller.value.getMaxScaleOnAxis();
+    final center = tester.getCenter(viewer);
+    final a =
+        await tester.startGesture(center - const Offset(100, 0), pointer: 1);
+    final b =
+        await tester.startGesture(center + const Offset(100, 0), pointer: 2);
+    await a.moveBy(const Offset(70, 0));
+    await b.moveBy(const Offset(-70, 0));
+    await tester.pump();
+    await a.up();
+    await b.up();
+    await tester.pumpAndSettle();
+    expect(
+        controller.value.getMaxScaleOnAxis(), greaterThanOrEqualTo(base - .01));
+    await tester.drag(viewer, const Offset(250, 0));
+    await tester.pumpAndSettle();
+    viewer = find.byType(InteractiveViewer).last;
+    controller =
+        tester.widget<InteractiveViewer>(viewer).transformationController!;
+    expect(
+        controller.value.getMaxScaleOnAxis(), greaterThanOrEqualTo(base - .01));
+  });
+
   testWidgets('bookmark saves and restores the selected verse', (tester) async {
     portrait(tester);
     await tester.pumpWidget(const PreviewApp());
