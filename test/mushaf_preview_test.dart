@@ -5,7 +5,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  void portrait(WidgetTester tester) {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+  }
+
   testWidgets('pages and controls are available', (tester) async {
+    portrait(tester);
     await tester.pumpWidget(const PreviewApp());
     await tester.pumpAndSettle();
     expect(find.textContaining('الصفحة 1'), findsNothing);
@@ -21,6 +29,7 @@ void main() {
 
   testWidgets('pinch zooms and scrolling pages is disabled while zoomed',
       (tester) async {
+    portrait(tester);
     await tester.pumpWidget(const PreviewApp());
     await tester.pumpAndSettle();
     final center = tester.getCenter(find.byType(InteractiveViewer).first);
@@ -43,22 +52,24 @@ void main() {
         isA<NeverScrollableScrollPhysics>());
   });
 
-  testWidgets('swipe left advances and right goes back', (tester) async {
+  testWidgets('swipe right advances and left goes back', (tester) async {
+    portrait(tester);
     await tester.pumpWidget(const PreviewApp());
     await tester.pumpAndSettle();
     await tester.tap(find.byType(InteractiveViewer).first);
     await tester.pumpAndSettle();
     await tester.drag(
-        find.byType(InteractiveViewer).first, const Offset(-350, 0));
+        find.byType(InteractiveViewer).first, const Offset(300, 0));
     await tester.pumpAndSettle();
     expect(find.textContaining('الصفحة 2'), findsOneWidget);
     await tester.drag(
-        find.byType(InteractiveViewer).last, const Offset(350, 0));
+        find.byType(InteractiveViewer).last, const Offset(-300, 0));
     await tester.pumpAndSettle();
     expect(find.textContaining('الصفحة 1'), findsOneWidget);
   });
 
-  testWidgets('the current page moves left while advancing', (tester) async {
+  testWidgets('the current page moves right while advancing', (tester) async {
+    portrait(tester);
     await tester.pumpWidget(const PreviewApp());
     await tester.pumpAndSettle();
     final page = find.byWidgetPredicate((widget) =>
@@ -68,14 +79,14 @@ void main() {
     final before = tester.getTopLeft(page).dx;
     final gesture = await tester
         .startGesture(tester.getCenter(find.byType(InteractiveViewer).first));
-    await gesture.moveBy(const Offset(-50, 0));
+    await gesture.moveBy(const Offset(50, 0));
     await tester.pump();
-    await gesture.moveBy(const Offset(-150, 0));
+    await gesture.moveBy(const Offset(150, 0));
     await tester.pump();
     await gesture.up();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 80));
-    expect(tester.getTopLeft(page).dx, lessThan(before));
+    expect(tester.getTopLeft(page).dx, greaterThan(before));
     await tester.pumpAndSettle();
   });
 
@@ -92,6 +103,16 @@ void main() {
       final page = tester.getSize(find.byType(AspectRatio).first);
       expect(page.width / page.height, closeTo(699 / 985, .001));
       final viewer = find.byType(InteractiveViewer).first;
+      final base = tester
+          .widget<InteractiveViewer>(viewer)
+          .transformationController!
+          .value
+          .getMaxScaleOnAxis();
+      if (size.width > size.height) {
+        expect(page.width * base, closeTo(size.width, 1));
+      } else {
+        expect(base, closeTo(1, .01));
+      }
       final center = tester.getCenter(viewer);
       final a =
           await tester.startGesture(center - const Offset(30, 0), pointer: 1);
@@ -105,7 +126,7 @@ void main() {
       await tester.pumpAndSettle();
       var state = tester.widget<InteractiveViewer>(viewer);
       expect(state.transformationController!.value.getMaxScaleOnAxis(),
-          greaterThan(1));
+          greaterThan(base));
       expect(state.panEnabled, isTrue);
       final before = state.transformationController!.value.getTranslation();
       await tester.drag(viewer, const Offset(30, 30));
@@ -117,7 +138,30 @@ void main() {
     });
   }
 
+  testWidgets('landscape can pan vertically and turn to the next page',
+      (tester) async {
+    tester.view.physicalSize = const Size(844, 390);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const PreviewApp());
+    await tester.pumpAndSettle();
+    final viewer = find.byType(InteractiveViewer).first;
+    final controller =
+        tester.widget<InteractiveViewer>(viewer).transformationController!;
+    final beforeY = controller.value.getTranslation().y;
+    await tester.drag(viewer, const Offset(0, -130));
+    await tester.pumpAndSettle();
+    expect(controller.value.getTranslation().y, lessThan(beforeY));
+    await tester.drag(viewer, const Offset(250, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(InteractiveViewer).first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('الصفحة 2'), findsOneWidget);
+  });
+
   testWidgets('bookmark saves and restores the selected verse', (tester) async {
+    portrait(tester);
     await tester.pumpWidget(const PreviewApp());
     await tester.pumpAndSettle();
     await tester.tap(find.byType(InteractiveViewer).first);
