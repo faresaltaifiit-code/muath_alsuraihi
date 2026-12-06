@@ -174,7 +174,7 @@ class _MushafPreviewState extends State<MushafPreview> {
                           setState(() => _showControls = !_showControls),
                       child: InteractiveViewer(
                         transformationController: _transform,
-                        minScale: 1,
+                        minScale: _baseScale,
                         maxScale: 8,
                         panEnabled: _zoomed || _landscape,
                         onInteractionStart: (details) {
