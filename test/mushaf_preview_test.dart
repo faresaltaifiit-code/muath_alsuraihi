@@ -242,7 +242,7 @@ void main() {
     final context = tester.element(find.byType(MushafPreview));
     final image = ResizeImage(
       const AssetImage('assets/mushaf-preview/page-002.png'),
-      width: 390,
+      width: (390 * 1260 / 704).ceil(),
     );
     final key = await image.obtainKey(createLocalImageConfiguration(context));
     expect(PaintingBinding.instance.imageCache.containsKey(key), isTrue);
@@ -273,5 +273,39 @@ void main() {
         1);
     await gesture.up();
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('double tap resets zoom without toggling controls',
+      (tester) async {
+    size(tester, const Size(390, 844));
+    await tester.pumpWidget(const PreviewApp());
+    await tester.pumpAndSettle();
+    final first = controller(tester, 0);
+    first.value = Matrix4.diagonal3Values(2, 2, 1);
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(195, 400));
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.tapAt(const Offset(195, 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(first.value.getMaxScaleOnAxis(), closeTo(1, .01));
+    expect(find.byTooltip('حفظ علامة'), findsNothing);
+  });
+
+  testWidgets('landscape keeps no extra list cache and uses bounded decoding',
+      (tester) async {
+    size(tester, const Size(844, 390));
+    tester.view.devicePixelRatio = 3;
+    tester.view.physicalSize = const Size(2532, 1170);
+    await tester.pumpWidget(const PreviewApp());
+    await tester.pumpAndSettle();
+    final list = tester
+        .widget<ListView>(find.byKey(const ValueKey('mushaf-landscape-list')));
+    expect(list.scrollCacheExtent!.value, 0);
+    final images = tester.widgetList<Image>(find.byType(Image));
+    for (final image in images) {
+      final provider = image.image as ResizeImage;
+      expect(provider.width, 3778);
+    }
   });
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() => runApp(const PreviewApp());
@@ -36,8 +37,22 @@ class _MushafPagePhysics extends PageScrollPhysics {
       const SpringDescription(mass: 1, stiffness: 30, damping: 11);
 }
 
+class _PageCrop {
+  const _PageCrop(this.left, this.top, this.width, this.height);
+  final double left;
+  final double top;
+  final double width;
+  final double height;
+
+  double get visibleWidthFraction => width / 1260;
+  double get aspect => (width * 3778 * 1800) / (1260 * height * 5400);
+}
+
 class _MushafPreviewState extends State<MushafPreview> {
-  static const _pageAspect = (704 * 3778 * 1800) / (1260 * 990 * 5400);
+  static const Map<int, _PageCrop> _crops = {
+    0: _PageCrop(278, 405, 704, 990),
+    1: _PageCrop(278, 405, 704, 990),
+  };
   final Map<int, TransformationController> _transforms = {};
   final Map<int, VoidCallback> _listeners = {};
   final ValueNotifier<bool> _isZoomed = ValueNotifier(false);
@@ -46,7 +61,8 @@ class _MushafPreviewState extends State<MushafPreview> {
   int _page = 0;
   double _pageHeight = 1;
   double _viewportHeight = 0;
-  int _cacheWidth = 0;
+  final Map<int, int> _cacheWidths = {};
+  int _screenPixels = 0;
   bool _showControls = false;
   int? _bookmarkPage;
   int? _bookmarkVerse;
@@ -111,15 +127,31 @@ class _MushafPreviewState extends State<MushafPreview> {
     _orientation = orientation;
     final width = (MediaQuery.sizeOf(context).width *
             MediaQuery.devicePixelRatioOf(context))
-        .round();
-    if (width != _cacheWidth && width > 0) {
-      _cacheWidth = width;
+        .ceil();
+    if (width != _screenPixels && width > 0) {
+      final configuration = createLocalImageConfiguration(context);
+      for (final entry in _cacheWidths.entries) {
+        ResizeImage(
+          AssetImage('assets/mushaf-preview/page-00${entry.key + 1}.png'),
+          width: entry.value,
+        ).evict(configuration: configuration);
+      }
+      _screenPixels = width;
+      _cacheWidths.clear();
+      for (final entry in _crops.entries) {
+        _cacheWidths[entry.key] =
+            (width / entry.value.visibleWidthFraction).ceil().clamp(1, 3778);
+      }
+      final widths = Map<int, int>.from(_cacheWidths);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        for (var index = 1; index <= 2; index++) {
+        if (_screenPixels != width) return;
+        for (final entry in widths.entries) {
           precacheImage(
-              ResizeImage(AssetImage('assets/mushaf-preview/page-00$index.png'),
-                  width: width),
+              ResizeImage(
+                  AssetImage(
+                      'assets/mushaf-preview/page-00${entry.key + 1}.png'),
+                  width: entry.value),
               context);
         }
       });
@@ -201,64 +233,67 @@ class _MushafPreviewState extends State<MushafPreview> {
   }
 
   Widget _pageImage(int index) => LayoutBuilder(
-        builder: (context, box) => SizedBox(
-          key: ValueKey('mushaf-page-$index'),
-          width: box.maxWidth,
-          child: AspectRatio(
-            aspectRatio: _pageAspect,
-            child: ClipRect(
-              child: LayoutBuilder(
-                builder: (context, area) => Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    const ColoredBox(color: Color(0xfff2ede1)),
-                    Positioned(
-                      left: -area.maxWidth * 278 / 704,
-                      top: -area.maxHeight * 405 / 990,
-                      width: area.maxWidth * 1260 / 704,
-                      height: area.maxHeight * 1800 / 990,
-                      child: ColorFiltered(
-                        colorFilter: const ColorFilter.matrix([
-                          1.27,
-                          0,
-                          0,
-                          0,
-                          0,
-                          0,
-                          1,
-                          0,
-                          0,
-                          0,
-                          0,
-                          0,
-                          1.12,
-                          0,
-                          0,
-                          0,
-                          0,
-                          0,
-                          1,
-                          0,
-                        ]),
-                        child: Image.asset(
-                          'assets/mushaf-preview/page-00${index + 1}.png',
-                          cacheWidth: _cacheWidth > 0 ? _cacheWidth : null,
-                          gaplessPlayback: true,
-                          fit: BoxFit.fill,
-                          filterQuality: FilterQuality.high,
-                          frameBuilder: (context, child, frame, sync) =>
-                              frame == null && !sync
-                                  ? const ColoredBox(color: Color(0xfff2ede1))
-                                  : child,
+        builder: (context, box) {
+          final crop = _crops[index]!;
+          return SizedBox(
+            key: ValueKey('mushaf-page-$index'),
+            width: box.maxWidth,
+            child: AspectRatio(
+              aspectRatio: crop.aspect,
+              child: ClipRect(
+                child: LayoutBuilder(
+                  builder: (context, area) => Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      const ColoredBox(color: Color(0xfff2ede1)),
+                      Positioned(
+                        left: -area.maxWidth * crop.left / crop.width,
+                        top: -area.maxHeight * crop.top / crop.height,
+                        width: area.maxWidth * 1260 / crop.width,
+                        height: area.maxHeight * 1800 / crop.height,
+                        child: ColorFiltered(
+                          colorFilter: const ColorFilter.matrix([
+                            1.27,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            1,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            1.12,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            1,
+                            0,
+                          ]),
+                          child: Image.asset(
+                            'assets/mushaf-preview/page-00${index + 1}.png',
+                            cacheWidth: _cacheWidths[index],
+                            gaplessPlayback: true,
+                            fit: BoxFit.fill,
+                            filterQuality: FilterQuality.high,
+                            frameBuilder: (context, child, frame, sync) =>
+                                frame == null && !sync
+                                    ? const ColoredBox(color: Color(0xfff2ede1))
+                                    : child,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-        ),
+          );
+        },
       );
 
   Widget _portraitPage(int index, bool zoomed) {
@@ -311,12 +346,13 @@ class _MushafPreviewState extends State<MushafPreview> {
                   ),
                 ),
                 Expanded(child: LayoutBuilder(builder: (context, box) {
-                  _pageHeight = box.maxWidth / _pageAspect;
+                  _pageHeight = box.maxWidth / _crops[_page]!.aspect;
                   _viewportHeight = box.maxHeight;
                   if (landscape) {
                     return ListView.builder(
                       key: const ValueKey('mushaf-landscape-list'),
                       controller: _verticalPages,
+                      scrollCacheExtent: const ScrollCacheExtent.pixels(0),
                       itemCount: 2,
                       padding: EdgeInsets.zero,
                       itemBuilder: (context, index) => GestureDetector(
