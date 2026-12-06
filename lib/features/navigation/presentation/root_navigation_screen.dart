@@ -44,20 +44,20 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
               children: [
                 HomeScreen(onOpenSurahs: _openSurahs),
                 SurahsScreen(focusSearch: _focusSurahsSearch),
-                const MushafPreview(),
+                MushafPreview(onExit: () => setState(() => _index = 0)),
                 const FavoritesScreen(),
                 const MoreScreen(),
               ],
             ),
           ),
-          if (showMiniPlayer)
+          if (showMiniPlayer && _index != 2)
             const Padding(
               padding: EdgeInsetsDirectional.fromSTEB(12, 8, 12, 8),
               child: MiniPlayer(),
             ),
         ],
       ),
-      bottomNavigationBar: DecoratedBox(
+      bottomNavigationBar: _index == 2 ? null : DecoratedBox(
         decoration: BoxDecoration(
           border:
               Border(top: BorderSide(color: Theme.of(context).dividerColor)),
