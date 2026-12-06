@@ -222,23 +222,26 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
                   builder: (context, zoomed, _) => PageView.builder(
                     controller: _pages,
                     allowImplicitScrolling: true,
-                    reverse: true,
+                    reverse: false,
                     itemCount: 4,
                     physics: zoomed
                         ? const NeverScrollableScrollPhysics()
                         : const PageScrollPhysics(),
                     onPageChanged: (index) => _changePage(index + 1),
-                    itemBuilder: (context, index) =>
-                        _portraitPage(index + 1, zoomed),
+                    itemBuilder: (context, index) => _KeepReadingPageAlive(
+                      child: _portraitPage(index + 1, zoomed),
+                    ),
                   ),
                 );
               })),
-            if (_showControls)
               PositionedDirectional(
                 top: 0,
                 start: 0,
                 end: 0,
-                child: Material(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 180),
+                  child: !_showControls ? const SizedBox.shrink() : Material(
+                  key: const ValueKey('reading-controls'),
                   color: dark ? const Color(0xff174a3a) : const Color(0xffe9dfca),
                   child: Row(children: [
                     IconButton(
@@ -250,26 +253,52 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
                       child: Text('${_page == 1 ? 'الفاتحة' : 'البقرة'} · صفحة $_page',
                           textAlign: TextAlign.center),
                     ),
-                    IconButton(
-                      onPressed: _saveBookmark,
-                      icon: const Icon(Icons.bookmark_add_outlined),
-                      tooltip: 'حفظ علامة الصفحة',
-                    ),
-                    if (_bookmark != null)
-                      IconButton(
-                        onPressed: () {
+                    PopupMenuButton<String>(
+                      tooltip: 'العلامة المرجعية',
+                      icon: Icon(_bookmark == null ? Icons.bookmark_border : Icons.bookmark),
+                      onSelected: (action) {
+                        if (action == 'save') {
+                          _saveBookmark();
+                        } else if (action == 'open' && _bookmark != null) {
                           _changePage(_bookmark!);
                           _jumpTo(_bookmark!);
-                        },
-                        icon: const Icon(Icons.bookmark),
-                        tooltip: 'الانتقال للعلامة',
-                      ),
+                        }
+                      },
+                      itemBuilder: (context) => [
+                        const PopupMenuItem(value: 'save', child: Text('حفظ علامة الصفحة')),
+                        if (_bookmark != null)
+                          const PopupMenuItem(value: 'open', child: Text('الانتقال للعلامة')),
+                      ],
+                    ),
                   ]),
+                ),
                 ),
               ),
           ],
         ),
       ),
     );
+  }
+}
+
+// Retain visited native views during portrait paging to avoid recreating them
+// when the reader returns. The preview has at most four pages.
+class _KeepReadingPageAlive extends StatefulWidget {
+  const _KeepReadingPageAlive({required this.child});
+  final Widget child;
+
+  @override
+  State<_KeepReadingPageAlive> createState() => _KeepReadingPageAliveState();
+}
+
+class _KeepReadingPageAliveState extends State<_KeepReadingPageAlive>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }

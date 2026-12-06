@@ -32,7 +32,7 @@ void main() {
     await mount(tester);
     expect(tester.widget<PageView>(find.byType(PageView)).childrenDelegate.estimatedChildCount, 4);
     expect(find.text('mock page 1'), findsOneWidget);
-    await tester.dragFrom(const Offset(330, 400), const Offset(-280, 0));
+    await tester.dragFrom(const Offset(60, 400), const Offset(280, 0));
     await tester.pumpAndSettle();
     expect(find.text('mock page 2'), findsOneWidget);
     expect(tester.getSize(find.byKey(const ValueKey('reading-page-2'))).width, closeTo(390, 1));
@@ -45,7 +45,7 @@ void main() {
 
   testWidgets('rotation preserves page and enables continuous vertical reading', (tester) async {
     await mount(tester);
-    await tester.dragFrom(const Offset(330, 400), const Offset(-280, 0));
+    await tester.dragFrom(const Offset(60, 400), const Offset(280, 0));
     await tester.pumpAndSettle();
     tester.view.physicalSize = const Size(844, 390);
     await tester.pumpAndSettle();
@@ -59,6 +59,53 @@ void main() {
     expect(find.text('mock page 2'), findsOneWidget);
   });
 
+  testWidgets('right swipe advances from page 3 to 4 and left swipe returns', (tester) async {
+    await mount(tester);
+    for (var i = 0; i < 3; i++) {
+      await tester.dragFrom(const Offset(60, 400), const Offset(280, 0));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('mock page 4'), findsOneWidget);
+    await tester.dragFrom(const Offset(330, 400), const Offset(-280, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('mock page 3'), findsOneWidget);
+  });
+
+  testWidgets('visited portrait pages stay mounted when paging away', (tester) async {
+    final created = <int, int>{};
+    final disposed = <int, int>{};
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(
+      home: Directionality(
+        textDirection: TextDirection.rtl,
+        child: ProfessionalMushafScreen(
+          pageBuilder: (_, page) => _PageProbe(
+            key: ValueKey(page),
+            page: page,
+            created: created,
+            disposed: disposed,
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 3; i++) {
+      await tester.dragFrom(const Offset(60, 400), const Offset(280, 0));
+      await tester.pumpAndSettle();
+    }
+    expect(created[1], 1);
+    expect(disposed[1], isNull);
+    for (var i = 0; i < 3; i++) {
+      await tester.dragFrom(const Offset(330, 400), const Offset(-280, 0));
+      await tester.pumpAndSettle();
+    }
+    expect(created[1], 1);
+    expect(disposed[1], isNull);
+  });
+
   testWidgets('double tap zooms and locks paging without showing toolbar', (tester) async {
     await mount(tester);
     await tester.tapAt(const Offset(195, 400));
@@ -68,7 +115,7 @@ void main() {
     final viewer = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer).first);
     expect(viewer.transformationController!.value.getMaxScaleOnAxis(), closeTo(2, .01));
     expect(tester.widget<PageView>(find.byType(PageView)).physics, isA<NeverScrollableScrollPhysics>());
-    expect(find.byTooltip('حفظ علامة الصفحة'), findsNothing);
+    expect(find.byTooltip('العلامة المرجعية'), findsNothing);
   });
 
   testWidgets('single tap shows overlay without moving the page', (tester) async {
@@ -77,22 +124,33 @@ void main() {
     await tester.tapAt(const Offset(195, 400));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('حفظ علامة الصفحة'), findsOneWidget);
+    expect(find.byTooltip('العلامة المرجعية'), findsOneWidget);
     expect(tester.getTopLeft(find.text('mock page 1')), before);
   });
 
   testWidgets('bookmark and last page persist across reopen', (tester) async {
     await mount(tester);
-    await tester.dragFrom(const Offset(330, 400), const Offset(-280, 0));
+    await tester.dragFrom(const Offset(60, 400), const Offset(280, 0));
     await tester.pumpAndSettle();
     await tester.tapAt(const Offset(195, 400));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('حفظ علامة الصفحة'));
+    await tester.tap(find.byTooltip('العلامة المرجعية'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('حفظ علامة الصفحة'));
     await tester.pumpAndSettle();
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getInt('qcf4_bookmark_page'), 2);
     expect(prefs.getInt('qcf4_last_page'), 2);
+    expect(find.byTooltip('العلامة المرجعية'), findsOneWidget);
+    await tester.dragFrom(const Offset(60, 400), const Offset(280, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('mock page 3'), findsOneWidget);
+    await tester.tap(find.byTooltip('العلامة المرجعية'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الانتقال للعلامة'));
+    await tester.pumpAndSettle();
+    expect(find.text('mock page 2'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await mount(tester);
     expect(find.text('mock page 2'), findsOneWidget);
@@ -121,7 +179,7 @@ void main() {
       ),
     ));
     await tester.pump();
-    await tester.dragFrom(const Offset(330, 400), const Offset(-280, 0));
+    await tester.dragFrom(const Offset(60, 400), const Offset(280, 0));
     await tester.pumpAndSettle();
     expect(find.text('mock page 2'), findsOneWidget);
     await prefs.setInt('qcf4_last_page', 4);
@@ -129,5 +187,32 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('mock page 2'), findsOneWidget);
   });
+}
+
+class _PageProbe extends StatefulWidget {
+  const _PageProbe({super.key, required this.page, required this.created, required this.disposed});
+  final int page;
+  final Map<int, int> created;
+  final Map<int, int> disposed;
+
+  @override
+  State<_PageProbe> createState() => _PageProbeState();
+}
+
+class _PageProbeState extends State<_PageProbe> {
+  @override
+  void initState() {
+    super.initState();
+    widget.created.update(widget.page, (count) => count + 1, ifAbsent: () => 1);
+  }
+
+  @override
+  void dispose() {
+    widget.disposed.update(widget.page, (count) => count + 1, ifAbsent: () => 1);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Center(child: Text('probe ${widget.page}'));
 }
 
