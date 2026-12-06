@@ -99,7 +99,20 @@ private final class PDFDrawingView: UIView {
     context.saveGState()
     context.translateBy(x: 0, y: bounds.height)
     context.scaleBy(x: 1, y: -1)
-    context.concatenate(page.getDrawingTransform(.mediaBox, rect: bounds, rotate: 0, preserveAspectRatio: true))
+    // The official per-page ArtBox encloses the printed page; MediaBox also
+    // includes large external print margins. Preserve a small safety margin.
+    let media = page.getBoxRect(.mediaBox)
+    let source = page.getBoxRect(.artBox).insetBy(dx: -2, dy: -2).intersection(media)
+    guard !source.isNull, source.width > 0, source.height > 0 else {
+      context.restoreGState()
+      return
+    }
+    let scale = min(bounds.width / source.width, bounds.height / source.height)
+    let x = (bounds.width - source.width * scale) / 2
+    let y = (bounds.height - source.height * scale) / 2
+    context.translateBy(x: x, y: y)
+    context.scaleBy(x: scale, y: scale)
+    context.translateBy(x: -source.minX, y: -source.minY)
     context.drawPDFPage(page)
     context.restoreGState()
   }

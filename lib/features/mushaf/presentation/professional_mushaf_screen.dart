@@ -31,12 +31,24 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
   final ValueNotifier<bool> _zoomed = ValueNotifier(false);
   int _page = 1;
   int? _bookmark;
-  double _pageHeight = 1;
+  double _pageWidth = 1;
   double _viewportHeight = 0;
   bool _showControls = false;
   Orientation? _orientation;
   Offset _doubleTap = Offset.zero;
   int _pageRevision = 0;
+
+  // Official PDF ArtBox dimensions with the same 2 pt safety margin as iOS.
+  double _pageHeight(int page) => _pageWidth *
+      (page <= 2 ? 303.24 / 216.46 : 489.0 / 297.23);
+
+  double _pageOffset(int page) {
+    var offset = 0.0;
+    for (var p = 1; p < page; p++) {
+      offset += _pageHeight(p);
+    }
+    return offset;
+  }
 
   TransformationController _transform(int page) =>
       _transforms.putIfAbsent(page, () {
@@ -92,7 +104,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
 
   void _jumpTo(int page) {
     if (_orientation == Orientation.landscape && _vertical.hasClients) {
-      _vertical.jumpTo(((page - 1) * _pageHeight)
+      _vertical.jumpTo(_pageOffset(page)
           .clamp(0, _vertical.position.maxScrollExtent));
     } else if (_pages.hasClients) {
       _pages.jumpToPage(page - 1);
@@ -113,10 +125,11 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
 
   void _trackVerticalPage() {
     if (_orientation != Orientation.landscape || !_vertical.hasClients) return;
-    final page = ((_vertical.offset + _viewportHeight / 2) / _pageHeight)
-            .floor()
-            .clamp(0, 3) +
-        1;
+    final middle = _vertical.offset + _viewportHeight / 2;
+    var page = 1;
+    while (page < 4 && middle >= _pageOffset(page + 1)) {
+      page++;
+    }
     _changePage(page);
   }
 
@@ -177,42 +190,27 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
         MediaQuery.orientationOf(context) == Orientation.landscape;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final paper = dark ? const Color(0xff0d211a) : const Color(0xfff2ede1);
-    final ink = dark ? const Color(0xffe9dfca) : const Color(0xff174a3a);
     return Scaffold(
       backgroundColor: paper,
       body: SafeArea(
         child: Stack(
           children: [
-            Column(children: [
-              SizedBox(
-                height: 24,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('الجزء ١', style: TextStyle(color: ink, fontSize: 11)),
-                      Text(_page == 1 ? 'الفاتحة' : 'البقرة',
-                          style: TextStyle(color: ink, fontSize: 11)),
-                    ],
-                  ),
-                ),
-              ),
-              Expanded(child: LayoutBuilder(builder: (context, box) {
-                _pageHeight = box.maxWidth * 1.42;
+            Positioned.fill(child: LayoutBuilder(builder: (context, box) {
+                _pageWidth = box.maxWidth;
                 _viewportHeight = box.maxHeight;
                 if (landscape) {
                   return ListView.builder(
                     key: const ValueKey('qcf4-landscape'),
                     controller: _vertical,
                     itemCount: 4,
+                    cacheExtent: box.maxHeight,
                     padding: EdgeInsets.zero,
                     itemBuilder: (context, index) => GestureDetector(
                       onTap: () =>
                           setState(() => _showControls = !_showControls),
                       child: SizedBox(
                         width: box.maxWidth,
-                        height: _pageHeight,
+                        height: _pageHeight(index + 1),
                         child: _pageContent(context, index + 1),
                       ),
                     ),
@@ -222,6 +220,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
                   valueListenable: _zoomed,
                   builder: (context, zoomed, _) => PageView.builder(
                     controller: _pages,
+                    allowImplicitScrolling: true,
                     reverse: true,
                     itemCount: 4,
                     physics: zoomed
@@ -233,12 +232,6 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
                   ),
                 );
               })),
-              SizedBox(
-                height: 24,
-                child: Text('الحزب ١  ·  $_page',
-                    style: TextStyle(color: ink, fontSize: 11)),
-              ),
-            ]),
             if (_showControls)
               PositionedDirectional(
                 top: 0,
@@ -253,7 +246,8 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
                       tooltip: 'رجوع',
                     ),
                     Expanded(
-                      child: Text('صفحة $_page', textAlign: TextAlign.center),
+                      child: Text('${_page == 1 ? 'الفاتحة' : 'البقرة'} · صفحة $_page',
+                          textAlign: TextAlign.center),
                     ),
                     IconButton(
                       onPressed: _saveBookmark,

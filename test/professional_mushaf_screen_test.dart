@@ -18,7 +18,10 @@ void main() {
       home: Directionality(
         textDirection: TextDirection.rtl,
         child: ProfessionalMushafScreen(
-          pageBuilder: (context, page) => Center(child: Text('mock page $page')),
+          pageBuilder: (context, page) => SizedBox.expand(
+            key: ValueKey('reading-page-$page'),
+            child: Center(child: Text('mock page $page')),
+          ),
         ),
       ),
     ));
@@ -32,7 +35,12 @@ void main() {
     await tester.dragFrom(const Offset(330, 400), const Offset(-280, 0));
     await tester.pumpAndSettle();
     expect(find.text('mock page 2'), findsOneWidget);
-    expect(find.text('البقرة'), findsOneWidget);
+    expect(tester.getSize(find.byKey(const ValueKey('reading-page-2'))).width, closeTo(390, 1));
+    expect(find.text('البقرة · صفحة 2'), findsNothing);
+    await tester.tapAt(const Offset(195, 400));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(find.text('البقرة · صفحة 2'), findsOneWidget);
   });
 
   testWidgets('rotation preserves page and enables continuous vertical reading', (tester) async {
@@ -45,6 +53,7 @@ void main() {
     final list = tester.widget<ListView>(find.byKey(const ValueKey('qcf4-landscape')));
     expect(list.childrenDelegate.estimatedChildCount, 4);
     expect(find.text('mock page 2'), findsOneWidget);
+    expect(tester.getSize(find.byKey(const ValueKey('reading-page-2'))).width, closeTo(844, 1));
     tester.view.physicalSize = const Size(390, 844);
     await tester.pumpAndSettle();
     expect(find.text('mock page 2'), findsOneWidget);
