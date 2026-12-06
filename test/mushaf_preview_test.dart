@@ -28,16 +28,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getSize(find.byKey(const ValueKey('mushaf-page-0'))).width,
         closeTo(844, 1));
-    expect(controller(tester, 0).value.getMaxScaleOnAxis(), closeTo(1, .01));
+    expect(find.byType(InteractiveViewer), findsNothing);
+    expect(find.byType(PageView), findsNothing);
     final scroll = tester.state<ScrollableState>(find.byType(Scrollable).last);
     expect(scroll.position.pixels, 0);
     await tester.dragFrom(const Offset(422, 195), const Offset(0, -160));
     await tester.pumpAndSettle();
     expect(scroll.position.pixels, greaterThan(0));
+    final afterVertical = scroll.position.pixels;
     await tester.dragFrom(const Offset(720, 195), const Offset(-600, 0));
     await tester.pumpAndSettle();
-    expect(tester.widget<PageView>(find.byType(PageView)).controller!.page, 1);
+    expect(scroll.position.pixels, closeTo(afterVertical, 1));
+    await tester.flingFrom(const Offset(422, 300), const Offset(0, -250), 1800);
+    await tester.pumpAndSettle();
+    await tester.flingFrom(const Offset(422, 300), const Offset(0, -250), 1800);
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('mushaf-page-1')), findsOneWidget);
+    expect(find.text('البقرة'), findsOneWidget);
   });
 
   testWidgets('zoom locks paging and pages have independent transforms',
@@ -76,11 +83,13 @@ void main() {
     tester.view.physicalSize = const Size(844, 390);
     await tester.pumpAndSettle();
     expect(first.value.getMaxScaleOnAxis(), closeTo(1, .01));
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
     first.value = Matrix4.diagonal3Values(2, 2, 1);
     await tester.pumpAndSettle();
-    await tester.tapAt(const Offset(422, 195));
+    await tester.tapAt(const Offset(195, 400));
     await tester.pump(const Duration(milliseconds: 80));
-    await tester.tapAt(const Offset(422, 195));
+    await tester.tapAt(const Offset(195, 400));
     await tester.pumpAndSettle();
     expect(first.value.getMaxScaleOnAxis(), closeTo(1, .01));
   });
@@ -193,5 +202,76 @@ void main() {
     await tester.pumpAndSettle();
     expect(first.value.getMaxScaleOnAxis(), closeTo(1, .01));
     expect(second.value.getMaxScaleOnAxis(), closeTo(1, .01));
+  });
+
+  testWidgets('controls overlay leaves the page in place', (tester) async {
+    size(tester, const Size(390, 844));
+    await tester.pumpWidget(const PreviewApp());
+    await tester.pumpAndSettle();
+    final page = find.byKey(const ValueKey('mushaf-page-0'));
+    final before = tester.getTopLeft(page);
+    await tester.tapAt(const Offset(195, 300));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('حفظ علامة'), findsOneWidget);
+    expect(tester.getTopLeft(page), before);
+  });
+
+  testWidgets('rotation retains the visible page in both directions',
+      (tester) async {
+    size(tester, const Size(390, 844));
+    await tester.pumpWidget(const PreviewApp());
+    await tester.pumpAndSettle();
+    await tester.dragFrom(const Offset(330, 400), const Offset(-280, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('البقرة'), findsOneWidget);
+    tester.view.physicalSize = const Size(844, 390);
+    await tester.pumpAndSettle();
+    expect(find.text('البقرة'), findsOneWidget);
+    expect(find.byKey(const ValueKey('mushaf-page-1')), findsOneWidget);
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    expect(find.text('البقرة'), findsOneWidget);
+    expect(find.byKey(const ValueKey('mushaf-page-1')), findsOneWidget);
+  });
+
+  testWidgets('adjacent pages are precached at device width', (tester) async {
+    size(tester, const Size(390, 844));
+    await tester.pumpWidget(const PreviewApp());
+    await tester.pumpAndSettle();
+    final context = tester.element(find.byType(MushafPreview));
+    final image = ResizeImage(
+      const AssetImage('assets/mushaf-preview/page-002.png'),
+      width: 390,
+    );
+    final key = await image.obtainKey(createLocalImageConfiguration(context));
+    expect(PaintingBinding.instance.imageCache.containsKey(key), isTrue);
+  });
+
+  testWidgets('portrait drag reveals both pages before release',
+      (tester) async {
+    size(tester, const Size(390, 844));
+    await tester.pumpWidget(const PreviewApp());
+    await tester.pumpAndSettle();
+    final gesture = await tester.startGesture(const Offset(330, 400));
+    for (var i = 0; i < 10; i++) {
+      await gesture.moveBy(const Offset(-27, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(tester.widget<PageView>(find.byType(PageView)).controller!.page,
+        greaterThan(0));
+    expect(find.byKey(const ValueKey('mushaf-page-0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('mushaf-page-1')), findsOneWidget);
+    final a = tester.getRect(find.byKey(const ValueKey('mushaf-page-0')));
+    final b = tester.getRect(find.byKey(const ValueKey('mushaf-page-1')));
+    expect(a.width, closeTo(b.width, 1));
+    expect((a.right - b.left).abs(), lessThanOrEqualTo(1));
+    expect(
+        tester
+            .widget<InteractiveViewer>(find.byType(InteractiveViewer).first)
+            .minScale,
+        1);
+    await gesture.up();
+    await tester.pumpAndSettle();
   });
 }
