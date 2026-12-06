@@ -28,11 +28,11 @@ dependencies:
   geolocator: ^14.0.2
   geocoding: ^3.0.0
   timezone: ^0.11.1
-  mushaf: 0.2.1
   mushaf_vector_view:
     path: packages/mushaf_vector_view
 
 dev_dependencies:
+  mushaf: 0.2.1
   flutter_test:
     sdk: flutter
   integration_test:

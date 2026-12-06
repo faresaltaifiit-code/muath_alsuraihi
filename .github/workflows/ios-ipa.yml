@@ -136,6 +136,11 @@ jobs:
           plutil -lint build/ios/iphoneos/Runner.app/Info.plist
           xcrun lipo build/ios/iphoneos/Runner.app/Runner -verify_arch arm64
           unzip -tq build/ios/ipa/MuathAlsuraihi-unsigned.ipa
+          /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' build/ios/iphoneos/Runner.app/Info.plist
+          if unzip -Z1 build/ios/ipa/MuathAlsuraihi-unsigned.ipa | grep -E '(^|/)(hafs|warsh)\.zip$'; then
+            echo 'Unexpected QCF4 pack included in the IPA' >&2
+            exit 1
+          fi
           shasum -a 256 build/ios/ipa/MuathAlsuraihi-unsigned.ipa
 
       - name: Prepare App Store Connect signing key

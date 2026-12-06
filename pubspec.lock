@@ -493,7 +493,7 @@ packages:
     source: hosted
     version: "2.1.0"
   mushaf:
-    dependency: "direct main"
+    dependency: "direct dev"
     description:
       name: mushaf
       sha256: "5561de2143b96780d11859ddd804c9646722cdceadb9178b96623fd6bce998f5"
