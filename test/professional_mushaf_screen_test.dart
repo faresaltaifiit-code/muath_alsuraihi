@@ -263,19 +263,21 @@ void main() {
   });
 
   testWidgets('appearance remains independent of application theme and persists', (tester) async {
-    await mount(tester, brightness: Brightness.dark);
+    await mount(tester, brightness: Brightness.light);
     expect(tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
         const Color(0xfff2ede1));
     await tester.tapAt(const Offset(195, 400));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     final before = tester.getTopLeft(find.text('mock page 1'));
-    await tester.tap(find.byTooltip('تجربة المظهر الزمردي'));
+    await tester.tap(find.byTooltip('مظهر المصحف'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الزمردي'));
     await tester.pumpAndSettle();
     expect(tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
         const Color(0xff0d211a));
     expect(tester.getTopLeft(find.text('mock page 1')), before);
-    expect((await SharedPreferences.getInstance()).getBool('mushaf_emerald_preview'), isTrue);
+    expect((await SharedPreferences.getInstance()).getString('mushaf_appearance'), 'emerald');
     await mount(tester, brightness: Brightness.light);
     expect(tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
         const Color(0xff0d211a));
@@ -290,6 +292,27 @@ void main() {
     await mount(tester, brightness: Brightness.dark);
     expect(tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
         const Color(0xff0d211a));
+  });
+
+  testWidgets('appearance picker applies all five palettes', (tester) async {
+    await mount(tester);
+    await tester.tapAt(const Offset(195, 400));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    for (final entry in <String, Color>{
+      'الزمردي': const Color(0xff0d211a),
+      'الأسود': const Color(0xff080808),
+      'الرمادي': const Color(0xff222624),
+      'البني التراثي': const Color(0xff292219),
+      'النهاري': const Color(0xfff2ede1),
+    }.entries) {
+      await tester.tap(find.byTooltip('مظهر المصحف'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text(entry.key));
+      await tester.tap(find.text(entry.key));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor, entry.value);
+    }
   });
 
   testWidgets('late restoration does not replace a page selected by the reader', (tester) async {

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mushaf_vector_view/mushaf_vector_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../data/mushaf_appearance.dart';
+import 'mushaf_appearance_picker.dart';
 
 typedef Qcf4PageBuilder = Widget Function(BuildContext context, int page);
 
@@ -38,7 +40,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
   double _pageWidth = 1;
   double _viewportHeight = 0;
   bool _showControls = false;
-  bool _emeraldPreview = false;
+  MushafAppearance _appearance = MushafAppearance.system;
   bool _appearanceChanged = false;
   Orientation? _orientation;
   Offset _doubleTap = Offset.zero;
@@ -109,7 +111,12 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
       if (_pageRevision == revision) _page = saved;
       _bookmark = preferences.getInt('qcf4_bookmark_page');
       if (!_appearanceChanged) {
-        _emeraldPreview = preferences.getBool('mushaf_emerald_preview') ?? false;
+        final savedAppearance = preferences.getString(MushafAppearancePreferences.key);
+        _appearance = MushafAppearance.values.firstWhere(
+          (value) => value.name == savedAppearance,
+          orElse: () => preferences.getBool('mushaf_emerald_preview') == true
+              ? MushafAppearance.emerald : MushafAppearance.system,
+        );
       }
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -214,7 +221,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
         key: ValueKey('vector-page-$page'),
         asset: 'assets/mushaf-vector/${page.toString().padLeft(3, '0')}.ai',
         transformation: _transform(page),
-        emerald: _emeraldPreview,
+        appearance: resolveMushafAppearance(_appearance, Theme.of(context).brightness).name,
       );
 
   Widget _portraitPage(int page, bool zoomed) => GestureDetector(
@@ -235,9 +242,11 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
   Widget build(BuildContext context) {
     final landscape =
         MediaQuery.orientationOf(context) == Orientation.landscape;
-    final dark = _emeraldPreview;
-    final paper = dark ? const Color(0xff0d211a) : const Color(0xfff2ede1);
-    final foreground = dark ? const Color(0xfff1ebdd) : const Color(0xff102a20);
+    final resolved = resolveMushafAppearance(_appearance, Theme.of(context).brightness);
+    final palette = mushafNightPalettes[resolved];
+    final dark = palette != null;
+    final paper = palette?.background ?? const Color(0xfff2ede1);
+    final foreground = palette?.ink ?? const Color(0xff102a20);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Scaffold(
@@ -319,7 +328,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
                   duration: const Duration(milliseconds: 180),
                   child: !_showControls ? const SizedBox.shrink() : Material(
                   key: const ValueKey('reading-controls'),
-                  color: dark ? const Color(0xff174a3a) : const Color(0xffe9dfca),
+                  color: resolved == MushafAppearance.emerald ? const Color(0xff174a3a) : (palette?.background ?? const Color(0xffe9dfca)),
                   child: IconTheme.merge(
                     data: IconThemeData(color: foreground),
                     child: DefaultTextStyle.merge(
@@ -352,17 +361,14 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
                       ],
                     ),
                     IconButton(
-                      tooltip: 'تجربة المظهر الزمردي',
-                      onPressed: () {
-                        setState(() {
-                          _appearanceChanged = true;
-                          _emeraldPreview = !_emeraldPreview;
-                        });
-                        final selected = _emeraldPreview;
-                        SharedPreferences.getInstance().then((preferences) =>
-                            preferences.setBool('mushaf_emerald_preview', selected));
+                      tooltip: 'مظهر المصحف',
+                      onPressed: () async {
+                        final selected = await showMushafAppearancePicker(context, _appearance);
+                        if (selected == null || !mounted) return;
+                        setState(() { _appearanceChanged = true; _appearance = selected; });
+                        await MushafAppearancePreferences().write(selected);
                       },
-                      icon: Icon(_emeraldPreview ? Icons.dark_mode : Icons.dark_mode_outlined),
+                      icon: const Icon(Icons.palette_outlined),
                     ),
                   ]),
                     ValueListenableBuilder<double>(

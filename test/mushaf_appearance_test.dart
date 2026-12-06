@@ -1,0 +1,33 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:muath_alsuraihi/features/mushaf/data/mushaf_appearance.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test('automatic follows app brightness and preserves explicit choices', () {
+    expect(resolveMushafAppearance(MushafAppearance.system, Brightness.light), MushafAppearance.daytime);
+    expect(resolveMushafAppearance(MushafAppearance.system, Brightness.dark), MushafAppearance.emerald);
+    for (final value in MushafAppearance.values.where((value) => value != MushafAppearance.system)) {
+      expect(resolveMushafAppearance(value, Brightness.dark), value);
+      expect(resolveMushafAppearance(value, Brightness.light), value);
+    }
+    expect(mushafNightPalettes[MushafAppearance.emerald]!.ink, const Color(0xfff1ebdd));
+    expect(mushafNightPalettes[MushafAppearance.black]!.background, const Color(0xff080808));
+    expect(mushafNightPalettes[MushafAppearance.gray]!.ink, const Color(0xffe0dfd7));
+    expect(mushafNightPalettes[MushafAppearance.brown]!.background, const Color(0xff292219));
+  });
+
+  test('appearance preference is stored and unknown values safely fall back', () async {
+    final store = MushafAppearancePreferences();
+    expect(await store.read(), MushafAppearance.system);
+    for (final value in MushafAppearance.values) {
+      await store.write(value);
+      expect(await MushafAppearancePreferences().read(), value);
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(MushafAppearancePreferences.key, 'unknown');
+    expect(await store.read(), MushafAppearance.system);
+  });
+}

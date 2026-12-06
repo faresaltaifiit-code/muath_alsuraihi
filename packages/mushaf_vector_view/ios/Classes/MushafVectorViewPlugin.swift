@@ -20,7 +20,9 @@ private final class VectorPageFactory: NSObject, FlutterPlatformViewFactory {
     return VectorPage(
       frame: frame,
       assetKey: registrar.lookupKey(forAsset: asset),
-      deltaKey: registrar.lookupKey(forAsset: asset.replacingOccurrences(of: ".ai", with: ".emerald.mud")),
+      deltaKeys: Dictionary(uniqueKeysWithValues: ["emerald", "black", "gray", "brown"].map { appearance in
+        (appearance, registrar.lookupKey(forAsset: asset.replacingOccurrences(of: ".ai", with: ".\(appearance).mud")))
+      }),
       viewId: viewId,
       messenger: registrar.messenger()
     )
@@ -30,17 +32,17 @@ private final class VectorPageFactory: NSObject, FlutterPlatformViewFactory {
 private final class VectorPage: NSObject, FlutterPlatformView {
   private let pageView: PDFDrawingView
   private let channel: FlutterMethodChannel
-  init(frame: CGRect, assetKey: String, deltaKey: String, viewId: Int64, messenger: FlutterBinaryMessenger) {
-    pageView = PDFDrawingView(frame: frame, assetKey: assetKey, deltaKey: deltaKey)
+  init(frame: CGRect, assetKey: String, deltaKeys: [String: String], viewId: Int64, messenger: FlutterBinaryMessenger) {
+    pageView = PDFDrawingView(frame: frame, assetKey: assetKey, deltaKeys: deltaKeys)
     channel = FlutterMethodChannel(name: "mushaf_vector_view/page/\(viewId)", binaryMessenger: messenger)
     super.init()
     channel.setMethodCallHandler { [weak view = pageView] call, result in
-      if call.method == "setEmerald" {
-        guard let enabled = call.arguments as? Bool else {
-          result(FlutterError(code: "invalid_appearance", message: "Expected boolean", details: nil))
+      if call.method == "setAppearance" {
+        guard let appearance = call.arguments as? String, ["daytime", "emerald", "black", "gray", "brown"].contains(appearance) else {
+          result(FlutterError(code: "invalid_appearance", message: "Unknown appearance", details: nil))
           return
         }
-        result(view?.setEmerald(enabled) ?? false)
+        result(view?.setAppearance(appearance) ?? false)
         return
       }
       guard call.method == "setScale" else {
@@ -62,16 +64,16 @@ private final class VectorPage: NSObject, FlutterPlatformView {
 private final class PDFDrawingView: UIView {
   override class var layerClass: AnyClass { CATiledLayer.self }
   private let originalURL: URL?
-  private let deltaURL: URL?
+  private let deltaURLs: [String: URL]
   private let pageID: String
   private var document: CGPDFDocument?
-  private var showingEmerald = false
+  private var showingAppearance = "daytime"
   private let drawingLock = NSLock()
   private var pendingScale: DispatchWorkItem?
-  init(frame: CGRect, assetKey: String, deltaKey: String) {
+  init(frame: CGRect, assetKey: String, deltaKeys: [String: String]) {
     let sourceURL = Bundle.main.url(forResource: assetKey, withExtension: nil)
     originalURL = sourceURL
-    deltaURL = Bundle.main.url(forResource: deltaKey, withExtension: nil)
+    deltaURLs = deltaKeys.compactMapValues { Bundle.main.url(forResource: $0, withExtension: nil) }
     pageID = URL(fileURLWithPath: assetKey).deletingPathExtension().lastPathComponent
     if let url = sourceURL {
       document = CGPDFDocument(url as CFURL)
@@ -90,20 +92,20 @@ private final class PDFDrawingView: UIView {
     }
   }
   required init?(coder: NSCoder) { return nil }
-  func setEmerald(_ enabled: Bool) -> Bool {
+  func setAppearance(_ appearance: String) -> Bool {
     let original = originalURL.flatMap { CGPDFDocument($0 as CFURL) }
     let transformed: CGPDFDocument?
-    if enabled, let originalURL = originalURL, let deltaURL = deltaURL {
-      transformed = MushafEmeraldDelta.document(originalURL: originalURL, deltaURL: deltaURL, page: pageID)
+    if appearance != "daytime", let originalURL = originalURL, let deltaURL = deltaURLs[appearance] {
+      transformed = MushafEmeraldDelta.document(originalURL: originalURL, deltaURL: deltaURL, page: pageID, appearance: appearance)
     } else {
       transformed = nil
     }
     drawingLock.lock()
     document = transformed ?? original
-    showingEmerald = transformed != nil
+    showingAppearance = transformed == nil ? "daytime" : appearance
     drawingLock.unlock()
     setNeedsDisplay()
-    return !enabled || transformed != nil
+    return appearance == "daytime" || transformed != nil
   }
   func scheduleScale(_ scale: CGFloat) {
     pendingScale?.cancel()
@@ -131,9 +133,14 @@ private final class PDFDrawingView: UIView {
     context.saveGState()
     // The source PDF has transparent areas. Fill the page itself according
     // to the document actually opened, including when reconstruction failed.
-    let background = showingEmerald
-      ? UIColor(red: 13 / 255, green: 33 / 255, blue: 26 / 255, alpha: 1)
-      : UIColor(red: 242 / 255, green: 237 / 255, blue: 225 / 255, alpha: 1)
+    let background: UIColor
+    switch showingAppearance {
+    case "emerald": background = UIColor(red: 13 / 255, green: 33 / 255, blue: 26 / 255, alpha: 1)
+    case "black": background = UIColor(white: 8 / 255, alpha: 1)
+    case "gray": background = UIColor(red: 34 / 255, green: 38 / 255, blue: 36 / 255, alpha: 1)
+    case "brown": background = UIColor(red: 41 / 255, green: 34 / 255, blue: 25 / 255, alpha: 1)
+    default: background = UIColor(red: 242 / 255, green: 237 / 255, blue: 225 / 255, alpha: 1)
+    }
     context.setFillColor(background.cgColor)
     context.fill(bounds)
     context.translateBy(x: 0, y: bounds.height)

@@ -11,6 +11,8 @@ import '../../../providers/recitations_provider.dart';
 import 'about_privacy_screen.dart';
 import 'feedback_screen.dart';
 import 'unified_search_screen.dart';
+import '../../mushaf/data/mushaf_appearance.dart';
+import '../../mushaf/presentation/mushaf_appearance_picker.dart';
 
 class MoreScreen extends StatelessWidget {
   const MoreScreen({super.key});
@@ -26,6 +28,18 @@ class MoreScreen extends StatelessWidget {
         padding: const EdgeInsets.all(20),
         children: [
           Text('المظهر', style: Theme.of(context).textTheme.titleLarge),
+          ListTile(
+            leading: const Icon(Icons.palette_outlined),
+            title: const Text('مظهر المصحف'),
+            trailing: const Icon(Icons.chevron_left_rounded),
+            onTap: () async {
+              final preferences = MushafAppearancePreferences();
+              final current = await preferences.read();
+              if (!context.mounted) return;
+              final selected = await showMushafAppearancePicker(context, current);
+              if (selected != null) await preferences.write(selected);
+            },
+          ),
           const SizedBox(height: 12),
           Card(
             child: Padding(
