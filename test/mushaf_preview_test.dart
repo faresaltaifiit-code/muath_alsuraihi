@@ -5,200 +5,108 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
-  void portrait(WidgetTester tester) {
-    tester.view.physicalSize = const Size(390, 844);
+
+  void size(WidgetTester tester, Size value) {
+    tester.view.physicalSize = value;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
   }
 
-  testWidgets('pages and controls are available', (tester) async {
-    portrait(tester);
+  TransformationController controller(WidgetTester tester, int page) => tester
+      .widget<InteractiveViewer>(find.ancestor(
+        of: find.byKey(ValueKey('mushaf-page-$page')),
+        matching: find.byType(InteractiveViewer),
+      ))
+      .transformationController!;
+
+  testWidgets(
+      'landscape page is exactly 844 pixels wide and scrolls vertically',
+      (tester) async {
+    size(tester, const Size(844, 390));
     await tester.pumpWidget(const PreviewApp());
     await tester.pumpAndSettle();
-    expect(find.textContaining('الصفحة 1'), findsNothing);
-    expect(find.byType(InteractiveViewer), findsWidgets);
-    final viewer =
-        tester.widget<InteractiveViewer>(find.byType(InteractiveViewer).first);
-    expect(viewer.maxScale, greaterThan(1));
-    expect(viewer.panEnabled, isFalse);
-    await tester.tap(find.byType(InteractiveViewer).first);
-    await tester.pump();
-    expect(find.textContaining('الصفحة 1'), findsOneWidget);
+    expect(tester.getSize(find.byKey(const ValueKey('mushaf-page-0'))).width,
+        closeTo(844, 1));
+    expect(controller(tester, 0).value.getMaxScaleOnAxis(), closeTo(1, .01));
+    final scroll = tester.state<ScrollableState>(find.byType(Scrollable).last);
+    expect(scroll.position.pixels, 0);
+    await tester.dragFrom(const Offset(422, 195), const Offset(0, -160));
+    await tester.pumpAndSettle();
+    expect(scroll.position.pixels, greaterThan(0));
+    await tester.dragFrom(const Offset(720, 195), const Offset(-600, 0));
+    await tester.pumpAndSettle();
+    expect(tester.widget<PageView>(find.byType(PageView)).controller!.page, 1);
+    expect(find.byKey(const ValueKey('mushaf-page-1')), findsOneWidget);
   });
 
-  testWidgets('pinch zooms and scrolling pages is disabled while zoomed',
+  testWidgets('zoom locks paging and pages have independent transforms',
       (tester) async {
-    portrait(tester);
+    size(tester, const Size(390, 844));
     await tester.pumpWidget(const PreviewApp());
     await tester.pumpAndSettle();
-    final center = tester.getCenter(find.byType(InteractiveViewer).first);
-    final first =
-        await tester.startGesture(center - const Offset(30, 0), pointer: 1);
-    final second =
-        await tester.startGesture(center + const Offset(30, 0), pointer: 2);
-    await first.moveBy(const Offset(-80, 0));
-    await second.moveBy(const Offset(80, 0));
-    await tester.pump();
-    await first.up();
-    await second.up();
+    final first = controller(tester, 0);
+    first.value = Matrix4.diagonal3Values(2, 2, 1);
     await tester.pumpAndSettle();
-    final viewer =
-        tester.widget<InteractiveViewer>(find.byType(InteractiveViewer).first);
-    expect(viewer.transformationController!.value.getMaxScaleOnAxis(),
-        greaterThan(1));
-    expect(viewer.panEnabled, isTrue);
     expect(tester.widget<PageView>(find.byType(PageView)).physics,
         isA<NeverScrollableScrollPhysics>());
+    await tester.dragFrom(const Offset(330, 400), const Offset(-280, 0));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('mushaf-page-0')), findsOneWidget);
+    first.value = Matrix4.identity();
+    await tester.pumpAndSettle();
+    await tester.dragFrom(const Offset(330, 400), const Offset(-280, 0));
+    await tester.pumpAndSettle();
+    final second = controller(tester, 1);
+    expect(identical(first, second), isFalse);
+    expect(second.value.getMaxScaleOnAxis(), closeTo(1, .01));
+    await tester.dragFrom(const Offset(50, 400), const Offset(280, 0));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('mushaf-page-0')), findsOneWidget);
+    expect(first.value.getMaxScaleOnAxis(), closeTo(1, .01));
   });
 
-  testWidgets('swipe right advances and left goes back', (tester) async {
-    portrait(tester);
+  testWidgets('rotation and double tap reset zoom', (tester) async {
+    size(tester, const Size(390, 844));
     await tester.pumpWidget(const PreviewApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(InteractiveViewer).first);
+    final first = controller(tester, 0);
+    first.value = Matrix4.diagonal3Values(2, 2, 1);
     await tester.pumpAndSettle();
-    await tester.drag(
-        find.byType(InteractiveViewer).first, const Offset(300, 0));
+    tester.view.physicalSize = const Size(844, 390);
     await tester.pumpAndSettle();
-    expect(find.textContaining('الصفحة 2'), findsOneWidget);
-    await tester.drag(
-        find.byType(InteractiveViewer).last, const Offset(-300, 0));
+    expect(first.value.getMaxScaleOnAxis(), closeTo(1, .01));
+    first.value = Matrix4.diagonal3Values(2, 2, 1);
     await tester.pumpAndSettle();
-    expect(find.textContaining('الصفحة 1'), findsOneWidget);
-  });
-
-  testWidgets('the current page moves right while advancing', (tester) async {
-    portrait(tester);
-    await tester.pumpWidget(const PreviewApp());
-    await tester.pumpAndSettle();
-    final page = find.byWidgetPredicate((widget) =>
-        widget is Image &&
-        widget.image is AssetImage &&
-        (widget.image as AssetImage).assetName.endsWith('page-001.png'));
-    final before = tester.getTopLeft(page).dx;
-    final gesture = await tester
-        .startGesture(tester.getCenter(find.byType(InteractiveViewer).first));
-    await gesture.moveBy(const Offset(50, 0));
-    await tester.pump();
-    await gesture.moveBy(const Offset(150, 0));
-    await tester.pump();
-    await gesture.up();
-    await tester.pump();
+    await tester.tapAt(const Offset(422, 195));
     await tester.pump(const Duration(milliseconds: 80));
-    expect(tester.getTopLeft(page).dx, greaterThan(before));
+    await tester.tapAt(const Offset(422, 195));
     await tester.pumpAndSettle();
+    expect(first.value.getMaxScaleOnAxis(), closeTo(1, .01));
   });
 
-  for (final size in [const Size(390, 844), const Size(844, 390)]) {
-    testWidgets('fits and zooms without distortion at $size', (tester) async {
-      tester.view.physicalSize = size;
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      await tester.pumpWidget(const PreviewApp());
-      await tester.pumpAndSettle();
-      await tester.tap(find.byType(InteractiveViewer).first);
-      await tester.pumpAndSettle();
-      final page = tester.getSize(find.byType(AspectRatio).first);
-      expect(page.width / page.height, closeTo(699 / 985, .001));
-      final viewer = find.byType(InteractiveViewer).first;
-      final base = tester
-          .widget<InteractiveViewer>(viewer)
-          .transformationController!
-          .value
-          .getMaxScaleOnAxis();
-      if (size.width > size.height) {
-        expect(page.width * base, closeTo(size.width, 1));
-      } else {
-        expect(base, closeTo(1, .01));
-      }
-      final center = tester.getCenter(viewer);
-      final a =
-          await tester.startGesture(center - const Offset(30, 0), pointer: 1);
-      final b =
-          await tester.startGesture(center + const Offset(30, 0), pointer: 2);
-      await a.moveBy(const Offset(-60, 0));
-      await b.moveBy(const Offset(60, 0));
-      await tester.pump();
-      await a.up();
-      await b.up();
-      await tester.pumpAndSettle();
-      var state = tester.widget<InteractiveViewer>(viewer);
-      expect(state.transformationController!.value.getMaxScaleOnAxis(),
-          greaterThan(base));
-      expect(state.panEnabled, isTrue);
-      final before = state.transformationController!.value.getTranslation();
-      await tester.drag(viewer, const Offset(30, 30));
-      await tester.pumpAndSettle();
-      state = tester.widget<InteractiveViewer>(viewer);
-      expect(state.transformationController!.value.getTranslation(),
-          isNot(equals(before)));
-      expect(find.textContaining('الصفحة 1'), findsOneWidget);
-    });
-  }
+  testWidgets('tap toggles reading controls', (tester) async {
+    size(tester, const Size(390, 844));
+    await tester.pumpWidget(const PreviewApp());
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('حفظ علامة'), findsNothing);
+    await tester.tapAt(const Offset(195, 300));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('حفظ علامة'), findsOneWidget);
+    await tester.tapAt(const Offset(195, 300));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('حفظ علامة'), findsNothing);
+  });
 
-  testWidgets('landscape can pan vertically and turn to the next page',
+  testWidgets('bookmark stores the selected verse across reopen',
       (tester) async {
-    tester.view.physicalSize = const Size(844, 390);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    size(tester, const Size(390, 844));
     await tester.pumpWidget(const PreviewApp());
     await tester.pumpAndSettle();
-    final viewer = find.byType(InteractiveViewer).first;
-    final controller =
-        tester.widget<InteractiveViewer>(viewer).transformationController!;
-    final beforeY = controller.value.getTranslation().y;
-    await tester.drag(viewer, const Offset(0, -130));
-    await tester.pumpAndSettle();
-    expect(controller.value.getTranslation().y, lessThan(beforeY));
-    await tester.drag(viewer, const Offset(250, 0));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(InteractiveViewer).first);
-    await tester.pumpAndSettle();
-    expect(find.textContaining('الصفحة 2'), findsOneWidget);
-  });
-
-  testWidgets('landscape stays enlarged after zooming out and turning a page',
-      (tester) async {
-    tester.view.physicalSize = const Size(844, 390);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(const PreviewApp());
-    await tester.pumpAndSettle();
-    var viewer = find.byType(InteractiveViewer).first;
-    var controller =
-        tester.widget<InteractiveViewer>(viewer).transformationController!;
-    final base = controller.value.getMaxScaleOnAxis();
-    final center = tester.getCenter(viewer);
-    final a =
-        await tester.startGesture(center - const Offset(100, 0), pointer: 1);
-    final b =
-        await tester.startGesture(center + const Offset(100, 0), pointer: 2);
-    await a.moveBy(const Offset(70, 0));
-    await b.moveBy(const Offset(-70, 0));
-    await tester.pump();
-    await a.up();
-    await b.up();
-    await tester.pumpAndSettle();
-    expect(
-        controller.value.getMaxScaleOnAxis(), greaterThanOrEqualTo(base - .01));
-    await tester.drag(viewer, const Offset(250, 0));
-    await tester.pumpAndSettle();
-    viewer = find.byType(InteractiveViewer).last;
-    controller =
-        tester.widget<InteractiveViewer>(viewer).transformationController!;
-    expect(
-        controller.value.getMaxScaleOnAxis(), greaterThanOrEqualTo(base - .01));
-  });
-
-  testWidgets('bookmark saves and restores the selected verse', (tester) async {
-    portrait(tester);
-    await tester.pumpWidget(const PreviewApp());
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(InteractiveViewer).first);
+    await tester.tapAt(const Offset(195, 300));
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('حفظ علامة'));
     await tester.pumpAndSettle();
@@ -210,9 +118,80 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(const PreviewApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(InteractiveViewer).first);
+    await tester.tapAt(const Offset(195, 300));
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     expect(find.byTooltip('الانتقال للعلامة'), findsOneWidget);
   });
-}
 
+  testWidgets('portrait image width is 390 pixels at unit scale',
+      (tester) async {
+    size(tester, const Size(390, 844));
+    await tester.pumpWidget(const PreviewApp());
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byKey(const ValueKey('mushaf-page-0'))).width,
+        closeTo(390, 1));
+    expect(controller(tester, 0).value.getMaxScaleOnAxis(), closeTo(1, .01));
+  });
+
+  testWidgets('pinch increases scale and locks page scrolling', (tester) async {
+    size(tester, const Size(390, 844));
+    await tester.pumpWidget(const PreviewApp());
+    await tester.pumpAndSettle();
+    final a = await tester.startGesture(const Offset(150, 400), pointer: 1);
+    final b = await tester.startGesture(const Offset(240, 400), pointer: 2);
+    await a.moveBy(const Offset(-70, 0));
+    await b.moveBy(const Offset(70, 0));
+    await tester.pump();
+    await a.up();
+    await b.up();
+    await tester.pumpAndSettle();
+    expect(controller(tester, 0).value.getMaxScaleOnAxis(), greaterThan(1.01));
+    expect(tester.widget<PageView>(find.byType(PageView)).physics,
+        isA<NeverScrollableScrollPhysics>());
+  });
+
+  testWidgets('normal scale enables page scrolling', (tester) async {
+    size(tester, const Size(390, 844));
+    await tester.pumpWidget(const PreviewApp());
+    await tester.pumpAndSettle();
+    expect(tester.widget<PageView>(find.byType(PageView)).physics,
+        isA<PageScrollPhysics>());
+  });
+
+  testWidgets('turning pages does not reset the other page controller',
+      (tester) async {
+    size(tester, const Size(390, 844));
+    await tester.pumpWidget(const PreviewApp());
+    await tester.pumpAndSettle();
+    final first = controller(tester, 0);
+    await tester.dragFrom(const Offset(330, 400), const Offset(-280, 0));
+    await tester.pumpAndSettle();
+    final second = controller(tester, 1);
+    second.value = Matrix4.diagonal3Values(2, 2, 1);
+    await tester.pumpAndSettle();
+    expect(first.value.getMaxScaleOnAxis(), closeTo(1, .01));
+    second.value = Matrix4.identity();
+    await tester.pumpAndSettle();
+    await tester.dragFrom(const Offset(50, 400), const Offset(280, 0));
+    await tester.pumpAndSettle();
+    expect(identical(first, controller(tester, 0)), isTrue);
+  });
+
+  testWidgets('rotation resets controllers for both pages', (tester) async {
+    size(tester, const Size(390, 844));
+    await tester.pumpWidget(const PreviewApp());
+    await tester.pumpAndSettle();
+    final first = controller(tester, 0);
+    await tester.dragFrom(const Offset(330, 400), const Offset(-280, 0));
+    await tester.pumpAndSettle();
+    final second = controller(tester, 1);
+    first.value = Matrix4.diagonal3Values(2, 2, 1);
+    second.value = Matrix4.diagonal3Values(3, 3, 1);
+    await tester.pumpAndSettle();
+    tester.view.physicalSize = const Size(844, 390);
+    await tester.pumpAndSettle();
+    expect(first.value.getMaxScaleOnAxis(), closeTo(1, .01));
+    expect(second.value.getMaxScaleOnAxis(), closeTo(1, .01));
+  });
+}
