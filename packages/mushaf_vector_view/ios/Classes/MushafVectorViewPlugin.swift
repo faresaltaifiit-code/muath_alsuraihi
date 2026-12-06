@@ -65,6 +65,7 @@ private final class PDFDrawingView: UIView {
   private let deltaURL: URL?
   private let pageID: String
   private var document: CGPDFDocument?
+  private var showingEmerald = false
   private let drawingLock = NSLock()
   private var pendingScale: DispatchWorkItem?
   init(frame: CGRect, assetKey: String, deltaKey: String) {
@@ -99,6 +100,7 @@ private final class PDFDrawingView: UIView {
     }
     drawingLock.lock()
     document = transformed ?? original
+    showingEmerald = transformed != nil
     drawingLock.unlock()
     setNeedsDisplay()
     return !enabled || transformed != nil
@@ -127,6 +129,13 @@ private final class PDFDrawingView: UIView {
       return
     }
     context.saveGState()
+    // The source PDF has transparent areas. Fill the page itself according
+    // to the document actually opened, including when reconstruction failed.
+    let background = showingEmerald
+      ? UIColor(red: 13 / 255, green: 33 / 255, blue: 26 / 255, alpha: 1)
+      : UIColor(red: 242 / 255, green: 237 / 255, blue: 225 / 255, alpha: 1)
+    context.setFillColor(background.cgColor)
+    context.fill(bounds)
     context.translateBy(x: 0, y: bounds.height)
     context.scaleBy(x: 1, y: -1)
     // The official per-page ArtBox encloses the printed page; MediaBox also

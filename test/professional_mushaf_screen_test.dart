@@ -262,10 +262,34 @@ void main() {
     expect(find.text('mock page 2'), findsOneWidget);
   });
 
-  testWidgets('dark mode uses a dark reading background', (tester) async {
+  testWidgets('appearance remains independent of application theme and persists', (tester) async {
     await mount(tester, brightness: Brightness.dark);
-    final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
-    expect(scaffold.backgroundColor, const Color(0xff0d211a));
+    expect(tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
+        const Color(0xfff2ede1));
+    await tester.tapAt(const Offset(195, 400));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    final before = tester.getTopLeft(find.text('mock page 1'));
+    await tester.tap(find.byTooltip('تجربة المظهر الزمردي'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
+        const Color(0xff0d211a));
+    expect(tester.getTopLeft(find.text('mock page 1')), before);
+    expect((await SharedPreferences.getInstance()).getBool('mushaf_emerald_preview'), isTrue);
+    await mount(tester, brightness: Brightness.light);
+    expect(tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
+        const Color(0xff0d211a));
+    await mount(tester, brightness: Brightness.dark);
+    expect(tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
+        const Color(0xff0d211a));
+    await tester.pumpWidget(const SizedBox());
+    await mount(tester, brightness: Brightness.light);
+    expect(tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
+        const Color(0xff0d211a));
+    await tester.pumpWidget(const SizedBox());
+    await mount(tester, brightness: Brightness.dark);
+    expect(tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
+        const Color(0xff0d211a));
   });
 
   testWidgets('late restoration does not replace a page selected by the reader', (tester) async {

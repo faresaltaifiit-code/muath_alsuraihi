@@ -1,5 +1,6 @@
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:mushaf_vector_view/mushaf_vector_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -38,6 +39,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
   double _viewportHeight = 0;
   bool _showControls = false;
   bool _emeraldPreview = false;
+  bool _appearanceChanged = false;
   Orientation? _orientation;
   Offset _doubleTap = Offset.zero;
   int _pageRevision = 0;
@@ -106,6 +108,9 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
     setState(() {
       if (_pageRevision == revision) _page = saved;
       _bookmark = preferences.getInt('qcf4_bookmark_page');
+      if (!_appearanceChanged) {
+        _emeraldPreview = preferences.getBool('mushaf_emerald_preview') ?? false;
+      }
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _pageRevision == revision) {
@@ -230,9 +235,12 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
   Widget build(BuildContext context) {
     final landscape =
         MediaQuery.orientationOf(context) == Orientation.landscape;
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final dark = _emeraldPreview;
     final paper = dark ? const Color(0xff0d211a) : const Color(0xfff2ede1);
-    return Scaffold(
+    final foreground = dark ? const Color(0xfff1ebdd) : const Color(0xff102a20);
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      child: Scaffold(
       backgroundColor: paper,
       body: SafeArea(
         child: Stack(
@@ -312,7 +320,11 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
                   child: !_showControls ? const SizedBox.shrink() : Material(
                   key: const ValueKey('reading-controls'),
                   color: dark ? const Color(0xff174a3a) : const Color(0xffe9dfca),
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [Row(children: [
+                  child: IconTheme.merge(
+                    data: IconThemeData(color: foreground),
+                    child: DefaultTextStyle.merge(
+                      style: TextStyle(color: foreground),
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [Row(children: [
                     IconButton(
                       onPressed: widget.onExit,
                       icon: const Icon(Icons.arrow_back),
@@ -341,7 +353,15 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
                     ),
                     IconButton(
                       tooltip: 'تجربة المظهر الزمردي',
-                      onPressed: () => setState(() => _emeraldPreview = !_emeraldPreview),
+                      onPressed: () {
+                        setState(() {
+                          _appearanceChanged = true;
+                          _emeraldPreview = !_emeraldPreview;
+                        });
+                        final selected = _emeraldPreview;
+                        SharedPreferences.getInstance().then((preferences) =>
+                            preferences.setBool('mushaf_emerald_preview', selected));
+                      },
                       icon: Icon(_emeraldPreview ? Icons.dark_mode : Icons.dark_mode_outlined),
                     ),
                   ]),
@@ -353,18 +373,18 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
                           IconButton(tooltip: 'تصغير', onPressed: () => _adjustZoom(-0.25), icon: const Icon(Icons.remove_circle_outline)),
                           Text('${(scale * 100).round()}٪'),
                           IconButton(tooltip: 'تكبير', onPressed: () => _adjustZoom(0.25), icon: const Icon(Icons.add_circle_outline)),
-                          TextButton(onPressed: () { _applyZoom(1); _savePreferredZoom(); }, child: const Text('الحجم الأصلي')),
+                          TextButton(style: TextButton.styleFrom(foregroundColor: foreground), onPressed: () { _applyZoom(1); _savePreferredZoom(); }, child: const Text('الحجم الأصلي')),
                         ],
                       ),
                     ),
-                  ]),
+                  ]))),
                 ),
                 ),
               ),
           ],
         ),
       ),
-    );
+    ));
   }
 }
 
