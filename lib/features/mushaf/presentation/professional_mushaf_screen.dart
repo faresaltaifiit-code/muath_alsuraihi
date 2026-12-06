@@ -155,6 +155,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
       MushafVectorView(
         key: ValueKey('vector-page-$page'),
         asset: 'assets/mushaf-vector/${page.toString().padLeft(3, '0')}.ai',
+        transformation: _transform(page),
       );
 
   Widget _portraitPage(int page, bool zoomed) => GestureDetector(
