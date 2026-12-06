@@ -29,6 +29,8 @@ dependencies:
   geocoding: ^3.0.0
   timezone: ^0.11.1
   mushaf: 0.2.1
+  mushaf_vector_view:
+    path: packages/mushaf_vector_view
 
 dev_dependencies:
   flutter_test:
@@ -41,6 +43,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/mushaf-preview/
+    - assets/mushaf-vector/
     - assets/data/
     - assets/audio/
     - assets/images/carplay-artwork.png

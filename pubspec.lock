@@ -500,6 +500,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.2.1"
+  mushaf_vector_view:
+    dependency: "direct main"
+    description:
+      path: "packages/mushaf_vector_view"
+      relative: true
+    source: path
+    version: "0.0.1"
   nested:
     dependency: transitive
     description:

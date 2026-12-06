@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:mushaf_vector_view/mushaf_vector_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
-import '../data/qcf4_engine.dart';
-import 'qcf4_page.dart';
 
 typedef Qcf4PageBuilder = Widget Function(BuildContext context, int page);
 
@@ -26,7 +24,6 @@ class ProfessionalMushafScreen extends StatefulWidget {
 }
 
 class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
-  final Qcf4PreviewEngine _engine = Qcf4PreviewEngine();
   final PageController _pages = PageController();
   final ScrollController _vertical = ScrollController();
   final Map<int, TransformationController> _transforms = {};
@@ -155,7 +152,10 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
 
   Widget _pageContent(BuildContext context, int page) =>
       widget.pageBuilder?.call(context, page) ??
-      Qcf4Page(key: ValueKey('qcf4-page-$page'), engine: _engine, page: page);
+      MushafVectorView(
+        key: ValueKey('vector-page-$page'),
+        asset: 'assets/mushaf-vector/${page.toString().padLeft(3, '0')}.ai',
+      );
 
   Widget _portraitPage(int page, bool zoomed) => GestureDetector(
         onTap: () => setState(() => _showControls = !_showControls),
