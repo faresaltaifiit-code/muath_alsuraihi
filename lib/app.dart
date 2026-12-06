@@ -195,6 +195,7 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
           navigatorKey: _navigatorKey,
           title: AppStrings.appName,
           debugShowCheckedModeBanner: false,
+          locale: const Locale('ar'),
           supportedLocales: const [Locale('ar')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           theme: AppTheme.light,
