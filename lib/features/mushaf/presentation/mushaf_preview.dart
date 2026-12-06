@@ -26,7 +26,7 @@ class MushafPreview extends StatefulWidget {
 
 class _MushafPreviewState extends State<MushafPreview> {
   final _transform = TransformationController();
-  final _pages = PageController(initialPage: 1);
+  final _pages = PageController();
   int _page = 0;
   bool _zoomed = false;
   bool _showControls = false;
@@ -35,6 +35,15 @@ class _MushafPreviewState extends State<MushafPreview> {
   Offset? _swipeStart;
   double _swipeDelta = 0;
   bool _wasMultiTouch = false;
+  double _baseScale = 1;
+  double _viewportWidth = 0;
+  bool _landscape = false;
+
+  void _resetView() {
+    _transform.value = Matrix4.identity()
+      ..translateByDouble(-(_baseScale - 1) * _viewportWidth / 2, 0, 0, 1)
+      ..scaleByDouble(_baseScale, _baseScale, 1, 1);
+  }
 
   @override
   void initState() {
@@ -88,8 +97,8 @@ class _MushafPreviewState extends State<MushafPreview> {
 
   void _openBookmark() {
     if (_bookmarkPage == null) return;
-    _transform.value = Matrix4.identity();
-    _pages.animateToPage(1 - _bookmarkPage!,
+    _resetView();
+    _pages.animateToPage(_bookmarkPage!,
         duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(
@@ -98,7 +107,7 @@ class _MushafPreviewState extends State<MushafPreview> {
   }
 
   void _onTransform() {
-    final zoomed = _transform.value.getMaxScaleOnAxis() > 1.01;
+    final zoomed = _transform.value.getMaxScaleOnAxis() > _baseScale * 1.01;
     if (zoomed != _zoomed) setState(() => _zoomed = zoomed);
   }
 
@@ -136,88 +145,109 @@ class _MushafPreviewState extends State<MushafPreview> {
                         tooltip: 'الانتقال للعلامة'),
                 ]),
               Expanded(
-                child: PageView.builder(
-                  controller: _pages,
-                  itemCount: 2,
-                  physics: const NeverScrollableScrollPhysics(),
-                  onPageChanged: (page) {
-                    _transform.value = Matrix4.identity();
-                    setState(() => _page = 1 - page);
-                  },
-                  itemBuilder: (context, index) => GestureDetector(
-                    onTap: () => setState(() => _showControls = !_showControls),
-                    child: InteractiveViewer(
-                      transformationController: _transform,
-                      minScale: 1,
-                      maxScale: 5,
-                      panEnabled: _zoomed,
-                      onInteractionStart: (details) {
-                        _swipeStart = details.focalPoint;
-                        _swipeDelta = 0;
-                        _wasMultiTouch = details.pointerCount > 1 || _zoomed;
-                      },
-                      onInteractionUpdate: (details) {
-                        if (details.pointerCount > 1 || _zoomed)
-                          _wasMultiTouch = true;
-                        if (_swipeStart != null) {
-                          _swipeDelta = details.focalPoint.dx - _swipeStart!.dx;
-                        }
-                      },
-                      onInteractionEnd: (details) {
-                        if (_wasMultiTouch || _zoomed || _swipeDelta.abs() < 60)
-                          return;
-                        final target = _swipeDelta < 0 ? 0 : 1;
-                        if (_pages.page?.round() != target) {
-                          _pages.animateToPage(target,
-                              duration: const Duration(milliseconds: 250),
-                              curve: Curves.easeOut);
-                        }
-                      },
-                      child: OrientationBuilder(
-                        builder: (context, orientation) => Center(
-                          child: AspectRatio(
-                            aspectRatio: 699 / 985,
-                            child: ClipRect(
-                              child: LayoutBuilder(
-                                builder: (context, box) => Stack(
-                                  clipBehavior: Clip.hardEdge,
-                                  children: [
-                                    Positioned(
-                                      left: -box.maxWidth * 280 / 699,
-                                      top: -box.maxHeight * 408 / 985,
-                                      width: box.maxWidth * 1260 / 699,
-                                      height: box.maxHeight * 1800 / 985,
-                                      child: ColorFiltered(
-                                        colorFilter: const ColorFilter.matrix([
-                                          1.27,
-                                          0,
-                                          0,
-                                          0,
-                                          0,
-                                          0,
-                                          1,
-                                          0,
-                                          0,
-                                          0,
-                                          0,
-                                          0,
-                                          1.12,
-                                          0,
-                                          0,
-                                          0,
-                                          0,
-                                          0,
-                                          1,
-                                          0,
-                                        ]),
-                                        child: Image.asset(
-                                          'assets/mushaf-preview/page-00${2 - index}.png',
-                                          fit: BoxFit.fill,
-                                          filterQuality: FilterQuality.high,
+                child: LayoutBuilder(builder: (context, viewport) {
+                  final landscape = viewport.maxWidth > viewport.maxHeight;
+                  final scale = landscape
+                      ? (viewport.maxWidth / (viewport.maxHeight * 699 / 985))
+                          .clamp(1.0, 4.0)
+                      : 1.0;
+                  if (_landscape != landscape ||
+                      (scale - _baseScale).abs() > .01 ||
+                      (_viewportWidth - viewport.maxWidth).abs() > .5) {
+                    _landscape = landscape;
+                    _baseScale = scale;
+                    _viewportWidth = viewport.maxWidth;
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted) _resetView();
+                    });
+                  }
+                  return PageView.builder(
+                    controller: _pages,
+                    itemCount: 2,
+                    physics: const NeverScrollableScrollPhysics(),
+                    onPageChanged: (page) {
+                      _resetView();
+                      setState(() => _page = page);
+                    },
+                    itemBuilder: (context, index) => GestureDetector(
+                      onTap: () =>
+                          setState(() => _showControls = !_showControls),
+                      child: InteractiveViewer(
+                        transformationController: _transform,
+                        minScale: 1,
+                        maxScale: 8,
+                        panEnabled: _zoomed || _landscape,
+                        onInteractionStart: (details) {
+                          _swipeStart = details.focalPoint;
+                          _swipeDelta = 0;
+                          _wasMultiTouch = details.pointerCount > 1 || _zoomed;
+                        },
+                        onInteractionUpdate: (details) {
+                          if (details.pointerCount > 1 || _zoomed)
+                            _wasMultiTouch = true;
+                          if (_swipeStart != null) {
+                            _swipeDelta =
+                                details.focalPoint.dx - _swipeStart!.dx;
+                          }
+                        },
+                        onInteractionEnd: (details) {
+                          if (_wasMultiTouch ||
+                              _zoomed ||
+                              _swipeDelta.abs() < 60) return;
+                          final target = _swipeDelta > 0 ? 1 : 0;
+                          if (_pages.page?.round() != target) {
+                            _pages.animateToPage(target,
+                                duration: const Duration(milliseconds: 250),
+                                curve: Curves.easeOut);
+                          }
+                        },
+                        child: OrientationBuilder(
+                          builder: (context, orientation) => Center(
+                            child: AspectRatio(
+                              aspectRatio: 699 / 985,
+                              child: ClipRect(
+                                child: LayoutBuilder(
+                                  builder: (context, box) => Stack(
+                                    clipBehavior: Clip.hardEdge,
+                                    children: [
+                                      Positioned(
+                                        left: -box.maxWidth * 280 / 699,
+                                        top: -box.maxHeight * 408 / 985,
+                                        width: box.maxWidth * 1260 / 699,
+                                        height: box.maxHeight * 1800 / 985,
+                                        child: ColorFiltered(
+                                          colorFilter:
+                                              const ColorFilter.matrix([
+                                            1.27,
+                                            0,
+                                            0,
+                                            0,
+                                            0,
+                                            0,
+                                            1,
+                                            0,
+                                            0,
+                                            0,
+                                            0,
+                                            0,
+                                            1.12,
+                                            0,
+                                            0,
+                                            0,
+                                            0,
+                                            0,
+                                            1,
+                                            0,
+                                          ]),
+                                          child: Image.asset(
+                                            'assets/mushaf-preview/page-00${1 + index}.png',
+                                            fit: BoxFit.fill,
+                                            filterQuality: FilterQuality.high,
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -225,8 +255,8 @@ class _MushafPreviewState extends State<MushafPreview> {
                         ),
                       ),
                     ),
-                  ),
-                ),
+                  );
+                }),
               ),
             ],
           ),
