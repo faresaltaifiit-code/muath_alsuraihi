@@ -9,6 +9,8 @@ import '../data/mushaf_appearance.dart';
 import 'mushaf_appearance_picker.dart';
 import '../data/mushaf_trial_index.dart';
 import 'mushaf_trial_index_sheet.dart';
+import 'mushaf_audio_controls.dart';
+import '../../../core/constants/app_colors.dart';
 
 typedef Qcf4PageBuilder = Widget Function(BuildContext context, int page);
 
@@ -215,7 +217,25 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     await preferences.setInt('qcf4_bookmark_page', _page);
     if (verse == null) { await preferences.remove('qcf4_bookmark_verse'); }
     else { await preferences.setInt('qcf4_bookmark_verse', verse); }
-    if (mounted) setState(() { _bookmark = _page; _bookmarkVerse = verse; });
+    if (mounted) {
+      setState(() { _bookmark = _page; _bookmarkVerse = verse; });
+      _bookmarkNotice('تم حفظ العلامة');
+    }
+  }
+
+  void _bookmarkNotice(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message), duration: const Duration(seconds: 2), behavior: SnackBarBehavior.floating));
+  }
+
+  Future<void> _deleteBookmark() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('qcf4_bookmark_page');
+    await prefs.remove('qcf4_bookmark_verse');
+    if (!mounted) return;
+    setState(() { _bookmark = null; _bookmarkVerse = null; });
+    _bookmarkNotice('تم حذف العلامة');
   }
 
   Future<void> _chooseBookmarkVerse() async {
@@ -414,7 +434,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                     ),
                     IconButton(
                       tooltip: 'استمع للسورة',
-                      icon: const Icon(Icons.headphones_outlined),
+                      icon: const MushafAudioIcon(),
                       onPressed: widget.onListen == null ? null : () async {
                         final error = await widget.onListen!(_page == 1 ? 1 : 2);
                         if (mounted && error != null) {
@@ -431,7 +451,8 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                     ),
                     PopupMenuButton<String>(
                       tooltip: 'العلامة المرجعية',
-                      icon: Icon(_bookmark == null ? Icons.bookmark_border : Icons.bookmark),
+                      icon: Icon(_bookmark == null ? Icons.bookmark_border : Icons.bookmark,
+                          color: _bookmark == null ? foreground : AppColors.goldAccent),
                       onSelected: (action) {
                         if (action == 'save') {
                           _saveBookmark();
@@ -440,17 +461,19 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                         } else if (action == 'open' && _bookmark != null) {
                           _changePage(_bookmark!);
                           _jumpTo(_bookmark!);
-                          if (_bookmarkVerse != null) {
-                            final info = trialPages[_bookmark! - 1];
-                            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('علامتك: سورة ${info.surah}، الآية $_bookmarkVerse · الصفحة $_bookmark')));
-                          }
+                        } else if (action == 'delete') {
+                          _deleteBookmark();
                         }
                       },
                       itemBuilder: (context) => [
-                        const PopupMenuItem(value: 'save', child: Text('حفظ علامة الصفحة')),
-                        const PopupMenuItem(value: 'verse', child: Text('حفظ عند آية محددة')),
                         if (_bookmark != null)
-                          const PopupMenuItem(value: 'open', child: Text('الانتقال للعلامة')),
+                          PopupMenuItem(enabled: false, child: Text('سورة ${trialPages[_bookmark! - 1].surah} · صفحة $_bookmark${_bookmarkVerse == null ? '' : ' · الآية $_bookmarkVerse'}')),
+                        if (_bookmark != null)
+                          const PopupMenuItem(value: 'open', child: Row(children: [Icon(Icons.bookmark_added_outlined), SizedBox(width: 8), Expanded(child: Text('الانتقال للعلامة'))])),
+                        const PopupMenuItem(value: 'save', child: Row(children: [Icon(Icons.bookmark_add_outlined), SizedBox(width: 8), Expanded(child: Text('حفظ علامة الصفحة'))])),
+                        const PopupMenuItem(value: 'verse', child: Row(children: [Icon(Icons.format_list_numbered), SizedBox(width: 8), Expanded(child: Text('حفظ عند آية محددة'))])),
+                        if (_bookmark != null)
+                          const PopupMenuItem(value: 'delete', child: Row(children: [Icon(Icons.delete_outline, color: Colors.red), SizedBox(width: 8), Expanded(child: Text('حذف العلامة المرجعية', style: TextStyle(color: Colors.red)))])),
                       ],
                     ),
                     IconButton(
@@ -466,15 +489,18 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                   ]),
                     ValueListenableBuilder<double>(
                       valueListenable: _zoomScale,
-                      builder: (context, scale, _) => Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                      builder: (context, scale, _) => SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
+                          const MushafAudioControls(),
                           IconButton(tooltip: 'تصغير', onPressed: () => _adjustZoom(-0.25), icon: const Icon(Icons.remove_circle_outline)),
                           Text('${(scale * 100).round()}٪'),
                           IconButton(tooltip: 'تكبير', onPressed: () => _adjustZoom(0.25), icon: const Icon(Icons.add_circle_outline)),
                           TextButton(style: TextButton.styleFrom(foregroundColor: foreground), onPressed: () { _applyZoom(1); _savePreferredZoom(); }, child: const Text('الحجم الأصلي')),
                         ],
-                      ),
+                      )),
                     ),
                   ]))),
                 ),

@@ -18,6 +18,13 @@ class PlayerProvider extends ChangeNotifier {
   static const _retiredStatsEnabledKey = 'local_listening_stats_enabled';
   static const _recentLimit = 10;
   PlayerProvider();
+  @visibleForTesting
+  PlayerProvider.forTesting({required AudioHandler handler, required SurahModel surah, required Duration position}) {
+    _handler = handler;
+    _currentSurah = surah;
+    _position = position;
+    _hasPlaybackInSession = true;
+  }
   AudioHandler? _handler;
   Future<void>? _initialization;
   StreamSubscription<PlaybackState>? _playbackSubscription;
@@ -37,6 +44,7 @@ class PlayerProvider extends ChangeNotifier {
   Duration _lastPosition = Duration.zero;
   bool _isPlaying = false;
   bool _hasPlaybackInSession = false;
+  bool _closingPlayback = false;
   bool _isReady = false;
   bool _autoPlayNext = true;
   bool _shuffleEnabled = false;
@@ -109,6 +117,7 @@ class PlayerProvider extends ChangeNotifier {
       ),
     );
     _playbackSubscription = _handler!.playbackState.listen((state) {
+      if (_closingPlayback || _currentSurah == null) return;
       _position = state.updatePosition;
       _isPlaying = state.playing;
       _speed = state.speed;
@@ -118,6 +127,7 @@ class PlayerProvider extends ChangeNotifier {
       notifyListeners();
     });
     _mediaItemSubscription = _handler!.mediaItem.listen((item) {
+      if (_closingPlayback) return;
       if (item == null) return;
       _duration = item.duration ?? _duration;
       final active = _playlist.where((surah) => surah.audioPath == item.id);
@@ -228,6 +238,7 @@ class PlayerProvider extends ChangeNotifier {
       _lastSurah = surah;
       _lastPosition = initialPosition ?? Duration.zero;
       await _savePlayback();
+      notifyListeners();
     } catch (_) {
       _error = surah.remoteAudioUrl?.isNotEmpty == true
           ? 'تعذر تشغيل البث. تأكد من اتصال الإنترنت ثم أعد المحاولة.'
@@ -251,6 +262,24 @@ class PlayerProvider extends ChangeNotifier {
   Future<void> togglePlayPause() async {
     if (_handler == null || _currentSurah == null) return;
     _isPlaying ? await _handler!.pause() : await _handler!.play();
+  }
+
+  /// Close the active session without discarding the saved listening position.
+  Future<void> closePlayback() async {
+    if (_currentSurah == null || _closingPlayback) return;
+    _closingPlayback = true;
+    try {
+      await _handler?.pause();
+      _saveTimer?.cancel();
+      await _savePlayback();
+      await _handler?.stop();
+      _currentSurah = null;
+      _hasPlaybackInSession = false;
+      _isPlaying = false;
+      notifyListeners();
+    } finally {
+      _closingPlayback = false;
+    }
   }
 
   Future<void> seek(Duration value) async {

@@ -388,6 +388,37 @@ void main() {
     expect(find.text('mock page 4'), findsOneWidget);
   });
 
+  testWidgets('deleting a bookmark persists without deleting reading position', (tester) async {
+    await mount(tester);
+    await tester.tapAt(const Offset(195, 400));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('العلامة المرجعية'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('حفظ علامة الصفحة'));
+    await tester.pumpAndSettle();
+    await tester.dragFrom(const Offset(60, 400), const Offset(280, 0));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byTooltip('العلامة المرجعية'));
+    await tester.pumpAndSettle();
+    expect(find.text('سورة الفاتحة · صفحة 1'), findsOneWidget);
+    await tester.tap(find.text('حذف العلامة المرجعية'));
+    await tester.pumpAndSettle();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getInt('qcf4_bookmark_page'), isNull);
+    expect(prefs.getInt('qcf4_last_page'), 2);
+    await tester.pumpWidget(const SizedBox());
+    await mount(tester);
+    expect(find.text('mock page 2'), findsOneWidget);
+    await tester.tapAt(const Offset(195, 400));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('العلامة المرجعية'));
+    await tester.pumpAndSettle();
+    expect(find.text('حذف العلامة المرجعية'), findsNothing);
+  });
+
   testWidgets('late restoration does not replace a page selected by the reader', (tester) async {
     final delayed = Completer<SharedPreferences>();
     final prefs = await SharedPreferences.getInstance();
