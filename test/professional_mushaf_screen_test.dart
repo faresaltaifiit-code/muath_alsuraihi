@@ -315,6 +315,53 @@ void main() {
     }
   });
 
+  testWidgets('landscape reading position is restored after reopening', (tester) async {
+    await mount(tester);
+    tester.view.physicalSize = const Size(844, 390);
+    await tester.pumpAndSettle();
+    await tester.dragFrom(const Offset(422, 280), const Offset(0, -320));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 400));
+    final before = tester.widget<ListView>(find.byKey(const ValueKey('qcf4-landscape'))).controller!.offset;
+    await tester.pumpWidget(const SizedBox());
+    tester.view.physicalSize = const Size(844, 390);
+    await tester.pumpWidget(MaterialApp(home: Directionality(textDirection: TextDirection.rtl,
+      child: ProfessionalMushafScreen(pageBuilder: (_, page) => Center(child: Text('mock page $page'))))));
+    await tester.pumpAndSettle();
+    final after = tester.widget<ListView>(find.byKey(const ValueKey('qcf4-landscape'))).controller!.offset;
+    expect(after, closeTo(before, 1));
+  });
+
+  testWidgets('verse bookmark is separate from automatic page and index is restricted', (tester) async {
+    await mount(tester);
+    await tester.tapAt(const Offset(195, 400));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('العلامة المرجعية'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('حفظ عند آية محددة'));
+    await tester.pumpAndSettle();
+    expect(find.text('الآية 7'), findsOneWidget);
+    expect(find.text('الآية 8'), findsNothing);
+    await tester.tap(find.text('الآية 7'));
+    await tester.pumpAndSettle();
+    await tester.dragFrom(const Offset(60, 400), const Offset(280, 0));
+    await tester.pumpAndSettle();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getInt('qcf4_bookmark_page'), 1);
+    expect(prefs.getInt('qcf4_bookmark_verse'), 7);
+    await tester.tap(find.byTooltip('الفهرس'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '٥');
+    await tester.pumpAndSettle();
+    expect(find.text('صفحة 5'), findsNothing);
+    await tester.enterText(find.byType(TextField), '٤');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('صفحة 4').first);
+    await tester.pumpAndSettle();
+    expect(find.text('mock page 4'), findsOneWidget);
+  });
+
   testWidgets('late restoration does not replace a page selected by the reader', (tester) async {
     final delayed = Completer<SharedPreferences>();
     final prefs = await SharedPreferences.getInstance();

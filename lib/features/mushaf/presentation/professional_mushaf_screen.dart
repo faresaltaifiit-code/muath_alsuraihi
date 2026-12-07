@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -5,6 +7,8 @@ import 'package:mushaf_vector_view/mushaf_vector_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../data/mushaf_appearance.dart';
 import 'mushaf_appearance_picker.dart';
+import '../data/mushaf_trial_index.dart';
+import 'mushaf_trial_index_sheet.dart';
 
 typedef Qcf4PageBuilder = Widget Function(BuildContext context, int page);
 
@@ -27,7 +31,7 @@ class ProfessionalMushafScreen extends StatefulWidget {
       _ProfessionalMushafScreenState();
 }
 
-class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
+class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> with WidgetsBindingObserver {
   final PageController _pages = PageController();
   final ScrollController _vertical = ScrollController();
   final Map<int, TransformationController> _transforms = {};
@@ -37,6 +41,11 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
   double _preferredZoom = 1;
   int _page = 1;
   int? _bookmark;
+  int? _bookmarkVerse;
+  Timer? _saveTimer;
+  SharedPreferences? _preferences;
+  bool _restoringOffset = false;
+  double? _landscapeOffsetPerWidth;
   double _pageWidth = 1;
   double _viewportHeight = 0;
   bool _showControls = false;
@@ -76,6 +85,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _vertical.addListener(_trackVerticalPage);
     _restoreReading();
   }
@@ -104,12 +114,21 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
     final revision = _pageRevision;
     final preferences = await (widget.preferencesLoader?.call() ??
         SharedPreferences.getInstance());
-    final saved = (preferences.getInt('qcf4_last_page') ?? 1).clamp(1, 4);
+    _preferences = preferences;
+    Map<String, dynamic>? position;
+    try {
+      final raw = preferences.getString('mushaf_reading_position');
+      if (raw != null) position = jsonDecode(raw) as Map<String, dynamic>;
+    } catch (_) { position = null; }
+    final saved = ((position?['page'] as num?)?.toInt() ?? preferences.getInt('qcf4_last_page') ?? 1).clamp(1, 4);
+    final savedOffset = (position?['landscapeOffsetPerWidth'] as num?)?.toDouble();
+    _landscapeOffsetPerWidth = savedOffset;
     _preferredZoom = (preferences.getDouble('mushaf_preferred_zoom') ?? 1).clamp(1, 3);
     if (!mounted) return;
     setState(() {
       if (_pageRevision == revision) _page = saved;
       _bookmark = preferences.getInt('qcf4_bookmark_page');
+      _bookmarkVerse = preferences.getInt('qcf4_bookmark_verse');
       if (!_appearanceChanged) {
         final savedAppearance = preferences.getString(MushafAppearancePreferences.key);
         _appearance = MushafAppearance.values.firstWhere(
@@ -121,7 +140,13 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _pageRevision == revision) {
-        _jumpTo(saved);
+        if (_orientation == Orientation.landscape && savedOffset != null && savedOffset.isFinite && savedOffset >= 0 && _vertical.hasClients) {
+          _restoringOffset = true;
+          _vertical.jumpTo((savedOffset * _pageWidth).clamp(0, _vertical.position.maxScrollExtent));
+          _restoringOffset = false;
+        } else {
+          _jumpTo(saved);
+        }
         _applyZoom(_preferredZoom);
       }
     });
@@ -144,25 +169,64 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
     setState(() => _page = page);
     _zoomed.value = false;
     _applyZoom(_preferredZoom);
-    SharedPreferences.getInstance().then((prefs) {
-      prefs.setInt('qcf4_last_page', page);
-    });
+    _scheduleSave();
   }
 
   void _trackVerticalPage() {
-    if (_orientation != Orientation.landscape || !_vertical.hasClients) return;
+    if (_orientation != Orientation.landscape || !_vertical.hasClients || _restoringOffset) return;
+    if (_pageWidth > 0) _landscapeOffsetPerWidth = _vertical.offset / _pageWidth;
     final middle = _vertical.offset + _viewportHeight / 2;
     var page = 1;
     while (page < 4 && middle >= _pageOffset(page + 1)) {
       page++;
     }
     _changePage(page);
+    _scheduleSave();
   }
 
-  Future<void> _saveBookmark() async {
+  void _scheduleSave() {
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 300), _saveReadingPosition);
+  }
+
+  void _saveReadingPosition() {
+    final prefs = _preferences;
+    if (prefs == null) return;
+    final position = <String, Object>{'page': _page};
+    if (_orientation == Orientation.landscape && _landscapeOffsetPerWidth != null) {
+      position['landscapeOffsetPerWidth'] = _landscapeOffsetPerWidth!;
+    }
+    prefs.setString('mushaf_reading_position', jsonEncode(position));
+    prefs.setInt('qcf4_last_page', _page);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      _saveTimer?.cancel();
+      _saveReadingPosition();
+    }
+  }
+
+  Future<void> _saveBookmark([int? verse]) async {
     final preferences = await SharedPreferences.getInstance();
     await preferences.setInt('qcf4_bookmark_page', _page);
-    if (mounted) setState(() => _bookmark = _page);
+    if (verse == null) { await preferences.remove('qcf4_bookmark_verse'); }
+    else { await preferences.setInt('qcf4_bookmark_verse', verse); }
+    if (mounted) setState(() { _bookmark = _page; _bookmarkVerse = verse; });
+  }
+
+  Future<void> _chooseBookmarkVerse() async {
+    final page = trialPages[_page - 1];
+    final verse = await showModalBottomSheet<int>(context: context, showDragHandle: true,
+      builder: (context) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text('حفظ موضع القراءة · سورة ${page.surah}', style: Theme.of(context).textTheme.titleLarge),
+        Flexible(child: ListView(shrinkWrap: true, children: [
+          for (var n = page.firstVerse; n <= page.lastVerse; n++)
+            ListTile(title: Text('الآية $n'), onTap: () => Navigator.pop(context, n)),
+        ])),
+      ])));
+    if (verse != null && mounted) await _saveBookmark(verse);
   }
 
   void _toggleZoom(int page) {
@@ -203,6 +267,9 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
 
   @override
   void dispose() {
+    _saveTimer?.cancel();
+    _saveReadingPosition();
+    WidgetsBinding.instance.removeObserver(this);
     for (final entry in _transforms.entries) {
       entry.value.removeListener(_listeners[entry.key]!);
       entry.value.dispose();
@@ -343,19 +410,33 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> {
                       child: Text('${_page == 1 ? 'الفاتحة' : 'البقرة'} · صفحة $_page',
                           textAlign: TextAlign.center),
                     ),
+                    IconButton(
+                      tooltip: 'الفهرس', icon: const Icon(Icons.list_alt),
+                      onPressed: () async {
+                        final page = await showTrialIndex(context);
+                        if (page != null && mounted) { _changePage(page); _jumpTo(page); }
+                      },
+                    ),
                     PopupMenuButton<String>(
                       tooltip: 'العلامة المرجعية',
                       icon: Icon(_bookmark == null ? Icons.bookmark_border : Icons.bookmark),
                       onSelected: (action) {
                         if (action == 'save') {
                           _saveBookmark();
+                        } else if (action == 'verse') {
+                          _chooseBookmarkVerse();
                         } else if (action == 'open' && _bookmark != null) {
                           _changePage(_bookmark!);
                           _jumpTo(_bookmark!);
+                          if (_bookmarkVerse != null) {
+                            final info = trialPages[_bookmark! - 1];
+                            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('علامتك: سورة ${info.surah}، الآية $_bookmarkVerse · الصفحة $_bookmark')));
+                          }
                         }
                       },
                       itemBuilder: (context) => [
                         const PopupMenuItem(value: 'save', child: Text('حفظ علامة الصفحة')),
+                        const PopupMenuItem(value: 'verse', child: Text('حفظ عند آية محددة')),
                         if (_bookmark != null)
                           const PopupMenuItem(value: 'open', child: Text('الانتقال للعلامة')),
                       ],
