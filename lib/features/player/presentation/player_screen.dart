@@ -872,7 +872,10 @@ class _TransportControls extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Directionality(
         textDirection: TextDirection.ltr,
+        child: FittedBox(
+        fit: BoxFit.scaleDown,
         child: Row(
+          mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             _TransportButton(
@@ -904,7 +907,7 @@ class _TransportControls extends StatelessWidget {
               iconSize: 34,
             ),
           ],
-        ),
+        )),
       );
 }
 

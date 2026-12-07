@@ -489,18 +489,22 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                   ]),
                     ValueListenableBuilder<double>(
                       valueListenable: _zoomScale,
-                      builder: (context, scale, _) => SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const MushafAudioControls(),
-                          IconButton(tooltip: 'تصغير', onPressed: () => _adjustZoom(-0.25), icon: const Icon(Icons.remove_circle_outline)),
-                          Text('${(scale * 100).round()}٪'),
-                          IconButton(tooltip: 'تكبير', onPressed: () => _adjustZoom(0.25), icon: const Icon(Icons.add_circle_outline)),
-                          TextButton(style: TextButton.styleFrom(foregroundColor: foreground), onPressed: () { _applyZoom(1); _savePreferredZoom(); }, child: const Text('الحجم الأصلي')),
-                        ],
-                      )),
+                      builder: (context, scale, _) => LayoutBuilder(
+                        builder: (context, constraints) {
+                          final zoom = Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                            IconButton(tooltip: 'تصغير', onPressed: () => _adjustZoom(-0.25), icon: const Icon(Icons.remove_circle_outline)),
+                            Text('${(scale * 100).round()}٪'),
+                            IconButton(tooltip: 'تكبير', onPressed: () => _adjustZoom(0.25), icon: const Icon(Icons.add_circle_outline)),
+                            TextButton(style: TextButton.styleFrom(foregroundColor: foreground), onPressed: () { _applyZoom(1); _savePreferredZoom(); }, child: const Text('الحجم الأصلي')),
+                          ]);
+                          if (constraints.maxWidth < 540) {
+                            return Column(mainAxisSize: MainAxisSize.min, children: [const MushafAudioControls(), zoom]);
+                          }
+                          return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                            const Flexible(child: MushafAudioControls()), zoom,
+                          ]);
+                        },
+                      ),
                     ),
                   ]))),
                 ),

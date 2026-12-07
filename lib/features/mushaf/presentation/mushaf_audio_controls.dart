@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../providers/player_provider.dart';
+import '../../player/presentation/player_screen.dart';
 
 class MushafAudioIcon extends StatelessWidget {
   const MushafAudioIcon({super.key});
@@ -30,7 +31,13 @@ class MushafAudioControls extends StatelessWidget {
       margin: const EdgeInsets.symmetric(horizontal: 6),
       padding: const EdgeInsetsDirectional.only(start: 8),
       decoration: BoxDecoration(color: AppColors.forestGreen, borderRadius: BorderRadius.circular(16)),
-      child: Row(children: [
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => PlayerScreen(surah: surah))),
+          child: Row(children: [
         Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(surah.number > 0 ? 'سورة ${surah.displayName}' : surah.displayName,
               maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 13)),
@@ -42,7 +49,7 @@ class MushafAudioControls extends StatelessWidget {
           icon: Icon(player.isPlaying ? Icons.pause_circle_filled : Icons.play_circle_fill)),
         IconButton(tooltip: 'إغلاق المشغل', color: Colors.white, onPressed: player.closePlayback,
           icon: const Icon(Icons.close)),
-      ]),
+      ]))),
     );
   }
 }
