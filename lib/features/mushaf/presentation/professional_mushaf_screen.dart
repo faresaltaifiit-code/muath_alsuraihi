@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math' as math;
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -68,34 +67,30 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       (page <= 2 ? 303.24 / 216.46 : 489.0 / 297.23);
 
   double _contentFitZoom(int page) {
-    final art = mushafArtBounds[page]!;
-    final content = mushafContentBounds[page]!;
     if (_pageWidth <= 1 || _viewportHeight <= 0) return 1;
-    final fit = math.min(_pageWidth / art.width, _viewportHeight / art.height);
-    // Reserve one logical pixel at each edge for rounding and antialiasing.
-    return (math.max(1.0, _pageWidth - 2) / (content.width * fit)).clamp(1.0, 3.0);
+    return _geometry(page).contentFitZoom;
   }
 
-  double _contentAwareX(int page, double zoom, double x) {
-    final art = mushafArtBounds[page]!;
-    final content = mushafContentBounds[page]!;
-    final fit = math.min(_pageWidth / art.width, _viewportHeight / art.height);
-    final left = (_pageWidth - art.width * fit) / 2 + (content.left - art.left) * fit;
-    final right = left + content.width * fit;
-    final minX = math.max(_pageWidth * (1 - zoom), -left * zoom);
-    final maxX = math.min(0.0, _pageWidth - right * zoom);
-    return minX <= maxX ? x.clamp(minX, maxX) : x;
-  }
+  MushafPageGeometry _geometry(int page) => MushafPageGeometry(page, Size(_pageWidth, _viewportHeight));
 
-  void _keepLinesVisible(int page) {
+  void _keepLinesVisible(int page, {bool scaling = false, bool panning = false}) {
     if (_orientation != Orientation.portrait) return;
     final controller = _transform(page);
     final matrix = controller.value;
     final scale = matrix.getMaxScaleOnAxis();
     final position = matrix.getTranslation();
-    final x = _contentAwareX(page, scale, position.x);
-    if ((x - position.x).abs() > 0.01) {
-      controller.value = matrix.clone()..setTranslationRaw(x, position.y, position.z);
+    if (scale <= 1.001) return;
+    final geometry = _geometry(page);
+    // One-finger panning may reveal the original page edges and header.
+    final x = panning ? position.x : geometry.keepContentHorizontallyVisible(scale, position.x);
+    var y = geometry.constrainPageY(scale, position.y);
+    if (scaling && geometry.renderedContent.height * scale <= _viewportHeight) {
+      final range = geometry.contentFitZoom - 1;
+      final progress = range <= 0 ? 0.0 : ((scale - 1) / range).clamp(0.0, 1.0);
+      y = geometry.constrainPageY(scale, y + (geometry.centerContentY(scale) - y) * progress);
+    }
+    if ((x - position.x).abs() > 0.01 || (y - position.y).abs() > 0.01) {
+      controller.value = matrix.clone()..setTranslationRaw(x, y, position.z);
     }
   }
 
@@ -312,8 +307,17 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     final scenePoint = _transform(_page).toScene(viewportPoint);
     final height = _orientation == Orientation.landscape ? _pageHeight(_page) : _viewportHeight;
     var x = (viewportPoint.dx - scenePoint.dx * bounded).clamp(_pageWidth * (1 - bounded), 0.0);
-    if (_orientation != Orientation.landscape) x = _contentAwareX(_page, bounded, x);
-    final y = (viewportPoint.dy - scenePoint.dy * bounded).clamp(height * (1 - bounded), 0.0);
+    if (_orientation != Orientation.landscape) x = _geometry(_page).keepContentHorizontallyVisible(bounded, x);
+    var y = (viewportPoint.dy - scenePoint.dy * bounded).clamp(height * (1 - bounded), 0.0);
+    if (_orientation != Orientation.landscape) {
+      final geometry = _geometry(_page);
+      y = geometry.constrainPageY(bounded, y);
+      if (geometry.renderedContent.height * bounded <= _viewportHeight) {
+        final range = geometry.contentFitZoom - 1;
+        final progress = range <= 0 ? 0.0 : ((bounded - 1) / range).clamp(0.0, 1.0);
+        y = geometry.constrainPageY(bounded, y + (geometry.centerContentY(bounded) - y) * progress);
+      }
+    }
     _transform(_page).value = Matrix4.identity()
       ..translateByDouble(x, y, 0, 1)
       ..scaleByDouble(bounded, bounded, 1, 1);
@@ -376,7 +380,8 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
           minScale: 1,
           maxScale: _contentFitZoom(page),
           panEnabled: zoomed,
-          onInteractionUpdate: (_) => _keepLinesVisible(page),
+          onInteractionUpdate: (details) => _keepLinesVisible(page,
+              scaling: details.pointerCount > 1, panning: details.pointerCount == 1),
           onInteractionEnd: (_) => _savePreferredZoom(),
           child: SizedBox.expand(child: _pageContent(context, page)),
         ),

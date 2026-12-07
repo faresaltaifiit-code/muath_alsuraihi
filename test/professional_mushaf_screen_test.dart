@@ -189,7 +189,7 @@ void main() {
     expect(find.text('100٪'), findsOneWidget);
   });
 
-  testWidgets('zoom buttons preserve viewport focal point and reset to identity', (tester) async {
+  testWidgets('zoom buttons center content and reset to identity', (tester) async {
     await mount(tester);
     await tester.tapAt(const Offset(195, 400));
     await tester.pump(const Duration(milliseconds: 350));
@@ -204,7 +204,10 @@ void main() {
     await tester.pumpAndSettle();
     final after = controller.toScene(center);
     expect(after.dx, closeTo(before.dx, 0.01));
-    expect(after.dy, closeTo(before.dy, 0.01));
+    final geometry = MushafPageGeometry(1, size);
+    final contentCenter = geometry.renderedContent.center.dy;
+    final transformedCenter = contentCenter * controller.value.getMaxScaleOnAxis() + controller.value.getTranslation().y;
+    expect((transformedCenter - center.dy).abs(), lessThan((contentCenter - center.dy).abs()));
     await tester.tap(find.text('الحجم الأصلي'));
     await tester.pumpAndSettle();
     expect(controller.value, Matrix4.identity());
