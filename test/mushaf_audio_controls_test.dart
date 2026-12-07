@@ -73,7 +73,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('mushaf-mini-player')), findsOneWidget);
     expect(find.byIcon(Icons.headphones), findsOneWidget);
-    expect(tester.getTopLeft(find.text('page 1')), before);
+    final shown = tester.getTopLeft(find.text('page 1'));
+    expect(shown.dy, greaterThan(before.dy));
     await tester.tap(find.byTooltip('إيقاف مؤقت'));
     await tester.pumpAndSettle();
     expect(player.playing, isFalse);
@@ -106,7 +107,7 @@ void main() {
     expect(player.closeCount, 1);
     expect(find.byKey(const ValueKey('mushaf-mini-player')), findsNothing);
     expect(find.byIcon(Icons.headphones_outlined), findsOneWidget);
-    expect(tester.getTopLeft(find.text('page 1')), before);
+    expect(tester.getTopLeft(find.text('page 1')), shown);
     await tester.pumpWidget(const SizedBox());
     player.dispose();
   });

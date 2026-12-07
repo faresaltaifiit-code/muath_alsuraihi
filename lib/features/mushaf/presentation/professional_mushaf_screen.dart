@@ -425,7 +425,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         child: Stack(
           children: [
             Positioned(
-              top: landscape ? 0 : (_showControls ? _toolbarHeight : 24),
+              top: _showControls ? _toolbarHeight : 24,
               bottom: 0, left: 0, right: 0,
               child: LayoutBuilder(builder: (context, box) {
                 final resized = (_pageWidth - box.maxWidth).abs() > 0.5 ||

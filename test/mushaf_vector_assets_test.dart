@@ -1,8 +1,22 @@
+import 'dart:convert';
+
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('official pages contain named optional content groups', (tester) async {
+    for (var page = 1; page <= 4; page++) {
+      final path = 'assets/mushaf-vector/${page.toString().padLeft(3, '0')}.ai';
+      final data = await rootBundle.load(path);
+      final bytes = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+      final content = latin1.decode(bytes);
+      for (final group in ['Ornaments', 'Aya No.', 'Quran Text']) {
+        expect(content, contains('/Name($group)/Type/OCG'), reason: 'page $page');
+      }
+    }
+  });
+
   testWidgets('the four bundled pages match the original official files', (tester) async {
     const hashes = [
       '78aa4f5dcfab4fcf4b4b8fa8814990233320bca72520dc0982f92034cdaaf58f',

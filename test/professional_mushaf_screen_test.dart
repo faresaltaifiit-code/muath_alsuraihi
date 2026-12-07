@@ -333,7 +333,8 @@ void main() {
     await tester.tapAt(const Offset(422, 200));
     await tester.pumpAndSettle();
     expect(find.byTooltip('العلامة المرجعية'), findsOneWidget);
-    expect(tester.getTopLeft(page), before);
+    expect(tester.getTopLeft(page).dy, greaterThan(before.dy));
+    expect(tester.getTopLeft(page).dy, greaterThanOrEqualTo(tester.getBottomLeft(find.text('الحجم الأصلي')).dy));
     await tester.tapAt(const Offset(422, 200));
     await tester.pumpAndSettle();
     expect(find.byTooltip('العلامة المرجعية'), findsNothing);
