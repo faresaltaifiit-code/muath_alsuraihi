@@ -47,6 +47,16 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
                 if (_index == 2)
                   ProfessionalMushafScreen(
                     onExit: () => setState(() => _index = 0),
+                    onListen: (number) async {
+                      final matches = recitations.surahs.where((item) => item.number == number && item.available);
+                      if (matches.isEmpty) return 'تلاوة هذه السورة غير متوفرة حاليًا.';
+                      try {
+                        await player.prepareSurah(matches.first, autoplay: true);
+                        return player.error;
+                      } catch (_) {
+                        return 'تعذر تشغيل التلاوة. حاول مرة أخرى.';
+                      }
+                    },
                   )
                 else
                   const SizedBox.shrink(),

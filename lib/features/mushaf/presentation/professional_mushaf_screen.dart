@@ -18,6 +18,7 @@ class ProfessionalMushafScreen extends StatefulWidget {
     this.onExit,
     this.pageBuilder,
     this.preferencesLoader,
+    this.onListen,
   });
 
   final VoidCallback? onExit;
@@ -25,6 +26,7 @@ class ProfessionalMushafScreen extends StatefulWidget {
   final Qcf4PageBuilder? pageBuilder;
   @visibleForTesting
   final Future<SharedPreferences> Function()? preferencesLoader;
+  final Future<String?> Function(int surahNumber)? onListen;
 
   @override
   State<ProfessionalMushafScreen> createState() =>
@@ -409,6 +411,16 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                     Expanded(
                       child: Text('${_page == 1 ? 'الفاتحة' : 'البقرة'} · صفحة $_page',
                           textAlign: TextAlign.center),
+                    ),
+                    IconButton(
+                      tooltip: 'استمع للسورة',
+                      icon: const Icon(Icons.headphones_outlined),
+                      onPressed: widget.onListen == null ? null : () async {
+                        final error = await widget.onListen!(_page == 1 ? 1 : 2);
+                        if (mounted && error != null) {
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+                        }
+                      },
                     ),
                     IconButton(
                       tooltip: 'الفهرس', icon: const Icon(Icons.list_alt),

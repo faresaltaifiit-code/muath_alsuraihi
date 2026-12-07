@@ -239,7 +239,7 @@ class _ContinueCard extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  Text(surah.number > 0 ? 'سورة ${surah.name}' : surah.name,
+                  Text(surah.number > 0 ? 'سورة ${surah.displayName}' : surah.displayName,
                       style: Theme.of(context)
                           .textTheme
                           .displaySmall
@@ -468,8 +468,8 @@ class _RecentCard extends StatelessWidget {
                   const SizedBox(height: 10),
                   Text(
                       entry.surah.number > 0
-                          ? 'سورة ${entry.surah.name}'
-                          : entry.surah.name,
+                          ? 'سورة ${entry.surah.displayName}'
+                          : entry.surah.displayName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context)

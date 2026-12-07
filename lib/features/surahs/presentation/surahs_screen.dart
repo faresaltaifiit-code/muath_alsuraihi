@@ -417,7 +417,7 @@ class _SurahRow extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        surah.number > 0 ? 'سورة ${surah.name}' : surah.name,
+                        surah.number > 0 ? 'سورة ${surah.displayName}' : surah.displayName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleLarge?.copyWith(
@@ -571,7 +571,7 @@ class _DownloadButton extends StatelessWidget {
       );
     }
     return IconButton(
-      tooltip: hasFailed ? 'تعذر التنزيل — أعد المحاولة' : 'تحميل سورة ${surah.name}',
+      tooltip: hasFailed ? 'تعذر التنزيل — أعد المحاولة' : 'تحميل سورة ${surah.displayName}',
       onPressed: () => downloads.download(surah),
       style: IconButton.styleFrom(
         minimumSize: const Size(36, 36),
@@ -586,7 +586,7 @@ class _DownloadButton extends StatelessWidget {
     final approved = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('حذف تنزيل سورة ${surah.name}؟'),
+        title: Text('حذف تنزيل سورة ${surah.displayName}؟'),
         content: const Text('سيُحذف الصوت المحفوظ على هذا الجهاز فقط.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),

@@ -114,7 +114,7 @@ class _ResultRow extends StatelessWidget {
           icon: group.icon,
           color: Theme.of(context).colorScheme.primary,
         ),
-        title: Text(item.number > 0 ? 'سورة ${item.name}' : item.name,
+        title: Text(item.number > 0 ? 'سورة ${item.displayName}' : item.displayName,
             maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text(item.number > 0
             ? 'السورة ${item.number} · ${item.durationText}'

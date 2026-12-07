@@ -192,7 +192,7 @@ class PlayerProvider extends ChangeNotifier {
     }
     _error = null;
     if (!surah.available) {
-      _error = 'تلاوة سورة ${surah.name} غير متوفرة حاليًا.';
+      _error = 'تلاوة سورة ${surah.displayName} غير متوفرة حاليًا.';
       notifyListeners();
       return;
     }

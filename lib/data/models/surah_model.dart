@@ -34,6 +34,9 @@ class SurahModel {
   final String id;
   final int number;
   final String name;
+  /// Presentation only: retain the original catalog title and identifiers.
+  String get displayName => name.replaceAll(
+      RegExp(r'\s*[\(\[\-–—]?\s*(?:[1١۱][4٤۴][0-9٠-٩۰-۹]{2}|[2٢۲][0٠۰][0-9٠-٩۰-۹]{2})\s*(?:هـ|هجرية|هجري|م)?\s*[\)\]]?'), '').trim();
   final String reciterName;
   final int durationSeconds;
   final String durationText;

@@ -179,7 +179,7 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
 
   MediaItem _mediaItem(SurahModel item) => MediaItem(
         id: item.audioPath,
-        title: item.number > 0 ? 'سورة ${item.name}' : item.name,
+        title: item.number > 0 ? 'سورة ${item.displayName}' : item.displayName,
         artist: item.number > 0 ? AppStrings.reciterName : item.reciterName,
         album: item.number > 0 ? 'قرآن وتلاوات' : 'مواقيت الصلاة',
         artUri: _artworkUri,

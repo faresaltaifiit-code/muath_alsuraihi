@@ -73,8 +73,8 @@ class MiniPlayer extends StatelessWidget {
                         children: [
                           Text(
                             surah.number > 0
-                                ? 'سورة ${surah.name}'
-                                : surah.name,
+                                ? 'سورة ${surah.displayName}'
+                                : surah.displayName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: Theme.of(context)

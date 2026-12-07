@@ -102,7 +102,7 @@ class _FavoriteListTile extends StatelessWidget {
   Widget build(BuildContext context) => Card(
         margin: const EdgeInsets.only(bottom: 10),
         child: ListTile(
-          title: Text(surah.number > 0 ? 'سورة ${surah.name}' : surah.name),
+          title: Text(surah.number > 0 ? 'سورة ${surah.displayName}' : surah.displayName),
           subtitle: Text(
             surah.available
                 ? (downloaded ? 'محملة · ${surah.durationText}' : surah.durationText)

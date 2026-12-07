@@ -103,7 +103,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    surah.number > 0 ? 'سورة ${surah.name}' : surah.name,
+                    surah.number > 0 ? 'سورة ${surah.displayName}' : surah.displayName,
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.displaySmall?.copyWith(
                           fontFamily: 'Amiri',
@@ -195,14 +195,14 @@ class _PlayerScreenState extends State<PlayerScreen>
               child: Column(
                 children: [
                   _PrayerTopBar(
-                    title: surah.name,
+                    title: surah.displayName,
                     onDismiss: () => Navigator.of(context).maybePop(),
                   ),
                   SizedBox(height: math.max(20, constraints.maxHeight * .025)),
                   _PrayerArtwork(isIqama: surah.id == 'prayer_iqama'),
                   const SizedBox(height: 34),
                   Text(
-                    surah.name,
+                    surah.displayName,
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.displaySmall?.copyWith(
                           fontFamily: 'Amiri',
@@ -271,7 +271,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                               ? Icons.stop_rounded
                               : Icons.play_arrow_rounded),
                           label: Text(
-                              player.isPlaying ? 'إيقاف ${surah.name}' : 'استئناف'),
+                              player.isPlaying ? 'إيقاف ${surah.displayName}' : 'استئناف'),
                         ),
                       ),
                     ],
@@ -383,7 +383,7 @@ class _ShareCard extends StatelessWidget {
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
           StarNumberBadge(number: surah.number, inverted: true),
           const SizedBox(height: 20),
-          Text(surah.number > 0 ? 'سورة ${surah.name}' : surah.name,
+          Text(surah.number > 0 ? 'سورة ${surah.displayName}' : surah.displayName,
               textAlign: TextAlign.center,
               style: const TextStyle(
                   fontFamily: 'Amiri',
@@ -411,7 +411,7 @@ class _UpcomingQueue extends StatelessWidget {
     final upcoming = player.upcomingSurahs;
     final nextName = upcoming.isEmpty
         ? 'لا توجد سورة تالية'
-        : 'التالي: سورة ${upcoming.first.name}';
+        : 'التالي: سورة ${upcoming.first.displayName}';
     return OutlinedButton.icon(
       onPressed: upcoming.isEmpty
           ? null
@@ -440,7 +440,7 @@ class _QueueSheet extends StatelessWidget {
           Text('التالي', style: Theme.of(context).textTheme.headlineSmall),
           ListTile(
             leading: StarNumberBadge(number: current.number, inverted: true),
-            title: Text('سورة ${current.name}'),
+            title: Text('سورة ${current.displayName}'),
             subtitle: const Text('قيد التشغيل'),
           ),
           const Divider(),
@@ -452,7 +452,7 @@ class _QueueSheet extends StatelessWidget {
                 final item = upcoming[index];
                 return ListTile(
                   leading: StarNumberBadge(number: item.number),
-                  title: Text('سورة ${item.name}'),
+                  title: Text('سورة ${item.displayName}'),
                   subtitle:
                       Text(_format(Duration(seconds: item.durationSeconds))),
                   onTap: () async {

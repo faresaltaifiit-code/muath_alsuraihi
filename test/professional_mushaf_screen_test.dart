@@ -8,6 +8,32 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  testWidgets('listen requests the surah shown without opening a player or changing pages', (tester) async {
+    final requests = <int>[];
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(home: Directionality(textDirection: TextDirection.rtl,
+      child: ProfessionalMushafScreen(
+        pageBuilder: (_, page) => Center(child: Text('mock page $page')),
+        onListen: (surah) async { requests.add(surah); return null; },
+      ))));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(195, 400));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('استمع للسورة'));
+    await tester.pumpAndSettle();
+    expect(requests, [1]);
+    await tester.dragFrom(const Offset(60, 400), const Offset(280, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('استمع للسورة'));
+    await tester.pumpAndSettle();
+    expect(requests, [1, 2]);
+    expect(find.text('mock page 2'), findsOneWidget);
+  });
+
   Future<void> mount(WidgetTester tester, {Brightness brightness = Brightness.light}) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;

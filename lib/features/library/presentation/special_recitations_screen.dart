@@ -109,7 +109,7 @@ class _SpecialCard extends StatelessWidget {
         child: ListTile(
           contentPadding: const EdgeInsetsDirectional.fromSTEB(18, 12, 10, 12),
           leading: const CircleAvatar(child: Icon(Icons.auto_awesome_rounded)),
-          title: Text(item.name, style: Theme.of(context).textTheme.titleMedium),
+          title: Text(item.displayName, style: Theme.of(context).textTheme.titleMedium),
           subtitle: const Text(
             kReciterName,
             maxLines: 1,
