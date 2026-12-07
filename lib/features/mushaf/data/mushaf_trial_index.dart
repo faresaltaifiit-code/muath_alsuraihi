@@ -1,3 +1,5 @@
+import 'mushaf_catalog.dart';
+
 /// Madinah 604-page layout, restricted to the four bundled trial pages.
 /// Page ranges: https://quran.com/page/1 through https://quran.com/page/4.
 class TrialPage {
@@ -14,3 +16,14 @@ const trialPages = <TrialPage>[
   TrialPage(3, 'البقرة', 6, 16),
   TrialPage(4, 'البقرة', 17, 24),
 ];
+
+final trialCatalog = MushafCatalog(trialPages.map((entry) => MushafPageEntry(
+  page: entry.page,
+  juz: 1,
+  ranges: [MushafVerseRange(
+    surah: entry.page == 1 ? 1 : 2,
+    name: entry.surah,
+    firstVerse: entry.firstVerse,
+    lastVerse: entry.lastVerse,
+  )],
+)));

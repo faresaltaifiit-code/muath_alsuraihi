@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_strings.dart';
 import '../../../data/models/surah_model.dart';
 import '../../../providers/settings_provider.dart';
 import '../../../providers/downloads_provider.dart';
@@ -11,11 +10,11 @@ import '../../../providers/recitations_provider.dart';
 import 'about_privacy_screen.dart';
 import 'feedback_screen.dart';
 import 'unified_search_screen.dart';
-import '../../mushaf/data/mushaf_appearance.dart';
-import '../../mushaf/presentation/mushaf_appearance_picker.dart';
 
 class MoreScreen extends StatelessWidget {
   const MoreScreen({super.key});
+
+  static final Future<PackageInfo> _packageInfo = PackageInfo.fromPlatform();
 
   @override
   Widget build(BuildContext context) {
@@ -27,18 +26,33 @@ class MoreScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(children: [
+                Text('﴿ وَرَتِّلِ الْقُرْآنَ تَرْتِيلًا ﴾',
+                    style: Theme.of(context).textTheme.titleLarge,
+                    textAlign: TextAlign.center),
+                const SizedBox(height: 4),
+                Text('سورة المزمل: ٤', style: Theme.of(context).textTheme.bodySmall),
+                const SizedBox(height: 12),
+                const Divider(),
+                Text('تلاوات القرآن الكريم بصوت القارئ',
+                    style: Theme.of(context).textTheme.bodyMedium,
+                    textAlign: TextAlign.center),
+                Text('معاذ بن ماجد السريحي',
+                    style: Theme.of(context).textTheme.titleLarge,
+                    textAlign: TextAlign.center),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 24),
           Text('المظهر', style: Theme.of(context).textTheme.titleLarge),
-          ListTile(
-            leading: const Icon(Icons.palette_outlined),
-            title: const Text('مظهر المصحف'),
-            trailing: const Icon(Icons.chevron_left_rounded),
-            onTap: () async {
-              final preferences = MushafAppearancePreferences();
-              final current = await preferences.read();
-              if (!context.mounted) return;
-              final selected = await showMushafAppearancePicker(context, current);
-              if (selected != null) await preferences.write(selected);
-            },
+          const ListTile(
+            leading: Icon(Icons.palette_outlined),
+            title: Text('مظهر المصحف'),
+            subtitle: Text('المظهر الأصلي متاح حاليًا للمصحف الكامل'),
+            enabled: false,
           ),
           const SizedBox(height: 12),
           Card(
@@ -66,6 +80,8 @@ class MoreScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
+          Text('الإعدادات', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 12),
           Card(
             child: ListTile(
               leading: const Icon(Icons.search_rounded),
@@ -164,52 +180,6 @@ class MoreScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 28),
-          Text('عن الشيخ', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 12),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Center(
-                    child: CircleAvatar(
-                      radius: 38,
-                      backgroundColor: AppColors.softGold,
-                      child: Icon(Icons.person_rounded,
-                          size: 42, color: AppColors.forestGreen),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Center(
-                    child: Text(
-                      AppStrings.reciterName,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    'يقدّم التطبيق تلاوات القارئ معاذ بن ماجد السريحي.',
-                    style: Theme.of(context).textTheme.bodyLarge,
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'تتوفر الفاتحة والملك والإخلاص والفلق والناس داخل التطبيق للاستماع دون إنترنت. أما بقية التلاوات فتُبث عبر الإنترنت أو يمكنك تنزيل ما تريد للاستماع لاحقًا دون اتصال.',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'التطبيق بدون إعلانات وبدون تتبع.',
-                    style: Theme.of(context).textTheme.bodySmall,
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 22),
           Center(
             child: Text(
               'تابع تلاوات القارئ معاذ السريحي',
@@ -247,6 +217,7 @@ class MoreScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 22),
+          Text('التطبيق والدعم', style: Theme.of(context).textTheme.titleLarge),
           ListTile(
             leading: const Icon(Icons.feedback_outlined),
             title: const Text('الملاحظات والاقتراحات'),
@@ -265,9 +236,15 @@ class MoreScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          Center(
-              child: Text('${AppStrings.appName} · الإصدار 1.1.0',
-                  style: Theme.of(context).textTheme.bodyMedium)),
+          FutureBuilder<PackageInfo>(
+            future: _packageInfo,
+            builder: (context, snapshot) => Center(
+              child: Text(
+                snapshot.hasData ? 'معاذ السريحي · الإصدار ${snapshot.data!.version}' : 'معاذ السريحي',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ),
+          ),
         ],
       ),
     );

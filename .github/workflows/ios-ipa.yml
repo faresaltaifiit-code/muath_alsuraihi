@@ -26,6 +26,9 @@ jobs:
         with:
           lfs: true
 
+      - name: Verify all 604 Mushaf pages
+        run: python3 tooling/verify_bundled_mushaf.py
+
       - name: List installed Xcode versions
         run: ls /Applications | grep Xcode
 
@@ -113,6 +116,9 @@ jobs:
 
       - name: Build unsigned iOS app
         run: flutter build ios --release --no-codesign --build-number "$GITHUB_RUN_NUMBER" --dart-define=FEEDBACK_ENDPOINT=https://recitation-feedback.fares-altaifi-it.workers.dev
+
+      - name: Verify Mushaf in unsigned app bundle
+        run: python3 tooling/verify_bundled_mushaf.py build/ios/iphoneos/Runner.app/Frameworks/App.framework/flutter_assets/assets/mushaf-vector
 
       - name: Add prayer notification sounds to iOS bundle
         run: |
@@ -279,6 +285,7 @@ jobs:
           test -s "$TESTFLIGHT_IPA"
           mkdir -p "$RUNNER_TEMP/verify-ipa"
           unzip -q "$TESTFLIGHT_IPA" -d "$RUNNER_TEMP/verify-ipa"
+          python3 tooling/verify_bundled_mushaf.py "$RUNNER_TEMP/verify-ipa/Payload/Runner.app/Frameworks/App.framework/flutter_assets/assets/mushaf-vector"
           WIDGET="$RUNNER_TEMP/verify-ipa/Payload/Runner.app/PlugIns/PrayerWidget.appex"
           WIDGET_EXECUTABLE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$WIDGET/Info.plist")"
           test -n "$WIDGET_EXECUTABLE"

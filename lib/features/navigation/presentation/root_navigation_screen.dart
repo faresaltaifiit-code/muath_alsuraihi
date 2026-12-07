@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:convert';
 
 import '../../../core/constants/app_colors.dart';
 import '../../home/presentation/home_screen.dart';
 import '../../mushaf/presentation/professional_mushaf_screen.dart';
+import '../../mushaf/data/mushaf_full_catalog.dart';
+import '../../khatma/presentation/khatma_screen.dart';
+import '../../khatma/data/khatma_store.dart';
 import '../../library/presentation/library_screens.dart';
 import '../../more/presentation/more_screen.dart';
 import '../../surahs/presentation/surahs_screen.dart';
@@ -20,12 +25,46 @@ class RootNavigationScreen extends StatefulWidget {
 class _RootNavigationScreenState extends State<RootNavigationScreen> {
   int _index = 0;
   bool _focusSurahsSearch = false;
+  bool _readingKhatma = false;
 
   void _openSurahs({bool focusSearch = false}) {
     setState(() {
       _index = 1;
       _focusSurahsSearch = focusSearch;
     });
+  }
+
+  Future<void> _openKhatma() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (sheetContext) =>
+      KhatmaScreen(onOpenPage: (page) async {
+        if (page < 1 || page > fullMushafCatalog.pages.length) {
+          ScaffoldMessenger.of(sheetContext).showSnackBar(const SnackBar(
+            content: Text('هذه الصفحة غير متاحة في النسخة التجريبية بعد.')));
+          return;
+        }
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('mushaf_reading_position', jsonEncode({'page': page}));
+        await prefs.setInt('qcf4_last_page', page);
+        if (!sheetContext.mounted || !mounted) return;
+        Navigator.of(sheetContext).pop();
+        setState(() { _index = 2; _readingKhatma = true; });
+      })));
+    if (mounted) setState(() {});
+  }
+
+  Future<String> _confirmKhatmaPage(int page) async {
+    final store = await KhatmaStore.load();
+    try {
+      if (!store.isActive) return 'لا توجد ختمة نشطة.';
+      final before = store.pagesRead;
+      await store.markPageRead(page);
+      if (store.pagesRead == before) return 'هذه الصفحة مسجلة مسبقًا.';
+      if (!store.isActive) return 'أتممت ختمتك، تقبّل الله منك.';
+      if (store.todayTarget > 0 && store.todayRead == store.todayTarget) {
+        return 'أتممت ورد اليوم، تقبّل الله منك';
+      }
+      return 'تم تسجيل الصفحة $page في ختمتك.';
+    } finally { store.dispose(); }
   }
 
   @override
@@ -42,11 +81,15 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
             child: IndexedStack(
               index: _index,
               children: [
-                HomeScreen(onOpenSurahs: _openSurahs),
+                HomeScreen(onOpenSurahs: _openSurahs,
+                  onOpenMushaf: () => setState(() { _index = 2; _readingKhatma = false; }),
+                  onOpenKhatma: _openKhatma),
                 SurahsScreen(focusSearch: _focusSurahsSearch),
                 if (_index == 2)
                   ProfessionalMushafScreen(
-                    onExit: () => setState(() => _index = 0),
+                    catalog: fullMushafCatalog,
+                    onConfirmRead: _readingKhatma ? _confirmKhatmaPage : null,
+                    onExit: () => setState(() { _index = 0; _readingKhatma = false; }),
                     onListen: (number) async {
                       final matches = recitations.surahs.where((item) => item.number == number && item.available);
                       if (matches.isEmpty) return 'تلاوة هذه السورة غير متوفرة حاليًا.';
@@ -81,6 +124,7 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
           selectedIndex: _index,
           onDestinationSelected: (value) => setState(() {
             _index = value;
+            _readingKhatma = false;
             _focusSurahsSearch = false;
           }),
           destinations: const [

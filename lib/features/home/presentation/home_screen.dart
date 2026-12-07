@@ -2,32 +2,41 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_strings.dart';
-import '../../../data/models/surah_model.dart';
 import '../../../providers/player_provider.dart';
 import '../../../providers/recitations_provider.dart';
 import '../../../widgets/app_design_widgets.dart';
-import '../../library/presentation/juz_screen.dart';
 import '../../library/presentation/library_screens.dart';
+import '../../library/presentation/juz_screen.dart';
 import '../../library/presentation/special_recitations_screen.dart';
-import '../../player/presentation/player_screen.dart';
+import '../../khatma/data/khatma_store.dart';
 import '../../prayer_times/presentation/prayer_times_screen.dart';
 import '../../surahs/presentation/surahs_screen.dart';
 
-const _showFridaySermon = false;
+
+Future<({int start, int end, int read, int target})?> _khatmaSummary() async {
+  final store = await KhatmaStore.load();
+  try {
+    if (!store.isActive) return null;
+    return (start: store.todayStart, end: store.todayEnd,
+      read: store.todayRead, target: store.todayTarget);
+  } finally { store.dispose(); }
+}
 
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key, this.onOpenSurahs});
+  const HomeScreen({super.key, this.onOpenSurahs, this.onOpenMushaf, this.onOpenKhatma});
 
   final void Function({bool focusSearch})? onOpenSurahs;
+  final VoidCallback? onOpenMushaf;
+  final VoidCallback? onOpenKhatma;
 
   @override
   Widget build(BuildContext context) {
     final player = context.watch<PlayerProvider>();
     final recitations = context.watch<RecitationsProvider>();
-    final recent = player.recentHistory;
 
     return Scaffold(
       body: SafeArea(
@@ -46,36 +55,48 @@ class HomeScreen extends StatelessWidget {
               ],
               const SliverToBoxAdapter(child: SizedBox(height: 14)),
               const SliverToBoxAdapter(child: PrayerTimesHomeStrip()),
-              if (_showFridaySermon && _isFriday()) ...[
-                const SliverToBoxAdapter(child: SizedBox(height: 14)),
-                const SliverToBoxAdapter(child: _FridayCard()),
-              ],
-              if (_isFriday() && _findKahf(recitations.surahs) != null) ...[
-                const SliverToBoxAdapter(child: SizedBox(height: 14)),
-                SliverToBoxAdapter(
-                  child: _FridayKahfCard(
-                    surah: _findKahf(recitations.surahs)!,
-                    onPlay: () =>
-                        _playSurah(context, _findKahf(recitations.surahs)!),
-                  ),
-                ),
-              ],
-              if (recent.isNotEmpty) ...[
-                const SliverToBoxAdapter(child: SizedBox(height: 26)),
-                SliverToBoxAdapter(
-                  child: _SectionHeader(
-                    title: 'استمعت مؤخرًا',
-                    action: 'عرض الكل',
-                    onAction: () => _openSurahs(context),
-                  ),
-                ),
-                const SliverToBoxAdapter(child: SizedBox(height: 12)),
-                SliverToBoxAdapter(child: _RecentRow(items: recent)),
-              ],
+              const SliverToBoxAdapter(child: SizedBox(height: 14)),
+              SliverToBoxAdapter(child: FutureBuilder<SharedPreferences>(
+                future: SharedPreferences.getInstance(),
+                builder: (context, snapshot) {
+                  final prefs = snapshot.data;
+                  final page = prefs?.getInt('qcf4_last_page');
+                  return Card(child: ListTile(
+                    leading: const Icon(Icons.auto_stories_outlined),
+                    title: Text(page == null ? 'ابدأ القراءة' : 'أكمل القراءة'),
+                    subtitle: page == null ? null : Text('صفحة $page'),
+                    trailing: const Icon(Icons.chevron_left_rounded),
+                    onTap: onOpenMushaf,
+                  ));
+                },
+              )),
+              SliverToBoxAdapter(child: FutureBuilder<({int start, int end, int read, int target})?>(
+                future: _khatmaSummary(),
+                builder: (context, snapshot) {
+                  final summary = snapshot.data;
+                  if (summary == null) return const SizedBox.shrink();
+                  final done = summary.target > 0 && summary.read == summary.target;
+                  return Card(child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(children: [
+                      ListTile(
+                        leading: const Icon(Icons.bookmark_outline),
+                        title: Text(done ? 'أتممت ورد اليوم، تقبّل الله منك' : 'ورد ختمتك اليوم'),
+                        subtitle: Text('من صفحة ${summary.start} إلى صفحة ${summary.end}'),
+                        trailing: const Icon(Icons.chevron_left_rounded),
+                        onTap: onOpenKhatma,
+                      ),
+                      LinearProgressIndicator(value: summary.target == 0 ? 0 : summary.read / summary.target),
+                      const SizedBox(height: 6),
+                      Text('${summary.read} من ${summary.target} صفحات'),
+                    ]),
+                  ));
+                },
+              )),
               const SliverToBoxAdapter(child: SizedBox(height: 26)),
               SliverToBoxAdapter(
                 child: _SectionHeader(
-                  title: 'استكشف التلاوات',
+                  title: 'استكشف',
                 ),
               ),
               const SliverToBoxAdapter(child: SizedBox(height: 12)),
@@ -84,21 +105,26 @@ class HomeScreen extends StatelessWidget {
                   _ExploreTile(
                     icon: Icons.menu_book_outlined,
                     color: AppColors.emerald,
-                    title: 'السور',
-                    subtitle:
-                        '${recitations.surahs.where((item) => item.available).length} سورة',
-                    onTap: () => _openSurahs(context),
+                    title: 'المصحف',
+                    subtitle: 'القراءة',
+                    onTap: onOpenMushaf,
                   ),
                   _ExploreTile(
-                    icon: Icons.bookmark_added_outlined,
+                    icon: Icons.headphones_rounded,
                     color: AppColors.goldAccent,
-                    title: 'الأجزاء',
-                    subtitle: '30 جزءًا',
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                          builder: (_) => const JuzScreen()),
-                    ),
+                    title: 'التلاوات',
+                    subtitle: '${recitations.surahs.where((item) => item.available).length} سورة',
+                    onTap: () => _openSurahs(context),
                   ),
+                  _ExploreTile(icon: Icons.auto_awesome_outlined, color: AppColors.goldAccent,
+                    title: 'المحتوى المختار', subtitle: 'تلاوات وخطب وأدعية',
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SpecialRecitationsScreen()))),
+                  _ExploreTile(icon: Icons.wb_sunny_outlined, color: AppColors.emerald,
+                    title: 'زاد المسلم', subtitle: 'قريبًا', onTap: null),
+                  _ExploreTile(icon: Icons.bookmark_outline, color: AppColors.emerald,
+                    title: 'ختمتي', subtitle: 'متابعة الختمة', onTap: onOpenKhatma),
+                  _ExploreTile(icon: Icons.explore_outlined, color: AppColors.goldAccent,
+                    title: 'اتجاه القبلة', subtitle: 'قريبًا', onTap: null),
                 ]),
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 2,
@@ -116,22 +142,32 @@ class HomeScreen extends StatelessWidget {
                   ),
                 ),
               ),
-              const SliverToBoxAdapter(child: SizedBox(height: 12)),
-              const SliverToBoxAdapter(child: _ComingSoonRow()),
+              SliverToBoxAdapter(child: Card(child: ListTile(
+                leading: const Icon(Icons.library_books_outlined),
+                title: const Text('أجزاء القرآن'),
+                subtitle: const Text('استمع حسب الأجزاء'),
+                trailing: const Icon(Icons.chevron_left_rounded),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const JuzScreen())),
+              ))),
+              if (player.recentHistory.isNotEmpty) ...[
+                const SliverToBoxAdapter(child: SizedBox(height: 18)),
+                const SliverToBoxAdapter(child: _SectionHeader(title: 'استمعت مؤخرًا')),
+                SliverToBoxAdapter(child: Card(child: Column(children: [
+                  for (final entry in player.recentHistory.take(5))
+                    ListTile(
+                      leading: const Icon(Icons.history_rounded),
+                      title: Text(entry.surah.number > 0 ? 'سورة ${entry.surah.displayName}' : entry.surah.displayName),
+                      trailing: const Icon(Icons.play_arrow_rounded),
+                      onTap: () => player.prepareSurah(entry.surah, autoplay: true, initialPosition: entry.position),
+                    ),
+                ]))),
+              ],
+              const SliverToBoxAdapter(child: SizedBox(height: 20)),
             ],
           ),
         ),
       ),
     );
-  }
-
-  static bool _isFriday() => DateTime.now().weekday == DateTime.friday;
-
-  static SurahModel? _findKahf(List<SurahModel> items) {
-    for (final item in items) {
-      if (item.number == 18 && item.available) return item;
-    }
-    return null;
   }
 
   void _openSurahs(BuildContext context, {bool focusSearch = false}) {
@@ -143,13 +179,7 @@ class HomeScreen extends StatelessWidget {
         builder: (_) => SurahsScreen(focusSearch: focusSearch)));
   }
 
-  Future<void> _playSurah(BuildContext context, SurahModel surah) async {
-    await context.read<PlayerProvider>().prepareSurah(surah, autoplay: true);
-    if (!context.mounted) return;
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => PlayerScreen(surah: surah)),
-    );
-  }
+
 }
 
 class _Header extends StatelessWidget {
@@ -328,79 +358,9 @@ class _HeroPatternPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-class _FridayCard extends StatelessWidget {
-  const _FridayCard();
-  @override
-  Widget build(BuildContext context) => const SizedBox.shrink();
-}
-
-class _FridayKahfCard extends StatelessWidget {
-  const _FridayKahfCard({required this.surah, required this.onPlay});
-
-  final SurahModel surah;
-  final VoidCallback onPlay;
-
-  @override
-  Widget build(BuildContext context) => Card(
-        child: InkWell(
-          onTap: onPlay,
-          borderRadius: BorderRadius.circular(22),
-          child: Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 12, 14),
-            child: Row(
-              children: [
-                const TintedIconTile(
-                  icon: Icons.auto_awesome_rounded,
-                  color: AppColors.goldAccent,
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'سورة الكهف',
-                        style:
-                            Theme.of(context).textTheme.titleMedium?.copyWith(
-                                  fontFamily: 'Amiri',
-                                  fontSize: 21,
-                                ),
-                      ),
-                      Text(
-                        'اختصار لتلاوة يوم الجمعة',
-                        style: Theme.of(context)
-                            .textTheme
-                            .bodyMedium
-                            ?.copyWith(fontSize: 13),
-                      ),
-                    ],
-                  ),
-                ),
-                Semantics(
-                  button: true,
-                  label: 'تشغيل سورة الكهف',
-                  child: IconButton.filled(
-                    onPressed: onPlay,
-                    style: IconButton.styleFrom(
-                      minimumSize: const Size(42, 42),
-                      backgroundColor: AppColors.goldAccent,
-                      foregroundColor: const Color(0xFF0F3A2E),
-                    ),
-                    icon: const Icon(Icons.play_arrow_rounded),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-}
-
 class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title, this.action, this.onAction});
+  const _SectionHeader({required this.title});
   final String title;
-  final String? action;
-  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -408,101 +368,7 @@ class _SectionHeader extends StatelessWidget {
           Expanded(
               child:
                   Text(title, style: Theme.of(context).textTheme.titleLarge)),
-          if (action != null && onAction != null)
-            TextButton(onPressed: onAction, child: Text(action!))
         ],
-      );
-}
-
-class _RecentRow extends StatelessWidget {
-  const _RecentRow({required this.items});
-  final List<ListeningHistoryEntry> items;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-        height: 158,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          itemCount: items.length,
-          separatorBuilder: (_, __) => const SizedBox(width: 10),
-          itemBuilder: (context, index) => _RecentCard(entry: items[index]),
-        ),
-      );
-}
-
-class _RecentCard extends StatelessWidget {
-  const _RecentCard({required this.entry});
-  final ListeningHistoryEntry entry;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-        width: 128,
-        child: Card(
-          child: InkWell(
-            borderRadius: BorderRadius.circular(20),
-            onTap: () async {
-              await context.read<PlayerProvider>().prepareSurah(
-                    entry.surah,
-                    autoplay: true,
-                    initialPosition: entry.position,
-                  );
-              if (!context.mounted) return;
-              Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) => PlayerScreen(surah: entry.surah)));
-            },
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Container(
-                    height: 52,
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                          colors: [AppColors.emerald, AppColors.forestGreen]),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: const Icon(Icons.play_arrow_rounded,
-                        color: AppColors.softGold, size: 22),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                      entry.surah.number > 0
-                          ? 'سورة ${entry.surah.displayName}'
-                          : entry.surah.displayName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context)
-                          .textTheme
-                          .titleMedium
-                          ?.copyWith(fontFamily: 'Amiri', fontSize: 18)),
-                  Text(_relativeTime(entry.listenedAt),
-                      style: Theme.of(context)
-                          .textTheme
-                          .bodyMedium
-                          ?.copyWith(fontSize: 12)),
-                  const Spacer(),
-                  Directionality(
-                    textDirection: TextDirection.ltr,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(9),
-                      child: LinearProgressIndicator(
-                        value: entry.surah.durationSeconds > 0
-                            ? (entry.position.inSeconds /
-                                    entry.surah.durationSeconds)
-                                .clamp(0.0, 1.0)
-                            : 0,
-                        minHeight: 3,
-                        color: AppColors.goldAccent,
-                        backgroundColor: Theme.of(context).dividerColor,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
       );
 }
 
@@ -517,7 +383,7 @@ class _ExploreTile extends StatelessWidget {
   final Color color;
   final String title;
   final String subtitle;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => Card(
@@ -584,127 +450,6 @@ class _FavoritesCard extends StatelessWidget {
       );
 }
 
-class _ComingSoonRow extends StatelessWidget {
-  const _ComingSoonRow();
-  @override
-  Widget build(BuildContext context) => Row(
-        children: [
-          Expanded(
-            child: _SoonChip(
-              icon: Icons.star_border_rounded,
-              label: 'مختارة',
-              comingSoon: false,
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const SpecialRecitationsScreen(),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          const Expanded(
-            child: _SoonChip(
-              icon: Icons.person_outline_rounded,
-              label: 'عن الشيخ',
-            ),
-          ),
-        ],
-      );
-}
-
-class _SoonChip extends StatelessWidget {
-  const _SoonChip({
-    required this.icon,
-    required this.label,
-    this.comingSoon = true,
-    this.onTap,
-  });
-  final IconData icon;
-  final String label;
-  final bool comingSoon;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) => Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(18),
-          child: CustomPaint(
-            painter: _DashedRoundedBorder(
-              color: Theme.of(context).dividerColor,
-              radius: 18,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              child: Row(
-                children: [
-                  Icon(icon,
-                      size: 18,
-                      color: Theme.of(context).textTheme.bodyMedium?.color),
-                  const SizedBox(width: 8),
-                  Text(label, style: Theme.of(context).textTheme.bodyMedium),
-                  const Spacer(),
-                  if (comingSoon)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                          color: Theme.of(context).brightness == Brightness.dark
-                              ? AppColors.darkSecondarySurface
-                              : AppColors.lightSecondarySurface,
-                          borderRadius: BorderRadius.circular(99)),
-                      child: const Text('قريبًا',
-                          style: TextStyle(
-                              color: AppColors.goldAccent, fontSize: 11)),
-                    )
-                  else
-                    const Icon(Icons.chevron_left_rounded,
-                        color: AppColors.goldAccent),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-}
-
-class _DashedRoundedBorder extends CustomPainter {
-  const _DashedRoundedBorder({required this.color, required this.radius});
-
-  final Color color;
-  final double radius;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final path = Path()
-      ..addRRect(RRect.fromRectAndRadius(
-        Offset.zero & size,
-        Radius.circular(radius),
-      ));
-    final metric = path.computeMetrics().single;
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = 1
-      ..style = PaintingStyle.stroke;
-    const dash = 4.0;
-    const gap = 3.0;
-    for (var distance = 0.0; distance < metric.length; distance += dash + gap) {
-      canvas.drawPath(
-        metric.extractPath(
-          distance,
-          (distance + dash).clamp(0.0, metric.length).toDouble(),
-        ),
-        paint,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashedRoundedBorder oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.radius != radius;
-}
-
 String _formatDuration(Duration value) {
   final seconds = value.inSeconds.remainder(60).toString().padLeft(2, '0');
   if (value.inHours > 0)
@@ -712,11 +457,3 @@ String _formatDuration(Duration value) {
   return '${value.inMinutes}:$seconds';
 }
 
-String _relativeTime(DateTime value) {
-  if (value.millisecondsSinceEpoch == 0) return 'مؤخرًا';
-  final difference = DateTime.now().difference(value);
-  if (difference.inDays == 0) return 'اليوم';
-  if (difference.inDays == 1) return 'أمس';
-  if (difference.inDays < 7) return 'منذ ${difference.inDays} أيام';
-  return 'منذ أسبوع';
-}

@@ -125,6 +125,28 @@ class PrayerNotificationsService {
         false;
   }
 
+  /// Separate ID from prayer alerts so rescheduling prayers never clears it.
+  Future<void> scheduleKhatmaReminder({required int hour, required int minute}) async {
+    await initialize();
+    final now = tz.TZDateTime.now(tz.local);
+    var when = tz.TZDateTime(tz.local, now.year, now.month, now.day, hour, minute);
+    if (!when.isAfter(now)) when = when.add(const Duration(days: 1));
+    await _plugin.zonedSchedule(
+      id: 42000,
+      title: 'ورد ختمتك',
+      body: 'حان وقت وردك اليوم، جعل الله القرآن نورًا لقلبك.',
+      scheduledDate: when,
+      notificationDetails: const NotificationDetails(iOS: DarwinNotificationDetails(presentAlert: true, presentSound: true)),
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      matchDateTimeComponents: DateTimeComponents.time,
+    );
+  }
+
+  Future<void> cancelKhatmaReminder() async {
+    await initialize();
+    await _plugin.cancel(id: 42000);
+  }
+
   Future<bool> notificationsAreEnabled() async {
     await initialize();
     final ios = _plugin.resolvePlatformSpecificImplementation<

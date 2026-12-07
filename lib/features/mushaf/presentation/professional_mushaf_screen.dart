@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/mushaf_appearance.dart';
 import 'mushaf_appearance_picker.dart';
 import '../data/mushaf_trial_index.dart';
+import '../data/mushaf_catalog.dart';
 import '../data/mushaf_content_bounds.dart';
 import 'mushaf_trial_index_sheet.dart';
 import 'mushaf_audio_controls.dart';
@@ -22,8 +23,12 @@ class ProfessionalMushafScreen extends StatefulWidget {
     this.pageBuilder,
     this.preferencesLoader,
     this.onListen,
+    this.catalog,
+    this.onConfirmRead,
   });
 
+  final MushafCatalog? catalog;
+  final Future<String> Function(int page)? onConfirmRead;
   final VoidCallback? onExit;
   @visibleForTesting
   final Qcf4PageBuilder? pageBuilder;
@@ -44,9 +49,15 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   final ValueNotifier<bool> _zoomed = ValueNotifier(false);
   final ValueNotifier<double> _zoomScale = ValueNotifier(1);
   double _preferredZoom = 1;
+  MushafCatalog get _catalog => widget.catalog ?? trialCatalog;
+  int get _pageCount => _catalog.pages.length;
+  bool get _fullEdition => _pageCount > 4;
+  MushafPageEntry _entry(int page) => _catalog.page(page)!;
   int _page = 1;
   int? _bookmark;
   int? _bookmarkVerse;
+  int? _bookmarkSurah;
+  bool _confirmingRead = false;
   Timer? _saveTimer;
   SharedPreferences? _preferences;
   bool _restoringOffset = false;
@@ -64,7 +75,9 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
 
   // Official PDF ArtBox dimensions with the same 2 pt safety margin as iOS.
   double _pageHeight(int page) => _pageWidth *
-      (page <= 2 ? 303.24 / 216.46 : 489.0 / 297.23);
+      (_fullEdition
+          ? mushafArtBounds[page]!.height / mushafArtBounds[page]!.width
+          : (page <= 2 ? 303.24 / 216.46 : 489.0 / 297.23));
 
   double _contentFitZoom(int page) {
     if (_pageWidth <= 1 || _viewportHeight <= 0) return 1;
@@ -166,15 +179,18 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       final raw = preferences.getString('mushaf_reading_position');
       if (raw != null) position = jsonDecode(raw) as Map<String, dynamic>;
     } catch (_) { position = null; }
-    final saved = ((position?['page'] as num?)?.toInt() ?? preferences.getInt('qcf4_last_page') ?? 1).clamp(1, 4);
+    final saved = ((position?['page'] as num?)?.toInt() ?? preferences.getInt('qcf4_last_page') ?? 1).clamp(1, _pageCount);
     final savedOffset = (position?['landscapeOffsetPerWidth'] as num?)?.toDouble();
     _landscapeOffsetPerWidth = savedOffset;
     _preferredZoom = (preferences.getDouble('mushaf_preferred_zoom') ?? 1).clamp(1, 3);
     if (!mounted) return;
     setState(() {
       if (_pageRevision == revision) _page = saved;
-      _bookmark = preferences.getInt('qcf4_bookmark_page');
+      final savedBookmark = preferences.getInt('qcf4_bookmark_page');
+      _bookmark = savedBookmark != null && savedBookmark >= 1 &&
+          savedBookmark <= _pageCount ? savedBookmark : null;
       _bookmarkVerse = preferences.getInt('qcf4_bookmark_verse');
+      _bookmarkSurah = preferences.getInt('mushaf_bookmark_surah');
       if (!_appearanceChanged) {
         final savedAppearance = preferences.getString(MushafAppearancePreferences.key);
         _appearance = MushafAppearance.values.firstWhere(
@@ -223,7 +239,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     if (_pageWidth > 0) _landscapeOffsetPerWidth = _vertical.offset / _pageWidth;
     final middle = _vertical.offset + _viewportHeight / 2;
     var page = 1;
-    while (page < 4 && middle >= _pageOffset(page + 1)) {
+    while (page < _pageCount && middle >= _pageOffset(page + 1)) {
       page++;
     }
     _changePage(page);
@@ -254,14 +270,42 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     }
   }
 
-  Future<void> _saveBookmark([int? verse]) async {
+  Future<void> _saveBookmark([int? verse, int? surah]) async {
+    final page = _page;
     final preferences = await SharedPreferences.getInstance();
-    await preferences.setInt('qcf4_bookmark_page', _page);
-    if (verse == null) { await preferences.remove('qcf4_bookmark_verse'); }
-    else { await preferences.setInt('qcf4_bookmark_verse', verse); }
+    await preferences.setInt('qcf4_bookmark_page', page);
+    if (verse == null) {
+      await preferences.remove('qcf4_bookmark_verse');
+      await preferences.remove('mushaf_bookmark_surah');
+    } else {
+      await preferences.setInt('qcf4_bookmark_verse', verse);
+      await preferences.setInt('mushaf_bookmark_surah', surah ?? _entry(page).ranges.first.surah);
+    }
     if (mounted) {
-      setState(() { _bookmark = _page; _bookmarkVerse = verse; });
+      setState(() { _bookmark = page; _bookmarkVerse = verse; _bookmarkSurah = surah; });
       _bookmarkNotice('تم حفظ العلامة');
+    }
+  }
+
+  String _bookmarkName(int page) {
+    final ranges = _entry(page).ranges;
+    for (final range in ranges) {
+      if (range.surah == _bookmarkSurah) return range.name;
+    }
+    return ranges.first.name;
+  }
+
+  Future<void> _confirmRead() async {
+    if (_confirmingRead || widget.onConfirmRead == null) return;
+    final page = _page;
+    setState(() => _confirmingRead = true);
+    try {
+      final message = await widget.onConfirmRead!(page);
+      if (mounted) _bookmarkNotice(message);
+    } catch (_) {
+      if (mounted) _bookmarkNotice('تعذر حفظ تقدم الختمة، حاول مرة أخرى.');
+    } finally {
+      if (mounted) setState(() => _confirmingRead = false);
     }
   }
 
@@ -275,22 +319,29 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('qcf4_bookmark_page');
     await prefs.remove('qcf4_bookmark_verse');
+    await prefs.remove('mushaf_bookmark_surah');
     if (!mounted) return;
-    setState(() { _bookmark = null; _bookmarkVerse = null; });
+    setState(() { _bookmark = null; _bookmarkVerse = null; _bookmarkSurah = null; });
     _bookmarkNotice('تم حذف العلامة');
   }
 
   Future<void> _chooseBookmarkVerse() async {
-    final page = trialPages[_page - 1];
-    final verse = await showModalBottomSheet<int>(context: context, showDragHandle: true,
+    final current = _page;
+    final ranges = _entry(current).ranges;
+    final selection = await showModalBottomSheet<(int, int)>(context: context, showDragHandle: true,
       builder: (context) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text('حفظ موضع القراءة · سورة ${page.surah}', style: Theme.of(context).textTheme.titleLarge),
+        Text('حفظ موضع القراءة · سورة ${ranges.first.name}', style: Theme.of(context).textTheme.titleLarge),
         Flexible(child: ListView(shrinkWrap: true, children: [
-          for (var n = page.firstVerse; n <= page.lastVerse; n++)
-            ListTile(title: Text('الآية $n'), onTap: () => Navigator.pop(context, n)),
+          for (final range in ranges) ...[
+            if (ranges.length > 1) ListTile(title: Text('سورة ${range.name}')),
+            for (var n = range.firstVerse; n <= range.lastVerse; n++)
+              ListTile(title: Text('الآية $n'), onTap: () => Navigator.pop(context, (range.surah, n))),
+          ],
         ])),
       ])));
-    if (verse != null && mounted) await _saveBookmark(verse);
+    if (selection != null && mounted && _page == current) {
+      await _saveBookmark(selection.$2, selection.$1);
+    }
   }
 
   void _toggleZoom(int page) {
@@ -447,7 +498,10 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                   return ListView.builder(
                     key: const ValueKey('qcf4-landscape'),
                     controller: _vertical,
-                    itemCount: 4,
+                    itemExtentBuilder: _fullEdition
+                        ? (index, dimensions) => _pageHeight(index + 1)
+                        : null,
+                    itemCount: _pageCount,
                     scrollCacheExtent: ScrollCacheExtent.pixels(box.maxHeight),
                     padding: EdgeInsets.zero,
                     itemBuilder: (context, index) => GestureDetector(
@@ -494,14 +548,16 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                     controller: _pages,
                     allowImplicitScrolling: true,
                     reverse: false,
-                    itemCount: 4,
+                    itemCount: _pageCount,
                     physics: zoomed
                         ? const NeverScrollableScrollPhysics()
                         : const PageScrollPhysics(),
                     onPageChanged: (index) => _changePage(index + 1),
-                    itemBuilder: (context, index) => _KeepReadingPageAlive(
-                      child: _portraitPage(index + 1, zoomed),
-                    ),
+                    itemBuilder: (context, index) => _fullEdition
+                        ? _portraitPage(index + 1, zoomed)
+                        : _KeepReadingPageAlive(
+                            child: _portraitPage(index + 1, zoomed),
+                          ),
                   ),
                 );
               })),
@@ -511,8 +567,8 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                   child: IgnorePointer(child: SizedBox(height: 24, child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('الجزء ١', style: TextStyle(color: foreground, fontSize: 12)),
-                      Text('${trialPages[_page - 1].surah} · صفحة $_page',
+                      Text(_fullEdition ? 'الجزء ${_entry(_page).juz}' : 'الجزء ١', style: TextStyle(color: foreground, fontSize: 12)),
+                      Text('${_entry(_page).ranges.first.name} · صفحة $_page',
                           style: TextStyle(color: foreground, fontSize: 12)),
                     ],
                   ))),
@@ -539,14 +595,29 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                       tooltip: 'رجوع',
                     ),
                     Expanded(
-                      child: Text('${_page == 1 ? 'الفاتحة' : 'البقرة'} · صفحة $_page',
+                      child: Text('${_entry(_page).ranges.first.name} · صفحة $_page',
                           textAlign: TextAlign.center),
                     ),
                     IconButton(
                       tooltip: 'استمع للسورة',
                       icon: const MushafAudioIcon(),
                       onPressed: widget.onListen == null ? null : () async {
-                        final error = await widget.onListen!(_page == 1 ? 1 : 2);
+                        final ranges = _entry(_page).ranges;
+                        final number = ranges.length == 1 ? ranges.first.surah :
+                            await showModalBottomSheet<int>(
+                              context: context,
+                              showDragHandle: true,
+                              builder: (context) => SafeArea(child: ListView(
+                                shrinkWrap: true,
+                                children: [
+                                  for (final range in ranges)
+                                    ListTile(title: Text('سورة ${range.name}'),
+                                      onTap: () => Navigator.pop(context, range.surah)),
+                                ],
+                              )),
+                            );
+                        if (!mounted || number == null) return;
+                        final error = await widget.onListen!(number);
                         if (mounted && error != null) {
                           ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
                         }
@@ -555,7 +626,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                     IconButton(
                       tooltip: 'الفهرس', icon: const Icon(Icons.list_alt),
                       onPressed: () async {
-                        final page = await showTrialIndex(context);
+                        final page = await showTrialIndex(context, catalog: _catalog);
                         if (page != null && mounted) { _changePage(page); _jumpTo(page); }
                       },
                     ),
@@ -577,7 +648,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                       },
                       itemBuilder: (context) => [
                         if (_bookmark != null)
-                          PopupMenuItem(enabled: false, child: Text('سورة ${trialPages[_bookmark! - 1].surah} · صفحة $_bookmark${_bookmarkVerse == null ? '' : ' · الآية $_bookmarkVerse'}')),
+                          PopupMenuItem(enabled: false, child: Text('سورة ${_bookmarkName(_bookmark!)} · صفحة $_bookmark${_bookmarkVerse == null ? '' : ' · الآية $_bookmarkVerse'}')),
                         if (_bookmark != null)
                           const PopupMenuItem(value: 'open', child: Row(children: [Icon(Icons.bookmark_added_outlined), SizedBox(width: 8), Expanded(child: Text('الانتقال للعلامة'))])),
                         const PopupMenuItem(value: 'save', child: Row(children: [Icon(Icons.bookmark_add_outlined), SizedBox(width: 8), Expanded(child: Text('حفظ علامة الصفحة'))])),
@@ -597,6 +668,13 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                       icon: const Icon(Icons.palette_outlined),
                     ),
                   ]),
+                    if (widget.onConfirmRead != null)
+                      TextButton.icon(
+                        style: TextButton.styleFrom(foregroundColor: foreground),
+                        onPressed: _confirmingRead ? null : _confirmRead,
+                        icon: const Icon(Icons.check_circle_outline),
+                        label: Text('أتممت قراءة صفحة $_page'),
+                      ),
                     ValueListenableBuilder<double>(
                       valueListenable: _zoomScale,
                       builder: (context, scale, _) => LayoutBuilder(
