@@ -52,6 +52,8 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   double? _landscapeOffsetPerWidth;
   double _pageWidth = 1;
   double _viewportHeight = 0;
+  double _toolbarHeight = 0;
+  final GlobalKey _toolbarKey = GlobalKey();
   bool _showControls = false;
   MushafAppearance _appearance = MushafAppearance.system;
   bool _appearanceChanged = false;
@@ -256,24 +258,39 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     if (controller.value.getMaxScaleOnAxis() > 1.01) {
       controller.value = Matrix4.identity();
     } else {
-      controller.value = Matrix4.identity()
-        ..translateByDouble(-_doubleTap.dx, -_doubleTap.dy, 0, 1)
-        ..scaleByDouble(2, 2, 1, 1);
+      _applyZoom(2, focus: _doubleTap);
     }
     _savePreferredZoom();
   }
 
-  void _applyZoom(double scale) {
-    final size = MediaQuery.sizeOf(context);
+  void _applyZoom(double scale, {Offset? focus}) {
     final bounded = scale.clamp(1.0, 3.0);
+    if (bounded == 1) {
+      _transform(_page).value = Matrix4.identity();
+      return;
+    }
     final focusY = _orientation == Orientation.landscape && _vertical.hasClients
         ? (_vertical.offset - _pageOffset(_page) + _viewportHeight / 2)
             .clamp(0.0, _pageHeight(_page))
-        : size.height / 2;
+        : _viewportHeight / 2;
+    final viewportPoint = focus ?? Offset(_pageWidth / 2, focusY);
+    final scenePoint = _transform(_page).toScene(viewportPoint);
+    final height = _orientation == Orientation.landscape ? _pageHeight(_page) : _viewportHeight;
+    final x = (viewportPoint.dx - scenePoint.dx * bounded).clamp(_pageWidth * (1 - bounded), 0.0);
+    final y = (viewportPoint.dy - scenePoint.dy * bounded).clamp(height * (1 - bounded), 0.0);
     _transform(_page).value = Matrix4.identity()
-      ..translateByDouble((1 - bounded) * size.width / 2,
-          (1 - bounded) * focusY, 0, 1)
+      ..translateByDouble(x, y, 0, 1)
       ..scaleByDouble(bounded, bounded, 1, 1);
+  }
+
+  void _measureToolbar() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_showControls) return;
+      final height = _toolbarKey.currentContext?.size?.height;
+      if (height != null && (height - _toolbarHeight).abs() > 0.5) {
+        setState(() => _toolbarHeight = height);
+      }
+    });
   }
 
   Future<void> _savePreferredZoom() async {
@@ -336,6 +353,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     final dark = palette != null;
     final paper = palette?.background ?? const Color(0xfff2ede1);
     final foreground = palette?.ink ?? const Color(0xff102a20);
+    if (_showControls) _measureToolbar();
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Scaffold(
@@ -343,7 +361,11 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       body: SafeArea(
         child: Stack(
           children: [
-            Positioned.fill(child: LayoutBuilder(builder: (context, box) {
+            AnimatedPositioned(
+              duration: const Duration(milliseconds: 180),
+              top: landscape || !_showControls ? 0 : _toolbarHeight,
+              bottom: 0, left: 0, right: 0,
+              child: LayoutBuilder(builder: (context, box) {
                 _pageWidth = box.maxWidth;
                 _viewportHeight = box.maxHeight;
                 if (landscape) {
@@ -413,10 +435,12 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                 top: 0,
                 start: 0,
                 end: 0,
-                child: AnimatedSwitcher(
+                child: NotificationListener<SizeChangedLayoutNotification>(
+                  onNotification: (_) { _measureToolbar(); return false; },
+                  child: SizeChangedLayoutNotifier(child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 180),
                   child: !_showControls ? const SizedBox.shrink() : Material(
-                  key: const ValueKey('reading-controls'),
+                  key: _toolbarKey,
                   color: resolved == MushafAppearance.emerald ? const Color(0xff174a3a) : (palette?.background ?? const Color(0xffe9dfca)),
                   child: IconTheme.merge(
                     data: IconThemeData(color: foreground),
@@ -507,6 +531,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                       ),
                     ),
                   ]))),
+                )),
                 ),
                 ),
               ),

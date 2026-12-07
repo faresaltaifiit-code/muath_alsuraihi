@@ -132,7 +132,9 @@ void main() {
       expect(rect.left, greaterThanOrEqualTo(0));
       expect(rect.right, lessThanOrEqualTo(320));
     }
-    expect(tester.getRect(find.text('page 1')), pageBefore);
+    expect(tester.getRect(find.text('page 1')).top, greaterThan(pageBefore.top));
+    expect(tester.getTopLeft(find.byType(InteractiveViewer).first).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(find.text('الحجم الأصلي')).dy));
     await tester.tap(find.byTooltip('تكبير'));
     await tester.pumpAndSettle();
     final zoom = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer).first).transformationController!.value.getMaxScaleOnAxis();

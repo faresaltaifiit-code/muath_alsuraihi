@@ -45,16 +45,7 @@ private final class VectorPage: NSObject, FlutterPlatformView {
         result(view?.setAppearance(appearance) ?? false)
         return
       }
-      guard call.method == "setScale" else {
-        result(FlutterMethodNotImplemented)
-        return
-      }
-      guard let scale = call.arguments as? NSNumber, scale.doubleValue.isFinite else {
-        result(FlutterError(code: "invalid_scale", message: "Scale must be a finite number", details: nil))
-        return
-      }
-      view?.scheduleScale(CGFloat(scale.doubleValue))
-      result(nil)
+      result(FlutterMethodNotImplemented)
     }
   }
   func view() -> UIView { pageView }
@@ -69,7 +60,6 @@ private final class PDFDrawingView: UIView {
   private var document: CGPDFDocument?
   private var showingAppearance = "daytime"
   private let drawingLock = NSLock()
-  private var pendingScale: DispatchWorkItem?
   init(frame: CGRect, assetKey: String, deltaKeys: [String: String]) {
     let sourceURL = Bundle.main.url(forResource: assetKey, withExtension: nil)
     originalURL = sourceURL
@@ -107,20 +97,6 @@ private final class PDFDrawingView: UIView {
     setNeedsDisplay()
     return appearance == "daytime" || transformed != nil
   }
-  func scheduleScale(_ scale: CGFloat) {
-    pendingScale?.cancel()
-    let bounded = min(max(scale, 1), 3)
-    let work = DispatchWorkItem { [weak self] in
-      guard let self = self else { return }
-      let target = (self.window?.screen.scale ?? UIScreen.main.scale) * bounded
-      guard abs(self.contentScaleFactor - target) > 0.01 else { return }
-      self.contentScaleFactor = target
-      self.setNeedsDisplay()
-    }
-    pendingScale = work
-    DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(180), execute: work)
-  }
-  deinit { pendingScale?.cancel() }
   override func draw(_ rect: CGRect) {
     guard let context = UIGraphicsGetCurrentContext() else { return }
     drawingLock.lock()

@@ -20,22 +20,15 @@ class MushafVectorView extends StatefulWidget {
 
 class _MushafVectorViewState extends State<MushafVectorView> {
   MethodChannel? _channel;
-  double? _lastScale;
 
   @override
   void initState() {
     super.initState();
-    widget.transformation?.addListener(_notifyScale);
   }
 
   @override
   void didUpdateWidget(covariant MushafVectorView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.transformation != widget.transformation) {
-      oldWidget.transformation?.removeListener(_notifyScale);
-      widget.transformation?.addListener(_notifyScale);
-      _notifyScale();
-    }
     if (oldWidget.appearance != widget.appearance) _notifyAppearance();
   }
 
@@ -49,21 +42,8 @@ class _MushafVectorViewState extends State<MushafVectorView> {
     }));
   }
 
-  void _notifyScale() {
-    final channel = _channel;
-    if (channel == null) return;
-    final scale = widget.transformation?.value.getMaxScaleOnAxis() ?? 1.0;
-    if (_lastScale != null && (scale - _lastScale!).abs() < 0.01) return;
-    _lastScale = scale;
-    unawaited(channel.invokeMethod<void>('setScale', scale).catchError((Object error) {
-      debugPrint('Mushaf vector redraw failed: $error');
-      _lastScale = null;
-    }));
-  }
-
   @override
   void dispose() {
-    widget.transformation?.removeListener(_notifyScale);
     _channel = null;
     super.dispose();
   }
@@ -81,8 +61,6 @@ class _MushafVectorViewState extends State<MushafVectorView> {
       onPlatformViewCreated: (id) {
         if (!mounted) return;
         _channel = MethodChannel('mushaf_vector_view/page/$id');
-        _lastScale = null;
-        _notifyScale();
         _notifyAppearance();
       },
     );

@@ -144,13 +144,19 @@ void main() {
     expect(find.byTooltip('العلامة المرجعية'), findsNothing);
   });
 
-  testWidgets('single tap shows overlay without moving the page', (tester) async {
+  testWidgets('portrait reading area fits below visible tools and expands when hidden', (tester) async {
     await mount(tester);
     final before = tester.getTopLeft(find.text('mock page 1'));
     await tester.tapAt(const Offset(195, 400));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     expect(find.byTooltip('العلامة المرجعية'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('mock page 1')).dy, greaterThan(before.dy));
+    expect(tester.getTopLeft(find.byKey(const ValueKey('reading-page-1'))).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(find.text('الحجم الأصلي')).dy));
+    await tester.tapAt(const Offset(195, 500));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.text('mock page 1')), before);
   });
 
@@ -178,6 +184,49 @@ void main() {
     await tester.tap(find.text('الحجم الأصلي'));
     await tester.pumpAndSettle();
     expect(find.text('100٪'), findsOneWidget);
+  });
+
+  testWidgets('zoom buttons preserve viewport focal point and reset to identity', (tester) async {
+    await mount(tester);
+    await tester.tapAt(const Offset(195, 400));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    final finder = find.byType(InteractiveViewer).first;
+    final viewer = tester.widget<InteractiveViewer>(finder);
+    final controller = viewer.transformationController!;
+    final size = tester.getSize(finder);
+    final center = Offset(size.width / 2, size.height / 2);
+    final before = controller.toScene(center);
+    await tester.tap(find.byTooltip('تكبير'));
+    await tester.pumpAndSettle();
+    final after = controller.toScene(center);
+    expect(after.dx, closeTo(before.dx, 0.01));
+    expect(after.dy, closeTo(before.dy, 0.01));
+    await tester.tap(find.text('الحجم الأصلي'));
+    await tester.pumpAndSettle();
+    expect(controller.value, Matrix4.identity());
+  });
+
+  testWidgets('pinch zoom and pan remain bounded within the reading viewport', (tester) async {
+    await mount(tester);
+    final viewerFinder = find.byType(InteractiveViewer).first;
+    final controller = tester.widget<InteractiveViewer>(viewerFinder).transformationController!;
+    final left = await tester.startGesture(const Offset(140, 400), pointer: 1);
+    final right = await tester.startGesture(const Offset(250, 400), pointer: 2);
+    await left.moveTo(const Offset(80, 400));
+    await right.moveTo(const Offset(310, 400));
+    await tester.pump();
+    await left.up();
+    await right.up();
+    await tester.pumpAndSettle();
+    expect(controller.value.getMaxScaleOnAxis(), greaterThan(1));
+    await tester.dragFrom(const Offset(195, 400), const Offset(-150, -150));
+    await tester.pumpAndSettle();
+    final scale = controller.value.getMaxScaleOnAxis();
+    final translation = controller.value.getTranslation();
+    final size = tester.getSize(viewerFinder);
+    expect(translation.x, inInclusiveRange(size.width * (1 - scale) - 1, 1));
+    expect(translation.y, inInclusiveRange(size.height * (1 - scale) - 1, 1));
   });
 
   testWidgets('landscape taps toggle controls over a non-hit-testable page and preserve scrolling', (tester) async {
