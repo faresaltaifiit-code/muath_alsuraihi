@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muath_alsuraihi/features/mushaf/presentation/professional_mushaf_screen.dart';
+import 'package:muath_alsuraihi/features/mushaf/data/mushaf_content_bounds.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -139,7 +141,7 @@ void main() {
     await tester.tapAt(const Offset(195, 400));
     await tester.pumpAndSettle();
     final viewer = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer).first);
-    expect(viewer.transformationController!.value.getMaxScaleOnAxis(), closeTo(2, .01));
+    expect(viewer.transformationController!.value.getMaxScaleOnAxis(), closeTo(viewer.maxScale, .01));
     expect(tester.widget<PageView>(find.byType(PageView)).physics, isA<NeverScrollableScrollPhysics>());
     expect(find.byTooltip('العلامة المرجعية'), findsNothing);
   });
@@ -167,12 +169,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('تكبير'));
     await tester.pumpAndSettle();
-    expect(find.text('125٪'), findsOneWidget);
-    expect((await SharedPreferences.getInstance()).getDouble('mushaf_preferred_zoom'), 1.25);
+    final savedZoom = (await SharedPreferences.getInstance()).getDouble('mushaf_preferred_zoom')!;
+    expect(savedZoom, greaterThan(1));
+    expect(find.text('${(savedZoom * 100).round()}٪'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await mount(tester);
     final restored = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer).first);
-    expect(restored.transformationController!.value.getMaxScaleOnAxis(), closeTo(1.25, .01));
+    expect(restored.transformationController!.value.getMaxScaleOnAxis(), closeTo(savedZoom, .01));
     await tester.tapAt(const Offset(195, 400));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
@@ -228,6 +231,32 @@ void main() {
     expect(translation.x, inInclusiveRange(size.width * (1 - scale) - 1, 1));
     expect(translation.y, inInclusiveRange(size.height * (1 - scale) - 1, 1));
   });
+
+  for (var page = 1; page <= 4; page++) {
+    testWidgets('page $page fits verified content width without horizontal clipping', (tester) async {
+      SharedPreferences.setMockInitialValues({'qcf4_last_page': page});
+      await mount(tester);
+      await tester.tapAt(const Offset(195, 400));
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.tapAt(const Offset(195, 400));
+      await tester.pumpAndSettle();
+      final finder = find.byType(InteractiveViewer).first;
+      final viewer = tester.widget<InteractiveViewer>(finder);
+      final size = tester.getSize(finder);
+      final art = mushafArtBounds[page]!;
+      final content = mushafContentBounds[page]!;
+      final base = math.min(size.width / art.width, size.height / art.height);
+      final matrix = viewer.transformationController!.value;
+      final scale = matrix.getMaxScaleOnAxis();
+      final left = (size.width - art.width * base) / 2 + (content.left - art.left) * base;
+      final visibleLeft = left * scale + matrix.getTranslation().x;
+      final visibleRight = visibleLeft + content.width * base * scale;
+      expect(scale, closeTo(viewer.maxScale, 0.01));
+      expect(visibleLeft, greaterThanOrEqualTo(-0.1));
+      expect(visibleRight, lessThanOrEqualTo(size.width + 0.1));
+      expect(visibleRight - visibleLeft, closeTo(size.width - 2, 0.2));
+    });
+  }
 
   testWidgets('landscape taps toggle controls over a non-hit-testable page and preserve scrolling', (tester) async {
     tester.view.physicalSize = const Size(844, 390);

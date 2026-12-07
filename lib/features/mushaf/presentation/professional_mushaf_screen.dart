@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/mushaf_appearance.dart';
 import 'mushaf_appearance_picker.dart';
 import '../data/mushaf_trial_index.dart';
+import '../data/mushaf_content_bounds.dart';
 import 'mushaf_trial_index_sheet.dart';
 import 'mushaf_audio_controls.dart';
 import '../../../core/constants/app_colors.dart';
@@ -64,6 +66,38 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   // Official PDF ArtBox dimensions with the same 2 pt safety margin as iOS.
   double _pageHeight(int page) => _pageWidth *
       (page <= 2 ? 303.24 / 216.46 : 489.0 / 297.23);
+
+  double _contentFitZoom(int page) {
+    final art = mushafArtBounds[page]!;
+    final content = mushafContentBounds[page]!;
+    if (_pageWidth <= 1 || _viewportHeight <= 0) return 1;
+    final fit = math.min(_pageWidth / art.width, _viewportHeight / art.height);
+    // Reserve one logical pixel at each edge for rounding and antialiasing.
+    return (math.max(1.0, _pageWidth - 2) / (content.width * fit)).clamp(1.0, 3.0);
+  }
+
+  double _contentAwareX(int page, double zoom, double x) {
+    final art = mushafArtBounds[page]!;
+    final content = mushafContentBounds[page]!;
+    final fit = math.min(_pageWidth / art.width, _viewportHeight / art.height);
+    final left = (_pageWidth - art.width * fit) / 2 + (content.left - art.left) * fit;
+    final right = left + content.width * fit;
+    final minX = math.max(_pageWidth * (1 - zoom), -left * zoom);
+    final maxX = math.min(0.0, _pageWidth - right * zoom);
+    return minX <= maxX ? x.clamp(minX, maxX) : x;
+  }
+
+  void _keepLinesVisible(int page) {
+    if (_orientation != Orientation.portrait) return;
+    final controller = _transform(page);
+    final matrix = controller.value;
+    final scale = matrix.getMaxScaleOnAxis();
+    final position = matrix.getTranslation();
+    final x = _contentAwareX(page, scale, position.x);
+    if ((x - position.x).abs() > 0.01) {
+      controller.value = matrix.clone()..setTranslationRaw(x, position.y, position.z);
+    }
+  }
 
   double _pageOffset(int page) {
     var offset = 0.0;
@@ -264,7 +298,8 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   }
 
   void _applyZoom(double scale, {Offset? focus}) {
-    final bounded = scale.clamp(1.0, 3.0);
+    final maxZoom = _orientation == Orientation.landscape ? 3.0 : _contentFitZoom(_page);
+    final bounded = scale.clamp(1.0, maxZoom);
     if (bounded == 1) {
       _transform(_page).value = Matrix4.identity();
       return;
@@ -276,7 +311,8 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     final viewportPoint = focus ?? Offset(_pageWidth / 2, focusY);
     final scenePoint = _transform(_page).toScene(viewportPoint);
     final height = _orientation == Orientation.landscape ? _pageHeight(_page) : _viewportHeight;
-    final x = (viewportPoint.dx - scenePoint.dx * bounded).clamp(_pageWidth * (1 - bounded), 0.0);
+    var x = (viewportPoint.dx - scenePoint.dx * bounded).clamp(_pageWidth * (1 - bounded), 0.0);
+    if (_orientation != Orientation.landscape) x = _contentAwareX(_page, bounded, x);
     final y = (viewportPoint.dy - scenePoint.dy * bounded).clamp(height * (1 - bounded), 0.0);
     _transform(_page).value = Matrix4.identity()
       ..translateByDouble(x, y, 0, 1)
@@ -300,7 +336,8 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   }
 
   void _adjustZoom(double delta) {
-    _applyZoom((_zoomScale.value + delta).clamp(1, 3));
+    final step = _orientation == Orientation.landscape ? delta : delta * (_contentFitZoom(_page) - 1);
+    _applyZoom((_zoomScale.value + step).clamp(1, 3));
     _savePreferredZoom();
   }
 
@@ -337,8 +374,9 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         child: InteractiveViewer(
           transformationController: _transform(page),
           minScale: 1,
-          maxScale: 3,
+          maxScale: _contentFitZoom(page),
           panEnabled: zoomed,
+          onInteractionUpdate: (_) => _keepLinesVisible(page),
           onInteractionEnd: (_) => _savePreferredZoom(),
           child: SizedBox.expand(child: _pageContent(context, page)),
         ),
@@ -366,8 +404,21 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
               top: landscape || !_showControls ? 0 : _toolbarHeight,
               bottom: 0, left: 0, right: 0,
               child: LayoutBuilder(builder: (context, box) {
+                final resized = (_pageWidth - box.maxWidth).abs() > 0.5 ||
+                    (_viewportHeight - box.maxHeight).abs() > 0.5;
                 _pageWidth = box.maxWidth;
                 _viewportHeight = box.maxHeight;
+                if (resized && !landscape && _transforms.containsKey(_page)) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (!mounted || _orientation != Orientation.portrait) return;
+                    final scale = _transform(_page).value.getMaxScaleOnAxis();
+                    if (scale > _contentFitZoom(_page) + 0.001) {
+                      _applyZoom(_contentFitZoom(_page));
+                    } else {
+                      _keepLinesVisible(_page);
+                    }
+                  });
+                }
                 if (landscape) {
                   return ListView.builder(
                     key: const ValueKey('qcf4-landscape'),

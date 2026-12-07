@@ -52,8 +52,12 @@ private final class VectorPage: NSObject, FlutterPlatformView {
   deinit { channel.setMethodCallHandler(nil) }
 }
 
+private final class InstantMushafTiledLayer: CATiledLayer {
+  override class func fadeDuration() -> CFTimeInterval { 0 }
+}
+
 private final class PDFDrawingView: UIView {
-  override class var layerClass: AnyClass { CATiledLayer.self }
+  override class var layerClass: AnyClass { InstantMushafTiledLayer.self }
   private let originalURL: URL?
   private let deltaURLs: [String: URL]
   private let pageID: String
