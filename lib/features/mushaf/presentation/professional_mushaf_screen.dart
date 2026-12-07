@@ -312,10 +312,10 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     if (_orientation != Orientation.landscape) {
       final geometry = _geometry(_page);
       y = geometry.constrainPageY(bounded, y);
-      if (geometry.renderedContent.height * bounded <= _viewportHeight) {
+      {
         final range = geometry.contentFitZoom - 1;
         final progress = range <= 0 ? 0.0 : ((bounded - 1) / range).clamp(0.0, 1.0);
-        y = geometry.constrainPageY(bounded, y + (geometry.centerContentY(bounded) - y) * progress);
+        y = geometry.constrainPageY(bounded, y + (geometry.preferredContentY(bounded) - y) * progress);
       }
     }
     _transform(_page).value = Matrix4.identity()

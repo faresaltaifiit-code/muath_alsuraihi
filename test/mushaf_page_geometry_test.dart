@@ -14,6 +14,12 @@ void main() {
         expect(content.top, closeTo(art.top + (geometry.art.bottom - geometry.content.bottom) * geometry.fit, 0.001));
         final zoom = geometry.contentFitZoom;
         expect(content.width * zoom, lessThanOrEqualTo(size.width));
+        final preferred = geometry.preferredContentY(zoom);
+        if (content.height * zoom > size.height) {
+          expect(content.top * zoom + preferred, closeTo(0, 0.01));
+        } else {
+          expect((content.center.dy * zoom + preferred - size.height / 2).abs(), lessThanOrEqualTo(size.height / 2));
+        }
         // At the two horizontal pan limits both original page edges remain reachable.
         expect(art.left * zoom, greaterThanOrEqualTo(-0.01));
         expect(art.right * zoom + size.width * (1 - zoom), lessThanOrEqualTo(size.width + 0.01));

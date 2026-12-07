@@ -70,7 +70,7 @@ jobs:
           ruby tooling/ios/add_prayer_widget.rb
           rm -rf ios/Runner/Assets.xcassets/AppIcon.appiconset
           cp -R tooling/ios/AppIcon.appiconset ios/Runner/Assets.xcassets/AppIcon.appiconset
-          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName تلاوات معاذ السريحي" ios/Runner/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName معاذ السريحي" ios/Runner/Info.plist
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" ios/Runner/Info.plist || true
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes: string audio" ios/Runner/Info.plist || true
           LOCATION_USAGE="$(printf '%s' '2LPZhtiz2KrYrtiv2YUg2YXZiNmC2LnZgyDYo9ir2YbYp9ihINin2LPYqtiu2K/Yp9mFINin2YTYqti32KjZitmCINmE2K3Ys9in2Kgg2YXZiNin2YLZitiqINin2YTYtdmE2KfYqSDZgdmKINmF2K/ZitmG2KrZgy4=' | base64 -D)"
@@ -78,7 +78,7 @@ jobs:
 
       - name: Apply localized iOS display text
         run: |
-          DISPLAY_NAME="$(printf '%s' '2KrZhNin2YjYp9iqINin2YTZgtin2LHYpiDZhdi52KfYsCDYp9mE2LPYsdmK2K3Zig==' | base64 -D)"
+          DISPLAY_NAME='معاذ السريحي'
           LOCATION_USAGE="$(printf '%s' '2YbYs9iq2K7Yr9mFINmF2YjZgti52YMg2KPYq9mG2KfYoSDYp9iz2KrYrtiv2KfZhSDYp9mE2KrYt9io2YrZgiDZhNit2LPYp9ioINmF2YjYp9mC2YrYqiDYp9mE2LXZhNin2Kkg2YHZiiDZhdiv2YrZhtiq2YMu' | base64 -D)"
           /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName $DISPLAY_NAME" ios/Runner/Info.plist
           /usr/libexec/PlistBuddy -c "Set :NSLocationWhenInUseUsageDescription $LOCATION_USAGE" ios/Runner/Info.plist

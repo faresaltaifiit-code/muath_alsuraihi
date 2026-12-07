@@ -57,4 +57,9 @@ class MushafPageGeometry {
 
   double centerContentY(double zoom) =>
       constrainPageY(zoom, viewport.height / 2 - renderedContent.center.dy * zoom);
+
+  /// Start at the first line if the content is taller than the viewport.
+  double preferredContentY(double zoom) => renderedContent.height * zoom > viewport.height
+      ? constrainPageY(zoom, -renderedContent.top * zoom)
+      : centerContentY(zoom);
 }
