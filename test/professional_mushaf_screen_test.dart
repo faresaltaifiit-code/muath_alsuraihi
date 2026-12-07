@@ -162,6 +162,25 @@ void main() {
     expect(tester.getTopLeft(find.text('mock page 1')), before);
   });
 
+  testWidgets('hidden tools expand reading without changing saved zoom or disabling paging', (tester) async {
+    await mount(tester);
+    AnimatedScale readingScale() => tester.widget<AnimatedScale>(find.byType(AnimatedScale).first);
+    expect(readingScale().scale, greaterThan(1));
+    expect(tester.widget<PageView>(find.byType(PageView)).physics, isA<PageScrollPhysics>());
+    await tester.tapAt(const Offset(195, 400));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(readingScale().scale, 1);
+    await tester.tapAt(const Offset(195, 500));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(readingScale().scale, greaterThan(1));
+    expect((await SharedPreferences.getInstance()).getDouble('mushaf_preferred_zoom'), isNull);
+    await tester.dragFrom(const Offset(60, 400), const Offset(280, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('mock page 2'), findsOneWidget);
+  });
+
   testWidgets('zoom controls update scale and persist the preferred size', (tester) async {
     await mount(tester);
     await tester.tapAt(const Offset(195, 400));

@@ -333,6 +333,10 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     });
   }
 
+  void _toggleControls() {
+    setState(() => _showControls = !_showControls);
+  }
+
   Future<void> _savePreferredZoom() async {
     _preferredZoom = _transform(_page).value.getMaxScaleOnAxis().clamp(1, 3);
     final preferences = await SharedPreferences.getInstance();
@@ -372,7 +376,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       );
 
   Widget _portraitPage(int page, bool zoomed) => GestureDetector(
-        onTap: () => setState(() => _showControls = !_showControls),
+        onTap: _toggleControls,
         onDoubleTapDown: (details) => _doubleTap = details.localPosition,
         onDoubleTap: () => _toggleZoom(page),
         child: InteractiveViewer(
@@ -383,7 +387,11 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
           onInteractionUpdate: (details) => _keepLinesVisible(page,
               scaling: details.pointerCount > 1, panning: details.pointerCount == 1),
           onInteractionEnd: (_) => _savePreferredZoom(),
-          child: SizedBox.expand(child: _pageContent(context, page)),
+          child: SizedBox.expand(child: AnimatedScale(
+            duration: const Duration(milliseconds: 180),
+            scale: _showControls || zoomed ? 1 : _contentFitZoom(page),
+            child: _pageContent(context, page),
+          )),
         ),
       );
 
@@ -404,8 +412,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       body: SafeArea(
         child: Stack(
           children: [
-            AnimatedPositioned(
-              duration: const Duration(milliseconds: 180),
+            Positioned(
               top: landscape || !_showControls ? 0 : _toolbarHeight,
               bottom: 0, left: 0, right: 0,
               child: LayoutBuilder(builder: (context, box) {
@@ -444,8 +451,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                         matrix.setTranslationRaw(x, position.y, 0);
                         controller.value = matrix;
                       },
-                      onTap: () =>
-                          setState(() => _showControls = !_showControls),
+                      onTap: _toggleControls,
                       child: SizedBox(
                         width: box.maxWidth,
                         height: _pageHeight(index + 1),
