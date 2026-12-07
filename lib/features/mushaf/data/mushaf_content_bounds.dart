@@ -40,6 +40,15 @@ class MushafPageGeometry {
   double get contentFitZoom =>
       (math.max(1.0, viewport.width - 2) / renderedContent.width).clamp(1.0, 3.0);
 
+  /// Fit the complete text in both dimensions without cropping diacritics.
+  double get immersiveZoom => math.min(contentFitZoom,
+      math.max(1.0, viewport.height - 2) / renderedContent.height).clamp(1.0, 3.0);
+
+  /// Translation that centers the complete content after scaling.
+  Offset immersiveOffset(double zoom) => Offset(
+      viewport.width / 2 - renderedContent.center.dx * zoom,
+      viewport.height / 2 - renderedContent.center.dy * zoom);
+
   double keepContentHorizontallyVisible(double zoom, double x) {
     final lower = math.max(viewport.width * (1 - zoom), -renderedContent.left * zoom);
     final upper = math.min(0.0, viewport.width - renderedContent.right * zoom);

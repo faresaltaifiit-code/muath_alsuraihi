@@ -65,6 +65,8 @@ void main() {
         child: ProfessionalMushafScreen(pageBuilder: (_, page) => Center(child: Text('page $page')),
           onListen: (_) async => null)))));
     await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(250, 300));
+    await tester.pumpAndSettle();
     final before = tester.getTopLeft(find.text('page 1'));
     await tester.tapAt(const Offset(250, 300));
     await tester.pump(const Duration(milliseconds: 350));
@@ -122,6 +124,8 @@ void main() {
     ], child: MaterialApp(home: Directionality(textDirection: TextDirection.rtl,
       child: ProfessionalMushafScreen(pageBuilder: (_, page) => Center(child: Text('page $page')),
         onListen: (_) async => null)))));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(160, 400));
     await tester.pumpAndSettle();
     final pageBefore = tester.getRect(find.text('page 1'));
     await tester.tapAt(const Offset(160, 400));

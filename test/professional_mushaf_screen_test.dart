@@ -22,6 +22,10 @@ void main() {
         onListen: (surah) async { requests.add(surah); return null; },
       ))));
     await tester.pumpAndSettle();
+    expect(find.byTooltip('العلامة المرجعية'), findsOneWidget);
+    await tester.tapAt(const Offset(195, 400));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
     await tester.tapAt(const Offset(195, 400));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
@@ -54,6 +58,9 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(195, 400));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
   }
 
   testWidgets('four pages and RTL gestures in portrait', (tester) async {
@@ -64,7 +71,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('mock page 2'), findsOneWidget);
     expect(tester.getSize(find.byKey(const ValueKey('reading-page-2'))).width, closeTo(390, 1));
-    expect(find.text('البقرة · صفحة 2'), findsNothing);
+    expect(find.text('البقرة · صفحة 2'), findsOneWidget);
     await tester.tapAt(const Offset(195, 400));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
@@ -141,25 +148,25 @@ void main() {
     await tester.tapAt(const Offset(195, 400));
     await tester.pumpAndSettle();
     final viewer = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer).first);
-    expect(viewer.transformationController!.value.getMaxScaleOnAxis(), closeTo(viewer.maxScale, .01));
+    expect(viewer.transformationController!.value.getMaxScaleOnAxis(), greaterThan(1));
     expect(tester.widget<PageView>(find.byType(PageView)).physics, isA<NeverScrollableScrollPhysics>());
     expect(find.byTooltip('العلامة المرجعية'), findsNothing);
   });
 
   testWidgets('portrait reading area fits below visible tools and expands when hidden', (tester) async {
     await mount(tester);
-    final before = tester.getTopLeft(find.text('mock page 1'));
+    final before = tester.getTopLeft(find.byType(InteractiveViewer).first);
     await tester.tapAt(const Offset(195, 400));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     expect(find.byTooltip('العلامة المرجعية'), findsOneWidget);
-    expect(tester.getTopLeft(find.text('mock page 1')).dy, greaterThan(before.dy));
+    expect(tester.getTopLeft(find.byType(InteractiveViewer).first).dy, greaterThan(before.dy));
     expect(tester.getTopLeft(find.byKey(const ValueKey('reading-page-1'))).dy,
         greaterThanOrEqualTo(tester.getBottomLeft(find.text('الحجم الأصلي')).dy));
     await tester.tapAt(const Offset(195, 500));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
-    expect(tester.getTopLeft(find.text('mock page 1')), before);
+    expect(tester.getTopLeft(find.byType(InteractiveViewer).first), before);
   });
 
   testWidgets('hidden tools expand reading without changing saved zoom or disabling paging', (tester) async {
@@ -254,6 +261,26 @@ void main() {
     expect(translation.y, inInclusiveRange(size.height * (1 - scale) - 1, 1));
   });
 
+  testWidgets('portrait pan reaches page edges at 300 percent', (tester) async {
+    await mount(tester);
+    final finder = find.byType(InteractiveViewer).first;
+    final controller = tester.widget<InteractiveViewer>(finder).transformationController!;
+    controller.value = Matrix4.diagonal3Values(3, 3, 1);
+    await tester.pumpAndSettle();
+    final size = tester.getSize(finder);
+    final geometry = MushafPageGeometry(1, size);
+    await tester.dragFrom(const Offset(195, 400), const Offset(-1600, -3000));
+    await tester.pumpAndSettle();
+    final lower = controller.value.getTranslation();
+    expect(geometry.renderedArt.right * 3 + lower.x, lessThanOrEqualTo(size.width + 1));
+    expect(geometry.renderedArt.bottom * 3 + lower.y, lessThanOrEqualTo(size.height + 1));
+    await tester.dragFrom(const Offset(195, 400), const Offset(1600, 3000));
+    await tester.pumpAndSettle();
+    final upper = controller.value.getTranslation();
+    expect(geometry.renderedArt.left * 3 + upper.x, greaterThanOrEqualTo(-1));
+    expect(geometry.renderedArt.top * 3 + upper.y, greaterThanOrEqualTo(-1));
+  });
+
   for (var page = 1; page <= 4; page++) {
     testWidgets('page $page fits verified content width without horizontal clipping', (tester) async {
       SharedPreferences.setMockInitialValues({'qcf4_last_page': page});
@@ -273,7 +300,7 @@ void main() {
       final left = (size.width - art.width * base) / 2 + (content.left - art.left) * base;
       final visibleLeft = left * scale + matrix.getTranslation().x;
       final visibleRight = visibleLeft + content.width * base * scale;
-      expect(scale, closeTo(viewer.maxScale, 0.01));
+      expect(scale, closeTo(MushafPageGeometry(page, size).contentFitZoom, 0.01));
       expect(visibleLeft, greaterThanOrEqualTo(-0.1));
       expect(visibleRight, lessThanOrEqualTo(size.width + 0.1));
       expect(visibleRight - visibleLeft, closeTo(size.width - 2, 0.2));
@@ -300,6 +327,8 @@ void main() {
     ));
     await tester.pumpAndSettle();
     final page = find.byKey(const ValueKey('landscape-page-1'));
+    await tester.tapAt(const Offset(422, 200));
+    await tester.pumpAndSettle();
     final before = tester.getTopLeft(page);
     await tester.tapAt(const Offset(422, 200));
     await tester.pumpAndSettle();

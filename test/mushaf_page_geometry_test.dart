@@ -13,6 +13,12 @@ void main() {
         expect(art.contains(content.bottomRight), isTrue);
         expect(content.top, closeTo(art.top + (geometry.art.bottom - geometry.content.bottom) * geometry.fit, 0.001));
         final zoom = geometry.contentFitZoom;
+        final immersive = geometry.immersiveZoom;
+        expect(content.width * immersive, lessThanOrEqualTo(size.width + 0.01));
+        expect(content.height * immersive, lessThanOrEqualTo(size.height + 0.01));
+        final offset = geometry.immersiveOffset(immersive);
+        expect(content.center.dx * immersive + offset.dx, closeTo(size.width / 2, 0.01));
+        expect(content.center.dy * immersive + offset.dy, closeTo(size.height / 2, 0.01));
         expect(content.width * zoom, lessThanOrEqualTo(size.width));
         final preferred = geometry.preferredContentY(zoom);
         if (content.height * zoom > size.height) {
@@ -34,6 +40,13 @@ void main() {
           expect(art.top * zoom + centered, greaterThanOrEqualTo(-0.01));
           expect(art.bottom * zoom + centered, lessThanOrEqualTo(size.height + 0.01));
         }
+        const largeZoom = 3.0;
+        final largeTop = geometry.constrainPageY(largeZoom, 100000);
+        final largeBottom = geometry.constrainPageY(largeZoom, -100000);
+        expect(art.top * largeZoom + largeTop, greaterThanOrEqualTo(-0.01));
+        expect(art.bottom * largeZoom + largeBottom, lessThanOrEqualTo(size.height + 0.01));
+        expect(art.left * largeZoom, greaterThanOrEqualTo(-0.01));
+        expect(art.right * largeZoom + size.width * (1 - largeZoom), lessThanOrEqualTo(size.width + 0.01));
       });
     }
   }

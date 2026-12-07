@@ -55,7 +55,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   double _viewportHeight = 0;
   double _toolbarHeight = 0;
   final GlobalKey _toolbarKey = GlobalKey();
-  bool _showControls = false;
+  bool _showControls = true;
   MushafAppearance _appearance = MushafAppearance.system;
   bool _appearanceChanged = false;
   Orientation? _orientation;
@@ -72,6 +72,17 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   }
 
   MushafPageGeometry _geometry(int page) => MushafPageGeometry(page, Size(_pageWidth, _viewportHeight));
+
+  Alignment _immersiveAlignment(int page) {
+    final geometry = _geometry(page);
+    final scale = geometry.immersiveZoom;
+    if (scale <= 1.001) return Alignment.center;
+    final offset = geometry.immersiveOffset(scale);
+    return Alignment(
+      2 * offset.dx / ((1 - scale) * _pageWidth) - 1,
+      2 * offset.dy / ((1 - scale) * _viewportHeight) - 1,
+    );
+  }
 
   void _keepLinesVisible(int page, {bool scaling = false, bool panning = false}) {
     if (_orientation != Orientation.portrait) return;
@@ -287,13 +298,13 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     if (controller.value.getMaxScaleOnAxis() > 1.01) {
       controller.value = Matrix4.identity();
     } else {
-      _applyZoom(2, focus: _doubleTap);
+      _applyZoom(_orientation == Orientation.landscape ? 2 : _contentFitZoom(page), focus: _doubleTap);
     }
     _savePreferredZoom();
   }
 
   void _applyZoom(double scale, {Offset? focus}) {
-    final maxZoom = _orientation == Orientation.landscape ? 3.0 : _contentFitZoom(_page);
+    const maxZoom = 3.0;
     final bounded = scale.clamp(1.0, maxZoom);
     if (bounded == 1) {
       _transform(_page).value = Matrix4.identity();
@@ -382,14 +393,15 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         child: InteractiveViewer(
           transformationController: _transform(page),
           minScale: 1,
-          maxScale: _contentFitZoom(page),
+          maxScale: 3,
           panEnabled: zoomed,
           onInteractionUpdate: (details) => _keepLinesVisible(page,
               scaling: details.pointerCount > 1, panning: details.pointerCount == 1),
           onInteractionEnd: (_) => _savePreferredZoom(),
           child: SizedBox.expand(child: AnimatedScale(
             duration: const Duration(milliseconds: 180),
-            scale: _showControls || zoomed ? 1 : _contentFitZoom(page),
+            scale: _showControls || zoomed ? 1 : _geometry(page).immersiveZoom,
+            alignment: _immersiveAlignment(page),
             child: _pageContent(context, page),
           )),
         ),
@@ -413,7 +425,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         child: Stack(
           children: [
             Positioned(
-              top: landscape || !_showControls ? 0 : _toolbarHeight,
+              top: landscape ? 0 : (_showControls ? _toolbarHeight : 24),
               bottom: 0, left: 0, right: 0,
               child: LayoutBuilder(builder: (context, box) {
                 final resized = (_pageWidth - box.maxWidth).abs() > 0.5 ||
@@ -424,8 +436,8 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                   WidgetsBinding.instance.addPostFrameCallback((_) {
                     if (!mounted || _orientation != Orientation.portrait) return;
                     final scale = _transform(_page).value.getMaxScaleOnAxis();
-                    if (scale > _contentFitZoom(_page) + 0.001) {
-                      _applyZoom(_contentFitZoom(_page));
+                    if (scale > 3.001) {
+                      _applyZoom(3);
                     } else {
                       _keepLinesVisible(_page);
                     }
@@ -493,6 +505,18 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                   ),
                 );
               })),
+              if (!_showControls)
+                PositionedDirectional(
+                  top: 0, start: 8, end: 8,
+                  child: IgnorePointer(child: SizedBox(height: 24, child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('الجزء ١', style: TextStyle(color: foreground, fontSize: 12)),
+                      Text('${trialPages[_page - 1].surah} · صفحة $_page',
+                          style: TextStyle(color: foreground, fontSize: 12)),
+                    ],
+                  ))),
+                ),
               PositionedDirectional(
                 top: 0,
                 start: 0,
