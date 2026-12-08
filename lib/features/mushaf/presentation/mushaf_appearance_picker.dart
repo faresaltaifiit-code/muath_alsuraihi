@@ -14,11 +14,11 @@ Future<MushafAppearance?> showMushafAppearancePicker(
               ListTile(
                 title: Text(switch (item) {
                   MushafAppearance.system => 'اتباع مظهر التطبيق',
-                  MushafAppearance.daytime => 'النهاري',
+                  MushafAppearance.daytime => 'الأصلي',
                   MushafAppearance.emerald => 'الزمردي',
                   MushafAppearance.black => 'الأسود',
-                  MushafAppearance.gray => 'الرمادي',
-                  MushafAppearance.brown => 'البني التراثي',
+                  MushafAppearance.white => 'الأبيض النهاري',
+                  MushafAppearance.ivory => 'العاجي التراثي',
                 }),
                 leading: CircleAvatar(
                   backgroundColor: mushafNightPalettes[item]?.background ?? const Color(0xfff2ede1),

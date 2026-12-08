@@ -6,6 +6,22 @@ import QuartzCore
 public final class MushafVectorViewPlugin: NSObject, FlutterPlugin {
   public static func register(with registrar: FlutterPluginRegistrar) {
     registrar.register(VectorPageFactory(registrar: registrar), withId: "mushaf_vector_view/page")
+    let storage = FlutterMethodChannel(name: "mushaf_vector_view/storage", binaryMessenger: registrar.messenger())
+    storage.setMethodCallHandler { call, result in
+      guard call.method == "excludeDownloadsFromBackup" else {
+        result(FlutterMethodNotImplemented); return
+      }
+      do {
+        var folder = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true).appendingPathComponent("mushaf-original-v1", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: nil)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try folder.setResourceValues(values)
+        result(nil)
+      } catch {
+        result(FlutterError(code: "mushaf_storage", message: "Cannot prepare offline storage", details: nil))
+      }
+    }
   }
 }
 
@@ -20,29 +36,46 @@ private final class VectorPageFactory: NSObject, FlutterPlatformViewFactory {
     return VectorPage(
       frame: frame,
       assetKey: registrar.lookupKey(forAsset: asset),
-      deltaKeys: Dictionary(uniqueKeysWithValues: ["emerald", "black", "gray", "brown"].map { appearance in
-        (appearance, registrar.lookupKey(forAsset: asset.replacingOccurrences(of: ".ai", with: ".\(appearance).mud")))
+      localOriginalPath: (args as? [String: Any])?["localOriginalPath"] as? String,
+      deltaKeys: Dictionary(uniqueKeysWithValues: ["emerald", "black", "white", "ivory"].map { appearance in
+        (appearance, registrar.lookupKey(forAsset: asset.replacingOccurrences(of: ".aiz", with: ".\(appearance).mud")))
       }),
+      initialAppearance: (args as? [String: Any])?["appearance"] as? String ?? "daytime",
+      initialBounds: readingRect((args as? [String: Any])?["readingBounds"]),
       viewId: viewId,
       messenger: registrar.messenger()
     )
   }
 }
 
+// Dart carries PDF-space coordinates (bottom-left origin), not UIKit coordinates.
+private func readingRect(_ value: Any?) -> CGRect? {
+  guard let a = value as? [NSNumber], a.count == 4 else { return nil }
+  let v = a.map { $0.doubleValue }
+  guard v.allSatisfy({ $0.isFinite }), v[2] > v[0], v[3] > v[1] else { return nil }
+  return CGRect(x: v[0], y: v[1], width: v[2] - v[0], height: v[3] - v[1])
+}
+
 private final class VectorPage: NSObject, FlutterPlatformView {
   private let pageView: PDFDrawingView
   private let channel: FlutterMethodChannel
-  init(frame: CGRect, assetKey: String, deltaKeys: [String: String], viewId: Int64, messenger: FlutterBinaryMessenger) {
-    pageView = PDFDrawingView(frame: frame, assetKey: assetKey, deltaKeys: deltaKeys)
+  init(frame: CGRect, assetKey: String, localOriginalPath: String?, deltaKeys: [String: String], initialAppearance: String, initialBounds: CGRect?, viewId: Int64, messenger: FlutterBinaryMessenger) {
+    pageView = PDFDrawingView(frame: frame, assetKey: assetKey, localOriginalPath: localOriginalPath, deltaKeys: deltaKeys, initialAppearance: initialAppearance, initialBounds: initialBounds)
     channel = FlutterMethodChannel(name: "mushaf_vector_view/page/\(viewId)", binaryMessenger: messenger)
     super.init()
     channel.setMethodCallHandler { [weak view = pageView] call, result in
+      if call.method == "setReadingBounds" {
+        view?.setReadingBounds(readingRect(call.arguments))
+        result(nil)
+        return
+      }
       if call.method == "setAppearance" {
-        guard let appearance = call.arguments as? String, ["daytime", "emerald", "black", "gray", "brown"].contains(appearance) else {
+        guard let appearance = call.arguments as? String, ["daytime", "emerald", "black", "white", "ivory"].contains(appearance) else {
           result(FlutterError(code: "invalid_appearance", message: "Unknown appearance", details: nil))
           return
         }
-        result(view?.setAppearance(appearance) ?? false)
+        guard let view = view else { result(false); return }
+        view.setAppearance(appearance) { success in result(success) }
         return
       }
       result(FlutterMethodNotImplemented)
@@ -64,16 +97,17 @@ private final class PDFDrawingView: UIView {
   private var document: CGPDFDocument?
   private var showingAppearance = "daytime"
   private let drawingLock = NSLock()
-  init(frame: CGRect, assetKey: String, deltaKeys: [String: String]) {
-    let sourceURL = Bundle.main.url(forResource: assetKey, withExtension: nil)
+  private static let decodeQueue = DispatchQueue(label: "mushaf.decode", qos: .userInitiated)
+  private var loadRevision = 0
+  private var requestedAppearance: String?
+  private var loading = true
+  private var readingBounds: CGRect?
+  init(frame: CGRect, assetKey: String, localOriginalPath: String?, deltaKeys: [String: String], initialAppearance: String, initialBounds: CGRect?) {
+    readingBounds = initialBounds
+    let sourceURL = localOriginalPath.map { URL(fileURLWithPath: $0) } ?? Bundle.main.url(forResource: assetKey, withExtension: nil)
     originalURL = sourceURL
     deltaURLs = deltaKeys.compactMapValues { Bundle.main.url(forResource: $0, withExtension: nil) }
     pageID = URL(fileURLWithPath: assetKey).deletingPathExtension().lastPathComponent
-    if let url = sourceURL {
-      document = CGPDFDocument(url as CFURL)
-    } else {
-      document = nil
-    }
     super.init(frame: frame)
     backgroundColor = .clear
     isOpaque = false
@@ -84,29 +118,63 @@ private final class PDFDrawingView: UIView {
       tiles.levelsOfDetail = 1
       tiles.levelsOfDetailBias = 3
     }
+    let initial = ["daytime", "emerald", "black", "white", "ivory"].contains(initialAppearance) ? initialAppearance : "daytime"
+    setAppearance(initial) { _ in }
   }
   required init?(coder: NSCoder) { return nil }
-  func setAppearance(_ appearance: String) -> Bool {
-    let original = originalURL.flatMap { CGPDFDocument($0 as CFURL) }
-    let transformed: CGPDFDocument?
-    if appearance != "daytime", let originalURL = originalURL, let deltaURL = deltaURLs[appearance] {
-      transformed = MushafEmeraldDelta.document(originalURL: originalURL, deltaURL: deltaURL, page: pageID, appearance: appearance)
-    } else {
-      transformed = nil
-    }
+  func setReadingBounds(_ rect: CGRect?) {
     drawingLock.lock()
-    document = transformed ?? original
-    showingAppearance = transformed == nil ? "daytime" : appearance
+    let changed = readingBounds != rect
+    readingBounds = rect
     drawingLock.unlock()
-    setNeedsDisplay()
-    return appearance == "daytime" || transformed != nil
+    if changed { setNeedsDisplay() }
+  }
+  func setAppearance(_ appearance: String, completion: @escaping (Bool) -> Void) {
+    // Flutter invokes this on the main thread. The decode queue does not touch UIKit.
+    if requestedAppearance == appearance {
+      drawingLock.lock()
+      let alreadyLoaded = document != nil && showingAppearance == appearance
+      drawingLock.unlock()
+      if alreadyLoaded { completion(true); return }
+    }
+    requestedAppearance = appearance
+    loadRevision += 1
+    let revision = loadRevision
+    let source = originalURL
+    let delta = deltaURLs[appearance]
+    let page = pageID
+    drawingLock.lock()
+    loading = true
+    drawingLock.unlock()
+    Self.decodeQueue.async { [weak self] in
+      guard self != nil else {
+        DispatchQueue.main.async { completion(false) }
+        return
+      }
+      let transformed = source.flatMap { url -> CGPDFDocument? in
+        guard appearance != "daytime", let delta = delta else { return nil }
+        return MushafEmeraldDelta.document(originalURL: url, deltaURL: delta, page: page, appearance: appearance)
+      }
+      let result = transformed ?? source.flatMap { MushafEmeraldDelta.originalDocument(url: $0, page: page) }
+      let actual = transformed == nil ? "daytime" : appearance
+      DispatchQueue.main.async { [weak self] in
+        guard let self = self, self.loadRevision == revision else { completion(false); return }
+        self.drawingLock.lock()
+        self.document = result
+        self.showingAppearance = actual
+        self.loading = false
+        self.drawingLock.unlock()
+        self.setNeedsDisplay()
+        completion(result != nil && actual == appearance)
+      }
+    }
   }
   override func draw(_ rect: CGRect) {
     guard let context = UIGraphicsGetCurrentContext() else { return }
     drawingLock.lock()
     defer { drawingLock.unlock() }
     guard let page = document?.page(at: 1) else {
-      let message = "تعذّر فتح صفحة المصحف" as NSString
+      let message = (loading ? "جارٍ تحميل الصفحة" : "تعذّر فتح صفحة المصحف") as NSString
       message.draw(in: bounds.insetBy(dx: 16, dy: 16), withAttributes: [.foregroundColor: UIColor.systemRed, .font: UIFont.systemFont(ofSize: 16)])
       return
     }
@@ -117,8 +185,8 @@ private final class PDFDrawingView: UIView {
     switch showingAppearance {
     case "emerald": background = UIColor(red: 13 / 255, green: 33 / 255, blue: 26 / 255, alpha: 1)
     case "black": background = UIColor(white: 8 / 255, alpha: 1)
-    case "gray": background = UIColor(red: 34 / 255, green: 38 / 255, blue: 36 / 255, alpha: 1)
-    case "brown": background = UIColor(red: 41 / 255, green: 34 / 255, blue: 25 / 255, alpha: 1)
+    case "white": background = UIColor.white
+    case "ivory": background = UIColor(red: 229 / 255, green: 211 / 255, blue: 175 / 255, alpha: 1)
     default: background = UIColor(red: 242 / 255, green: 237 / 255, blue: 225 / 255, alpha: 1)
     }
     context.setFillColor(background.cgColor)
@@ -128,7 +196,9 @@ private final class PDFDrawingView: UIView {
     // The official per-page ArtBox encloses the printed page; MediaBox also
     // includes large external print margins. Preserve a small safety margin.
     let media = page.getBoxRect(.mediaBox)
-    let source = page.getBoxRect(.artBox).insetBy(dx: -2, dy: -2).intersection(media)
+    let full = page.getBoxRect(.artBox).insetBy(dx: -2, dy: -2).intersection(media)
+    let candidate = readingBounds?.intersection(full) ?? full
+    let source = candidate.isNull || candidate.width <= 0 || candidate.height <= 0 ? full : candidate
     guard !source.isNull, source.width > 0, source.height > 0 else {
       context.restoreGState()
       return
@@ -139,6 +209,7 @@ private final class PDFDrawingView: UIView {
     context.translateBy(x: x, y: y)
     context.scaleBy(x: scale, y: scale)
     context.translateBy(x: -source.minX, y: -source.minY)
+    context.clip(to: source)
     context.drawPDFPage(page)
     context.restoreGState()
   }

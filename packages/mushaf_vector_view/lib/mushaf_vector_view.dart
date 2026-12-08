@@ -8,11 +8,16 @@ import 'package:flutter/services.dart';
 
 /// Displays the original PDF-compatible Illustrator asset without editing it.
 class MushafVectorView extends StatefulWidget {
-  const MushafVectorView({super.key, required this.asset, this.transformation, this.appearance = 'daytime'});
+  const MushafVectorView({super.key, required this.asset, this.transformation, this.appearance = 'daytime', this.readingBounds, this.localOriginalPath});
 
   final String asset;
+  final String? localOriginalPath;
   final TransformationController? transformation;
   final String appearance;
+  final Rect? readingBounds;
+
+  static List<double>? encodeBounds(Rect? bounds) => bounds == null
+      ? null : [bounds.left, bounds.top, bounds.right, bounds.bottom];
 
   @override
   State<MushafVectorView> createState() => _MushafVectorViewState();
@@ -30,13 +35,21 @@ class _MushafVectorViewState extends State<MushafVectorView> {
   void didUpdateWidget(covariant MushafVectorView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.appearance != widget.appearance) _notifyAppearance();
+    if (oldWidget.readingBounds != widget.readingBounds) _notifyBounds();
+  }
+
+  void _notifyBounds() {
+    final channel = _channel;
+    if (channel == null) return;
+    unawaited(channel.invokeMethod<void>('setReadingBounds', MushafVectorView.encodeBounds(widget.readingBounds))
+      .catchError((Object error) { debugPrint('Mushaf reading bounds update failed: $error'); }));
   }
 
   void _notifyAppearance() {
     final channel = _channel;
     if (channel == null) return;
     unawaited(channel.invokeMethod<bool>('setAppearance', widget.appearance).then((success) {
-      if (success == false) debugPrint('Emerald page unavailable; using original page');
+      if (success == false) debugPrint('Requested Mushaf appearance unavailable or superseded');
     }).catchError((Object error) {
       debugPrint('Mushaf appearance update failed: $error');
     }));
@@ -53,15 +66,18 @@ class _MushafVectorViewState extends State<MushafVectorView> {
     if (kIsWeb || !Platform.isIOS) {
       return const Center(child: Text('عرض المصحف المتجهي متاح على iOS للتجربة'));
     }
+    final initialAppearance = widget.appearance;
+    final initialBounds = widget.readingBounds;
     return UiKitView(
       viewType: 'mushaf_vector_view/page',
-      creationParams: <String, Object>{'asset': widget.asset},
+      creationParams: <String, Object?>{'asset': widget.asset, 'localOriginalPath': widget.localOriginalPath, 'appearance': initialAppearance, 'readingBounds': MushafVectorView.encodeBounds(initialBounds)},
       creationParamsCodec: const StandardMessageCodec(),
       hitTestBehavior: PlatformViewHitTestBehavior.transparent,
       onPlatformViewCreated: (id) {
         if (!mounted) return;
         _channel = MethodChannel('mushaf_vector_view/page/$id');
-        _notifyAppearance();
+        if (widget.appearance != initialAppearance) _notifyAppearance();
+        if (widget.readingBounds != initialBounds) _notifyBounds();
       },
     );
   }

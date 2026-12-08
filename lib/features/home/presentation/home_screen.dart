@@ -7,10 +7,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../providers/player_provider.dart';
-import '../../../providers/recitations_provider.dart';
 import '../../../widgets/app_design_widgets.dart';
 import '../../library/presentation/library_screens.dart';
-import '../../library/presentation/juz_screen.dart';
+import '../../mushaf/data/mushaf_full_catalog.dart';
 import '../../library/presentation/special_recitations_screen.dart';
 import '../../khatma/data/khatma_store.dart';
 import '../../prayer_times/presentation/prayer_times_screen.dart';
@@ -27,21 +26,21 @@ Future<({int start, int end, int read, int target})?> _khatmaSummary() async {
 }
 
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key, this.onOpenSurahs, this.onOpenMushaf, this.onOpenKhatma});
+  const HomeScreen({super.key, this.onOpenSurahs, this.onOpenMushaf, this.onResumeReading, this.onOpenKhatma});
 
   final void Function({bool focusSearch})? onOpenSurahs;
   final VoidCallback? onOpenMushaf;
+  final VoidCallback? onResumeReading;
   final VoidCallback? onOpenKhatma;
 
   @override
   Widget build(BuildContext context) {
     final player = context.watch<PlayerProvider>();
-    final recitations = context.watch<RecitationsProvider>();
 
     return Scaffold(
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
           child: CustomScrollView(
             slivers: [
               SliverToBoxAdapter(
@@ -61,12 +60,13 @@ class HomeScreen extends StatelessWidget {
                 builder: (context, snapshot) {
                   final prefs = snapshot.data;
                   final page = prefs?.getInt('qcf4_last_page');
+                  final entry = page == null ? null : fullMushafCatalog.page(page);
                   return Card(child: ListTile(
                     leading: const Icon(Icons.auto_stories_outlined),
                     title: Text(page == null ? 'ابدأ القراءة' : 'أكمل القراءة'),
-                    subtitle: page == null ? null : Text('صفحة $page'),
+                    subtitle: entry == null ? const Text('مصحف المدينة النبوية') : Text('سورة ${entry.ranges.first.name} · صفحة $page'),
                     trailing: const Icon(Icons.chevron_left_rounded),
-                    onTap: onOpenMushaf,
+                    onTap: onResumeReading ?? onOpenMushaf,
                   ));
                 },
               )),
@@ -76,12 +76,12 @@ class HomeScreen extends StatelessWidget {
                   final summary = snapshot.data;
                   if (summary == null) return const SizedBox.shrink();
                   final done = summary.target > 0 && summary.read == summary.target;
-                  return Card(child: Padding(
-                    padding: const EdgeInsets.all(12),
+                  return Padding(padding: const EdgeInsets.only(top: 12), child: Card(child: Padding(
+                    padding: const EdgeInsets.all(10),
                     child: Column(children: [
                       ListTile(
-                        leading: const Icon(Icons.bookmark_outline),
-                        title: Text(done ? 'أتممت ورد اليوم، تقبّل الله منك' : 'ورد ختمتك اليوم'),
+                        leading: Icon(done ? Icons.check_circle_outline : Icons.bookmark_outline),
+                        title: Text(done ? 'أتممت ورد اليوم، تقبّل الله منك' : 'ورد اليوم'),
                         subtitle: Text('من صفحة ${summary.start} إلى صفحة ${summary.end}'),
                         trailing: const Icon(Icons.chevron_left_rounded),
                         onTap: onOpenKhatma,
@@ -90,7 +90,7 @@ class HomeScreen extends StatelessWidget {
                       const SizedBox(height: 6),
                       Text('${summary.read} من ${summary.target} صفحات'),
                     ]),
-                  ));
+                  )));
                 },
               )),
               const SliverToBoxAdapter(child: SizedBox(height: 26)),
@@ -106,31 +106,27 @@ class HomeScreen extends StatelessWidget {
                     icon: Icons.menu_book_outlined,
                     color: AppColors.emerald,
                     title: 'المصحف',
-                    subtitle: 'القراءة',
+                    subtitle: 'قراءة القرآن الكريم',
                     onTap: onOpenMushaf,
                   ),
                   _ExploreTile(
                     icon: Icons.headphones_rounded,
                     color: AppColors.goldAccent,
                     title: 'التلاوات',
-                    subtitle: '${recitations.surahs.where((item) => item.available).length} سورة',
+                    subtitle: 'السور والأجزاء',
                     onTap: () => _openSurahs(context),
                   ),
                   _ExploreTile(icon: Icons.auto_awesome_outlined, color: AppColors.goldAccent,
                     title: 'المحتوى المختار', subtitle: 'تلاوات وخطب وأدعية',
                     onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SpecialRecitationsScreen()))),
-                  _ExploreTile(icon: Icons.wb_sunny_outlined, color: AppColors.emerald,
-                    title: 'زاد المسلم', subtitle: 'قريبًا', onTap: null),
                   _ExploreTile(icon: Icons.bookmark_outline, color: AppColors.emerald,
-                    title: 'ختمتي', subtitle: 'متابعة الختمة', onTap: onOpenKhatma),
-                  _ExploreTile(icon: Icons.explore_outlined, color: AppColors.goldAccent,
-                    title: 'اتجاه القبلة', subtitle: 'قريبًا', onTap: null),
+                    title: 'ختمتي', subtitle: 'خطط لختم القرآن', onTap: onOpenKhatma),
                 ]),
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 2,
                   mainAxisSpacing: 12,
                   crossAxisSpacing: 12,
-                  mainAxisExtent: 150,
+                  mainAxisExtent: 124,
                 ),
               ),
               const SliverToBoxAdapter(child: SizedBox(height: 12)),
@@ -142,26 +138,6 @@ class HomeScreen extends StatelessWidget {
                   ),
                 ),
               ),
-              SliverToBoxAdapter(child: Card(child: ListTile(
-                leading: const Icon(Icons.library_books_outlined),
-                title: const Text('أجزاء القرآن'),
-                subtitle: const Text('استمع حسب الأجزاء'),
-                trailing: const Icon(Icons.chevron_left_rounded),
-                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const JuzScreen())),
-              ))),
-              if (player.recentHistory.isNotEmpty) ...[
-                const SliverToBoxAdapter(child: SizedBox(height: 18)),
-                const SliverToBoxAdapter(child: _SectionHeader(title: 'استمعت مؤخرًا')),
-                SliverToBoxAdapter(child: Card(child: Column(children: [
-                  for (final entry in player.recentHistory.take(5))
-                    ListTile(
-                      leading: const Icon(Icons.history_rounded),
-                      title: Text(entry.surah.number > 0 ? 'سورة ${entry.surah.displayName}' : entry.surah.displayName),
-                      trailing: const Icon(Icons.play_arrow_rounded),
-                      onTap: () => player.prepareSurah(entry.surah, autoplay: true, initialPosition: entry.position),
-                    ),
-                ]))),
-              ],
               const SliverToBoxAdapter(child: SizedBox(height: 20)),
             ],
           ),
@@ -252,7 +228,7 @@ class _ContinueCard extends StatelessWidget {
             const PositionedDirectional(
                 start: -42, top: -42, child: _HeroPattern()),
             Padding(
-              padding: const EdgeInsets.all(22),
+              padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -273,7 +249,7 @@ class _ContinueCard extends StatelessWidget {
                       style: Theme.of(context)
                           .textTheme
                           .displaySmall
-                          ?.copyWith(color: Colors.white, fontSize: 38)),
+                          ?.copyWith(color: Colors.white, fontSize: 30)),
                   Text(
                     'توقفت عند ${_formatDuration(player.lastPosition)}',
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
@@ -293,11 +269,11 @@ class _ContinueCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 12),
                   FilledButton.icon(
                     onPressed: player.resumeLast,
                     style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(52),
+                      minimumSize: const Size.fromHeight(44),
                       backgroundColor: AppColors.softGold,
                       foregroundColor: const Color(0xFF0F4A3A),
                       shape: const StadiumBorder(),
@@ -391,14 +367,14 @@ class _ExploreTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(26),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 TintedIconTile(icon: icon, color: color),
                 const Spacer(),
-                Text(title, style: Theme.of(context).textTheme.titleLarge),
-                Text(subtitle,
+                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium),
+                Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis,
                     style: Theme.of(context)
                         .textTheme
                         .bodyMedium

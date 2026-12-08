@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Saved separately from the application's own theme.
-enum MushafAppearance { system, daytime, emerald, black, gray, brown }
+enum MushafAppearance { system, daytime, white, ivory, emerald, black }
 
 class MushafAppearancePalette {
   const MushafAppearancePalette({
@@ -30,13 +30,13 @@ const mushafNightPalettes = <MushafAppearance, MushafAppearancePalette>{
     background: Color(0xff080808),
     ink: Color(0xffe5e2d8),
   ),
-  MushafAppearance.gray: MushafAppearancePalette(
-    background: Color(0xff222624),
-    ink: Color(0xffe0dfd7),
+  MushafAppearance.white: MushafAppearancePalette(
+    background: Color(0xffffffff),
+    ink: Color(0xff202020),
   ),
-  MushafAppearance.brown: MushafAppearancePalette(
-    background: Color(0xff292219),
-    ink: Color(0xffe9d7b1),
+  MushafAppearance.ivory: MushafAppearancePalette(
+    background: Color(0xffe5d3af),
+    ink: Color(0xff503b25),
   ),
 };
 
@@ -48,12 +48,19 @@ MushafAppearance resolveMushafAppearance(
       : MushafAppearance.daytime;
 }
 
+/// Preserve the user's selected legacy theme when upgrading from Build 223.
+String? migrateMushafAppearanceName(String? value) => switch (value) {
+  'gray' => 'white',
+  'brown' => 'ivory',
+  _ => value,
+};
+
 class MushafAppearancePreferences {
   static const key = 'mushaf_appearance';
 
   Future<MushafAppearance> read() async {
     final prefs = await SharedPreferences.getInstance();
-    final value = prefs.getString(key);
+    final value = migrateMushafAppearanceName(prefs.getString(key));
     return MushafAppearance.values.firstWhere(
       (entry) => entry.name == value,
       orElse: () => prefs.getBool('mushaf_emerald_preview') == true

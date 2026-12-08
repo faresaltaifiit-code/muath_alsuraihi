@@ -1,0 +1,149 @@
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../../core/constants/app_colors.dart';
+import '../data/mushaf_catalog.dart';
+import '../data/mushaf_full_catalog.dart';
+import '../data/mushaf_appearance.dart';
+import 'mushaf_appearance_picker.dart';
+import 'mushaf_download_card.dart';
+import '../data/mushaf_remote_store.dart';
+import 'mushaf_trial_index_sheet.dart';
+
+class MushafHubScreen extends StatelessWidget {
+  const MushafHubScreen({super.key, required this.onResume,
+    required this.onOpenPage, required this.onOpenKhatma});
+  final VoidCallback onResume;
+  final ValueChanged<int> onOpenPage;
+  final VoidCallback onOpenKhatma;
+
+  Future<void> _index(BuildContext context) async {
+    final page = await showTrialIndex(context, catalog: fullMushafCatalog);
+    if (context.mounted && page != null) onOpenPage(page);
+  }
+
+  Future<void> _choose(BuildContext context, bool bySurah) async {
+    final items = <int, (String, int)>{};
+    for (final page in fullMushafCatalog.pages) {
+      if (bySurah) {
+        for (final range in page.ranges) {
+          items.putIfAbsent(range.surah, () => ('سورة ${range.name}', page.page));
+        }
+      } else {
+        items.putIfAbsent(page.juz, () => ('الجزء ${page.juz}', page.page));
+      }
+    }
+    final selected = await showModalBottomSheet<int>(context: context,
+      showDragHandle: true, builder: (context) => SafeArea(child: Column(children: [
+        Text(bySurah ? 'فهرس السور' : 'فهرس الأجزاء', style: Theme.of(context).textTheme.titleLarge),
+        Expanded(child: ListView.builder(itemCount: items.length, itemBuilder: (context, i) {
+          final item = items.values.elementAt(i);
+          return ListTile(title: Text(item.$1), subtitle: Text('صفحة ${item.$2}'),
+            leading: CircleAvatar(child: Text('${i + 1}')),
+            onTap: () => Navigator.pop(context, item.$2));
+        })),
+      ])));
+    if (context.mounted && selected != null) onOpenPage(selected);
+  }
+
+  Future<void> _page(BuildContext context) async {
+    final selected = await showDialog<int>(context: context, builder: (_) => const _PageDialog());
+    if (context.mounted && selected != null) onOpenPage(selected);
+  }
+
+  Future<void> _appearance(BuildContext context) async {
+    final prefs = MushafAppearancePreferences();
+    final selected = await prefs.read();
+    if (!context.mounted) return;
+    final next = await showMushafAppearancePicker(context, selected);
+    if (next != null) await prefs.write(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(body: SafeArea(child: ListView(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 20), children: [
+        Text('المصحف الشريف', style: theme.textTheme.displaySmall),
+        const Text('مصحف المدينة النبوية · رواية حفص'),
+        const SizedBox(height: 16),
+        FutureBuilder<SharedPreferences>(future: SharedPreferences.getInstance(), builder: (context, snapshot) {
+          final page = snapshot.data?.getInt('qcf4_last_page');
+          final entry = page == null ? null : fullMushafCatalog.page(page);
+          return Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(
+            gradient: const LinearGradient(colors: [AppColors.forestGreen, AppColors.emerald]),
+            borderRadius: BorderRadius.circular(24)), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [const Icon(Icons.auto_stories_outlined, color: AppColors.softGold, size: 42),
+                const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(entry == null ? 'ابدأ القراءة' : 'آخر موضع للقراءة', style: const TextStyle(color: AppColors.softGold)),
+                  Text(entry == null ? 'القرآن الكريم' : 'سورة ${entry.ranges.first.name}', style: theme.textTheme.titleLarge?.copyWith(color: Colors.white)),
+                  if (entry != null) Text('الجزء ${entry.juz} · صفحة $page', style: const TextStyle(color: Colors.white)),
+                ]))]),
+              const SizedBox(height: 14),
+              FilledButton.icon(onPressed: onResume, icon: const Icon(Icons.menu_book_outlined),
+                style: FilledButton.styleFrom(backgroundColor: AppColors.softGold, foregroundColor: AppColors.forestGreen),
+                label: Text(entry == null ? 'ابدأ القراءة' : 'استكمل القراءة')),
+            ]));
+        }),
+        const SizedBox(height: 12),
+        _HubTile(icon: Icons.search, title: 'البحث في المصحف', subtitle: 'السورة أو الجزء أو الصفحة أو رقم الآية', onTap: () => _index(context)),
+        const SizedBox(height: 12),
+        Row(children: [Expanded(child: _HubTile(icon: Icons.menu_book_outlined, title: 'فهرس السور', subtitle: '114 سورة', onTap: () => _choose(context, true))),
+          const SizedBox(width: 12), Expanded(child: _HubTile(icon: Icons.layers_outlined, title: 'فهرس الأجزاء', subtitle: '30 جزءًا', onTap: () => _choose(context, false)))]),
+        const SizedBox(height: 12),
+        _HubTile(icon: Icons.find_in_page_outlined, title: 'الانتقال إلى صفحة', subtitle: 'من 1 إلى 604', onTap: () => _page(context)),
+        const SizedBox(height: 12),
+        FutureBuilder<SharedPreferences>(future: SharedPreferences.getInstance(), builder: (context, snapshot) {
+          final page = snapshot.data?.getInt('qcf4_bookmark_page');
+          final verse = snapshot.data?.getInt('qcf4_bookmark_verse');
+          final entry = page == null ? null : fullMushafCatalog.page(page);
+          final surah = snapshot.data?.getInt('mushaf_bookmark_surah');
+          final matching = entry?.ranges.where((range) => range.surah == surah);
+          final name = matching != null && matching.isNotEmpty ? matching.first.name : entry?.ranges.first.name;
+          return _HubTile(icon: Icons.bookmark_border, title: 'العلامة المرجعية',
+            subtitle: entry == null ? 'احفظ موضعك من داخل المصحف' : 'سورة $name · صفحة $page${verse == null ? '' : ' · الآية $verse'}',
+            onTap: entry == null ? null : () => onOpenPage(entry.page));
+        }),
+        const SizedBox(height: 12),
+        _HubTile(icon: Icons.calendar_month_outlined, title: 'ختمتي', subtitle: 'تابع وردك اليومي وخطة الختمة', onTap: onOpenKhatma),
+        const SizedBox(height: 12),
+        _HubTile(icon: Icons.settings_outlined, title: 'مظهر المصحف', subtitle: 'الألوان وإعداد المظهر', onTap: () => _appearance(context)),
+        const SizedBox(height: 16),
+        if (MushafRemoteStore.pilotEnabled)
+          const MushafDownloadCard()
+        else
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.check_circle_outline, color: theme.colorScheme.primary),
+            const SizedBox(width: 8), const Flexible(child: Text('المصحف كامل متاح دون إنترنت'))]),
+      ],
+    )));
+  }
+}
+
+class _HubTile extends StatelessWidget {
+  const _HubTile({required this.icon, required this.title, required this.subtitle, this.onTap});
+  final IconData icon;
+  final String title, subtitle;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) => Card(child: ListTile(
+    leading: Icon(icon, color: Theme.of(context).colorScheme.primary),
+    title: Text(title), subtitle: Text(subtitle), onTap: onTap,
+    trailing: onTap == null ? null : const Icon(Icons.chevron_left_rounded),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+  ));
+}
+
+class _PageDialog extends StatefulWidget {
+  const _PageDialog();
+  @override
+  State<_PageDialog> createState() => _PageDialogState();
+}
+class _PageDialogState extends State<_PageDialog> {
+  int? page;
+  @override
+  Widget build(BuildContext context) => AlertDialog(title: const Text('الانتقال إلى صفحة'),
+    content: TextField(autofocus: true, keyboardType: TextInputType.number,
+      decoration: const InputDecoration(labelText: 'رقم الصفحة (1–604)'),
+      onChanged: (text) => setState(() => page = int.tryParse(normalizeMushafSearch(text)))),
+    actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+      FilledButton(onPressed: page != null && page! >= 1 && page! <= 604 ? () => Navigator.pop(context, page) : null, child: const Text('انتقال'))]);
+}

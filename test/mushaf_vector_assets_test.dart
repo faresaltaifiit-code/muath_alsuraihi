@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
@@ -7,9 +8,9 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   testWidgets('official pages contain named optional content groups', (tester) async {
     for (var page = 1; page <= 4; page++) {
-      final path = 'assets/mushaf-vector/${page.toString().padLeft(3, '0')}.ai';
+      final path = 'assets/mushaf-vector/${page.toString().padLeft(3, '0')}.aiz';
       final data = await rootBundle.load(path);
-      final bytes = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+      final bytes = zlib.decode(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
       final content = latin1.decode(bytes);
       for (final group in ['Ornaments', 'Aya No.', 'Quran Text']) {
         expect(content, contains('/Name($group)/Type/OCG'), reason: 'page $page');
@@ -25,9 +26,9 @@ void main() {
       'c883936e3fc9a617d9492e9e11659177063de600a7501837f5f76a36b32f93ef',
     ];
     for (var i = 1; i <= hashes.length; i++) {
-      final path = 'assets/mushaf-vector/${i.toString().padLeft(3, '0')}.ai';
+      final path = 'assets/mushaf-vector/${i.toString().padLeft(3, '0')}.aiz';
       final data = await rootBundle.load(path);
-      final bytes = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+      final bytes = zlib.decode(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
       expect(sha256.convert(bytes).toString(), hashes[i - 1]);
       expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
     }

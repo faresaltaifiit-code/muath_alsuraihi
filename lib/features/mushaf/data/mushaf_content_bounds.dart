@@ -619,8 +619,9 @@ const mushafArtBounds = <int, Rect>{
 
 /// Mirrors the native renderer: ArtBox fit into the viewport, PDF Y flipped.
 class MushafPageGeometry {
-  MushafPageGeometry(int page, this.viewport)
-      : art = mushafArtBounds[page]!, content = mushafContentBounds[page] ?? mushafArtBounds[page]!;
+  MushafPageGeometry(int page, this.viewport, {Rect? source})
+      : art = source ?? mushafArtBounds[page]!,
+        content = source ?? mushafContentBounds[page] ?? mushafArtBounds[page]!;
 
   final Size viewport;
   final Rect art;

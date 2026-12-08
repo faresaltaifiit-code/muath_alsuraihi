@@ -15,8 +15,8 @@ void main() {
     }
     expect(mushafNightPalettes[MushafAppearance.emerald]!.ink, const Color(0xfff1ebdd));
     expect(mushafNightPalettes[MushafAppearance.black]!.background, const Color(0xff080808));
-    expect(mushafNightPalettes[MushafAppearance.gray]!.ink, const Color(0xffe0dfd7));
-    expect(mushafNightPalettes[MushafAppearance.brown]!.background, const Color(0xff292219));
+    expect(mushafNightPalettes[MushafAppearance.white]!.ink, const Color(0xff202020));
+    expect(mushafNightPalettes[MushafAppearance.ivory]!.background, const Color(0xffe5d3af));
   });
 
   test('appearance preference is stored and unknown values safely fall back', () async {
@@ -27,6 +27,10 @@ void main() {
       expect(await MushafAppearancePreferences().read(), value);
     }
     final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(MushafAppearancePreferences.key, 'gray');
+    expect(await store.read(), MushafAppearance.white);
+    await prefs.setString(MushafAppearancePreferences.key, 'brown');
+    expect(await store.read(), MushafAppearance.ivory);
     await prefs.setString(MushafAppearancePreferences.key, 'unknown');
     expect(await store.read(), MushafAppearance.system);
   });

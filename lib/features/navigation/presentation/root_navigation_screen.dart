@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
@@ -6,12 +7,13 @@ import 'dart:convert';
 import '../../../core/constants/app_colors.dart';
 import '../../home/presentation/home_screen.dart';
 import '../../mushaf/presentation/professional_mushaf_screen.dart';
+import '../../mushaf/presentation/mushaf_hub_screen.dart';
 import '../../mushaf/data/mushaf_full_catalog.dart';
 import '../../khatma/presentation/khatma_screen.dart';
 import '../../khatma/data/khatma_store.dart';
 import '../../library/presentation/library_screens.dart';
 import '../../more/presentation/more_screen.dart';
-import '../../surahs/presentation/surahs_screen.dart';
+import '../../surahs/presentation/recitations_screen.dart';
 import '../../../providers/player_provider.dart';
 import '../../../providers/recitations_provider.dart';
 import '../../../widgets/mini_player.dart';
@@ -26,6 +28,35 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
   int _index = 0;
   bool _focusSurahsSearch = false;
   bool _readingKhatma = false;
+  bool _readerOpen = false;
+  bool _openingReader = false;
+  int _readerReturnIndex = 0;
+
+  Future<void> _openReading({int? page, bool khatma = false}) async {
+    if (_openingReader || _readerOpen) return;
+    _openingReader = true;
+    try {
+      if (page != null) {
+        if (fullMushafCatalog.page(page) == null) return;
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('mushaf_reading_position', jsonEncode({'page': page}));
+        await prefs.setInt('qcf4_last_page', page);
+      }
+      if (!mounted) return;
+      setState(() {
+        _readerReturnIndex = _index;
+        _index = 2;
+        _readingKhatma = khatma;
+        _readerOpen = true;
+      });
+    } finally { _openingReader = false; }
+  }
+
+  void _closeReader() => setState(() {
+    _index = _readerReturnIndex;
+    _readerOpen = false;
+    _readingKhatma = false;
+  });
 
   void _openSurahs({bool focusSearch = false}) {
     setState(() {
@@ -42,12 +73,9 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
             content: Text('هذه الصفحة غير متاحة في النسخة التجريبية بعد.')));
           return;
         }
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('mushaf_reading_position', jsonEncode({'page': page}));
-        await prefs.setInt('qcf4_last_page', page);
         if (!sheetContext.mounted || !mounted) return;
         Navigator.of(sheetContext).pop();
-        setState(() { _index = 2; _readingKhatma = true; });
+        await _openReading(page: page, khatma: true);
       })));
     if (mounted) setState(() {});
   }
@@ -74,7 +102,10 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
     final showMiniPlayer =
         player.currentSurah != null && player.hasPlaybackInSession;
     context.read<PlayerProvider>().setPlaylist(recitations.surahs);
-    return Scaffold(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: Theme.of(context).brightness == Brightness.dark
+          ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      child: Scaffold(
       body: Column(
         children: [
           Expanded(
@@ -83,13 +114,14 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
               children: [
                 HomeScreen(onOpenSurahs: _openSurahs,
                   onOpenMushaf: () => setState(() { _index = 2; _readingKhatma = false; }),
+                  onResumeReading: () => _openReading(),
                   onOpenKhatma: _openKhatma),
-                SurahsScreen(focusSearch: _focusSurahsSearch),
-                if (_index == 2)
+                RecitationsScreen(focusSearch: _focusSurahsSearch),
+                if (_readerOpen)
                   ProfessionalMushafScreen(
                     catalog: fullMushafCatalog,
                     onConfirmRead: _readingKhatma ? _confirmKhatmaPage : null,
-                    onExit: () => setState(() { _index = 0; _readingKhatma = false; }),
+                    onExit: _closeReader,
                     onListen: (number) async {
                       final matches = recitations.surahs.where((item) => item.number == number && item.available);
                       if (matches.isEmpty) return 'تلاوة هذه السورة غير متوفرة حاليًا.';
@@ -102,20 +134,24 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
                     },
                   )
                 else
-                  const SizedBox.shrink(),
+                  MushafHubScreen(
+                    onResume: () => _openReading(),
+                    onOpenPage: (page) => _openReading(page: page),
+                    onOpenKhatma: _openKhatma,
+                  ),
                 const FavoritesScreen(),
                 const MoreScreen(),
               ],
             ),
           ),
-          if (showMiniPlayer && _index != 2)
+          if (showMiniPlayer && !_readerOpen)
             const Padding(
               padding: EdgeInsetsDirectional.fromSTEB(12, 8, 12, 8),
               child: MiniPlayer(),
             ),
         ],
       ),
-      bottomNavigationBar: _index == 2 ? null : DecoratedBox(
+      bottomNavigationBar: _readerOpen ? null : DecoratedBox(
         decoration: BoxDecoration(
           border:
               Border(top: BorderSide(color: Theme.of(context).dividerColor)),
@@ -135,7 +171,7 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
             NavigationDestination(
                 icon: Icon(Icons.menu_book_outlined),
                 selectedIcon: _SelectedNavIcon(Icons.menu_book_outlined),
-                label: 'السور'),
+                label: 'التلاوات'),
             NavigationDestination(
                 icon: Icon(Icons.auto_stories_outlined),
                 selectedIcon: _SelectedNavIcon(Icons.auto_stories_outlined),
@@ -151,7 +187,7 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
           ],
         ),
       ),
-    );
+    ));
   }
 }
 

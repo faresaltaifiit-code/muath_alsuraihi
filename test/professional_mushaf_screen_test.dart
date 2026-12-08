@@ -162,30 +162,40 @@ void main() {
     expect(find.byTooltip('العلامة المرجعية'), findsOneWidget);
     expect(tester.getTopLeft(find.byType(InteractiveViewer).first).dy, greaterThan(before.dy));
     expect(tester.getTopLeft(find.byKey(const ValueKey('reading-page-1'))).dy,
-        greaterThanOrEqualTo(tester.getBottomLeft(find.text('الحجم الأصلي')).dy));
+        greaterThanOrEqualTo(tester.getBottomLeft(find.text('إعادة الحجم')).dy));
     await tester.tapAt(const Offset(195, 500));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.byType(InteractiveViewer).first), before);
   });
 
-  testWidgets('hidden tools expand reading without changing saved zoom or disabling paging', (tester) async {
+  testWidgets('full-page is default; text-fit persists without implicit zoom', (tester) async {
     await mount(tester);
-    AnimatedScale readingScale() => tester.widget<AnimatedScale>(find.byType(AnimatedScale).first);
-    expect(readingScale().scale, greaterThan(1));
-    expect(tester.widget<PageView>(find.byType(PageView)).physics, isA<PageScrollPhysics>());
+    final viewer = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer).first);
+    expect(viewer.transformationController!.value, Matrix4.identity());
     await tester.tapAt(const Offset(195, 400));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
-    expect(readingScale().scale, 1);
+    expect(find.text('ملاءمة النص'), findsOneWidget);
+    await tester.tap(find.text('ملاءمة النص'));
+    await tester.pumpAndSettle();
+    expect(find.text('صفحة كاملة'), findsOneWidget);
+    expect(find.text('100٪'), findsOneWidget);
+    expect((await SharedPreferences.getInstance()).getBool('mushaf_reading_fit_text_v224'), isTrue);
     await tester.tapAt(const Offset(195, 500));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
-    expect(readingScale().scale, greaterThan(1));
-    expect((await SharedPreferences.getInstance()).getDouble('mushaf_preferred_zoom'), isNull);
+    expect(find.text('صفحة كاملة'), findsNothing);
+    expect(viewer.transformationController!.value, Matrix4.identity());
     await tester.dragFrom(const Offset(60, 400), const Offset(280, 0));
     await tester.pumpAndSettle();
     expect(find.text('mock page 2'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await mount(tester);
+    await tester.tapAt(const Offset(195, 400));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(find.text('صفحة كاملة'), findsOneWidget);
   });
 
   testWidgets('zoom controls update scale and persist the preferred size', (tester) async {
@@ -210,7 +220,7 @@ void main() {
     expect(find.text('100٪'), findsOneWidget);
     await tester.tap(find.byTooltip('تكبير'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('الحجم الأصلي'));
+    await tester.tap(find.text('إعادة الحجم'));
     await tester.pumpAndSettle();
     expect(find.text('100٪'), findsOneWidget);
   });
@@ -234,7 +244,7 @@ void main() {
     final contentCenter = geometry.renderedContent.center.dy;
     final transformedCenter = contentCenter * controller.value.getMaxScaleOnAxis() + controller.value.getTranslation().y;
     expect((transformedCenter - center.dy).abs(), lessThan((contentCenter - center.dy).abs()));
-    await tester.tap(find.text('الحجم الأصلي'));
+    await tester.tap(find.text('إعادة الحجم'));
     await tester.pumpAndSettle();
     expect(controller.value, Matrix4.identity());
   });
@@ -334,7 +344,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byTooltip('العلامة المرجعية'), findsOneWidget);
     expect(tester.getTopLeft(page).dy, greaterThan(before.dy));
-    expect(tester.getTopLeft(page).dy, greaterThanOrEqualTo(tester.getBottomLeft(find.text('الحجم الأصلي')).dy));
+    expect(tester.getTopLeft(page).dy, greaterThanOrEqualTo(tester.getBottomLeft(find.text('إعادة الحجم')).dy));
     await tester.tapAt(const Offset(422, 200));
     await tester.pumpAndSettle();
     expect(find.byTooltip('العلامة المرجعية'), findsNothing);
@@ -344,7 +354,7 @@ void main() {
     expect(tester.getTopLeft(page).dy, lessThan(before.dy));
   });
 
-  testWidgets('landscape zoom controls change the current page scale and reset it', (tester) async {
+  testWidgets('landscape zoom grows the page and keeps vertical scrolling', (tester) async {
     await mount(tester);
     tester.view.physicalSize = const Size(844, 390);
     await tester.pumpAndSettle();
@@ -353,21 +363,17 @@ void main() {
     await tester.tap(find.byTooltip('تكبير'));
     await tester.pumpAndSettle();
     expect(find.text('125٪'), findsOneWidget);
-    final viewer = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer).first);
-    expect(viewer.transformationController!.value.getMaxScaleOnAxis(), closeTo(1.25, .01));
-    expect(viewer.panEnabled, isTrue);
-    final before = viewer.transformationController!.value.getTranslation().x;
-    await tester.dragFrom(const Offset(422, 280), const Offset(80, 0));
-    await tester.pumpAndSettle();
-    expect(viewer.transformationController!.value.getTranslation().x, greaterThan(before));
+    final page = find.byKey(const ValueKey('reading-page-1'));
+    expect(tester.getSize(page).width, closeTo(844 * 1.25, 1));
     final list = tester.widget<ListView>(find.byKey(const ValueKey('qcf4-landscape')));
     final priorOffset = list.controller!.offset;
     await tester.dragFrom(const Offset(422, 280), const Offset(0, -120));
     await tester.pumpAndSettle();
     expect(list.controller!.offset, greaterThan(priorOffset));
-    await tester.tap(find.text('الحجم الأصلي'));
+    await tester.tap(find.text('إعادة الحجم'));
     await tester.pumpAndSettle();
-    expect(viewer.transformationController!.value.getMaxScaleOnAxis(), closeTo(1, .01));
+    expect(find.text('100٪'), findsOneWidget);
+    expect(tester.getSize(page).width, closeTo(844, 1));
   });
 
   testWidgets('landscape taps work after rotation with controls shown or hidden', (tester) async {
@@ -458,9 +464,9 @@ void main() {
     for (final entry in <String, Color>{
       'الزمردي': const Color(0xff0d211a),
       'الأسود': const Color(0xff080808),
-      'الرمادي': const Color(0xff222624),
-      'البني التراثي': const Color(0xff292219),
-      'النهاري': const Color(0xfff2ede1),
+      'الأبيض النهاري': const Color(0xffffffff),
+      'العاجي التراثي': const Color(0xffe5d3af),
+      'الأصلي': const Color(0xfff2ede1),
     }.entries) {
       await tester.tap(find.byTooltip('مظهر المصحف'));
       await tester.pumpAndSettle();

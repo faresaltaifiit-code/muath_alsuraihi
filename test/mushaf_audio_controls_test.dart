@@ -138,8 +138,15 @@ void main() {
       expect(rect.right, lessThanOrEqualTo(320));
     }
     expect(tester.getRect(find.text('page 1')).top, greaterThan(pageBefore.top));
-    expect(tester.getTopLeft(find.byType(InteractiveViewer).first).dy,
-        greaterThanOrEqualTo(tester.getBottomLeft(find.text('الحجم الأصلي')).dy));
+    final readingTop = tester.getTopLeft(find.byType(InteractiveViewer).first).dy;
+    for (final label in ['إعادة الحجم', 'ملاءمة النص']) {
+      final control = find.text(label);
+      expect(control, findsOneWidget);
+      final rect = tester.getRect(control);
+      expect(rect.left, greaterThanOrEqualTo(0));
+      expect(rect.right, lessThanOrEqualTo(320));
+      expect(readingTop, greaterThanOrEqualTo(rect.bottom));
+    }
     await tester.tap(find.byTooltip('تكبير'));
     await tester.pumpAndSettle();
     final zoom = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer).first).transformationController!.value.getMaxScaleOnAxis();

@@ -115,7 +115,7 @@ jobs:
           RUBY
 
       - name: Build unsigned iOS app
-        run: flutter build ios --release --no-codesign --build-number "$GITHUB_RUN_NUMBER" --dart-define=FEEDBACK_ENDPOINT=https://recitation-feedback.fares-altaifi-it.workers.dev
+        run: flutter build ios --release --no-codesign --build-number "$GITHUB_RUN_NUMBER" --dart-define=MUSHAF_REMOTE_PILOT=true --dart-define=FEEDBACK_ENDPOINT=https://recitation-feedback.fares-altaifi-it.workers.dev
 
       - name: Verify Mushaf in unsigned app bundle
         run: python3 tooling/verify_bundled_mushaf.py build/ios/iphoneos/Runner.app/Frameworks/App.framework/flutter_assets/assets/mushaf-vector

@@ -2,31 +2,49 @@ from pathlib import Path
 import hashlib
 import json
 import sys
+import zlib
 
 manifest = json.loads(Path("tooling/mushaf_manifest.json").read_text(encoding="utf-8"))
 assert len(manifest) == 604
 assert {x["page"] for x in manifest} == set(range(1,605))
 
 folder = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("assets/mushaf-vector")
-assert len(list(folder.glob("*.ai"))) == 604
+compressed = list(folder.glob("*.aiz"))
+original = list(folder.glob("*.ai"))
+if not __debug__:
+    raise RuntimeError('Integrity checks must not be disabled')
+assert (len(compressed), len(original)) == (604, 0), 'Build 224 requires compressed pages only'
+compression = json.loads(Path('tooling/mushaf_compression_manifest.json').read_text(encoding='utf-8'))
+assert compression['format'] == 'zlib-rfc1950'
+assert len(compression['pages']) == 604
+compressed_manifest = {x['page']: x for x in compression['pages']}
+assert set(compressed_manifest) == set(range(1, 605))
+
+def page_bytes(number):
+    stem = f'{number:03}'
+    item = compressed_manifest[number]
+    packed = (folder / f'{stem}.aiz').read_bytes()
+    assert len(packed) == item['compressed_bytes']
+    assert hashlib.sha256(packed).hexdigest() == item['compressed_sha256']
+    base = zlib.decompress(packed)
+    assert len(base) == item['original_bytes']
+    assert hashlib.sha256(base).hexdigest() == item['original_sha256']
+    return base
 
 for item in manifest:
-    page = folder / f'{item["page"]:03}.ai'
-    assert page.is_file(), page
-    assert hashlib.sha256(page.read_bytes()).hexdigest() == item["sha256"], page
+    assert hashlib.sha256(page_bytes(item['page'])).hexdigest() == item['sha256'], item['page']
 
 print("MUSHAF INTEGRITY: 604/604 PASSED")
 
 # Verify all appearance files (including their reconstructed PDF hashes).
 import struct
-import zlib
 appearance_manifest = json.loads(Path("tooling/mushaf_appearance_manifest.json").read_text(encoding="utf-8"))
 assert len(appearance_manifest) == 2416
-assert {(x["page"], x["theme"]) for x in appearance_manifest} == {(p, t) for p in range(1,605) for t in ("emerald", "black", "gray", "brown")}
+themes = ('emerald', 'black', 'white', 'ivory')
+assert {(x["page"], x["theme"]) for x in appearance_manifest} == {(p, t) for p in range(1,605) for t in themes}
 assert len(list(folder.glob("*.mud"))) == 2416
 for item in appearance_manifest:
-    page = folder / f'{item["page"]:03}.ai'
-    base = page.read_bytes()
+    base = page_bytes(item['page'])
     delta = (folder / f'{item["page"]:03}.{item["theme"]}.mud').read_bytes()
     assert hashlib.sha256(delta).hexdigest() == item["delta_sha256"]
     assert delta[:4] == b"MUD1" and hashlib.sha256(base).digest() == delta[12:44]

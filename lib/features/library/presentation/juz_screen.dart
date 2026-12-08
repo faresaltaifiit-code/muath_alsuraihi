@@ -10,8 +10,22 @@ import '../../../widgets/app_design_widgets.dart';
 import '../../../widgets/mini_player.dart';
 import '../../surahs/presentation/surahs_screen.dart';
 
-class JuzScreen extends StatelessWidget {
-  const JuzScreen({super.key});
+class JuzScreen extends StatefulWidget {
+  const JuzScreen({super.key, this.embedded = false});
+  final bool embedded;
+  @override
+  State<JuzScreen> createState() => _JuzScreenState();
+}
+
+class _JuzScreenState extends State<JuzScreen> {
+  String _query = '';
+  String _normalize(String input) => input.trim()
+    .replaceAll(RegExp('[أإآٱ]'), 'ا')
+    .replaceAll(RegExp('[\u064b-\u065f\u0670\u0640]'), '')
+    .replaceAllMapped(RegExp('[٠-٩۰-۹]'), (match) {
+      final code = match[0]!.codeUnitAt(0);
+      return '${code - (code >= 0x6f0 ? 0x6f0 : 0x660)}';
+    });
 
   @override
   Widget build(BuildContext context) {
@@ -21,6 +35,9 @@ class JuzScreen extends StatelessWidget {
     final currentNumber = player.currentSurah?.number;
     final showMiniPlayer =
         player.currentSurah != null && player.hasPlaybackInSession;
+    final q = _normalize(_query);
+    final indices = List<int>.generate(_juzNames.length, (i) => i).where((i) =>
+      q.isEmpty || _normalize(_juzNames[i]).contains(q) || '${i + 1}' == q || 'الجزء ${i + 1}' == q).toList();
     return Scaffold(
       body: SafeArea(
         child: Column(
@@ -31,7 +48,7 @@ class JuzScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  IconButton(
+                  if (!widget.embedded) IconButton(
                     tooltip: '\u0631\u062c\u0648\u0639',
                     onPressed: () => Navigator.of(context).pop(),
                     style: IconButton.styleFrom(
@@ -45,15 +62,19 @@ class JuzScreen extends StatelessWidget {
                   Text('\u0627\u0644\u0623\u062c\u0632\u0627\u0621', style: Theme.of(context).textTheme.displaySmall),
                   const SizedBox(height: 2),
                   Text('30 \u062c\u0632\u0621\u064b\u0627 \u00b7 \u0628\u0623\u0633\u0645\u0627\u0626\u0647\u0627 \u0627\u0644\u0645\u0639\u0631\u0648\u0641\u0629', style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 14)),
-                  const SizedBox(height: 14),
-                  _Shortcuts(onSelected: (number) => _openJuz(context, number)),
+                  const SizedBox(height: 12),
+                  TextField(onChanged: (value) => setState(() => _query = value),
+                    decoration: const InputDecoration(hintText: 'ابحث باسم الجزء أو رقمه', prefixIcon: Icon(Icons.search))),
+                  const SizedBox(height: 12),
+                  if (q.isEmpty) _Shortcuts(onSelected: (number) => _openJuz(context, number)),
                   const SizedBox(height: 14),
                   Expanded(
-                    child: ListView.separated(
+                    child: indices.isEmpty ? const Center(child: Text('لا توجد نتائج')) : ListView.separated(
                       padding: const EdgeInsets.only(bottom: 8),
-                      itemCount: _juzNames.length,
+                      itemCount: indices.length,
                       separatorBuilder: (_, __) => const SizedBox(height: 10),
-                      itemBuilder: (context, index) {
+                      itemBuilder: (context, row) {
+                        final index = indices[row];
                         final number = index + 1;
                         final items = recitations.surahs
                             .where((item) => item.available && _contains(_juzRanges[index], item.number))
@@ -74,7 +95,7 @@ class JuzScreen extends StatelessWidget {
               ),
               ),
             ),
-            if (showMiniPlayer)
+            if (showMiniPlayer && !widget.embedded)
               const Padding(
                 padding: EdgeInsetsDirectional.fromSTEB(12, 8, 12, 8),
                 child: MiniPlayer(),

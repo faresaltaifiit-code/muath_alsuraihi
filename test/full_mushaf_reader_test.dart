@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -68,8 +69,8 @@ void main() {
 
   testWidgets('later original assets are bundled', (tester) async {
     for (final number in [5, 302, 604]) {
-      final data = await rootBundle.load('assets/mushaf-vector/${number.toString().padLeft(3, '0')}.ai');
-      expect(String.fromCharCodes(data.buffer.asUint8List(data.offsetInBytes, 5)), '%PDF-');
+      final data = await rootBundle.load('assets/mushaf-vector/${number.toString().padLeft(3, '0')}.aiz');
+      expect(String.fromCharCodes(zlib.decode(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes)).take(5)), '%PDF-');
     }
   });
 }

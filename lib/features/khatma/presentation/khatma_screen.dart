@@ -30,10 +30,12 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
   @override
   Widget build(BuildContext context) {
     final store = _store;
+    final colors = Theme.of(context).colorScheme;
+    final doneToday = store != null && store.todayTarget > 0 && store.todayRead >= store.todayTarget;
     return Scaffold(
       appBar: AppBar(title: const Text('ختمتي')),
       body: store == null ? const Center(child: CircularProgressIndicator()) :
-        ListView(padding: const EdgeInsets.all(20), children: [
+        ListView(padding: const EdgeInsets.all(16), children: [
           if (store.isActive) ...[
             Card(color: const Color(0xff145342), child: Padding(
               padding: const EdgeInsets.all(20), child: Column(children: [
@@ -42,7 +44,13 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
                   Text('${(store.progress * 100).round()}٪', style: const TextStyle(color: Colors.white, fontSize: 22)),
                 ]),
                 const SizedBox(height: 16),
-                Text('${store.pagesRead} صفحة مقروءة · ${store.daysRemaining} يوم متبقٍ', style: const TextStyle(color: Colors.white)),
+                Text('خطة ختم القرآن · ${store.duration} يومًا', style: const TextStyle(color: Colors.white)),
+                const SizedBox(height: 12),
+                Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                  _stat('المقروء', '${store.pagesRead}'),
+                  _stat('المتبقي', '${KhatmaStore.pageCount - store.pagesRead}'),
+                  _stat('الأيام المتبقية', '${store.daysRemaining}'),
+                ]),
               ]))),
             const SizedBox(height: 16),
             Card(child: Padding(padding: const EdgeInsets.all(20), child: Column(children: [
@@ -54,7 +62,21 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
               const SizedBox(height: 8),
               Text('${store.todayRead} من ${store.todayTarget} صفحات'),
               const SizedBox(height: 12),
-              FilledButton.icon(onPressed: () => widget.onOpenPage(store.nextPage), icon: const Icon(Icons.menu_book), label: const Text('أكمل القراءة')),
+              if (doneToday) ...[
+                Icon(Icons.check_circle_outline, color: colors.primary),
+                const SizedBox(height: 6),
+                Text('أتممت ورد اليوم، تقبّل الله منك', textAlign: TextAlign.center,
+                  style: TextStyle(color: colors.primary)),
+                const SizedBox(height: 8),
+              ],
+              FilledButton.icon(onPressed: () async {
+                await widget.onOpenPage(store.nextPage);
+                if (!mounted) return;
+                final updated = await KhatmaStore.load();
+                if (!mounted) { updated.dispose(); return; }
+                setState(() { _store = updated; });
+                store.dispose();
+              }, icon: const Icon(Icons.menu_book), label: const Text('أكمل القراءة')),
               TextButton(onPressed: () async {
                 final current = store.nextPage;
                 await store.markPageRead(current);
@@ -66,6 +88,13 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
               }, child: Text('تأكيد إتمام صفحة ${store.nextPage}')),
             ]))),
           ] else ...[
+            if (store.pagesRead == KhatmaStore.pageCount) ...[
+              Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(children: [
+                Icon(Icons.check_circle_outline, color: colors.primary, size: 40),
+                const Text('أتممت ختمة القرآن، تقبّل الله منك', textAlign: TextAlign.center),
+              ]))),
+              const SizedBox(height: 12),
+            ],
             Text('ابدأ ختمتك', style: Theme.of(context).textTheme.headlineSmall),
             const SizedBox(height: 12),
             const Text('اختر المدة المناسبة لك، وسنقسم صفحات المصحف على أيامها.'),
@@ -73,7 +102,14 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
             Wrap(spacing: 8, runSpacing: 8, children: [for (final n in [7, 15, 30, 60, 90, 120]) ChoiceChip(label: Text('$n يومًا'), selected: _days == n, onSelected: (_) => setState(() => _days = n))]),
             const SizedBox(height: 16),
             TextField(controller: _custom, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مدة مخصصة بالأيام (١–٦٠٤)'), onChanged: (v) { final n = int.tryParse(v); if (n != null && n > 0 && n <= 604) setState(() => _days = n); }),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
+            Card(child: ListTile(
+              leading: Icon(Icons.menu_book, color: colors.primary),
+              title: const Text('متوسط الورد اليومي'),
+              trailing: Text('${(KhatmaStore.pageCount / _days).ceil()} صفحة'),
+              subtitle: const Text('يتوزع الورد حسب تقدمك الفعلي'),
+            )),
+            const SizedBox(height: 12),
             SwitchListTile(title: const Text('تذكير يومي'), value: _reminder, onChanged: (v) => setState(() => _reminder = v)),
             if (_reminder) ListTile(title: const Text('وقت التذكير'), trailing: Text(_reminderTime.format(context)), onTap: () async {
               final value = await showTimePicker(context: context, initialTime: _reminderTime);
@@ -98,4 +134,8 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
         ]),
     );
   }
+  Widget _stat(String label, String value) => Column(children: [
+    Text(value, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+    Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+  ]);
 }

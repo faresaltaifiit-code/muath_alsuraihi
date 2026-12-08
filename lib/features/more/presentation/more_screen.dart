@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../../data/models/surah_model.dart';
 import '../../../providers/settings_provider.dart';
@@ -10,6 +11,10 @@ import '../../../providers/recitations_provider.dart';
 import 'about_privacy_screen.dart';
 import 'feedback_screen.dart';
 import 'unified_search_screen.dart';
+import '../../mushaf/data/mushaf_appearance.dart';
+import '../../mushaf/presentation/mushaf_appearance_picker.dart';
+import '../../mushaf/data/mushaf_remote_store.dart';
+import '../../mushaf/presentation/mushaf_download_card.dart';
 
 class MoreScreen extends StatelessWidget {
   const MoreScreen({super.key});
@@ -21,6 +26,16 @@ class MoreScreen extends StatelessWidget {
     final settings = context.watch<SettingsProvider>();
     final downloads = context.watch<DownloadsProvider>();
     final recitations = context.watch<RecitationsProvider>();
+    final pending = [...recitations.surahs, ...recitations.specialRecitations]
+        .where((item) => item.available && !item.isBundled &&
+            item.remoteAudioUrl?.isNotEmpty == true && !downloads.isDownloaded(item))
+        .toList();
+    final pendingSize = pending.fold<int>(0, (sum, item) => sum + item.fileSizeBytes);
+    final pendingLabel = !downloads.isReady || (recitations.surahs.isEmpty && recitations.specialRecitations.isEmpty)
+        ? 'جار تحديد الحجم'
+        : pending.isEmpty ? 'لا توجد تلاوات متبقية للتحميل'
+        : pending.any((item) => item.fileSizeBytes <= 0) ? 'الحجم غير متاح لبعض التلاوات'
+        : _formatBytes(pendingSize);
     return Scaffold(
       appBar: AppBar(title: const Text('المزيد')),
       body: ListView(
@@ -48,11 +63,18 @@ class MoreScreen extends StatelessWidget {
           ),
           const SizedBox(height: 24),
           Text('المظهر', style: Theme.of(context).textTheme.titleLarge),
-          const ListTile(
-            leading: Icon(Icons.palette_outlined),
-            title: Text('مظهر المصحف'),
-            subtitle: Text('المظهر الأصلي متاح حاليًا للمصحف الكامل'),
-            enabled: false,
+          ListTile(
+            leading: const Icon(Icons.palette_outlined),
+            title: const Text('مظهر المصحف'),
+            subtitle: const Text('الأصلي والأبيض والعاجي والزمردي والأسود'),
+            trailing: const Icon(Icons.chevron_left_rounded),
+            onTap: () async {
+              final store = MushafAppearancePreferences();
+              final current = await store.read();
+              if (!context.mounted) return;
+              final selected = await showMushafAppearancePicker(context, current);
+              if (selected != null) await store.write(selected);
+            },
           ),
           const SizedBox(height: 12),
           Card(
@@ -95,15 +117,22 @@ class MoreScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 28),
-          Text('التنزيلات', style: Theme.of(context).textTheme.titleLarge),
+          if (MushafRemoteStore.pilotEnabled) ...[
+            Text('تنزيلات المصحف', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 12),
+            const MushafDownloadCard(management: true),
+            const SizedBox(height: 28),
+          ],
+          Text('تنزيلات التلاوات', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 12),
           Card(
             child: Column(
               children: [
                 ListTile(
                   leading: const Icon(Icons.storage_rounded),
-                  title: const Text('المساحة المستخدمة'),
-                  trailing: Text(_formatBytes(downloads.storageBytes)),
+                  title: const Text('مساحة التلاوات المحمّلة'),
+                  subtitle: const Text('الصوتيات المحمّلة فقط، دون الملفات المدمجة'),
+                  trailing: Text(downloads.isReady ? _formatBytes(downloads.storageBytes) : 'جار الحساب'),
                 ),
                 ListTile(
                   leading: const Icon(Icons.download_for_offline_rounded),
@@ -131,7 +160,7 @@ class MoreScreen extends StatelessWidget {
                           ),
                         )
                       : Text(
-                          'حفظ جميع التلاوات للاستماع دون إنترنت · ${_formatBytes(downloads.downloadAllExpectedBytes)}',
+                          'حفظ التلاوات للاستماع دون إنترنت · $pendingLabel',
                         ),
                   trailing: downloads.isDownloadingAll
                       ? IconButton(
@@ -140,15 +169,12 @@ class MoreScreen extends StatelessWidget {
                           icon: const Icon(Icons.close_rounded),
                         )
                       : const Icon(Icons.chevron_left_rounded),
-                  onTap: downloads.isDownloadingAll
+                  onTap: downloads.isDownloadingAll || pending.isEmpty
                       ? null
                       : () => _confirmDownloadAll(
                             context,
                             downloads,
-                            [
-                              ...recitations.surahs,
-                              ...recitations.specialRecitations
-                            ],
+                            pending,
                           ),
                 ),
                 SwitchListTile(
@@ -162,7 +188,7 @@ class MoreScreen extends StatelessWidget {
                 ListTile(
                   enabled: downloads.storageBytes > 0,
                   leading: const Icon(Icons.delete_outline_rounded),
-                  title: const Text('حذف كل التنزيلات'),
+                  title: const Text('حذف التلاوات المحمّلة'),
                   onTap: downloads.storageBytes == 0
                       ? null
                       : () => _confirmDeleteAll(context, downloads),
@@ -218,6 +244,22 @@ class MoreScreen extends StatelessWidget {
           ),
           const SizedBox(height: 22),
           Text('التطبيق والدعم', style: Theme.of(context).textTheme.titleLarge),
+          ListTile(
+            leading: const Icon(Icons.share_outlined),
+            title: const Text('مشاركة التطبيق'),
+            trailing: const Icon(Icons.chevron_left_rounded),
+            onTap: () async {
+              final box = context.findRenderObject();
+              await Share.share('https://apps.apple.com/app/id6830638988',
+                sharePositionOrigin: box is RenderBox ? box.localToGlobal(Offset.zero) & box.size : null);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.star_outline_rounded),
+            title: const Text('تقييم التطبيق'),
+            trailing: const Icon(Icons.chevron_left_rounded),
+            onTap: () => _openSocial(context, 'https://apps.apple.com/app/id6830638988?action=write-review'),
+          ),
           ListTile(
             leading: const Icon(Icons.feedback_outlined),
             title: const Text('الملاحظات والاقتراحات'),

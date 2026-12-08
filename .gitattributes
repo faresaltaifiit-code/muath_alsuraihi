@@ -1,3 +1,4 @@
 assets/audio/*.mp3 filter=lfs diff=lfs merge=lfs -text
 assets/mushaf-vector/*.ai filter=lfs diff=lfs merge=lfs -text
+assets/mushaf-vector/*.aiz filter=lfs diff=lfs merge=lfs -text
 assets/mushaf-vector/*.mud filter=lfs diff=lfs merge=lfs -text
