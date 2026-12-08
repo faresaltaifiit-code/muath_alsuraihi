@@ -193,6 +193,12 @@ private final class PDFDrawingView: UIView {
     context.fill(bounds)
     context.translateBy(x: 0, y: bounds.height)
     context.scaleBy(x: 1, y: -1)
+    // Compose only verified marked pages in text-fit mode. Full mode unchanged.
+    if readingBounds != nil, let n = Int(pageID), let layout = Mushaf225Layout.pages[n] {
+      drawMushaf225(layout, page: page, context: context, bounds: bounds)
+      context.restoreGState()
+      return
+    }
     // The official per-page ArtBox encloses the printed page; MediaBox also
     // includes large external print margins. Preserve a small safety margin.
     let media = page.getBoxRect(.mediaBox)
@@ -203,7 +209,14 @@ private final class PDFDrawingView: UIView {
       context.restoreGState()
       return
     }
-    let scale = min(bounds.width / source.width, bounds.height / source.height)
+    // Fit a common virtual canvas in full-page mode, but clip only to the
+    // real original ArtBox. Text-fit geometry and composition are unchanged.
+    var canvas = source.size
+    if readingBounds == nil, let n = Int(pageID), n > 2 {
+      canvas.width = max(canvas.width, 340.0)
+      canvas.height = max(canvas.height, 493.0)
+    }
+    let scale = min(bounds.width / canvas.width, bounds.height / canvas.height)
     let x = (bounds.width - source.width * scale) / 2
     let y = (bounds.height - source.height * scale) / 2
     context.translateBy(x: x, y: y)

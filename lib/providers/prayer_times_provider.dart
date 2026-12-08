@@ -317,6 +317,17 @@ class PrayerTimesProvider extends ChangeNotifier {
     return _tomorrow == null ? null : PrayerName.fajr;
   }
 
+  DateTime? get nextPrayerAt {
+    final now = DateTime.now();
+    final day = _today;
+    if (day == null) return null;
+    for (final prayer in PrayerName.values) {
+      final time = day.timeFor(prayer);
+      if (time.isAfter(now)) return time;
+    }
+    return _tomorrow?.timeFor(PrayerName.fajr);
+  }
+
   Duration? get timeUntilNextPrayer {
     final prayer = nextPrayer;
     if (prayer == null || _today == null) return null;

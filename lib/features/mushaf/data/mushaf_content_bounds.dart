@@ -617,17 +617,29 @@ const mushafArtBounds = <int, Rect>{
   604: Rect.fromLTRB(65.968300, 31.182600, 363.197000, 520.463000),
 };
 
-/// Mirrors the native renderer: ArtBox fit into the viewport, PDF Y flipped.
+/// A common full-page canvas keeps the original print scale consistent on
+/// normal pages, including pages with external marks. No PDF crop is changed.
+/// Opening pages keep their special proportions; exceptional larger ArtBoxes
+/// expand the canvas rather than clipping their content.
+Size mushafFullPageCanvas(int page) {
+  final art = mushafArtBounds[page]!;
+  if (page <= 2) return art.size;
+  return Size(math.max(art.width, 340.0), math.max(art.height, 493.0));
+}
+
+/// Mirrors the native renderer: ArtBox centered on a fitted canvas, PDF Y flipped.
 class MushafPageGeometry {
   MushafPageGeometry(int page, this.viewport, {Rect? source})
       : art = source ?? mushafArtBounds[page]!,
-        content = source ?? mushafContentBounds[page] ?? mushafArtBounds[page]!;
+        content = source ?? mushafContentBounds[page] ?? mushafArtBounds[page]!,
+        canvas = source?.size ?? mushafFullPageCanvas(page);
 
   final Size viewport;
   final Rect art;
   final Rect content;
+  final Size canvas;
 
-  double get fit => math.min(viewport.width / art.width, viewport.height / art.height);
+  double get fit => math.min(viewport.width / canvas.width, viewport.height / canvas.height);
   Rect get renderedArt => Rect.fromLTWH(
       (viewport.width - art.width * fit) / 2,
       (viewport.height - art.height * fit) / 2,

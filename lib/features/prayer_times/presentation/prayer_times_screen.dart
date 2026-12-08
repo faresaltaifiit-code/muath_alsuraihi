@@ -51,9 +51,11 @@ class _PrayerTimesHomeStripState extends State<PrayerTimesHomeStrip> {
     final prayers = context.watch<PrayerTimesProvider>();
     final currentIqama = prayers.currentIqamaPrayer;
     final prayer = currentIqama ?? prayers.nextPrayer;
-    final countdown = currentIqama != null
-        ? prayers.timeUntilIqama
-        : prayers.timeUntilNextPrayer;
+    final target = currentIqama != null
+        ? prayers.today?.timeFor(currentIqama).add(
+            prayers.iqamaDelayFor(currentIqama))
+        : prayers.nextPrayerAt;
+    final countdown = target?.difference(DateTime.now());
     final label = currentIqama != null ? 'الإقامة' : 'الصلاة القادمة';
     final title = prayer == null
         ? (prayers.isRefreshing ? 'جاري تحديث المواقيت' : 'مواقيت الصلاة')
@@ -112,44 +114,44 @@ class _PrayerTimesHomeStripState extends State<PrayerTimesHomeStrip> {
                                   ),
                         ),
                         const SizedBox(height: 2),
-                        Row(
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 4,
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            Flexible(
-                              child: Text(
-                                title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleMedium
-                                    ?.copyWith(
-                                      color: const Color(0xFF0F3A2E),
-                                      fontFamily: 'Amiri',
-                                      fontSize: 20,
-                                    ),
+                            Text(title,
+                              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                color: const Color(0xFF0F3A2E),
+                                fontFamily: 'Amiri',
+                                fontSize: 22,
                               ),
                             ),
-                            if (countdown != null && !countdown.isNegative) ...[
-                              const Text(' — ',
-                                  style: TextStyle(color: Color(0xFF0F3A2E))),
+                            if (countdown != null && !countdown.isNegative)
                               Directionality(
                                 textDirection: TextDirection.ltr,
                                 child: Text(
-                                  'بعد ${_formatCompactDuration(countdown)}',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodyMedium
-                                      ?.copyWith(
-                                    color: const Color(0xFF0F3A2E),
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
+                                  _formatCompactDuration(countdown),
+                                  style: const TextStyle(
+                                    color: Color(0xFF0F3A2E),
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w700,
+                                    fontFeatures: [FontFeature.tabularFigures()],
                                   ),
                                 ),
                               ),
-                            ],
                           ],
                         ),
+                        if (target != null) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            "وقت ${currentIqama != null ? 'الإقامة' : 'الأذان'} ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(target), alwaysUse24HourFormat: false)}",
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFF0F3A2E),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),

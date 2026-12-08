@@ -304,7 +304,8 @@ void main() {
       final size = tester.getSize(finder);
       final art = mushafArtBounds[page]!;
       final content = mushafContentBounds[page]!;
-      final base = math.min(size.width / art.width, size.height / art.height);
+      final canvas = mushafFullPageCanvas(page);
+      final base = math.min(size.width / canvas.width, size.height / canvas.height);
       final matrix = viewer.transformationController!.value;
       final scale = matrix.getMaxScaleOnAxis();
       final left = (size.width - art.width * base) / 2 + (content.left - art.left) * base;

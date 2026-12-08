@@ -51,6 +51,17 @@ class _MushafDownloadCardState extends State<MushafDownloadCard> {
         ],
         if (model.error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(model.error!, style: TextStyle(color: theme.colorScheme.error))),
         if (widget.management) ...[
+          const Divider(),
+          const Text('Build 225 - Reading diagnostics'),
+          ValueListenableBuilder<List<String>>(
+            valueListenable: MushafRemoteStore.instance.readingDiagnostics,
+            builder: (context, events, child) => Text(
+              events.isEmpty ? 'No reading events' : events.join('\\n'),
+              textDirection: TextDirection.ltr,
+              style: const TextStyle(fontSize: 12),
+            ),
+          ),
+
           const Divider(), Text('مساحة التحميل الكامل: ${model.ready ? _mb(model.permanentBytes) : "جار الحساب"}'),
           Text('مساحة القراءة المؤقتة: ${model.ready ? _mb(model.temporaryBytes) : "جار الحساب"}'),
         ],

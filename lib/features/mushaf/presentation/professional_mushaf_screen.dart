@@ -82,8 +82,8 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   int _pageRevision = 0;
 
   double _pageHeight(int page) {
-    final source = _fitBounds(page) ?? mushafArtBounds[page]!;
-    return _pageWidth * _landscapeZoom * source.height / source.width;
+    final canvas = _fitBounds(page)?.size ?? mushafFullPageCanvas(page);
+    return _pageWidth * _landscapeZoom * canvas.height / canvas.width;
   }
 
   double _contentFitZoom(int page) {

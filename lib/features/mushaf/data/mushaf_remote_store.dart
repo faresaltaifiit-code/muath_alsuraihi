@@ -131,6 +131,18 @@ class MushafRemoteStore {
   final Future<Uint8List> Function(Uri, int) _fetch;
   final Map<int, Future<File>> _inFlight = {};
 
+  final readingDiagnostics = ValueNotifier<List<String>>(
+    const <String>[],
+  );
+
+  void _recordRead(int page, String source) {
+    readingDiagnostics.value = [
+      '$source | ${fileName(page)}',
+      ...readingDiagnostics.value,
+    ].take(12).toList(growable: false);
+  }
+
+
   static String fileName(int page) => '${page.toString().padLeft(3, '0')}.aiz';
 
   Future<File> pageFile(int page) {
@@ -150,14 +162,20 @@ class MushafRemoteStore {
     // A storage permission failure must not prevent online reading.
     try {
       final saved = await verifiedPermanent(page);
-      if (saved != null) return saved;
+      if (saved != null) {
+        _recordRead(page, 'OFFLINE');
+        return saved;
+      }
     } catch (_) { /* Continue with verified temporary cache. */ }
     final folder = await _directory();
     await folder.create(recursive: true);
     final file = File('${folder.path}/${fileName(page)}');
     if (await file.exists()) {
       if (await file.length() == entry.$1 &&
-          await compute(_isValid, (page, await file.readAsBytes()))) return file;
+          await compute(_isValid, (page, await file.readAsBytes()))) {
+        _recordRead(page, 'CACHE');
+        return file;
+      }
       await file.delete();
     }
     final bytes = await _fetch(Uri.parse('$base${fileName(page)}'), entry.$1);
@@ -167,7 +185,9 @@ class MushafRemoteStore {
     final temp = File('${file.path}.partial');
     try {
       await temp.writeAsBytes(bytes, flush: true);
-      return await temp.rename(file.path);
+      final verified = await temp.rename(file.path);
+      _recordRead(page, 'NETWORK');
+      return verified;
     } finally {
       if (await temp.exists()) await temp.delete();
     }
@@ -192,6 +212,7 @@ class MushafRemoteStore {
     try {
       return await (() async {
         final request = await client.getUrl(uri);
+        request.headers.set(HttpHeaders.userAgentHeader, 'MuathMushaf/1.1.1');
         request.followRedirects = false;
         request.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
         final response = await request.close();

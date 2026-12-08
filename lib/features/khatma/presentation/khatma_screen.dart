@@ -17,6 +17,7 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
   bool _reminder = false;
   TimeOfDay _reminderTime = const TimeOfDay(hour: 20, minute: 0);
   final _custom = TextEditingController();
+  bool _editingPlan = false;
 
   @override
   void initState() {
@@ -37,24 +38,46 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
       body: store == null ? const Center(child: CircularProgressIndicator()) :
         ListView(padding: const EdgeInsets.all(16), children: [
           if (store.isActive) ...[
-            Card(color: const Color(0xff145342), child: Padding(
-              padding: const EdgeInsets.all(20), child: Column(children: [
-                Stack(alignment: Alignment.center, children: [
-                  SizedBox(width: 90, height: 90, child: CircularProgressIndicator(value: store.progress, color: const Color(0xffe5c27d), strokeWidth: 7)),
-                  Text('${(store.progress * 100).round()}٪', style: const TextStyle(color: Colors.white, fontSize: 22)),
+            Card(
+              margin: EdgeInsets.zero,
+              color: const Color(0xff14503f),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(children: [
+                  const Text('رحلتك مع القرآن',
+                    style: TextStyle(color: Color(0xffe5c27d), fontSize: 17)),
+                  const SizedBox(height: 20),
+                  Stack(alignment: Alignment.center, children: [
+                    SizedBox(width: 138, height: 138,
+                      child: CircularProgressIndicator(value: store.progress,
+                        color: const Color(0xffe5c27d),
+                        backgroundColor: Colors.white24, strokeWidth: 8)),
+                    Column(mainAxisSize: MainAxisSize.min, children: [
+                      Text('${(store.progress * 100).round()}٪',
+                        style: const TextStyle(color: Colors.white,
+                          fontSize: 32, fontWeight: FontWeight.bold)),
+                      const Text('من الختمة',
+                        style: TextStyle(color: Color(0xffe5c27d))),
+                    ]),
+                  ]),
+                  const SizedBox(height: 22),
+                  Row(children: [
+                    Expanded(child: _stat('صفحة مقروءة', '${store.pagesRead}')),
+                    Expanded(child: _stat('صفحة متبقية', '${KhatmaStore.pageCount - store.pagesRead}')),
+                    Expanded(child: _stat('يومًا متبقيًا', '${store.daysRemaining}')),
+                  ]),
                 ]),
-                const SizedBox(height: 16),
-                Text('خطة ختم القرآن · ${store.duration} يومًا', style: const TextStyle(color: Colors.white)),
-                const SizedBox(height: 12),
-                Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-                  _stat('المقروء', '${store.pagesRead}'),
-                  _stat('المتبقي', '${KhatmaStore.pageCount - store.pagesRead}'),
-                  _stat('الأيام المتبقية', '${store.daysRemaining}'),
-                ]),
-              ]))),
+              ),
+            ),
             const SizedBox(height: 16),
-            Card(child: Padding(padding: const EdgeInsets.all(20), child: Column(children: [
-              Text('ورد اليوم', style: Theme.of(context).textTheme.titleLarge),
+            Card(margin: EdgeInsets.zero, child: Padding(padding: const EdgeInsets.all(20), child: Column(children: [
+              Row(children: [
+                Icon(Icons.auto_stories_outlined, color: colors.primary, size: 30),
+                const SizedBox(width: 12),
+                Expanded(child: Text('ورد اليوم',
+                  style: Theme.of(context).textTheme.titleLarge)),
+              ]),
               const SizedBox(height: 8),
               Text('من صفحة ${store.todayStart} إلى صفحة ${store.todayEnd}'),
               const SizedBox(height: 12),
@@ -69,15 +92,15 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
                   style: TextStyle(color: colors.primary)),
                 const SizedBox(height: 8),
               ],
-              FilledButton.icon(onPressed: () async {
+              FilledButton.icon(key: const ValueKey('khatma_read'), onPressed: _editingPlan ? null : () async {
                 await widget.onOpenPage(store.nextPage);
                 if (!mounted) return;
                 final updated = await KhatmaStore.load();
                 if (!mounted) { updated.dispose(); return; }
                 setState(() { _store = updated; });
                 store.dispose();
-              }, icon: const Icon(Icons.menu_book), label: const Text('أكمل القراءة')),
-              TextButton(onPressed: () async {
+              }, style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)), icon: const Icon(Icons.menu_book), label: Text(doneToday ? 'أكمل القراءة' : 'أكمل وردك اليوم')),
+              TextButton(key: const ValueKey('khatma_confirm'), onPressed: _editingPlan ? null : () async {
                 final current = store.nextPage;
                 await store.markPageRead(current);
                 if (!context.mounted) return;
@@ -87,6 +110,34 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
                 }
               }, child: Text('تأكيد إتمام صفحة ${store.nextPage}')),
             ]))),
+            const SizedBox(height: 16),
+            Card(margin: EdgeInsets.zero, child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text('خطة الختمة', style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 8),
+                ListTile(contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.calendar_today_outlined, color: colors.primary),
+                  title: const Text('مدة الختمة'), trailing: Text('${store.duration} يومًا')),
+                const Divider(height: 1),
+                ListTile(contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.menu_book_outlined, color: colors.primary),
+                  title: const Text('الورد اليومي'), trailing: Text('${store.todayTarget} صفحة')),
+                const Divider(height: 1),
+                ListTile(contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.notifications_outlined, color: colors.primary),
+                  title: const Text('التذكير اليومي'),
+                  subtitle: store.reminderMinutes == null ? null : Text(TimeOfDay(
+                    hour: store.reminderMinutes! ~/ 60,
+                    minute: store.reminderMinutes! % 60).format(context)),
+                  trailing: Text(store.reminderMinutes == null ? 'غير مفعّل' : 'مفعّل')),
+                const Divider(height: 1),
+                TextButton.icon(
+                  onPressed: _editingPlan ? null : () => _editPlan(store),
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('تعديل خطة الختمة')),
+              ]),
+            )),
           ] else ...[
             if (store.pagesRead == KhatmaStore.pageCount) ...[
               Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(children: [
@@ -115,7 +166,7 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
               final value = await showTimePicker(context: context, initialTime: _reminderTime);
               if (value != null && mounted) setState(() => _reminderTime = value);
             }),
-            FilledButton(onPressed: () async {
+            FilledButton(key: const ValueKey('khatma_start'), onPressed: () async {
               try {
                 if (_reminder) {
                   final allowed = await prayerNotificationsService.requestPermission();
@@ -131,11 +182,147 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
               }
             }, child: const Text('ابدأ الختمة')),
           ],
+          const SizedBox(height: 16),
+          Card(margin: EdgeInsets.zero, child: ListTile(
+            leading: Icon(Icons.history, color: colors.primary),
+            title: const Text('سجل الختمات'),
+            subtitle: Text('${store.history.length} ختمة مكتملة'),
+            trailing: const Icon(Icons.chevron_left_rounded),
+            onTap: () => _showHistory(store),
+          )),
         ]),
     );
   }
+  Future<void> _editPlan(KhatmaStore store) async {
+    if (_editingPlan || !store.isActive) return;
+    setState(() => _editingPlan = true);
+    final previous = store.reminderMinutes;
+    var duration = store.duration;
+    var reminder = previous != null;
+    var time = previous == null ? const TimeOfDay(hour: 20, minute: 0)
+        : TimeOfDay(hour: previous ~/ 60, minute: previous % 60);
+    var changedNotification = false;
+    try {
+      final result = await showDialog<({int days, int? reminder})>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(builder: (ctx, refresh) {
+          final valid = duration >= 1 && duration <= 604;
+          return AlertDialog(
+            title: const Text('تعديل خطة الختمة'),
+            content: SingleChildScrollView(child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('لن تفقد الصفحات المقروءة. تُحسب المدة الإجمالية من تاريخ بدء الختمة.'),
+                const SizedBox(height: 16),
+                TextFormField(initialValue: '$duration',
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(labelText: 'المدة الإجمالية بالأيام',
+                    errorText: valid ? null : 'أدخل مدة من 1 إلى 604 أيام'),
+                  onChanged: (value) => refresh(() => duration = _parseDays(value))),
+                const SizedBox(height: 8),
+                const Text('إذا انتهت المدة الجديدة، يكون المتبقي مستحقًا اليوم.'),
+                SwitchListTile(contentPadding: EdgeInsets.zero,
+                  title: const Text('تذكير يومي'), value: reminder,
+                  onChanged: (value) => refresh(() => reminder = value)),
+                if (reminder) ListTile(contentPadding: EdgeInsets.zero,
+                  title: const Text('وقت التذكير'), trailing: Text(time.format(ctx)),
+                  onTap: () async {
+                    final selected = await showTimePicker(context: ctx, initialTime: time);
+                    if (selected != null && ctx.mounted) refresh(() => time = selected);
+                  }),
+              ],
+            )),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
+              FilledButton(onPressed: !valid ? null : () => Navigator.pop(dialogContext,
+                (days: duration, reminder: reminder ? time.hour * 60 + time.minute : null)),
+                child: const Text('حفظ التعديلات')),
+            ],
+          );
+        }),
+      );
+      if (result == null || !mounted) return;
+      if (result.reminder != previous) {
+        if (result.reminder != null) {
+          final allowed = await prayerNotificationsService.requestPermission();
+          if (!allowed) throw StateError('Notification permission denied');
+          changedNotification = true;
+          await prayerNotificationsService.scheduleKhatmaReminder(
+            hour: result.reminder! ~/ 60, minute: result.reminder! % 60);
+        } else {
+          changedNotification = true;
+          await prayerNotificationsService.cancelKhatmaReminder();
+        }
+      }
+      await store.editPlan(result.days, reminder: result.reminder);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم تعديل الخطة مع حفظ تقدمك')));
+    } catch (_) {
+      if (changedNotification) {
+        try {
+          if (previous == null) {
+            await prayerNotificationsService.cancelKhatmaReminder();
+          } else {
+            await prayerNotificationsService.scheduleKhatmaReminder(
+              hour: previous ~/ 60, minute: previous % 60);
+          }
+        } catch (_) { /* Recheck notification permissions on the device. */ }
+      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر حفظ التعديل، تحقق من إذن الإشعارات وحاول مجددًا')));
+    } finally {
+      if (mounted) setState(() => _editingPlan = false);
+    }
+  }
+
+  int _parseDays(String value) {
+    const arabic = '٠١٢٣٤٥٦٧٨٩';
+    const persian = '۰۱۲۳۴۵۶۷۸۹';
+    for (var i = 0; i < 10; i++) {
+      value = value.replaceAll(arabic[i], '$i').replaceAll(persian[i], '$i');
+    }
+    return int.tryParse(value.trim()) ?? 0;
+  }
+
+  void _showHistory(KhatmaStore store) {
+    final entries = store.history;
+    showModalBottomSheet<void>(context: context, isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) {
+        final l10n = MaterialLocalizations.of(ctx);
+        return FractionallySizedBox(heightFactor: .75, child: SafeArea(
+          child: ListView(padding: const EdgeInsets.all(20), children: [
+            Text('سجل الختمات', style: Theme.of(ctx).textTheme.headlineSmall),
+            const SizedBox(height: 8),
+            Text('عدد الختمات المكتملة: ${entries.length}'),
+            const SizedBox(height: 16),
+            if (entries.isEmpty)
+              const Padding(padding: EdgeInsets.symmetric(vertical: 32),
+                child: Text('ستظهر ختماتك المكتملة هنا بإذن الله.', textAlign: TextAlign.center)),
+            for (final entry in entries)
+              Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Icon(Icons.check_circle_outline, color: Theme.of(ctx).colorScheme.primary),
+                    const SizedBox(width: 8),
+                    const Expanded(child: Text('ختمة مكتملة · 604 صفحات')),
+                  ]),
+                  const SizedBox(height: 8),
+                  Text('البداية: ${l10n.formatMediumDate(entry.start)}'),
+                  Text(entry.completedAt == null ? 'تاريخ الإتمام غير مسجل'
+                    : 'الإتمام: ${l10n.formatMediumDate(entry.completedAt!)}'),
+                  Text(entry.actualDays == null ? 'المدة المخططة: ${entry.plannedDays} يومًا'
+                    : 'المدة المستغرقة: ${entry.actualDays} يومًا'),
+                ],
+              ))),
+          ]),
+        ));
+      });
+  }
+
   Widget _stat(String label, String value) => Column(children: [
     Text(value, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-    Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+    Text(label, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xffe5c27d), fontSize: 12)),
   ]);
 }

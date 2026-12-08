@@ -40,7 +40,7 @@ class HomeScreen extends StatelessWidget {
     return Scaffold(
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
           child: CustomScrollView(
             slivers: [
               SliverToBoxAdapter(
@@ -61,7 +61,7 @@ class HomeScreen extends StatelessWidget {
                   final prefs = snapshot.data;
                   final page = prefs?.getInt('qcf4_last_page');
                   final entry = page == null ? null : fullMushafCatalog.page(page);
-                  return Card(child: ListTile(
+                  return Card(margin: EdgeInsets.zero, child: ListTile(
                     leading: const Icon(Icons.auto_stories_outlined),
                     title: Text(page == null ? 'ابدأ القراءة' : 'أكمل القراءة'),
                     subtitle: entry == null ? const Text('مصحف المدينة النبوية') : Text('سورة ${entry.ranges.first.name} · صفحة $page'),
@@ -76,7 +76,7 @@ class HomeScreen extends StatelessWidget {
                   final summary = snapshot.data;
                   if (summary == null) return const SizedBox.shrink();
                   final done = summary.target > 0 && summary.read == summary.target;
-                  return Padding(padding: const EdgeInsets.only(top: 12), child: Card(child: Padding(
+                  return Padding(padding: const EdgeInsets.only(top: 10), child: Card(margin: EdgeInsets.zero, child: Padding(
                     padding: const EdgeInsets.all(10),
                     child: Column(children: [
                       ListTile(
@@ -93,7 +93,7 @@ class HomeScreen extends StatelessWidget {
                   )));
                 },
               )),
-              const SliverToBoxAdapter(child: SizedBox(height: 26)),
+              const SliverToBoxAdapter(child: SizedBox(height: 20)),
               SliverToBoxAdapter(
                 child: _SectionHeader(
                   title: 'استكشف',
@@ -122,11 +122,11 @@ class HomeScreen extends StatelessWidget {
                   _ExploreTile(icon: Icons.bookmark_outline, color: AppColors.emerald,
                     title: 'ختمتي', subtitle: 'خطط لختم القرآن', onTap: onOpenKhatma),
                 ]),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 2,
                   mainAxisSpacing: 12,
                   crossAxisSpacing: 12,
-                  mainAxisExtent: 124,
+                  mainAxisExtent: 118 + 50 * (MediaQuery.textScalerOf(context).scale(1.0) - 1).clamp(0.0, 2.0),
                 ),
               ),
               const SliverToBoxAdapter(child: SizedBox(height: 12)),
@@ -214,7 +214,7 @@ class _ContinueCard extends StatelessWidget {
             .clamp(0.0, 1.0)
         : 0.0;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(30),
+      borderRadius: BorderRadius.circular(26),
       child: DecoratedBox(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
@@ -249,7 +249,7 @@ class _ContinueCard extends StatelessWidget {
                       style: Theme.of(context)
                           .textTheme
                           .displaySmall
-                          ?.copyWith(color: Colors.white, fontSize: 30)),
+                          ?.copyWith(color: Colors.white, fontSize: 28)),
                   Text(
                     'توقفت عند ${_formatDuration(player.lastPosition)}',
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
@@ -363,6 +363,7 @@ class _ExploreTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
+        margin: EdgeInsets.zero,
         child: InkWell(
           borderRadius: BorderRadius.circular(26),
           onTap: onTap,
@@ -371,7 +372,7 @@ class _ExploreTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                TintedIconTile(icon: icon, color: color),
+                TintedIconTile(icon: icon, color: color, size: 40),
                 const Spacer(),
                 Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium),
                 Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis,
@@ -392,6 +393,7 @@ class _FavoritesCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
+        margin: EdgeInsets.zero,
         child: InkWell(
           borderRadius: BorderRadius.circular(22),
           onTap: onTap,
