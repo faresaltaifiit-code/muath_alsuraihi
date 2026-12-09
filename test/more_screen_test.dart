@@ -33,15 +33,17 @@ void main() {
       previous = position;
     }
 
-    await checkSection('\u062a\u0627\u0628\u0639 \u0627\u0644\u0642\u0627\u0631\u0626');
+    await checkSection('المظهر');
+    await checkSection('الإعدادات');
+    await checkSection('التنزيلات');
+    await checkSection('تنزيلات التلاوات');
+    await checkSection('تابع القارئ');
+
     expect(find.text('YouTube'), findsOneWidget);
     expect(find.text('TikTok'), findsOneWidget);
 
-    await checkSection('\u0633\u0627\u0647\u0645 \u0641\u064a \u0646\u0634\u0631 \u0627\u0644\u062e\u064a\u0631');
-    await checkSection('\u0627\u0644\u0645\u0638\u0647\u0631');
-    await checkSection('\u0627\u0644\u0625\u0639\u062f\u0627\u062f\u0627\u062a');
-    await checkSection('\u062a\u0646\u0632\u064a\u0644\u0627\u062a \u0627\u0644\u062a\u0644\u0627\u0648\u0627\u062a');
-    await checkSection('\u0627\u0644\u062a\u0637\u0628\u064a\u0642 \u0648\u0627\u0644\u062f\u0639\u0645');
-    await checkSection('\u0645\u0639\u0627\u0630 \u0627\u0644\u0633\u0631\u064a\u062d\u064a \u00b7 \u0627\u0644\u0625\u0635\u062f\u0627\u0631 1.2.3');
+    await checkSection('ساهم في نشر الخير');
+    await checkSection('التطبيق والدعم');
+    await checkSection('معاذ السريحي · الإصدار 1.2.3');
   });
 }

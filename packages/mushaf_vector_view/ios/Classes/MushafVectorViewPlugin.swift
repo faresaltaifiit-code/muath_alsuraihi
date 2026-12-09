@@ -37,6 +37,8 @@ private final class VectorPageFactory: NSObject, FlutterPlatformViewFactory {
       frame: frame,
       assetKey: registrar.lookupKey(forAsset: asset),
       localOriginalPath: (args as? [String: Any])?["localOriginalPath"] as? String,
+      localAppearancePath: (args as? [String: Any])?["localAppearancePath"] as? String,
+      strictRemoteFiles: (args as? [String: Any])?["strictRemoteFiles"] as? Bool ?? false,
       deltaKeys: Dictionary(uniqueKeysWithValues: ["emerald", "black", "white", "ivory"].map { appearance in
         (appearance, registrar.lookupKey(forAsset: asset.replacingOccurrences(of: ".aiz", with: ".\(appearance).mud")))
       }),
@@ -59,8 +61,8 @@ private func readingRect(_ value: Any?) -> CGRect? {
 private final class VectorPage: NSObject, FlutterPlatformView {
   private let pageView: PDFDrawingView
   private let channel: FlutterMethodChannel
-  init(frame: CGRect, assetKey: String, localOriginalPath: String?, deltaKeys: [String: String], initialAppearance: String, initialBounds: CGRect?, viewId: Int64, messenger: FlutterBinaryMessenger) {
-    pageView = PDFDrawingView(frame: frame, assetKey: assetKey, localOriginalPath: localOriginalPath, deltaKeys: deltaKeys, initialAppearance: initialAppearance, initialBounds: initialBounds)
+  init(frame: CGRect, assetKey: String, localOriginalPath: String?, localAppearancePath: String?, strictRemoteFiles: Bool, deltaKeys: [String: String], initialAppearance: String, initialBounds: CGRect?, viewId: Int64, messenger: FlutterBinaryMessenger) {
+    pageView = PDFDrawingView(frame: frame, assetKey: assetKey, localOriginalPath: localOriginalPath, localAppearancePath: localAppearancePath, strictRemoteFiles: strictRemoteFiles, deltaKeys: deltaKeys, initialAppearance: initialAppearance, initialBounds: initialBounds)
     channel = FlutterMethodChannel(name: "mushaf_vector_view/page/\(viewId)", binaryMessenger: messenger)
     super.init()
     channel.setMethodCallHandler { [weak view = pageView] call, result in
@@ -93,6 +95,7 @@ private final class PDFDrawingView: UIView {
   override class var layerClass: AnyClass { InstantMushafTiledLayer.self }
   private let originalURL: URL?
   private let deltaURLs: [String: URL]
+  private let strictRemoteFiles: Bool
   private let pageID: String
   private var document: CGPDFDocument?
   private var showingAppearance = "daytime"
@@ -102,11 +105,26 @@ private final class PDFDrawingView: UIView {
   private var requestedAppearance: String?
   private var loading = true
   private var readingBounds: CGRect?
-  init(frame: CGRect, assetKey: String, localOriginalPath: String?, deltaKeys: [String: String], initialAppearance: String, initialBounds: CGRect?) {
+  init(frame: CGRect, assetKey: String, localOriginalPath: String?, localAppearancePath: String?, strictRemoteFiles: Bool, deltaKeys: [String: String], initialAppearance: String, initialBounds: CGRect?) {
     readingBounds = initialBounds
-    let sourceURL = localOriginalPath.map { URL(fileURLWithPath: $0) } ?? Bundle.main.url(forResource: assetKey, withExtension: nil)
-    originalURL = sourceURL
-    deltaURLs = deltaKeys.compactMapValues { Bundle.main.url(forResource: $0, withExtension: nil) }
+    self.strictRemoteFiles = strictRemoteFiles
+
+    let localURL = localOriginalPath.map { URL(fileURLWithPath: $0) }
+    originalURL = strictRemoteFiles
+      ? localURL
+      : (localURL ?? Bundle.main.url(forResource: assetKey, withExtension: nil))
+
+    if strictRemoteFiles {
+      if let path = localAppearancePath, initialAppearance != "daytime" {
+        deltaURLs = [initialAppearance: URL(fileURLWithPath: path)]
+      } else {
+        deltaURLs = [:]
+      }
+    } else {
+      deltaURLs = deltaKeys.compactMapValues {
+        Bundle.main.url(forResource: $0, withExtension: nil)
+      }
+    }
     pageID = URL(fileURLWithPath: assetKey).deletingPathExtension().lastPathComponent
     super.init(frame: frame)
     backgroundColor = .clear
@@ -142,6 +160,7 @@ private final class PDFDrawingView: UIView {
     let revision = loadRevision
     let source = originalURL
     let delta = deltaURLs[appearance]
+    let strict = strictRemoteFiles
     let page = pageID
     drawingLock.lock()
     loading = true
@@ -155,7 +174,14 @@ private final class PDFDrawingView: UIView {
         guard appearance != "daytime", let delta = delta else { return nil }
         return MushafEmeraldDelta.document(originalURL: url, deltaURL: delta, page: page, appearance: appearance)
       }
-      let result = transformed ?? source.flatMap { MushafEmeraldDelta.originalDocument(url: $0, page: page) }
+      let result: CGPDFDocument?
+      if strict && appearance != "daytime" {
+        result = transformed
+      } else {
+        result = transformed ?? source.flatMap {
+          MushafEmeraldDelta.originalDocument(url: $0, page: page)
+        }
+      }
       let actual = transformed == nil ? "daytime" : appearance
       DispatchQueue.main.async { [weak self] in
         guard let self = self, self.loadRevision == revision else { completion(false); return }

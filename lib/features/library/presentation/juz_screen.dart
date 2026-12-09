@@ -239,12 +239,6 @@ class _JuzDownloadSheet extends StatelessWidget {
           const SizedBox(height: 8),
           LinearProgressIndicator(value: items.isEmpty ? 0 : done / items.length),
           const SizedBox(height: 12),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('التحميل عبر Wi-Fi فقط'),
-            value: downloads.wifiOnly,
-            onChanged: downloads.setWifiOnly,
-          ),
           FilledButton.icon(
             onPressed: downloading || done == items.length ? null : () => downloads.downloadAll(items),
             icon: downloading ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.download_rounded),

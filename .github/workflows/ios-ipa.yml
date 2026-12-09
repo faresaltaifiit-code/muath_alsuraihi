@@ -10,6 +10,11 @@ on:
         required: true
         default: false
         type: boolean
+      remote_mushaf_only:
+        description: Build a small app with downloadable Mushaf
+        required: true
+        default: false
+        type: boolean
 
 concurrency:
   group: ios-testflight-${{ github.workflow }}-${{ github.ref }}
@@ -19,8 +24,16 @@ jobs:
   build-ios-ipa:
     runs-on: macos-26
     timeout-minutes: 60
+    env:
+      REMOTE_MUSHAF_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.remote_mushaf_only == true }}
 
     steps:
+      - name: Prevent premature remote-only TestFlight upload
+        if: github.event_name == 'workflow_dispatch' && inputs.remote_mushaf_only == true && inputs.upload_testflight == true
+        run: |
+          echo "Remote-only build requires validation before TestFlight upload."
+          exit 1
+
       - name: Checkout source
         uses: actions/checkout@v4
         with:
@@ -114,11 +127,30 @@ jobs:
           project.save
           RUBY
 
+      - name: Prepare remote-only Mushaf packaging
+        if: env.REMOTE_MUSHAF_ONLY == 'true'
+        run: |
+          python3 -c 'from pathlib import Path; p=Path("pubspec.yaml"); s=p.read_text(encoding="utf-8"); line="    - assets/mushaf-vector/\n"; assert s.count(line)==1; p.write_text(s.replace(line,""), encoding="utf-8")'
+          echo "Mushaf source files retained; bundle inclusion disabled."
+
       - name: Build unsigned iOS app
-        run: flutter build ios --release --no-codesign --build-number "$GITHUB_RUN_NUMBER" --dart-define=MUSHAF_REMOTE_PILOT=true --dart-define=FEEDBACK_ENDPOINT=https://recitation-feedback.fares-altaifi-it.workers.dev
+        run: flutter build ios --release --no-codesign --build-number "$GITHUB_RUN_NUMBER" --dart-define=MUSHAF_REMOTE_PILOT=true --dart-define=MUSHAF_REMOTE_APPEARANCES="$REMOTE_MUSHAF_ONLY" --dart-define=FEEDBACK_ENDPOINT=https://recitation-feedback.fares-altaifi-it.workers.dev
 
       - name: Verify Mushaf in unsigned app bundle
-        run: python3 tooling/verify_bundled_mushaf.py build/ios/iphoneos/Runner.app/Frameworks/App.framework/flutter_assets/assets/mushaf-vector
+        run: |
+          APP="build/ios/iphoneos/Runner.app"
+          ASSETS="$APP/Frameworks/App.framework/flutter_assets/assets"
+          if [ "$REMOTE_MUSHAF_ONLY" = "true" ]; then
+            test ! -e "$ASSETS/mushaf-vector"
+            UNEXPECTED="$(find "$APP" -type f \( -name '*.aiz' -o -name '*.mud' \) -print -quit)"
+            test -z "$UNEXPECTED"
+            test -d "$ASSETS/mushaf-preview"
+            test -d "$ASSETS/audio"
+            test -d "$ASSETS/data"
+            echo "REMOTE-ONLY APP BUNDLE VERIFIED"
+          else
+            python3 tooling/verify_bundled_mushaf.py "$ASSETS/mushaf-vector"
+          fi
 
       - name: Add prayer notification sounds to iOS bundle
         run: |
@@ -147,6 +179,11 @@ jobs:
             echo 'Unexpected QCF4 pack included in the IPA' >&2
             exit 1
           fi
+          if [ "$REMOTE_MUSHAF_ONLY" = "true" ]; then
+            python3 -c 'import zipfile; z=zipfile.ZipFile("build/ios/ipa/MuathAlsuraihi-unsigned.ipa"); bad=[n for n in z.namelist() if n.lower().endswith((".aiz",".mud")) or "/mushaf-vector/" in n]; assert not bad, bad; print("REMOTE-ONLY IPA VERIFIED")'
+          fi
+          ls -lh build/ios/ipa/MuathAlsuraihi-unsigned.ipa
+          wc -c build/ios/ipa/MuathAlsuraihi-unsigned.ipa
           shasum -a 256 build/ios/ipa/MuathAlsuraihi-unsigned.ipa
 
       - name: Prepare App Store Connect signing key

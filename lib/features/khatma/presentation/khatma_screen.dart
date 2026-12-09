@@ -41,7 +41,7 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
             Card(
               margin: EdgeInsets.zero,
               color: const Color(0xff14503f),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
               child: Padding(
                 padding: const EdgeInsets.all(20),
                 child: Column(children: [
@@ -99,7 +99,7 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
                 if (!mounted) { updated.dispose(); return; }
                 setState(() { _store = updated; });
                 store.dispose();
-              }, style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)), icon: const Icon(Icons.menu_book), label: Text(doneToday ? 'أكمل القراءة' : 'أكمل وردك اليوم')),
+              }, style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)), icon: const Icon(Icons.menu_book), label: Text(doneToday ? 'أكمل القراءة' : 'أكمل وردك اليوم')),
               TextButton(key: const ValueKey('khatma_confirm'), onPressed: _editingPlan ? null : () async {
                 final current = store.nextPage;
                 await store.markPageRead(current);
@@ -146,9 +146,35 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
               ]))),
               const SizedBox(height: 12),
             ],
-            Text('ابدأ ختمتك', style: Theme.of(context).textTheme.headlineSmall),
-            const SizedBox(height: 12),
-            const Text('اختر المدة المناسبة لك، وسنقسم صفحات المصحف على أيامها.'),
+            Container(
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xff14503f), Color(0xff176451)],
+                ),
+                borderRadius: BorderRadius.circular(30),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Icon(Icons.auto_stories_outlined,
+                    color: Color(0xffe5c27d), size: 42),
+                  const SizedBox(height: 12),
+                  Text(
+                    'ابدأ ختمتك',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.headlineSmall
+                        ?.copyWith(color: Colors.white),
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'اختر المدة المناسبة لك، وسنقسم صفحات المصحف على أيامها.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.white),
+                  ),
+                ],
+              ),
+            ),
             const SizedBox(height: 16),
             Wrap(spacing: 8, runSpacing: 8, children: [for (final n in [7, 15, 30, 60, 90, 120]) ChoiceChip(label: Text('$n يومًا'), selected: _days == n, onSelected: (_) => setState(() => _days = n))]),
             const SizedBox(height: 16),
@@ -180,7 +206,7 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
               } catch (_) {
                 if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر إعداد التذكير، تحقق من إذن الإشعارات.')));
               }
-            }, child: const Text('ابدأ الختمة')),
+            }, style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)), child: const Text('ابدأ الختمة')),
           ],
           const SizedBox(height: 16),
           Card(margin: EdgeInsets.zero, child: ListTile(

@@ -428,14 +428,14 @@ void main() {
   testWidgets('appearance remains independent of application theme and persists', (tester) async {
     await mount(tester, brightness: Brightness.light);
     expect(tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
-        const Color(0xfff2ede1));
+        const Color(0xffe5d3af));
     await tester.tapAt(const Offset(195, 400));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     final before = tester.getTopLeft(find.text('mock page 1'));
     await tester.tap(find.byTooltip('مظهر المصحف'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('الزمردي'));
+    await tester.tap(find.text('الليلي'));
     await tester.pumpAndSettle();
     expect(tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
         const Color(0xff0d211a));
@@ -457,17 +457,15 @@ void main() {
         const Color(0xff0d211a));
   });
 
-  testWidgets('appearance picker applies all five palettes', (tester) async {
+  testWidgets('appearance picker applies all three approved palettes', (tester) async {
     await mount(tester);
     await tester.tapAt(const Offset(195, 400));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     for (final entry in <String, Color>{
-      'الزمردي': const Color(0xff0d211a),
-      'الأسود': const Color(0xff080808),
-      'الأبيض النهاري': const Color(0xffffffff),
-      'العاجي التراثي': const Color(0xffe5d3af),
-      'الأصلي': const Color(0xfff2ede1),
+      'الليلي': const Color(0xff0d211a),
+      'النهاري': const Color(0xffe5d3af),
+      'المصحف الأصلي': const Color(0xfff2ede1),
     }.entries) {
       await tester.tap(find.byTooltip('مظهر المصحف'));
       await tester.pumpAndSettle();

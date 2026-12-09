@@ -40,6 +40,7 @@ class MushafRemoteStore {
       return await (_permanentRoot ??= _permanentDirectory());
     } catch (_) { _permanentRoot = null; rethrow; }
   }
+  Future<Directory> offlineDirectory() => _persistent();
   Future<File?> verifiedPermanent(int page) async {
     if (_permanentDirectory == null) return null;
     final folder = await _persistent();

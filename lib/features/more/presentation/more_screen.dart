@@ -72,45 +72,13 @@ class MoreScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 22),
-          Text('\u062a\u0627\u0628\u0639 \u0627\u0644\u0642\u0627\u0631\u0626',
-            style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 10),
-          Row(children: [
-            Expanded(child: _socialTile(context, 'YouTube',
-              Icons.ondemand_video_rounded, const Color(0xffc73535),
-              'https://youtube.com/@moadhalsurayhi')),
-            const SizedBox(width: 10),
-            Expanded(child: _socialTile(context, 'TikTok',
-              Icons.music_note_rounded,
-              Theme.of(context).colorScheme.onSurface,
-              'https://www.tiktok.com/@moadhalsurayhi')),
-          ]),
-          const SizedBox(height: 14),
-          Card(
-            margin: EdgeInsets.zero,
-            color: const Color(0xffe8d6ab),
-            child:
-          ListTile(
-            leading: const Icon(Icons.share_outlined),
-            title: const Text('\u0633\u0627\u0647\u0645 \u0641\u064a \u0646\u0634\u0631 \u0627\u0644\u062e\u064a\u0631',
-              style: TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: const Text('\u0645\u0634\u0627\u0631\u0643\u0629 \u0627\u0644\u062a\u0637\u0628\u064a\u0642 \u0645\u0639 \u0645\u0646 \u062a\u062d\u0628'),
-            iconColor: const Color(0xff14503f),
-            textColor: const Color(0xff14503f),
-            trailing: const Icon(Icons.chevron_left_rounded),
-            onTap: () async {
-              final box = context.findRenderObject();
-              await Share.share('https://apps.apple.com/app/id6830638988',
-                sharePositionOrigin: box is RenderBox ? box.localToGlobal(Offset.zero) & box.size : null);
-            },
-          ),
-          ),
-          const SizedBox(height: 22),
           Text('المظهر', style: Theme.of(context).textTheme.titleLarge),
-          ListTile(
+          const SizedBox(height: 12),
+          Card(
+            child: ListTile(
             leading: const Icon(Icons.palette_outlined),
             title: const Text('مظهر المصحف'),
-            subtitle: const Text('الأصلي والأبيض والعاجي والزمردي والأسود'),
+            subtitle: const Text('التلقائي والنهاري والليلي والمصحف الأصلي'),
             trailing: const Icon(Icons.chevron_left_rounded),
             onTap: () async {
               final store = MushafAppearancePreferences();
@@ -119,6 +87,7 @@ class MoreScreen extends StatelessWidget {
               final selected = await showMushafAppearancePicker(context, current);
               if (selected != null) await store.write(selected);
             },
+            ),
           ),
           const SizedBox(height: 12),
           Card(
@@ -172,13 +141,20 @@ class MoreScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 28),
+          Text('التنزيلات', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 6),
+          Text(
+            'حمّل المصحف والتلاوات لاستخدامها دون اتصال بالإنترنت.',
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 16),
           if (MushafRemoteStore.pilotEnabled) ...[
-            Text('تنزيلات المصحف', style: Theme.of(context).textTheme.titleLarge),
+            Text('تنزيلات المصحف', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 12),
             const MushafDownloadCard(management: true),
             const SizedBox(height: 28),
           ],
-          Text('تنزيلات التلاوات', style: Theme.of(context).textTheme.titleLarge),
+          Text('تنزيلات التلاوات', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 12),
           Card(
             child: Column(
@@ -232,14 +208,6 @@ class MoreScreen extends StatelessWidget {
                             pending,
                           ),
                 ),
-                SwitchListTile(
-                  secondary: const Icon(Icons.wifi_rounded),
-                  title: const Text('التحميل عبر Wi-Fi فقط'),
-                  subtitle:
-                      const Text('عند إيقافه، يمكنك التحميل عبر أي شبكة.'),
-                  value: downloads.wifiOnly,
-                  onChanged: downloads.setWifiOnly,
-                ),
                 ListTile(
                   enabled: downloads.storageBytes > 0,
                   leading: const Icon(Icons.delete_outline_rounded),
@@ -261,7 +229,45 @@ class MoreScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 28),
+          Text('\u062a\u0627\u0628\u0639 \u0627\u0644\u0642\u0627\u0631\u0626',
+            style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 10),
+          Row(children: [
+            Expanded(child: _socialTile(context, 'YouTube',
+              Icons.ondemand_video_rounded, const Color(0xffc73535),
+              'https://youtube.com/@moadhalsurayhi')),
+            const SizedBox(width: 10),
+            Expanded(child: _socialTile(context, 'TikTok',
+              Icons.music_note_rounded,
+              Theme.of(context).colorScheme.onSurface,
+              'https://www.tiktok.com/@moadhalsurayhi')),
+          ]),
+          const SizedBox(height: 14),
+          Card(
+            margin: EdgeInsets.zero,
+            color: const Color(0xffe8d6ab),
+            child:
+          ListTile(
+            leading: const Icon(Icons.share_outlined),
+            title: const Text('\u0633\u0627\u0647\u0645 \u0641\u064a \u0646\u0634\u0631 \u0627\u0644\u062e\u064a\u0631',
+              style: TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: const Text('\u0645\u0634\u0627\u0631\u0643\u0629 \u0627\u0644\u062a\u0637\u0628\u064a\u0642 \u0645\u0639 \u0645\u0646 \u062a\u062d\u0628'),
+            iconColor: const Color(0xff14503f),
+            textColor: const Color(0xff14503f),
+            trailing: const Icon(Icons.chevron_left_rounded),
+            onTap: () async {
+              final box = context.findRenderObject();
+              await Share.share('https://apps.apple.com/app/id6830638988',
+                sharePositionOrigin: box is RenderBox ? box.localToGlobal(Offset.zero) & box.size : null);
+            },
+          ),
+          ),
+          const SizedBox(height: 22),
           Text('التطبيق والدعم', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 12),
+          Card(
+            child: Column(
+              children: [
           ListTile(
             leading: const Icon(Icons.star_outline_rounded),
             title: const Text('تقييم التطبيق'),
@@ -283,6 +289,9 @@ class MoreScreen extends StatelessWidget {
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                   builder: (_) => const AboutPrivacyScreen()),
+            ),
+          ),
+              ],
             ),
           ),
           const SizedBox(height: 12),

@@ -32,9 +32,11 @@ class PrayerDay {
   const PrayerDay({
     required this.date,
     required this.times,
+    this.hijriDate,
   });
 
   final DateTime date;
+  final String? hijriDate;
   final Map<PrayerName, DateTime> times;
 
   DateTime timeFor(PrayerName prayer) => times[prayer]!;
@@ -60,13 +62,14 @@ class PrayerTimesService {
       'longitude': longitude.toStringAsFixed(5),
       'method': '4',
       'school': '0',
+      'calendarMethod': 'UAQ',
     });
     final response =
         await _client.get(uri).timeout(const Duration(seconds: 12));
     if (response.statusCode != 200) {
       throw StateError('تعذر جلب مواقيت الصلاة الآن.');
     }
-    final body = jsonDecode(response.body) as Map<String, dynamic>;
+    final body = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     final data = body['data'] as Map<String, dynamic>?;
     final rawTimes = data?['timings'] as Map<String, dynamic>?;
     if (rawTimes == null) throw StateError('بيانات المواقيت غير مكتملة.');
@@ -79,7 +82,27 @@ class PrayerTimesService {
           int.parse(match.group(1)!), int.parse(match.group(2)!));
     }
 
-    return PrayerDay(date: DateTime(date.year, date.month, date.day), times: {
+    final dateInfo = data?['date'];
+    final hijri = dateInfo is Map ? dateInfo['hijri'] : null;
+    String? hijriDate;
+
+    if (hijri is Map) {
+      final month = hijri['month'];
+      final day = int.tryParse('${hijri['day']}');
+      final year = int.tryParse('${hijri['year']}');
+      final name = month is Map ? month['ar'] : null;
+
+      if (day != null && day >= 1 && day <= 30 &&
+          year != null && year > 0 &&
+          name is String && name.trim().isNotEmpty) {
+        hijriDate = '$day $name $year هـ';
+      }
+    }
+
+    return PrayerDay(
+      date: DateTime(date.year, date.month, date.day),
+      hijriDate: hijriDate,
+      times: {
       PrayerName.fajr: parse('Fajr'),
       PrayerName.dhuhr: parse('Dhuhr'),
       PrayerName.asr: parse('Asr'),

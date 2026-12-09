@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -26,12 +27,13 @@ Future<({int start, int end, int read, int target})?> _khatmaSummary() async {
 }
 
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key, this.onOpenSurahs, this.onOpenMushaf, this.onResumeReading, this.onOpenKhatma});
+  const HomeScreen({super.key, this.onOpenSurahs, this.onOpenMushaf, this.onResumeReading, this.onOpenKhatma, this.onOpenKahf});
 
   final void Function({bool focusSearch})? onOpenSurahs;
   final VoidCallback? onOpenMushaf;
   final VoidCallback? onResumeReading;
   final VoidCallback? onOpenKhatma;
+  final VoidCallback? onOpenKahf;
 
   @override
   Widget build(BuildContext context) {
@@ -54,45 +56,175 @@ class HomeScreen extends StatelessWidget {
               ],
               const SliverToBoxAdapter(child: SizedBox(height: 14)),
               const SliverToBoxAdapter(child: PrayerTimesHomeStrip()),
+              if (onOpenKahf != null)
+                SliverToBoxAdapter(
+                  child: _FridayKahfShortcut(onTap: onOpenKahf!),
+                ),
               const SliverToBoxAdapter(child: SizedBox(height: 14)),
-              SliverToBoxAdapter(child: FutureBuilder<SharedPreferences>(
-                future: SharedPreferences.getInstance(),
-                builder: (context, snapshot) {
-                  final prefs = snapshot.data;
-                  final page = prefs?.getInt('qcf4_last_page');
-                  final entry = page == null ? null : fullMushafCatalog.page(page);
-                  return Card(margin: EdgeInsets.zero, child: ListTile(
-                    leading: const Icon(Icons.auto_stories_outlined),
-                    title: Text(page == null ? 'ابدأ القراءة' : 'أكمل القراءة'),
-                    subtitle: entry == null ? const Text('مصحف المدينة النبوية') : Text('سورة ${entry.ranges.first.name} · صفحة $page'),
-                    trailing: const Icon(Icons.chevron_left_rounded),
-                    onTap: onResumeReading ?? onOpenMushaf,
-                  ));
-                },
-              )),
-              SliverToBoxAdapter(child: FutureBuilder<({int start, int end, int read, int target})?>(
-                future: _khatmaSummary(),
-                builder: (context, snapshot) {
-                  final summary = snapshot.data;
-                  if (summary == null) return const SizedBox.shrink();
-                  final done = summary.target > 0 && summary.read == summary.target;
-                  return Padding(padding: const EdgeInsets.only(top: 10), child: Card(margin: EdgeInsets.zero, child: Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: Column(children: [
-                      ListTile(
-                        leading: Icon(done ? Icons.check_circle_outline : Icons.bookmark_outline),
-                        title: Text(done ? 'أتممت ورد اليوم، تقبّل الله منك' : 'ورد اليوم'),
-                        subtitle: Text('من صفحة ${summary.start} إلى صفحة ${summary.end}'),
-                        trailing: const Icon(Icons.chevron_left_rounded),
-                        onTap: onOpenKhatma,
-                      ),
-                      LinearProgressIndicator(value: summary.target == 0 ? 0 : summary.read / summary.target),
-                      const SizedBox(height: 6),
-                      Text('${summary.read} من ${summary.target} صفحات'),
-                    ]),
-                  )));
-                },
-              )),
+              SliverToBoxAdapter(
+                child: FutureBuilder<SharedPreferences>(
+                  future: SharedPreferences.getInstance(),
+                  builder: (context, prefsSnapshot) {
+                    final page = prefsSnapshot.data?.getInt('qcf4_last_page');
+                    final entry = page == null
+                        ? null
+                        : fullMushafCatalog.page(page);
+
+                    return FutureBuilder<
+                        ({int start, int end, int read, int target})?>(
+                      future: _khatmaSummary(),
+                      builder: (context, snapshot) {
+                        final summary = snapshot.data;
+
+                        Widget progressCard({
+                          required String title,
+                          required String subtitle,
+                          required String footer,
+                          required IconData icon,
+                          required Color color,
+                          required double progress,
+                          required VoidCallback? onTap,
+                        }) {
+                          return Card(
+                            margin: EdgeInsets.zero,
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              onTap: onTap,
+                              child: Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  children: [
+                                    Container(
+                                      width: 40,
+                                      height: 40,
+                                      decoration: BoxDecoration(
+                                        color: color.withValues(alpha: .12),
+                                        borderRadius:
+                                            BorderRadius.circular(12),
+                                      ),
+                                      child: Icon(icon, color: color),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Text(
+                                      title,
+                                      style: Theme.of(context)
+                                          .textTheme.titleMedium,
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      subtitle,
+                                      style: Theme.of(context)
+                                          .textTheme.bodySmall,
+                                    ),
+                                    const SizedBox(height: 12),
+                                    ClipRRect(
+                                      borderRadius:
+                                          BorderRadius.circular(99),
+                                      child: LinearProgressIndicator(
+                                        value: progress,
+                                        minHeight: 5,
+                                        color: color,
+                                        backgroundColor:
+                                            color.withValues(alpha: .12),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      footer,
+                                      style: Theme.of(context)
+                                          .textTheme.bodySmall,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        }
+
+                        final reading = progressCard(
+                          title: page == null
+                              ? 'ابدأ القراءة'
+                              : 'أكمل القراءة',
+                          subtitle: entry == null
+                              ? 'مصحف المدينة النبوية'
+                              : 'سورة ${entry.ranges.first.name} · صفحة $page',
+                          footer: page == null
+                              ? '604 صفحات'
+                              : 'صفحة $page من 604',
+                          icon: Icons.auto_stories_outlined,
+                          color: AppColors.emerald,
+                          progress: ((page ?? 0) / 604)
+                              .clamp(0.0, 1.0)
+                              .toDouble(),
+                          onTap: onResumeReading ?? onOpenMushaf,
+                        );
+
+                        if (summary == null) return reading;
+
+                        final done = summary.target > 0 &&
+                            summary.read >= summary.target;
+
+                        final daily = progressCard(
+                          title: 'ورد اليوم',
+                          subtitle: done
+                              ? 'أتممت ورد اليوم، تقبّل الله منك'
+                              : 'من صفحة ${summary.start} إلى ${summary.end}',
+                          footer:
+                              '${summary.read} من ${summary.target} صفحات',
+                          icon: done
+                              ? Icons.check_circle_outline
+                              : Icons.bookmark_outline,
+                          color: AppColors.goldAccent,
+                          progress: summary.target <= 0
+                              ? 0.0
+                              : (summary.read / summary.target)
+                                  .clamp(0.0, 1.0)
+                                  .toDouble(),
+                          onTap: onOpenKhatma,
+                        );
+
+                        return LayoutBuilder(
+                          builder: (context, constraints) {
+                            final compact =
+                                constraints.maxWidth < 280 ||
+                                MediaQuery.textScalerOf(context)
+                                        .scale(1.0) > 1.4;
+
+                            if (compact) {
+                              return Column(
+                                crossAxisAlignment:
+                                    CrossAxisAlignment.stretch,
+                                children: [
+                                  reading,
+                                  const SizedBox(height: 10),
+                                  daily,
+                                ],
+                              );
+                            }
+
+                            return IntrinsicHeight(
+                              child: Row(
+                                crossAxisAlignment:
+                                    CrossAxisAlignment.stretch,
+                                children: [
+                                  Expanded(child: reading),
+                                  const SizedBox(width: 10),
+                                  Expanded(child: daily),
+                                ],
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
               const SliverToBoxAdapter(child: SizedBox(height: 20)),
               SliverToBoxAdapter(
                 child: _SectionHeader(
@@ -126,7 +258,7 @@ class HomeScreen extends StatelessWidget {
                   crossAxisCount: 2,
                   mainAxisSpacing: 12,
                   crossAxisSpacing: 12,
-                  mainAxisExtent: 118 + 50 * (MediaQuery.textScalerOf(context).scale(1.0) - 1).clamp(0.0, 2.0),
+                  mainAxisExtent: 164 + 100 * (MediaQuery.textScalerOf(context).scale(1.0) - 1).clamp(0.0, 2.0),
                 ),
               ),
               const SliverToBoxAdapter(child: SizedBox(height: 12)),
@@ -156,6 +288,124 @@ class HomeScreen extends StatelessWidget {
   }
 
 
+}
+
+class _FridayKahfShortcut extends StatefulWidget {
+  const _FridayKahfShortcut({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  State<_FridayKahfShortcut> createState() =>
+      _FridayKahfShortcutState();
+}
+
+class _FridayKahfShortcutState extends State<_FridayKahfShortcut>
+    with WidgetsBindingObserver {
+  Timer? _timer;
+  bool _isFriday = DateTime.now().weekday == DateTime.friday;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _timer = Timer.periodic(
+      const Duration(minutes: 1),
+      (_) => _refresh(),
+    );
+  }
+
+  void _refresh() {
+    final friday = DateTime.now().weekday == DateTime.friday;
+    if (mounted && friday != _isFriday) {
+      setState(() => _isFriday = friday);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refresh();
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_isFriday) return const SizedBox.shrink();
+
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final background = dark
+        ? Theme.of(context).colorScheme.surface
+        : const Color(0xFFEAE4D0);
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Card(
+        margin: EdgeInsets.zero,
+        color: background,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(
+            color: AppColors.goldAccent.withValues(alpha: .55),
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: widget.onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: AppColors.emerald,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Icon(
+                    Icons.auto_stories_outlined,
+                    color: AppColors.softGold,
+                    size: 26,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'من سنن يوم الجمعة',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        'سورة الكهف',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        'اقرأ سورة الكهف من المصحف',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_left_rounded),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _Header extends StatelessWidget {
@@ -214,7 +464,7 @@ class _ContinueCard extends StatelessWidget {
             .clamp(0.0, 1.0)
         : 0.0;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(26),
+      borderRadius: BorderRadius.circular(30),
       child: DecoratedBox(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
@@ -228,7 +478,7 @@ class _ContinueCard extends StatelessWidget {
             const PositionedDirectional(
                 start: -42, top: -42, child: _HeroPattern()),
             Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(22),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -249,7 +499,7 @@ class _ContinueCard extends StatelessWidget {
                       style: Theme.of(context)
                           .textTheme
                           .displaySmall
-                          ?.copyWith(color: Colors.white, fontSize: 28)),
+                          ?.copyWith(color: Colors.white, fontSize: 38)),
                   Text(
                     'توقفت عند ${_formatDuration(player.lastPosition)}',
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
@@ -269,11 +519,11 @@ class _ContinueCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 18),
                   FilledButton.icon(
                     onPressed: player.resumeLast,
                     style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(44),
+                      minimumSize: const Size.fromHeight(52),
                       backgroundColor: AppColors.softGold,
                       foregroundColor: const Color(0xFF0F4A3A),
                       shape: const StadiumBorder(),
@@ -368,13 +618,13 @@ class _ExploreTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(26),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                TintedIconTile(icon: icon, color: color, size: 40),
+                TintedIconTile(icon: icon, color: color, size: 46),
                 const Spacer(),
-                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium),
+                Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleLarge),
                 Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis,
                     style: Theme.of(context)
                         .textTheme

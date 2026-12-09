@@ -6,6 +6,7 @@ import '../data/mushaf_full_catalog.dart';
 import '../data/mushaf_appearance.dart';
 import 'mushaf_appearance_picker.dart';
 import 'mushaf_download_card.dart';
+import '../../../widgets/offline_intro.dart';
 import '../data/mushaf_remote_store.dart';
 import 'mushaf_trial_index_sheet.dart';
 
@@ -69,26 +70,64 @@ class MushafHubScreen extends StatelessWidget {
         FutureBuilder<SharedPreferences>(future: SharedPreferences.getInstance(), builder: (context, snapshot) {
           final page = snapshot.data?.getInt('qcf4_last_page');
           final entry = page == null ? null : fullMushafCatalog.page(page);
-          return Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(
+          return Container(padding: const EdgeInsets.all(22), decoration: BoxDecoration(
             gradient: const LinearGradient(colors: [AppColors.forestGreen, AppColors.emerald]),
-            borderRadius: BorderRadius.circular(24)), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            borderRadius: BorderRadius.circular(30)), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Row(children: [const Icon(Icons.auto_stories_outlined, color: AppColors.softGold, size: 42),
                 const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(entry == null ? 'ابدأ القراءة' : 'آخر موضع للقراءة', style: const TextStyle(color: AppColors.softGold)),
-                  Text(entry == null ? 'القرآن الكريم' : 'سورة ${entry.ranges.first.name}', style: theme.textTheme.titleLarge?.copyWith(color: Colors.white)),
+                  Text(entry == null ? 'القرآن الكريم' : 'سورة ${entry.ranges.first.name}', style: theme.textTheme.headlineMedium?.copyWith(color: Colors.white)),
                   if (entry != null) Text('الجزء ${entry.juz} · صفحة $page', style: const TextStyle(color: Colors.white)),
                 ]))]),
               const SizedBox(height: 14),
               FilledButton.icon(onPressed: onResume, icon: const Icon(Icons.menu_book_outlined),
-                style: FilledButton.styleFrom(backgroundColor: AppColors.softGold, foregroundColor: AppColors.forestGreen),
+                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52), shape: const StadiumBorder(), backgroundColor: AppColors.softGold, foregroundColor: AppColors.forestGreen),
                 label: Text(entry == null ? 'ابدأ القراءة' : 'استكمل القراءة')),
             ]));
         }),
         const SizedBox(height: 12),
+        if (MushafRemoteStore.pilotEnabled) ...[
+          const MushafDownloadCard(),
+          const OfflineIntro(
+            storageKey: 'offline_mushaf_intro_seen_v226',
+            message: 'حمّل صفحات المصحف مرة واحدة لتقرأها دون إنترنت.',
+          ),
+          const SizedBox(height: 12),
+        ],
         _HubTile(icon: Icons.search, title: 'البحث في المصحف', subtitle: 'السورة أو الجزء أو الصفحة أو رقم الآية', onTap: () => _index(context)),
         const SizedBox(height: 12),
-        Row(children: [Expanded(child: _HubTile(icon: Icons.menu_book_outlined, title: 'فهرس السور', subtitle: '114 سورة', onTap: () => _choose(context, true))),
-          const SizedBox(width: 12), Expanded(child: _HubTile(icon: Icons.layers_outlined, title: 'فهرس الأجزاء', subtitle: '30 جزءًا', onTap: () => _choose(context, false)))]),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final surahs = _HubTile(
+              icon: Icons.menu_book_outlined,
+              title: 'فهرس السور',
+              subtitle: '114 سورة',
+              onTap: () => _choose(context, true),
+            );
+
+            final parts = _HubTile(
+              icon: Icons.layers_outlined,
+              title: 'فهرس الأجزاء',
+              subtitle: '30 جزءًا',
+              onTap: () => _choose(context, false),
+            );
+
+            if (constraints.maxWidth < 360 ||
+                MediaQuery.textScalerOf(context).scale(1) > 1.2) {
+              return Column(children: [
+                surahs,
+                const SizedBox(height: 12),
+                parts,
+              ]);
+            }
+
+            return Row(children: [
+              Expanded(child: surahs),
+              const SizedBox(width: 12),
+              Expanded(child: parts),
+            ]);
+          },
+        ),
         const SizedBox(height: 12),
         _HubTile(icon: Icons.find_in_page_outlined, title: 'الانتقال إلى صفحة', subtitle: 'من 1 إلى 604', onTap: () => _page(context)),
         const SizedBox(height: 12),
@@ -107,12 +146,7 @@ class MushafHubScreen extends StatelessWidget {
         _HubTile(icon: Icons.calendar_month_outlined, title: 'ختمتي', subtitle: 'تابع وردك اليومي وخطة الختمة', onTap: onOpenKhatma),
         const SizedBox(height: 12),
         _HubTile(icon: Icons.settings_outlined, title: 'مظهر المصحف', subtitle: 'الألوان وإعداد المظهر', onTap: () => _appearance(context)),
-        const SizedBox(height: 16),
-        if (MushafRemoteStore.pilotEnabled)
-          const MushafDownloadCard()
-        else
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.check_circle_outline, color: theme.colorScheme.primary),
-            const SizedBox(width: 8), const Flexible(child: Text('المصحف كامل متاح دون إنترنت'))]),
+
       ],
     )));
   }
@@ -124,12 +158,38 @@ class _HubTile extends StatelessWidget {
   final String title, subtitle;
   final VoidCallback? onTap;
   @override
-  Widget build(BuildContext context) => Card(child: ListTile(
-    leading: Icon(icon, color: Theme.of(context).colorScheme.primary),
-    title: Text(title), subtitle: Text(subtitle), onTap: onTap,
-    trailing: onTap == null ? null : const Icon(Icons.chevron_left_rounded),
-    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-  ));
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.primary;
+
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(color: theme.dividerColor),
+      ),
+      child: ListTile(
+        leading: Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: .12),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(icon, color: color),
+        ),
+        title: Text(title, style: theme.textTheme.titleMedium),
+        subtitle: Text(subtitle),
+        onTap: onTap,
+        trailing: onTap == null
+            ? null
+            : const Icon(Icons.chevron_left_rounded),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      ),
+    );
+  }
 }
 
 class _PageDialog extends StatefulWidget {

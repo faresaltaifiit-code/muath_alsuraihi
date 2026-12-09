@@ -115,6 +115,7 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
                 HomeScreen(onOpenSurahs: _openSurahs,
                   onOpenMushaf: () => setState(() { _index = 2; _readingKhatma = false; }),
                   onResumeReading: () => _openReading(),
+                  onOpenKahf: () => _openReading(page: 293),
                   onOpenKhatma: _openKhatma),
                 RecitationsScreen(focusSearch: _focusSurahsSearch),
                 if (_readerOpen)

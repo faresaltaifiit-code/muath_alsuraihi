@@ -1,0 +1,240 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
+import 'mushaf_remote_store.dart';
+import 'package:path_provider/path_provider.dart';
+
+import 'mushaf_remote_appearance_manifest.dart';
+
+class MushafRemoteAppearanceStore {
+  MushafRemoteAppearanceStore({
+    required Future<Directory> Function() directory,
+    required Future<Directory> Function() permanentDirectory,
+    Future<Uint8List> Function(Uri, int)? fetch,
+  })  : _directory = directory,
+        _permanentDirectory = permanentDirectory,
+        _fetch = fetch ?? _download;
+
+  static final instance = MushafRemoteAppearanceStore(
+    directory: () async {
+      final root = await getTemporaryDirectory();
+      return Directory('${root.path}/mushaf-original-v1');
+    },
+    permanentDirectory: MushafRemoteStore.instance.offlineDirectory,
+  );
+
+  static const base =
+      'https://muath-mushaf-api.fares-altaifi-it.workers.dev/v1/appearances/';
+
+  static const themes = ['white', 'ivory', 'emerald', 'black'];
+
+  static const totalBytes = mushafRemoteAppearanceBytes;
+
+  static const approvedThemes = ['ivory', 'emerald'];
+
+  static final int approvedBytes = mushafRemoteAppearances.entries
+      .where((entry) => approvedThemes.any(
+            (theme) => entry.key.endsWith('.$theme.mud'),
+          ))
+      .fold<int>(0, (sum, entry) => sum + entry.value.$1);
+
+  final Future<Directory> Function() _directory;
+  final Future<Directory> Function() _permanentDirectory;
+  final Future<Uint8List> Function(Uri, int) _fetch;
+
+  final Map<String, Future<File>> _reading = {};
+  final Map<String, Future<File>> _saving = {};
+
+  static String fileName(int page, String theme) {
+    if (page < 1 || page > 604 || !themes.contains(theme)) {
+      throw ArgumentError('Invalid Mushaf page or appearance');
+    }
+
+    return '${page.toString().padLeft(3, '0')}.$theme.mud';
+  }
+
+  static String _hex(List<int> bytes) =>
+      bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+
+  static bool isValid(String name, Uint8List data) {
+    final entry = mushafRemoteAppearances[name];
+
+    if (entry == null || data.length != entry.$1 || data.length < 76) {
+      return false;
+    }
+
+    return String.fromCharCodes(data.take(4)) == 'MUD1' &&
+        sha256.convert(data).toString() == entry.$2 &&
+        _hex(data.sublist(12, 44)) == entry.$3 &&
+        _hex(data.sublist(44, 76)) == entry.$4;
+  }
+
+  Future<File?> _verified(Directory folder, String name) async {
+    final file = File('${folder.path}/$name');
+
+    try {
+      if (!await file.exists()) return null;
+
+      final expected = mushafRemoteAppearances[name]!.$1;
+
+      if (await file.length() != expected) return null;
+
+      return isValid(name, await file.readAsBytes()) ? file : null;
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  Future<File?> verifiedPermanent(int page, String theme) async {
+    final name = fileName(page, theme);
+
+    return _verified(await _permanentDirectory(), name);
+  }
+
+  Future<File> pageFile(int page, String theme) async {
+    final name = fileName(page, theme);
+
+    final existing = _saving[name] ?? _reading[name];
+
+    if (existing != null) return existing;
+
+    return _reading.putIfAbsent(name, () async {
+      try {
+        try {
+          final saved = await verifiedPermanent(page, theme);
+          if (saved != null) return saved;
+        } catch (_) {
+          // Continue with verified temporary storage.
+        }
+
+        final folder = await _directory();
+
+        final cached = await _verified(folder, name);
+        if (cached != null) return cached;
+
+        final data = await _fetch(
+          Uri.parse('$base$theme/$name'),
+          mushafRemoteAppearances[name]!.$1,
+        );
+
+        return await _writeVerified(folder, name, data);
+      } finally {
+        _reading.remove(name);
+      }
+    });
+  }
+
+  Future<File> savePermanently(int page, String theme) async {
+    final name = fileName(page, theme);
+
+    final activeRead = _reading[name];
+
+    return _saving.putIfAbsent(name, () async {
+      try {
+        final folder = await _permanentDirectory();
+
+        final saved = await _verified(folder, name);
+        if (saved != null) return saved;
+
+        File? cached;
+
+        if (activeRead != null) {
+          cached = await activeRead;
+        } else {
+          cached = await _verified(await _directory(), name);
+        }
+
+        final data = cached != null
+            ? await cached.readAsBytes()
+            : await _fetch(
+                Uri.parse('$base$theme/$name'),
+                mushafRemoteAppearances[name]!.$1,
+              );
+
+        return await _writeVerified(folder, name, data);
+      } finally {
+        _saving.remove(name);
+      }
+    });
+  }
+
+  Future<File> _writeVerified(
+    Directory folder,
+    String name,
+    Uint8List data,
+  ) async {
+    if (!isValid(name, data)) {
+      throw const FormatException(
+        'Mushaf appearance integrity verification failed',
+      );
+    }
+
+    await folder.create(recursive: true);
+
+    final target = File('${folder.path}/$name');
+    final partial = File('${target.path}.partial');
+
+    try {
+      await partial.writeAsBytes(data, flush: true);
+      return await partial.rename(target.path);
+    } finally {
+      if (await partial.exists()) await partial.delete();
+    }
+  }
+
+  static Future<Uint8List> _download(
+    Uri uri,
+    int expected,
+  ) async {
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 15);
+
+    try {
+      return await (() async {
+        final request = await client.getUrl(uri);
+
+        request.followRedirects = false;
+        request.headers.set(
+          HttpHeaders.acceptEncodingHeader,
+          'identity',
+        );
+
+        request.headers.set(
+          HttpHeaders.userAgentHeader,
+          'MuathMushaf/1.1.1',
+        );
+
+        final response = await request.close();
+
+        if (response.statusCode != HttpStatus.ok ||
+            (response.contentLength >= 0 &&
+                response.contentLength != expected)) {
+          throw HttpException(
+            'Unexpected appearance response',
+            uri: uri,
+          );
+        }
+
+        final builder = BytesBuilder(copy: false);
+
+        await for (final chunk in response) {
+          if (builder.length + chunk.length > expected) {
+            throw const FormatException('Appearance exceeds expected size');
+          }
+
+          builder.add(chunk);
+        }
+
+        if (builder.length != expected) {
+          throw const FormatException('Incomplete appearance');
+        }
+
+        return builder.takeBytes();
+      })()
+          .timeout(const Duration(seconds: 60));
+    } finally {
+      client.close(force: true);
+    }
+  }
+}

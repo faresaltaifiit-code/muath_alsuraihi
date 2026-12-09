@@ -4,6 +4,21 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Saved separately from the application's own theme.
 enum MushafAppearance { system, daytime, white, ivory, emerald, black }
 
+/// Public choices. Legacy identifiers remain for safe migration.
+const mushafAvailableAppearances = [
+  MushafAppearance.system,
+  MushafAppearance.ivory,
+  MushafAppearance.emerald,
+  MushafAppearance.daytime,
+];
+
+MushafAppearance normalizeMushafAppearance(MushafAppearance value) =>
+    switch (value) {
+      MushafAppearance.white => MushafAppearance.ivory,
+      MushafAppearance.black => MushafAppearance.emerald,
+      _ => value,
+    };
+
 class MushafAppearancePalette {
   const MushafAppearancePalette({
     required this.background,
@@ -42,18 +57,20 @@ const mushafNightPalettes = <MushafAppearance, MushafAppearancePalette>{
 
 MushafAppearance resolveMushafAppearance(
     MushafAppearance selected, Brightness appBrightness) {
-  if (selected != MushafAppearance.system) return selected;
+  if (selected != MushafAppearance.system) {
+    return normalizeMushafAppearance(selected);
+  }
   return appBrightness == Brightness.dark
       ? MushafAppearance.emerald
-      : MushafAppearance.daytime;
+      : MushafAppearance.ivory;
 }
 
 /// Preserve the user's selected legacy theme when upgrading from Build 223.
 String? migrateMushafAppearanceName(String? value) => switch (value) {
-  'gray' => 'white',
-  'brown' => 'ivory',
-  _ => value,
-};
+      'gray' || 'white' || 'brown' => 'ivory',
+      'black' => 'emerald',
+      _ => value,
+    };
 
 class MushafAppearancePreferences {
   static const key = 'mushaf_appearance';
@@ -64,12 +81,13 @@ class MushafAppearancePreferences {
     return MushafAppearance.values.firstWhere(
       (entry) => entry.name == value,
       orElse: () => prefs.getBool('mushaf_emerald_preview') == true
-          ? MushafAppearance.emerald : MushafAppearance.system,
+          ? MushafAppearance.emerald
+          : MushafAppearance.system,
     );
   }
 
   Future<void> write(MushafAppearance value) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(key, value.name);
+    await prefs.setString(key, normalizeMushafAppearance(value).name);
   }
 }
