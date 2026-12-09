@@ -28,12 +28,6 @@ jobs:
       REMOTE_MUSHAF_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.remote_mushaf_only == true }}
 
     steps:
-      - name: Prevent premature remote-only TestFlight upload
-        if: github.event_name == 'workflow_dispatch' && inputs.remote_mushaf_only == true && inputs.upload_testflight == true
-        run: |
-          echo "Remote-only build requires validation before TestFlight upload."
-          exit 1
-
       - name: Checkout source
         uses: actions/checkout@v4
         with:
@@ -276,6 +270,7 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           test -n "$APPLE_TEAM_ID"
+          python3 -c 'import os,base64; from pathlib import Path; lines=Path("ios/Flutter/Generated.xcconfig").read_text().splitlines(); raw=next(x.split("=",1)[1] for x in lines if x.startswith("DART_DEFINES=")); flags={base64.b64decode(x).decode() for x in raw.split(",")}; assert "MUSHAF_REMOTE_PILOT=true" in flags; assert "MUSHAF_REMOTE_APPEARANCES="+os.environ["REMOTE_MUSHAF_ONLY"] in flags; print("ARCHIVE DART DEFINES VERIFIED")'
           xcodebuild \
             -workspace ios/Runner.xcworkspace \
             -scheme Runner \
@@ -322,7 +317,23 @@ jobs:
           test -s "$TESTFLIGHT_IPA"
           mkdir -p "$RUNNER_TEMP/verify-ipa"
           unzip -q "$TESTFLIGHT_IPA" -d "$RUNNER_TEMP/verify-ipa"
-          python3 tooling/verify_bundled_mushaf.py "$RUNNER_TEMP/verify-ipa/Payload/Runner.app/Frameworks/App.framework/flutter_assets/assets/mushaf-vector"
+          APP="$RUNNER_TEMP/verify-ipa/Payload/Runner.app"
+          ASSETS="$APP/Frameworks/App.framework/flutter_assets/assets"
+          if [ "$REMOTE_MUSHAF_ONLY" = "true" ]; then
+            test ! -e "$ASSETS/mushaf-vector"
+            UNEXPECTED="$(find "$APP" -type f \( -name '*.aiz' -o -name '*.mud' \) -print -quit)"
+            test -z "$UNEXPECTED"
+            test -d "$ASSETS/mushaf-preview"
+            test -d "$ASSETS/audio"
+            test -d "$ASSETS/data"
+            echo "SIGNED REMOTE-ONLY IPA VERIFIED"
+          else
+            python3 tooling/verify_bundled_mushaf.py "$ASSETS/mushaf-vector"
+          fi
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")" = "$GITHUB_RUN_NUMBER"
+          ls -lh "$TESTFLIGHT_IPA"
+          wc -c "$TESTFLIGHT_IPA"
+          shasum -a 256 "$TESTFLIGHT_IPA"
           WIDGET="$RUNNER_TEMP/verify-ipa/Payload/Runner.app/PlugIns/PrayerWidget.appex"
           WIDGET_EXECUTABLE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$WIDGET/Info.plist")"
           test -n "$WIDGET_EXECUTABLE"
