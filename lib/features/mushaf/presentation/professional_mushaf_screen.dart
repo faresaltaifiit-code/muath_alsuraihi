@@ -75,7 +75,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   double _toolbarHeight = 0;
   final GlobalKey _toolbarKey = GlobalKey();
   bool _showControls = true;
-  MushafAppearance _appearance = MushafAppearance.system;
+  MushafAppearance _appearance = MushafAppearance.daytime;
   bool _appearanceChanged = false;
   Orientation? _orientation;
   Offset _doubleTap = Offset.zero;
@@ -201,7 +201,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         _appearance = MushafAppearance.values.firstWhere(
           (value) => value.name == savedAppearance,
           orElse: () => preferences.getBool('mushaf_emerald_preview') == true
-              ? MushafAppearance.emerald : MushafAppearance.system,
+              ? MushafAppearance.emerald : MushafAppearance.daytime,
         );
       }
     });

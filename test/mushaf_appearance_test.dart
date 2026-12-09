@@ -29,7 +29,7 @@ void main() {
   test('appearance preference is stored and unknown values safely fall back',
       () async {
     final store = MushafAppearancePreferences();
-    expect(await store.read(), MushafAppearance.system);
+    expect(await store.read(), MushafAppearance.daytime);
     for (final value in mushafAvailableAppearances) {
       await store.write(value);
       expect(await MushafAppearancePreferences().read(), value);
@@ -46,6 +46,6 @@ void main() {
     await prefs.setString(MushafAppearancePreferences.key, 'daytime');
     expect(await store.read(), MushafAppearance.daytime);
     await prefs.setString(MushafAppearancePreferences.key, 'unknown');
-    expect(await store.read(), MushafAppearance.system);
+    expect(await store.read(), MushafAppearance.daytime);
   });
 }

@@ -82,7 +82,7 @@ class MushafAppearancePreferences {
       (entry) => entry.name == value,
       orElse: () => prefs.getBool('mushaf_emerald_preview') == true
           ? MushafAppearance.emerald
-          : MushafAppearance.system,
+          : MushafAppearance.daytime,
     );
   }
 

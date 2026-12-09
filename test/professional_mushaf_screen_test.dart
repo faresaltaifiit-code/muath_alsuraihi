@@ -428,7 +428,7 @@ void main() {
   testWidgets('appearance remains independent of application theme and persists', (tester) async {
     await mount(tester, brightness: Brightness.light);
     expect(tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
-        const Color(0xffe5d3af));
+        const Color(0xfff2ede1));
     await tester.tapAt(const Offset(195, 400));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
