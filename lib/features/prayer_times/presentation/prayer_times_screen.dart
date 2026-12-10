@@ -741,10 +741,10 @@ class _PrayerRow extends StatelessWidget {
           : theme.colorScheme.surface,
       child: SizedBox(height: 76, child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        child: Row(textDirection: TextDirection.rtl, children: [
+        child: Row(textDirection: TextDirection.ltr, children: [
           _PrayerIcon(prayer: prayer, highlighted: highlighted),
           const SizedBox(width: 10),
-          Expanded(child: Text(prayer.arabicName, textDirection: TextDirection.rtl,
+          Expanded(child: Text(prayer.arabicName, textDirection: TextDirection.rtl, textAlign: TextAlign.left,
             style: theme.textTheme.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis)),
           SizedBox(width: 120, child: Column(
             mainAxisAlignment: MainAxisAlignment.center,

@@ -50,7 +50,7 @@ void main() {
       expect(find.textContaining('PM'), findsNothing);
       await tester.scrollUntilVisible(find.text('الفجر'), 200);
       expect(tester.getTopLeft(find.text('ص 5:12')).dx,
-          lessThan(tester.getTopLeft(find.text('الفجر')).dx));
+          greaterThan(tester.getTopLeft(find.text('الفجر')).dx));
       await tester.scrollUntilVisible(find.text('تنبيهات الأذان والإقامة'), 300);
       expect(find.text('تنبيهات الأذان والإقامة'), findsWidgets);
       expect(tester.takeException(), isNull);
