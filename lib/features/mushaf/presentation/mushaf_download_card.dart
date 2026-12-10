@@ -80,7 +80,7 @@ class _MushafDownloadCardState extends State<MushafDownloadCard> {
                   ? 'تم التحقق من حفظ المصحف كاملًا بجميع مظاهره الثلاثة على جهازك.'
                   : 'تم التحقق من حفظ الصفحات الأصلية الـ604 على جهازك.'
               : includesAppearances
-                  ? 'حمّل المصحف كاملًا بجميع مظاهره الثلاثة للقراءة دون إنترنت.'
+                  ? 'حمّل المصحف بمظاهره للقراءة دون إنترنت.'
                   : 'حمّل صفحات المصحف الأصلية للقراءة دون اتصال بالإنترنت.';
 
           final buttonLabel = model.downloading
@@ -126,7 +126,7 @@ class _MushafDownloadCardState extends State<MushafDownloadCard> {
                                   : '604 صفحات · ${_mb(model.totalBytes)}',
                               style: theme.textTheme.bodySmall,
                             ),
-                            if (model.ready && !model.complete)
+                            if (model.ready && !model.complete && (widget.management || hasProgress))
                               Text(
                                 'الحجم المتبقي: ${_mb(remaining)}',
                                 style: theme.textTheme.bodySmall,
@@ -153,7 +153,7 @@ class _MushafDownloadCardState extends State<MushafDownloadCard> {
                           ? 'اكتمل ${(model.progress * 100).floor()}٪ من الحجم الإجمالي'
                           : '${model.completed} / 604 صفحات · ${(model.progress * 100).floor()}٪',
                     ),
-                    if (includesAppearances) ...[
+                    if (includesAppearances && widget.management) ...[
                       Text(
                         'الصفحات الأصلية: ${model.originalCompleted} / 604',
                         style: theme.textTheme.bodySmall,

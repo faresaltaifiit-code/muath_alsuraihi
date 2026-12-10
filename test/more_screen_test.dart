@@ -21,7 +21,7 @@ void main() {
       ChangeNotifierProvider(create: (_) => RecitationsProvider()),
     ], child: const MaterialApp(home: MoreScreen())));
     await tester.pumpAndSettle();
-    expect(find.text('﴿ وَرَتِّلِ الْقُرْآنَ تَرْتِيلًا ﴾'), findsOneWidget);
+    expect(find.text('﴿ وَرَتِّلِ الْقُرْآنَ تَرْتِيلًا ﴾'), findsNothing);
     expect(find.text('عن الشيخ'), findsNothing);
     double previous = -1;
 
@@ -36,14 +36,21 @@ void main() {
     await checkSection('المظهر');
     await checkSection('الإعدادات');
     await checkSection('التنزيلات');
-    await checkSection('تنزيلات التلاوات');
+    await checkSection('التلاوات');
     await checkSection('تابع تلاوات القارئ معاذ السريحي');
 
-    expect(find.text('YouTube'), findsOneWidget);
-    expect(find.text('TikTok'), findsOneWidget);
+    expect(find.text('يوتيوب'), findsOneWidget);
+    expect(find.text('تيك توك'), findsOneWidget);
+    expect(find.text('قناة تنشر تلاوات القارئ'), findsOneWidget);
+    expect(find.text('حساب ينشر تلاوات القارئ'), findsOneWidget);
 
     await checkSection('ساهم في نشر الخير');
     await checkSection('التطبيق والدعم');
     await checkSection('معاذ السريحي · الإصدار 1.2.3');
+
+    await tester.tap(find.byKey(const ValueKey('more_audio_downloads')));
+    await tester.pumpAndSettle();
+    expect(find.text('مساحة التلاوات المحمّلة'), findsOneWidget);
+    expect(find.text('حذف التلاوات المحمّلة'), findsOneWidget);
   });
 }

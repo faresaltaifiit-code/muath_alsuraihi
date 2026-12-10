@@ -32,6 +32,7 @@ Future<MushafIndexTarget?> showMushafIndex(
     showModalBottomSheet<MushafIndexTarget>(
       context: context,
       isScrollControlled: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       showDragHandle: true,
       builder: (_) => _TrialIndex(
         catalog: catalog ?? trialCatalog,
@@ -247,13 +248,14 @@ class _TrialIndexState extends State<_TrialIndex> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              'الفهرس · الصفحات المتاحة',
+              'البحث في المصحف',
               style: Theme.of(context).textTheme.titleLarge,
             ),
+            const SizedBox(height: 12),
             TextField(
               onChanged: _onQueryChanged,
               decoration: InputDecoration(
-                labelText: _fullCatalog
+                hintText: _fullCatalog
                     ? 'ابحث عن آية أو سورة أو جزء أو صفحة'
                     : 'ابحث باسم السورة أو رقم الجزء أو الصفحة',
                 prefixIcon: const Icon(Icons.search),
@@ -261,7 +263,7 @@ class _TrialIndexState extends State<_TrialIndex> {
             ),
             if (widget.catalog.pages.length > 4)
               const Padding(
-                padding: EdgeInsets.all(8),
+                padding: EdgeInsets.symmetric(horizontal: 4, vertical: 10),
                 child: Text(
                   'للبحث برقم آية: اكتب رقم السورة ثم : ثم رقم الآية، مثل 2:255',
                 ),
@@ -271,19 +273,26 @@ class _TrialIndexState extends State<_TrialIndex> {
                   ? const Center(
                       child: Text('لا توجد نتائج'),
                     )
-                  : ListView.builder(
+                  : ListView.separated(
                       key: const ValueKey(
                         'mushaf_index_results',
                       ),
                       shrinkWrap: true,
                       itemCount: resultCount,
+                       separatorBuilder: (context, i) => Divider(
+                         height: 1,
+                         color: Theme.of(context).dividerColor.withValues(alpha: .45),
+                       ),
                       itemBuilder: (context, i) {
                         if (i < results.length) {
                           final result = results[i];
 
                           return ListTile(
+                            dense: true,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                             title: Text(result.$1),
                             subtitle: Text(result.$2),
+                            trailing: const Icon(Icons.chevron_left_rounded),
                             onTap: () => _selectResult(result.$3),
                           );
                         }

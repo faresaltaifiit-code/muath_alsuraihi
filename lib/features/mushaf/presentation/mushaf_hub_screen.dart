@@ -84,15 +84,23 @@ class MushafHubScreen extends StatelessWidget {
       }
     }
     final selected = await showModalBottomSheet<int>(context: context,
-      showDragHandle: true, builder: (context) => SafeArea(child: Column(children: [
+      isScrollControlled: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      showDragHandle: true, builder: (context) => SafeArea(child: SizedBox(
+      height: MediaQuery.sizeOf(context).height * .72,
+      child: Column(children: [
         Text(bySurah ? 'فهرس السور' : 'فهرس الأجزاء', style: Theme.of(context).textTheme.titleLarge),
         Expanded(child: ListView.builder(itemCount: items.length, itemBuilder: (context, i) {
           final item = items.values.elementAt(i);
           return ListTile(title: Text(item.$1), subtitle: Text('صفحة ${item.$2}'),
-            leading: CircleAvatar(child: Text('${i + 1}')),
+            dense: true,
+            leading: CircleAvatar(
+              backgroundColor: Theme.of(context).colorScheme.primary.withValues(alpha: .1),
+              foregroundColor: Theme.of(context).colorScheme.primary,
+              child: Text('${i + 1}')),
             onTap: () => Navigator.pop(context, item.$2));
         })),
-      ])));
+      ]))));
     if (context.mounted && selected != null) onOpenPage(selected);
   }
 
@@ -152,6 +160,7 @@ class MushafHubScreen extends StatelessWidget {
               icon: Icons.menu_book_outlined,
               title: 'فهرس السور',
               subtitle: '114 سورة',
+              compact: true,
               onTap: () => _choose(context, true),
             );
 
@@ -159,10 +168,11 @@ class MushafHubScreen extends StatelessWidget {
               icon: Icons.layers_outlined,
               title: 'فهرس الأجزاء',
               subtitle: '30 جزءًا',
+              compact: true,
               onTap: () => _choose(context, false),
             );
 
-            if (constraints.maxWidth < 360 ||
+            if (constraints.maxWidth < 310 ||
                 MediaQuery.textScalerOf(context).scale(1) > 1.2) {
               return Column(children: [
                 surahs,
@@ -219,10 +229,11 @@ class MushafHubScreen extends StatelessWidget {
 }
 
 class _HubTile extends StatelessWidget {
-  const _HubTile({required this.icon, required this.title, required this.subtitle, this.onTap});
+  const _HubTile({required this.icon, required this.title, required this.subtitle, this.onTap, this.compact = false});
   final IconData icon;
   final String title, subtitle;
   final VoidCallback? onTap;
+  final bool compact;
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -237,18 +248,18 @@ class _HubTile extends StatelessWidget {
       ),
       child: ListTile(
         leading: Container(
-          width: 40,
-          height: 40,
+          width: compact ? 32 : 40,
+          height: compact ? 32 : 40,
           decoration: BoxDecoration(
             color: color.withValues(alpha: .12),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Icon(icon, color: color),
         ),
-        title: Text(title, style: theme.textTheme.titleMedium),
+        title: Text(title, style: compact ? theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.bold) : theme.textTheme.titleMedium),
         subtitle: Text(subtitle),
         onTap: onTap,
-        trailing: onTap == null
+        trailing: onTap == null || compact
             ? null
             : const Icon(Icons.chevron_left_rounded),
         contentPadding:

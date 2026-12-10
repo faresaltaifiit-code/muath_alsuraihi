@@ -42,36 +42,6 @@ class MoreScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(26),
-            child: ColoredBox(
-              color: const Color(0xff14503f),
-              child: CustomPaint(
-                painter: _MoreArchPainter(),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 60, 24, 28),
-                  child: Column(children: [
-                    Text('\ufd3f \u0648\u064e\u0631\u064e\u062a\u0650\u0651\u0644\u0650 \u0627\u0644\u0652\u0642\u064f\u0631\u0652\u0622\u0646\u064e \u062a\u064e\u0631\u0652\u062a\u0650\u064a\u0644\u064b\u0627 \ufd3e',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        color: const Color(0xfff5e7c9))),
-                    const SizedBox(height: 8),
-                    const Text('\u0633\u0648\u0631\u0629 \u0627\u0644\u0645\u0632\u0645\u0644: \u0664',
-                      style: TextStyle(color: Color(0xffdfc48a))),
-                    const SizedBox(height: 12),
-                    const SizedBox(width: 80,
-                      child: Divider(color: Color(0xffb98a2e))),
-                    const SizedBox(height: 12),
-                    Text('\u0645\u0639\u0627\u0630 \u0628\u0646 \u0645\u0627\u062c\u062f \u0627\u0644\u0633\u0631\u064a\u062d\u064a',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        color: Colors.white)),
-                  ]),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 22),
           Text('المظهر', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 12),
           Card(
@@ -142,23 +112,24 @@ class MoreScreen extends StatelessWidget {
           ),
           const SizedBox(height: 28),
           Text('التنزيلات', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 6),
-          Text(
-            'حمّل المصحف والتلاوات لاستخدامها دون اتصال بالإنترنت.',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 16),
-          if (MushafRemoteStore.pilotEnabled) ...[
-            Text('تنزيلات المصحف', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 12),
-            const MushafDownloadCard(management: true),
-            const SizedBox(height: 28),
-          ],
-          Text('تنزيلات التلاوات', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 12),
           Card(
             child: Column(
               children: [
+                if (MushafRemoteStore.pilotEnabled)
+                  const ExpansionTile(
+                    key: ValueKey('more_mushaf_downloads'),
+                    leading: Icon(Icons.download_outlined),
+                    title: Text('المصحف'),
+                    subtitle: Text('تنزيل المصحف للقراءة دون إنترنت'),
+                    children: [MushafDownloadCard(management: true)],
+                  ),
+                ExpansionTile(
+                  key: const ValueKey('more_audio_downloads'),
+                  leading: const Icon(Icons.download_for_offline_outlined),
+                  title: const Text('التلاوات'),
+                  subtitle: const Text('تنزيل التلاوات للاستماع دون إنترنت'),
+                  children: [
                 ListTile(
                   leading: const Icon(Icons.storage_rounded),
                   title: const Text('مساحة التلاوات المحمّلة'),
@@ -225,6 +196,8 @@ class MoreScreen extends StatelessWidget {
                       style: const TextStyle(color: Colors.redAccent),
                     ),
                   ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -232,16 +205,23 @@ class MoreScreen extends StatelessWidget {
           Text('تابع تلاوات القارئ معاذ السريحي',
             style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 10),
-          Row(children: [
-            Expanded(child: _socialTile(context, 'YouTube',
-              Icons.ondemand_video_rounded, const Color(0xffc73535),
-              'https://youtube.com/@moadhalsurayhi')),
-            const SizedBox(width: 10),
-            Expanded(child: _socialTile(context, 'TikTok',
-              Icons.music_note_rounded,
-              Theme.of(context).colorScheme.onSurface,
-              'https://www.tiktok.com/@moadhalsurayhi')),
-          ]),
+          Card(child: Column(children: [
+            ListTile(
+              leading: const Icon(Icons.ondemand_video_rounded),
+              title: const Text('يوتيوب'),
+              subtitle: const Text('قناة تنشر تلاوات القارئ'),
+              trailing: const Icon(Icons.chevron_left_rounded),
+              onTap: () => _openSocial(context, 'https://youtube.com/@moadhalsurayhi'),
+            ),
+            const Divider(height: 1),
+            ListTile(
+              leading: const Icon(Icons.music_note_rounded),
+              title: const Text('تيك توك'),
+              subtitle: const Text('حساب ينشر تلاوات القارئ'),
+              trailing: const Icon(Icons.chevron_left_rounded),
+              onTap: () => _openSocial(context, 'https://www.tiktok.com/@moadhalsurayhi'),
+            ),
+          ])),
           const SizedBox(height: 14),
           Card(
             margin: EdgeInsets.zero,
@@ -309,25 +289,6 @@ class MoreScreen extends StatelessWidget {
     );
   }
 
-  Widget _socialTile(BuildContext context, String title,
-      IconData icon, Color color, String url) {
-    return Card(
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => _openSocial(context, url),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(children: [
-            Icon(icon, color: color, size: 30),
-            const SizedBox(height: 8),
-            Text(title),
-          ]),
-        ),
-      ),
-    );
-  }
-
   Future<void> _openSocial(BuildContext context, String url) async {
     final opened = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
     if (!opened && context.mounted) {
@@ -338,8 +299,9 @@ class MoreScreen extends StatelessWidget {
   }
 
   static String _formatBytes(int bytes) {
-    if (bytes < 1024 * 1024) return '\u2066${(bytes / 1024).toStringAsFixed(1)} KB\u2069';
-    return '\u2066${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB\u2069';
+    if (bytes >= 1000000000) return '\u2066${(bytes / 1000000000).toStringAsFixed(2)} GB\u2069';
+    if (bytes < 1000000) return '\u2066${(bytes / 1000).toStringAsFixed(1)} KB\u2069';
+    return '\u2066${(bytes / 1000000).toStringAsFixed(1)} MB\u2069';
   }
 
   Future<void> _confirmDownloadAll(
@@ -392,47 +354,4 @@ class MoreScreen extends StatelessWidget {
     );
     if (approved == true) await downloads.deleteAll();
   }
-}
-
-
-class _MoreArchPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    for (final inset in [12.0, 19.0]) {
-      final x = size.width / 2;
-      final path = Path()
-        ..moveTo(inset, size.height - inset)
-        ..lineTo(inset, 76)
-        ..quadraticBezierTo(inset, 43, x, inset)
-        ..quadraticBezierTo(size.width - inset, 43, size.width - inset, 76)
-        ..lineTo(size.width - inset, size.height - inset);
-      canvas.drawPath(path, Paint()
-        ..color = const Color(0xffb98a2e).withValues(alpha: .65)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1);
-    }
-    final ornament = Paint()
-      ..color = const Color(0xffdfc48a).withValues(alpha: .25)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-
-    for (final x in [25.0, size.width - 25.0]) {
-      final y = size.height - 34;
-      final star = Path()
-        ..moveTo(x, y - 10)
-        ..lineTo(x + 3, y - 3)
-        ..lineTo(x + 10, y)
-        ..lineTo(x + 3, y + 3)
-        ..lineTo(x, y + 10)
-        ..lineTo(x - 3, y + 3)
-        ..lineTo(x - 10, y)
-        ..lineTo(x - 3, y - 3)
-        ..close();
-      canvas.drawPath(star, ornament);
-      canvas.drawCircle(Offset(x, y), 12, ornament);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _MoreArchPainter oldDelegate) => false;
 }

@@ -46,6 +46,7 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final compact = constraints.maxHeight < 650 ||
+                constraints.maxWidth < 380 ||
                 MediaQuery.viewInsetsOf(context).bottom > 0 ||
                 MediaQuery.textScalerOf(context).scale(1) > 1.3;
 
@@ -142,9 +143,9 @@ class _AudioDownloadSheet extends StatelessWidget {
 
   String _size(int bytes) {
     if (bytes >= 1000000000) {
-      return '${(bytes / 1000000000).toStringAsFixed(2)} GB';
+      return '\u2066${(bytes / 1000000000).toStringAsFixed(2)} GB\u2069';
     }
-    return '${(bytes / 1000000).toStringAsFixed(1)} MB';
+    return '\u2066${(bytes / 1000000).toStringAsFixed(1)} MB\u2069';
   }
 
   @override

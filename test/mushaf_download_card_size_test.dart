@@ -63,7 +63,18 @@ void main() {
 
     expect(find.textContaining('507.0 MB'), findsOneWidget);
     expect(find.textContaining('506.0 MB'), findsOneWidget);
-    expect(find.textContaining('/ 1208'), findsOneWidget);
+    expect(find.textContaining('/ 1208'), findsNothing);
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
+  });
+
+  testWidgets('management retains details for a partial download', (tester) async {
+    final model = TestDownloadController(full: true, savedBytes: 1000000);
+    addTearDown(model.dispose);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(
+      body: SingleChildScrollView(child: MushafDownloadCard(controller: model, management: true)),
+    )));
+    expect(find.textContaining('/ 1208'), findsOneWidget);
+    expect(find.textContaining('مساحة التحميل الكامل'), findsOneWidget);
+    expect(find.textContaining('مساحة القراءة المؤقتة'), findsOneWidget);
   });
 }
