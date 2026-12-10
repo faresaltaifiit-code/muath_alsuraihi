@@ -16,7 +16,7 @@ class PrayerTimesProvider extends ChangeNotifier {
     PrayerNotificationsService? notificationsService,
   })  : _prayerTimesService = prayerTimesService ?? PrayerTimesService(),
         _notificationsService =
-            notificationsService ?? PrayerNotificationsService();
+            notificationsService ?? prayerNotificationsService;
 
   static const _alertsKey = 'prayer_alerts_enabled';
   static const _latitudeKey = 'prayer_latitude';
@@ -30,6 +30,7 @@ class PrayerTimesProvider extends ChangeNotifier {
   final PrayerNotificationsService _notificationsService;
   PrayerDay? _today;
   PrayerDay? _tomorrow;
+  PrayerDay? _yesterday;
   bool _isLoaded = false;
   bool _isRefreshing = false;
   bool _alertsEnabled = false;
@@ -46,6 +47,8 @@ class PrayerTimesProvider extends ChangeNotifier {
   };
 
   PrayerDay? get today => _today;
+  PrayerDay? get tomorrow => _tomorrow;
+  PrayerDay? get yesterday => _yesterday;
   bool get isLoaded => _isLoaded;
   bool get isRefreshing => _isRefreshing;
   bool get alertsEnabled => _alertsEnabled;
@@ -97,6 +100,14 @@ class PrayerTimesProvider extends ChangeNotifier {
         latitude: _latitude,
         longitude: _longitude,
       );
+      try {
+        _yesterday = await _prayerTimesService.fetchDay(
+          date: DateTime.now().subtract(const Duration(days: 1)),
+          latitude: _latitude, longitude: _longitude,
+        );
+      } catch (_) {
+        _yesterday = null;
+      }
       await _updatePrayerWidget();
       if (_alertsEnabled) await _scheduleUpcomingAlerts();
     } catch (_) {

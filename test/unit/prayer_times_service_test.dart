@@ -16,6 +16,7 @@ void main() {
             'data': {
               'timings': {
                 'Fajr': '04:57 (+03)',
+                'Sunrise': '06:18 (+03)',
                 'Dhuhr': '12:15 (+03)',
                 'Asr': '15:27 (+03)',
                 'Maghrib': '18:00 (+03)',
@@ -35,6 +36,7 @@ void main() {
     );
 
     expect(day.hijriDate, isNull);
+    expect(day.sunrise, DateTime(2026, 10, 6, 6, 18));
     expect(day.timeFor(PrayerName.fajr), DateTime(2026, 10, 6, 4, 57));
     expect(day.timeFor(PrayerName.isha), DateTime(2026, 10, 6, 19, 20));
     expect(PrayerName.maghrib.iqamaDelay, const Duration(minutes: 10));

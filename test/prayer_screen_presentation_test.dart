@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:muath_alsuraihi/core/utils/arabic_clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:muath_alsuraihi/core/services/prayer_times_service.dart';
@@ -44,13 +45,19 @@ void main() {
       expect(countdown.textDirection, TextDirection.ltr);
       expect(countdown.style!.fontFeatures, contains(const FontFeature.tabularFigures()));
       expect(find.text('وقت الإقامة محسوب حسب إعدادات مسجدك'), findsOneWidget);
-      expect(find.text('م 2:12'), findsOneWidget);
-      expect(find.text('م 2:22'), findsOneWidget);
+      expect(find.text(arabicClock(14, 12)), findsOneWidget);
+      expect(find.text(arabicClock(14, 22)), findsOneWidget);
       expect(find.textContaining('AM'), findsNothing);
       expect(find.textContaining('PM'), findsNothing);
       await tester.scrollUntilVisible(find.text('الفجر'), 200);
-      expect(tester.getTopLeft(find.text('ص 5:12')).dx,
+      expect(tester.getTopLeft(find.text('5:12')).dx,
           greaterThan(tester.getTopLeft(find.text('الفجر')).dx));
+      expect(tester.getTopLeft(find.text('5:37')).dx,
+          lessThan(tester.getTopLeft(find.text('5:12')).dx));
+      expect(tester.getTopLeft(find.text('5:37')).dx,
+          greaterThan(tester.getTopLeft(find.text('الفجر')).dx));
+      final name = tester.widget<Text>(find.text('الفجر'));
+      expect(name.style?.fontFamily, 'Tajawal');
       await tester.scrollUntilVisible(find.text('تنبيهات الأذان والإقامة'), 300);
       expect(find.text('تنبيهات الأذان والإقامة'), findsWidgets);
       expect(tester.takeException(), isNull);

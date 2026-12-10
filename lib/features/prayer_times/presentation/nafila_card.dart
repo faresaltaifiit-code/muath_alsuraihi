@@ -1,0 +1,87 @@
+import 'package:flutter/material.dart';
+import '../../../core/services/prayer_times_service.dart';
+import '../../../core/utils/arabic_clock.dart';
+import '../../../core/services/prayer_notifications_service.dart';
+import '../data/nafila_times.dart';
+
+class NafilaCard extends StatefulWidget {
+  const NafilaCard({super.key, required this.today, required this.tomorrow, this.yesterday});
+  final PrayerDay? today, tomorrow, yesterday;
+  @override
+  State<NafilaCard> createState() => _NafilaCardState();
+}
+
+class _NafilaCardState extends State<NafilaCard> {
+  Set<int> _enabled = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final pending = await prayerNotificationsService.pendingNafilaReminders();
+      if (mounted) setState(() => _enabled = pending);
+    } catch (_) { /* The unavailable notification plugin must not block reading. */ }
+  }
+
+  String _time(DateTime value) {
+    return arabicClock(value.hour, value.minute);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final today = widget.today;
+    final tomorrow = widget.tomorrow;
+    final times = today == null ? null : NafilaTimes.fromDays(today, tomorrow);
+    final previousNight = today != null && widget.yesterday != null && DateTime.now().isBefore(today.timeFor(PrayerName.fajr));
+    final night = previousNight ? NafilaTimes.fromDays(widget.yesterday!, today) : times;
+    String range(DateTime? a, DateTime? b) => a == null || b == null ? 'المواقيت غير متاحة' : '${_time(a)} – ${_time(b)}';
+    final items = <(String, String, String, IconData)>[
+      ('الضحى', range(times?.duhaStart, times?.duhaEnd), 'تصلى ركعتين فأكثر، ويسلّم من كل ركعتين. قال النبي ﷺ: «ويجزئ من ذلك ركعتان يركعهما من الضحى»؛ رواه مسلم. الأوقات المعروضة تقريبية بهامش ١٥ دقيقة.', Icons.wb_sunny_outlined),
+      ('قيام الليل', range(night?.lastThird, night?.fajr), 'صلاة الليل مثنى مثنى، والثلث الأخير وقت فاضل. قال النبي ﷺ: «صلاة الليل مثنى مثنى»؛ متفق عليه.', Icons.nights_stay_outlined),
+    ];
+    return Card(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 4), child: Text('النوافل', style: Theme.of(context).textTheme.titleMedium)),
+      for (var i = 0; i < items.length; i++) ...[
+        if (i > 0) const Divider(height: 1),
+        ListTile(dense: true, leading: Icon(items[i].$4), title: Text(items[i].$1),
+          subtitle: Text(items[i].$2, textDirection: TextDirection.rtl),
+          trailing: IconButton(
+            tooltip: _enabled.contains(i) ? 'إلغاء التذكير' : 'تذكير مرة واحدة',
+            icon: Icon(_enabled.contains(i) ? Icons.notifications_active_outlined : Icons.notifications_none_outlined),
+            onPressed: () async {
+              try {
+                if (_enabled.contains(i)) {
+                  await prayerNotificationsService.setNafilaReminder(index: i);
+                } else {
+                  final now = DateTime.now();
+                  final nextDuha = tomorrow == null ? null : NafilaTimes.fromDays(tomorrow, null).duhaStart;
+                  final initialDuha = times?.duhaStart;
+                  final DateTime? when = switch (i) {
+                    0 => initialDuha != null && initialDuha.isAfter(now) ? initialDuha : nextDuha,
+                    1 => times?.lastThird,
+                    _ => null,
+                  };
+                  if (when == null || !when.isAfter(now)) throw StateError('وقت التذكير غير متاح؛ حدّث المواقيت أولًا');
+                  if (!await prayerNotificationsService.requestPermission()) throw StateError('يلزم السماح بالإشعارات');
+                  await prayerNotificationsService.setNafilaReminder(index: i, time: when);
+                }
+                await _load();
+                if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_enabled.contains(i) ? 'تم ضبط تذكير مرة واحدة' : 'أُلغي التذكير')));
+              } catch (error) {
+                if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+              }
+            },
+          ),
+          onTap: () => showModalBottomSheet<void>(context: context, showDragHandle: true,
+            builder: (context) => SafeArea(child: Padding(padding: const EdgeInsets.all(20), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(items[i].$1, style: Theme.of(context).textTheme.titleLarge), const SizedBox(height: 12), Text(items[i].$3),
+            ])))),
+        ),
+      ],
+    ]));
+  }
+}

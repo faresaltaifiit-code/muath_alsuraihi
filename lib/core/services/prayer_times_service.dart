@@ -33,10 +33,12 @@ class PrayerDay {
     required this.date,
     required this.times,
     this.hijriDate,
+    this.sunrise,
   });
 
   final DateTime date;
   final String? hijriDate;
+  final DateTime? sunrise;
   final Map<PrayerName, DateTime> times;
 
   DateTime timeFor(PrayerName prayer) => times[prayer]!;
@@ -102,6 +104,7 @@ class PrayerTimesService {
     return PrayerDay(
       date: DateTime(date.year, date.month, date.day),
       hijriDate: hijriDate,
+      sunrise: rawTimes['Sunrise'] == null ? null : parse('Sunrise'),
       times: {
       PrayerName.fajr: parse('Fajr'),
       PrayerName.dhuhr: parse('Dhuhr'),

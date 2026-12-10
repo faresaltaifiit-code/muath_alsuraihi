@@ -27,7 +27,7 @@ private func arabicPrayerTime(_ date: Date) -> String {
     let minute = components.minute ?? 0
     let displayHour = hour % 12 == 0 ? 12 : hour % 12
     let digits = String(format: "%d:%02d", locale: Locale(identifier: "en_US_POSIX"), displayHour, minute)
-    return "\u{2066}\(digits)\u{2069} \(hour < 12 ? "ص" : "م")"
+    return "\u{2066}\u{2067}\(hour < 12 ? "ص" : "م")\u{2069} \(digits)\u{2069}"
 }
 
 private struct PrayerProvider: TimelineProvider {

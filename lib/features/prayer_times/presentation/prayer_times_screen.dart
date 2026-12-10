@@ -2,6 +2,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'package:flutter/material.dart';
+import '../../../core/utils/arabic_clock.dart';
+import 'nafila_card.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_colors.dart';
@@ -72,9 +74,7 @@ class _PrayerTimesHomeStripState extends State<PrayerTimesHomeStrip> {
 
     String formatTime(DateTime? time) {
       if (time == null) return '—';
-      final hour = time.hour % 12 == 0 ? 12 : time.hour % 12;
-      final minutes = time.minute.toString().padLeft(2, '0');
-      return '${time.hour >= 12 ? 'م' : 'ص'} $hour:$minutes';
+      return arabicClock(time.hour, time.minute);
     }
 
     Widget timeCell(String label, DateTime? time) {
@@ -291,9 +291,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
 
     String formatTime(DateTime? value) {
       if (value == null) return '—';
-      final hour = value.hour % 12 == 0 ? 12 : value.hour % 12;
-      final minutes = value.minute.toString().padLeft(2, '0');
-      return '${value.hour >= 12 ? 'م' : 'ص'} $hour:$minutes';
+      return arabicClock(value.hour, value.minute);
     }
     final countdown = currentIqama != null
         ? prayers.timeUntilIqama
@@ -435,6 +433,15 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                   ],
                 ),
                 const SizedBox(height: 8),
+                if (prayers.today != null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                    child: Row(textDirection: TextDirection.rtl, children: [
+                      Expanded(flex: 3, child: Text('الأذان', textAlign: TextAlign.center, style: theme.textTheme.bodySmall)),
+                      Expanded(flex: 3, child: Text('الإقامة', textAlign: TextAlign.center, style: theme.textTheme.bodySmall)),
+                      Expanded(flex: 4, child: Text('الصلاة', textAlign: TextAlign.center, style: theme.textTheme.bodySmall)),
+                    ]),
+                  ),
                 if (prayers.today == null && prayers.isRefreshing)
                   const Padding(
                     padding: EdgeInsets.all(32),
@@ -450,6 +457,8 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                           highlighted: prayer == highlightedPrayer && adhanAt != null && DateUtils.isSameDay(adhanAt, prayers.today!.date),
                         ),
                       )),
+                const SizedBox(height: 8),
+                NafilaCard(today: prayers.today, tomorrow: prayers.tomorrow, yesterday: prayers.yesterday),
                 if (prayers.error != null) ...[
                   const SizedBox(height: 4),
                   Text(prayers.error!,
@@ -741,27 +750,30 @@ class _PrayerRow extends StatelessWidget {
           : theme.colorScheme.surface,
       child: SizedBox(height: 76, child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        child: Row(textDirection: TextDirection.ltr, children: [
-          _PrayerIcon(prayer: prayer, highlighted: highlighted),
-          const SizedBox(width: 10),
-          Expanded(child: Text(prayer.arabicName, textDirection: TextDirection.rtl, textAlign: TextAlign.left,
-            style: theme.textTheme.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis)),
-          SizedBox(width: 120, child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Text.rich(TextSpan(children: [
-                TextSpan(text: time.hour >= 12 ? 'م ' : 'ص ', style: theme.textTheme.bodySmall),
-                TextSpan(text: _formatTime(time), style: _prayerDigits(theme.textTheme.titleSmall)),
-              ]), textDirection: TextDirection.ltr),
-              const SizedBox(height: 3),
-              Text('الإقامة \u2066${time.add(iqamaDelay).hour >= 12 ? 'م' : 'ص'} ${_formatTime(time.add(iqamaDelay))}\u2069',
-                textDirection: TextDirection.rtl, style: theme.textTheme.bodySmall),
-            ],
-          )),
+        child: Row(textDirection: TextDirection.rtl, children: [
+          Expanded(flex: 3, child: _timeCell(context, time, strong: true)),
+          Expanded(flex: 3, child: _timeCell(context, time.add(iqamaDelay))),
+          Expanded(flex: 4, child: Row(textDirection: TextDirection.rtl, children: [
+            _PrayerIcon(prayer: prayer, highlighted: highlighted),
+            const SizedBox(width: 8),
+            Expanded(child: Text(prayer.arabicName, textDirection: TextDirection.rtl, textAlign: TextAlign.right,
+              style: theme.textTheme.titleMedium?.copyWith(fontFamily: 'Tajawal', fontSize: 17, fontWeight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis)),
+          ])),
         ]),
       )),
     );
+  }
+
+  Widget _timeCell(BuildContext context, DateTime value, {bool strong = false}) {
+    final theme = Theme.of(context);
+    return Center(child: FittedBox(fit: BoxFit.scaleDown, child: Row(
+      mainAxisSize: MainAxisSize.min, textDirection: TextDirection.ltr, children: [
+        Text(value.hour >= 12 ? 'م' : 'ص', style: theme.textTheme.bodySmall),
+        const SizedBox(width: 3),
+        Text(_formatTime(value), textDirection: TextDirection.ltr,
+          style: _prayerDigits(strong ? theme.textTheme.titleSmall : theme.textTheme.bodyMedium)),
+      ],
+    )));
   }
 
   String _formatTime(DateTime time) {

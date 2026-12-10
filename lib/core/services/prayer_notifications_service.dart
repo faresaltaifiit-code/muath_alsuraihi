@@ -9,6 +9,14 @@ import 'adhan_messages.dart';
 
 enum PrayerNotificationAction { openAdhan, openIqama }
 
+/// Capacity after cancelling the app's prayer IDs; other pending IDs are kept.
+int prayerNotificationBudget(Iterable<int> pendingIds) {
+  final ids = pendingIds.toSet();
+  final existingNafila = ids.where((id) => id >= 43000 && id <= 43002).length;
+  final reserved = 3 - existingNafila + (ids.contains(42000) ? 0 : 1);
+  return (64 - ids.length - reserved).clamp(0, 64);
+}
+
 ({String title, String body}) preAdhanReminderText(
     PrayerName prayer, int minutes) {
   final unit = minutes == 15 ? 'دقيقة' : 'دقائق';
@@ -76,11 +84,11 @@ class PrayerNotificationsService {
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
   Future<void>? _initialization;
-  Future<void> _scheduleQueue = Future<void>.value();
+  static Future<void> _scheduleQueue = Future<void>.value();
 
-  Future<void> _serialize(Future<void> Function() operation) {
+  Future<T> _serialize<T>(Future<T> Function() operation) {
     final result = _scheduleQueue.then((_) => operation());
-    _scheduleQueue = result.catchError((Object _) {});
+    _scheduleQueue = result.then<void>((_) {}, onError: (Object _, StackTrace __) {});
     return result;
   }
 
@@ -126,8 +134,12 @@ class PrayerNotificationsService {
   }
 
   /// Separate ID from prayer alerts so rescheduling prayers never clears it.
-  Future<void> scheduleKhatmaReminder({required int hour, required int minute}) async {
+  Future<void> scheduleKhatmaReminder({required int hour, required int minute}) => _serialize(() async {
     await initialize();
+    final pending = await _plugin.pendingNotificationRequests();
+    if (!pending.any((item) => item.id == 42000) && pending.length >= 64) {
+      throw StateError('لا توجد مساحة متاحة لتذكير الختمة');
+    }
     final now = tz.TZDateTime.now(tz.local);
     var when = tz.TZDateTime(tz.local, now.year, now.month, now.day, hour, minute);
     if (!when.isAfter(now)) when = when.add(const Duration(days: 1));
@@ -140,12 +152,12 @@ class PrayerNotificationsService {
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
       matchDateTimeComponents: DateTimeComponents.time,
     );
-  }
+  });
 
-  Future<void> cancelKhatmaReminder() async {
+  Future<void> cancelKhatmaReminder() => _serialize(() async {
     await initialize();
     await _plugin.cancel(id: 42000);
-  }
+  });
 
   Future<bool> notificationsAreEnabled() async {
     await initialize();
@@ -163,6 +175,28 @@ class PrayerNotificationsService {
     await ios?.openAppNotificationSettings();
   }
 
+  Future<void> setNafilaReminder({required int index, DateTime? time}) => _serialize(() async {
+    if (index < 0 || index > 2) throw RangeError.range(index, 0, 2);
+    await initialize();
+    final id = 43000 + index;
+    if (time == null) { await _plugin.cancel(id: id); return; }
+    if (!time.isAfter(DateTime.now())) throw StateError('وقت التذكير غير متاح');
+    final pending = await _plugin.pendingNotificationRequests();
+    if (!pending.any((item) => item.id == id) && pending.length >= 64) {
+      throw StateError('لا توجد مساحة لتذكير إضافي');
+    }
+    const labels = ['الضحى', 'قيام الليل', 'الوتر'];
+    await _schedule(id: id, title: 'تذكير ${labels[index]}', body: 'حان وقت الصلاة', time: time,
+      details: const NotificationDetails(iOS: DarwinNotificationDetails(presentAlert: true, presentSound: true)));
+  });
+
+  Future<Set<int>> pendingNafilaReminders() async {
+    await initialize();
+    final pending = await _plugin.pendingNotificationRequests();
+    return pending.where((item) => item.id >= 43000 && item.id <= 43002)
+        .map((item) => item.id - 43000).toSet();
+  }
+
   Future<void> cancelPrayerNotifications() => _serialize(_cancelPrayerNotifications);
 
   Future<void> _cancelPrayerNotifications() async {
@@ -172,12 +206,16 @@ class PrayerNotificationsService {
     }
   }
 
-  Future<DateTime> scheduleTestNotification() async {
+  Future<DateTime> scheduleTestNotification() => _serialize(() async {
     await initialize();
     if (!await notificationsAreEnabled()) {
       throw StateError('الإشعارات محجوبة من إعدادات iPhone.');
     }
     const testId = _notificationIdBase + _notificationCount;
+    final pending = await _plugin.pendingNotificationRequests();
+    if (!pending.any((item) => item.id == testId) && pending.length >= 64) {
+      throw StateError('لا توجد مساحة لتنبيه تجريبي إضافي');
+    }
     final scheduledAt =
         tz.TZDateTime.now(tz.local).add(const Duration(seconds: 10));
     const details = NotificationDetails(
@@ -201,7 +239,7 @@ class PrayerNotificationsService {
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
     );
     return scheduledAt;
-  }
+  });
 
   Future<void> schedule({
     required List<PrayerDay> days,
@@ -220,6 +258,8 @@ class PrayerNotificationsService {
   }) async {
     await _cancelPrayerNotifications();
     var id = _notificationIdBase;
+    final pending = await _plugin.pendingNotificationRequests();
+    final limit = _notificationIdBase + prayerNotificationBudget(pending.map((item) => item.id)).clamp(0, _notificationCount);
     final now = DateTime.now();
     const adhanDetails = NotificationDetails(
       iOS: DarwinNotificationDetails(
@@ -260,7 +300,7 @@ class PrayerNotificationsService {
             adhan.subtract(Duration(minutes: preAdhanReminderMinutes));
         if (preAdhanReminderMinutes > 0 &&
             reminder.isAfter(now) &&
-            id < _notificationIdBase + _notificationCount) {
+            id < limit) {
           final text = preAdhanReminderText(prayer, preAdhanReminderMinutes);
           await _schedule(
             id: id++,
@@ -270,7 +310,7 @@ class PrayerNotificationsService {
             details: reminderDetails,
           );
         }
-        if (adhan.isAfter(now)) {
+        if (adhan.isAfter(now) && id < limit) {
           await _schedule(
             id: id++,
             title: 'حان وقت صلاة ${prayer.arabicName}',
@@ -281,7 +321,7 @@ class PrayerNotificationsService {
           );
         }
         if (iqama.isAfter(now) &&
-            id < _notificationIdBase + _notificationCount) {
+            id < limit) {
           await _schedule(
             id: id++,
             title: 'إقامة صلاة ${prayer.arabicName}',

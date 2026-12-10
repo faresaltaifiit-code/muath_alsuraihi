@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/utils/arabic_clock.dart';
 
 import '../data/khatma_store.dart';
 import '../../../core/services/prayer_notifications_service.dart';
@@ -134,9 +135,8 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
                 ListTile(contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.notifications_outlined, color: colors.primary),
                   title: const Text('التذكير اليومي'),
-                  subtitle: store.reminderMinutes == null ? null : Text(TimeOfDay(
-                    hour: store.reminderMinutes! ~/ 60,
-                    minute: store.reminderMinutes! % 60).format(context)),
+                  subtitle: store.reminderMinutes == null ? null : Text(arabicClock(
+                    store.reminderMinutes! ~/ 60, store.reminderMinutes! % 60)),
                   trailing: Text(store.reminderMinutes == null ? 'غير مفعّل' : 'مفعّل')),
                 const Divider(height: 1),
                 TextButton.icon(
@@ -211,7 +211,7 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
             )),
             const SizedBox(height: 12),
             SwitchListTile(title: const Text('تذكير يومي'), value: _reminder, onChanged: (v) => setState(() => _reminder = v)),
-            if (_reminder) ListTile(title: const Text('وقت التذكير'), trailing: Text(_reminderTime.format(context)), onTap: () async {
+            if (_reminder) ListTile(title: const Text('وقت التذكير'), trailing: Text(arabicClock(_reminderTime.hour, _reminderTime.minute)), onTap: () async {
               final value = await showTimePicker(context: context, initialTime: _reminderTime);
               if (value != null && mounted) setState(() => _reminderTime = value);
             }),
