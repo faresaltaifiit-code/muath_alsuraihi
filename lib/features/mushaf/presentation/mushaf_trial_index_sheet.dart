@@ -6,11 +6,12 @@ import '../data/mushaf_catalog.dart';
 import '../data/mushaf_verse_search.dart';
 
 class MushafIndexTarget {
-  const MushafIndexTarget(this.page, {this.surah, this.verse});
+  const MushafIndexTarget(this.page, {this.surah, this.verse, this.highlightText = false});
 
   final int page;
   final int? surah;
   final int? verse;
+  final bool highlightText;
 }
 
 Future<int?> showTrialIndex(
@@ -187,6 +188,7 @@ class _TrialIndexState extends State<_TrialIndex> {
                 page.page,
                 surah: surah,
                 verse: verse,
+                highlightText: true,
               ),
             ));
           }
@@ -328,6 +330,7 @@ class _TrialIndexState extends State<_TrialIndex> {
                                 verse.page,
                                 surah: verse.surah,
                                 verse: verse.verse,
+                                highlightText: true,
                               ),
                             ),
                           );

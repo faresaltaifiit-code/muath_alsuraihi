@@ -1304,24 +1304,17 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       page, surah: surah, verse: verse,
     );
     if (page != _page || !_validVerseTarget(target) || _bookmarkBusy) return;
-    final name = _entry(page).ranges.firstWhere((range) => range.surah == surah).name;
     setState(() => _selectedVerseTarget = target);
     _scheduleSave();
-    final save = await showModalBottomSheet<bool>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: ListTile(
-          leading: const Icon(Icons.bookmark_add_outlined),
-          title: Text('سورة $name · الآية $verse'),
-          subtitle: const Text('حفظ موضع القراءة'),
-          onTap: () => Navigator.pop(context, true),
-        ),
-      ),
-    );
-    if (save == true && mounted && _page == page) {
-      await _saveBookmark(verse, surah);
-    }
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      content: Text('الآية $verse'),
+      action: SnackBarAction(label: 'حفظ العلامة', onPressed: () {
+        if (mounted && _page == page) _saveBookmark(verse, surah);
+      }),
+    ));
   }
 
   Widget _pageContent(BuildContext context, int page) {
@@ -1340,18 +1333,18 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         page == _page &&
         _validVerseTarget(target);
 
+    Widget pageContent = content;
     if (_ayahHighlightEnabled) {
       final appearance = resolveMushafAppearance(_appearance, Theme.of(context).brightness);
-      return MushafAyahOverlay(
+      pageContent = MushafAyahOverlay(
         page: page,
         markers: _markerGeometry,
         geometry: _ayahGeometry,
         // Internal experiment: tile readiness and polygon accuracy require iOS validation.
         ready: _ayahHighlightEnabled,
         readingBounds: _fitBounds(page),
-        surah: selected ? target.surah : null,
-        ayah: selected ? target.verse : null,
-        onSelect: (surah, ayah) => _selectAyah(page, surah, ayah),
+        surah: selected && target.highlightText ? target.surah : null,
+        ayah: selected && target.highlightText ? target.verse : null,
         dark: appearance == MushafAppearance.emerald || appearance == MushafAppearance.black,
         child: content,
       );
@@ -1365,7 +1358,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       readingBounds: _fitBounds(page),
       rendererReady: _firstDrawKeys.contains(_drawKey(context, page)),
       onMarkerTap: (marker) => _selectAyah(page, marker.surah, marker.verse),
-      child: content,
+      child: pageContent,
     );
   }
 

@@ -90,11 +90,15 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
                     padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
                     child: Card(
                       margin: EdgeInsets.zero,
-                      color: const Color(0xffead9b1),
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? AppColors.forestGreen
+                          : const Color(0xffead9b1),
                       clipBehavior: Clip.antiAlias,
                       child: ListTile(
-                            textColor: const Color(0xff14503f),
-                            iconColor: const Color(0xff14503f),
+                            dense: true,
+                            visualDensity: const VisualDensity(vertical: -2),
+                            textColor: Theme.of(context).brightness == Brightness.dark ? AppColors.softGold : const Color(0xff14503f),
+                            iconColor: Theme.of(context).brightness == Brightness.dark ? AppColors.softGold : const Color(0xff14503f),
                             leading: const Icon(Icons.headphones_rounded),
                             title: const Text(
                               'استمع أينما كنت',

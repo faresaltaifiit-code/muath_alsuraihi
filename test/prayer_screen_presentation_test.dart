@@ -49,11 +49,8 @@ void main() {
       expect(find.textContaining('AM'), findsNothing);
       expect(find.textContaining('PM'), findsNothing);
       await tester.scrollUntilVisible(find.text('الفجر'), 200);
-      expect(tester.getTopLeft(find.text('5:12')).dx,
-          greaterThan(tester.getTopLeft(find.text('الفجر')).dx));
-      final row = find.ancestor(of: find.text('الفجر'), matching: find.byType(ListTile)).first;
-      expect(tester.getTopLeft(find.descendant(of: row, matching: find.text('ص'))).dx,
-          lessThan(tester.getTopLeft(find.text('5:12')).dx));
+      expect(tester.getTopLeft(find.text('ص 5:12')).dx,
+          lessThan(tester.getTopLeft(find.text('الفجر')).dx));
       await tester.scrollUntilVisible(find.text('تنبيهات الأذان والإقامة'), 300);
       expect(find.text('تنبيهات الأذان والإقامة'), findsWidgets);
       expect(tester.takeException(), isNull);

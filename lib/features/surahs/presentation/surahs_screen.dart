@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../mushaf/data/mushaf_catalog.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_colors.dart';
@@ -733,14 +734,7 @@ String _formatDuration(Duration value) {
 }
 
 bool _belongsToJuz(int surahNumber, int juzNumber) {
-  final range = _juzRanges[juzNumber - 1];
+  final range = mushafJuzSurahRange(juzNumber);
   return surahNumber >= range.$1 && surahNumber <= range.$2;
 }
 
-const _juzRanges = <(int, int)>[
-  (1, 2), (2, 3), (3, 4), (4, 4), (4, 5), (5, 6), (6, 7),
-  (7, 8), (8, 9), (9, 9), (9, 11), (11, 12), (12, 15), (15, 16),
-  (17, 18), (18, 20), (21, 22), (23, 25), (25, 27), (27, 29),
-  (29, 33), (33, 36), (36, 39), (39, 41), (41, 45), (46, 51),
-  (51, 57), (58, 66), (67, 77), (78, 114),
-];

@@ -9,6 +9,8 @@ import '../../../data/models/surah_model.dart';
 import '../../../widgets/app_design_widgets.dart';
 import '../../../widgets/mini_player.dart';
 import '../../surahs/presentation/surahs_screen.dart';
+import '../../mushaf/data/mushaf_catalog.dart';
+import '../../mushaf/data/mushaf_full_catalog.dart';
 
 class JuzScreen extends StatefulWidget {
   const JuzScreen({super.key, this.embedded = false});
@@ -64,7 +66,15 @@ class _JuzScreenState extends State<JuzScreen> {
                   Text('30 \u062c\u0632\u0621\u064b\u0627 \u00b7 \u0628\u0623\u0633\u0645\u0627\u0626\u0647\u0627 \u0627\u0644\u0645\u0639\u0631\u0648\u0641\u0629', style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 14)),
                   const SizedBox(height: 12),
                   TextField(onChanged: (value) => setState(() => _query = value),
-                    decoration: const InputDecoration(hintText: 'ابحث باسم الجزء أو رقمه', prefixIcon: Icon(Icons.search))),
+                    decoration: InputDecoration(
+                      hintText: 'ابحث باسم الجزء أو رقمه',
+                      prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                      filled: true,
+                      fillColor: Theme.of(context).colorScheme.surface,
+                      contentPadding: const EdgeInsetsDirectional.fromSTEB(16, 13, 16, 13),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(18)),
+                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide(color: Theme.of(context).dividerColor)),
+                    )),
                   const SizedBox(height: 12),
                   if (q.isEmpty) _Shortcuts(onSelected: (number) => _openJuz(context, number)),
                   const SizedBox(height: 14),
@@ -77,13 +87,13 @@ class _JuzScreenState extends State<JuzScreen> {
                         final index = indices[row];
                         final number = index + 1;
                         final items = recitations.surahs
-                            .where((item) => item.available && _contains(_juzRanges[index], item.number))
+                            .where((item) => item.available && _contains(mushafJuzSurahRange(number), item.number))
                             .toList();
                         return _JuzRow(
                           number: number,
                           name: _juzNames[index],
-                          range: _juzRanges[index],
-                          nowPlaying: currentNumber != null && _contains(_juzRanges[index], currentNumber),
+                          range: mushafJuzSurahRange(number),
+                          nowPlaying: currentNumber != null && _contains(mushafJuzSurahRange(number), currentNumber),
                           onTap: () => _openJuz(context, number),
                           onDownload: () => _showJuzDownload(context, number, _juzNames[index], items),
                           downloaded: items.isNotEmpty && items.every(downloads.isDownloaded),
@@ -192,7 +202,7 @@ class _JuzRow extends StatelessWidget {
                       Text('\u062c\u0632\u0621 $name', style: theme.textTheme.titleMedium?.copyWith(fontSize: 23, color: foreground)),
                       const SizedBox(height: 2),
                       Text(
-                        nowPlaying ? '\u062a\u0633\u062a\u0645\u0639 \u0627\u0644\u0622\u0646 \u00b7 \u0627\u0644\u062c\u0632\u0621 $number' : '\u0627\u0644\u062c\u0632\u0621 $number \u00b7 \u0645\u0646 \u0627\u0644\u0633\u0648\u0631\u0629 ${range.$1} \u0625\u0644\u0649 ${range.$2}',
+                        nowPlaying ? 'تستمع الآن · الجزء $number' : 'الجزء $number · ${_surahName(range.$1)}${range.$1 == range.$2 ? '' : ' – ${_surahName(range.$2)}'}',
                         style: theme.textTheme.bodyMedium?.copyWith(color: nowPlaying ? AppColors.darkText.withValues(alpha: .85) : null, fontSize: 12.5),
                       ),
                     ],
@@ -285,6 +295,7 @@ class _EqualizerState extends State<_Equalizer> with SingleTickerProviderStateMi
 }
 
 bool _contains((int, int) range, int surahNumber) => surahNumber >= range.$1 && surahNumber <= range.$2;
+String _surahName(int number) => fullMushafCatalog.pages.expand((page) => page.ranges).firstWhere((range) => range.surah == number).name;
 const _shortcutNumbers = [30, 29, 28, 1];
 const _juzNames = [
   '\u0627\u0644\u0645', '\u0633\u064a\u0642\u0648\u0644', '\u062a\u0644\u0643 \u0627\u0644\u0631\u0633\u0644', '\u0644\u0646 \u062a\u0646\u0627\u0644\u0648\u0627', '\u0648\u0627\u0644\u0645\u062d\u0635\u0646\u0627\u062a',
@@ -293,9 +304,4 @@ const _juzNames = [
   '\u0642\u0627\u0644 \u0623\u0644\u0645', '\u0627\u0642\u062a\u0631\u0628', '\u0642\u062f \u0623\u0641\u0644\u062d', '\u0648\u0642\u0627\u0644 \u0627\u0644\u0630\u064a\u0646', '\u0623\u0645\u0646 \u062e\u0644\u0642',
   '\u0627\u062a\u0644 \u0645\u0627 \u0623\u0648\u062d\u064a', '\u0648\u0645\u0646 \u064a\u0642\u0646\u062a', '\u0648\u0645\u0627 \u0644\u064a', '\u0641\u0645\u0646 \u0623\u0638\u0644\u0645', '\u0625\u0644\u064a\u0647 \u064a\u0631\u062f',
   '\u062d\u0645', '\u0642\u0627\u0644 \u0641\u0645\u0627 \u062e\u0637\u0628\u0643\u0645', '\u0642\u062f \u0633\u0645\u0639', '\u062a\u0628\u0627\u0631\u0643', '\u0639\u0645\u0651',
-];
-const _juzRanges = <(int, int)>[
-  (1, 2), (2, 3), (3, 4), (4, 4), (4, 5), (5, 6), (6, 7), (7, 8), (8, 9), (9, 9),
-  (9, 11), (11, 12), (12, 15), (15, 16), (17, 18), (18, 20), (21, 22), (23, 25), (25, 27), (27, 29),
-  (29, 33), (33, 36), (36, 39), (39, 41), (41, 45), (46, 51), (51, 57), (58, 66), (67, 77), (78, 114),
 ];

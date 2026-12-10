@@ -10,6 +10,24 @@ class MushafVerseRange {
   final int lastVerse;
 }
 
+/// Juz opening verses from Tanzil Quran metadata.
+const mushafJuzStarts = <(int, int)>[
+  (1,1), (2,142), (2,253), (3,93), (4,24),
+  (4,148), (5,82), (6,111), (7,88), (8,41),
+  (9,93), (11,6), (12,53), (15,1), (17,1),
+  (18,75), (21,1), (23,1), (25,21), (27,56),
+  (29,46), (33,31), (36,28), (39,32), (41,47),
+  (46,1), (51,31), (58,1), (67,1), (78,1),
+];
+
+(int, int) mushafJuzSurahRange(int juz) {
+  if (juz < 1 || juz > 30) throw RangeError.range(juz, 1, 30);
+  final start = mushafJuzStarts[juz - 1].$1;
+  if (juz == 30) return (start, 114);
+  final next = mushafJuzStarts[juz];
+  return (start, next.$2 == 1 ? next.$1 - 1 : next.$1);
+}
+
 class MushafPageEntry {
   const MushafPageEntry({required this.page, required this.juz,
     required this.ranges});
@@ -57,14 +75,7 @@ class MushafCatalog {
       return Map.unmodifiable(result);
     }
 
-    const starts = <(int, int)>[
-      (1,1), (2,142), (2,253), (3,93), (4,24),
-      (4,148), (5,82), (6,111), (7,88), (8,41),
-      (9,93), (11,6), (12,53), (15,1), (17,1),
-      (18,75), (21,1), (23,1), (25,21), (27,56),
-      (29,46), (33,31), (36,28), (39,32), (41,47),
-      (46,1), (51,31), (58,1), (67,1), (78,1),
-    ];
+    const starts = mushafJuzStarts;
 
     for (var i = 0; i < starts.length; i++) {
       final ref = starts[i];

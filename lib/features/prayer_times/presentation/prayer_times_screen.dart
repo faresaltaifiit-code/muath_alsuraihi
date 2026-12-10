@@ -315,7 +315,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                 Card(
                   clipBehavior: Clip.antiAlias,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                     child: Column(
                       children: [
                         Row(
@@ -328,7 +328,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                                 style: theme.textTheme.bodyMedium),
                           ],
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 6),
                         Text(
                           hijriDate == null
                               ? 'التاريخ الهجري غير متاح حاليًا'
@@ -347,32 +347,30 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                           textAlign: TextAlign.center,
                           style: theme.textTheme.bodySmall,
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 8),
                         Text(
                           currentIqama != null
                               ? 'متبقي على الإقامة'
-                              : 'الصلاة القادمة',
+                              : adhanAt != null && !DateUtils.isSameDay(adhanAt, now)
+                                  ? 'الصلاة القادمة · غدًا'
+                                  : 'الصلاة القادمة',
                           style: theme.textTheme.bodyMedium,
                         ),
                         const SizedBox(height: 4),
-                        Text(
-                          highlightedPrayer?.arabicName ?? 'مواقيت الغد قريبًا',
-                          style: theme.textTheme.displaySmall?.copyWith(
+                        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          if (highlightedPrayer != null) ...[
+                            _PrayerIcon(prayer: highlightedPrayer, highlighted: false),
+                            const SizedBox(width: 8),
+                          ],
+                          Text(highlightedPrayer?.arabicName ?? 'مواقيت الغد قريبًا',
+                          style: theme.textTheme.headlineMedium?.copyWith(
                               color: theme.brightness == Brightness.light
                                   ? AppColors.forestGreen
                                   : AppColors.softGold,
                               fontFamily: 'Amiri'),
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          currentIqama != null
-                              ? 'إقامة ${currentIqama.arabicName}'
-                              : highlightedPrayer == null
-                                  ? 'سيتم التحديث مع بداية يوم جديد'
-                                  : 'أذان ${highlightedPrayer.arabicName}',
-                          style: theme.textTheme.bodyMedium,
-                        ),
-                        const SizedBox(height: 10),
+                        ]),
+                        const SizedBox(height: 6),
                         Text(
                           _formatDuration(countdown),
                           textDirection: TextDirection.ltr,
@@ -740,30 +738,22 @@ class _PrayerRow extends StatelessWidget {
           ? AppColors.emerald.withValues(alpha: .14)
           : theme.colorScheme.surface,
       child: Directionality(
-        textDirection: TextDirection.ltr,
+        textDirection: TextDirection.rtl,
         child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 0),
         visualDensity: const VisualDensity(vertical: -1),
         leading: _PrayerIcon(prayer: prayer, highlighted: highlighted),
         title: Text(prayer.arabicName, textDirection: TextDirection.rtl, textAlign: TextAlign.right),
-        subtitle: Text.rich(TextSpan(children: [
-          const TextSpan(text: 'الإقامة '),
-          TextSpan(
-            text: '\u2066${time.add(iqamaDelay).hour >= 12 ? "م" : "ص"} ${_formatTime(time.add(iqamaDelay))}\u2069',
-            style: _prayerDigits(theme.textTheme.bodyMedium),
-          ),
-        ]), textDirection: TextDirection.rtl, textAlign: TextAlign.right),
-        trailing: Row(
+        trailing: Column(
           mainAxisSize: MainAxisSize.min,
-          textDirection: TextDirection.ltr,
+          crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            Text(time.hour >= 12 ? 'م' : 'ص',
-                textDirection: TextDirection.rtl,
-                style: theme.textTheme.titleMedium),
-            const SizedBox(width: 4),
-            Text(_formatTime(time),
+            Text('${time.hour >= 12 ? 'م' : 'ص'} ${_formatTime(time)}',
                 textDirection: TextDirection.ltr,
                 style: _prayerDigits(theme.textTheme.titleMedium)),
+            Text('الإقامة \u2066${time.add(iqamaDelay).hour >= 12 ? 'م' : 'ص'} ${_formatTime(time.add(iqamaDelay))}\u2069',
+                textDirection: TextDirection.rtl,
+                style: theme.textTheme.bodySmall),
           ],
         ),
         ),

@@ -13,6 +13,7 @@ void main() {
     expect(target.page, 42);
     expect(target.surah, 2);
     expect(target.verse, 255);
+    expect(target.highlightText, isFalse);
   });
 
   test('invalid verse metadata falls back to page only', () {
