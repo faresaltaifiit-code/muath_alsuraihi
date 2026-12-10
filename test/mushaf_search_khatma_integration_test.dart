@@ -83,7 +83,7 @@ void main() {
 
         expect(audioRequests, [1]);
 
-        await tester.tap(find.byTooltip('الفهرس'));
+        await tester.tap(find.byTooltip('البحث والفهرس'));
         await tester.pumpAndSettle();
 
         await tester.enterText(

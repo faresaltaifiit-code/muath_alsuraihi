@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../providers/downloads_provider.dart';
 import '../../../providers/recitations_provider.dart';
-import '../../../widgets/offline_intro.dart';
 import '../../library/presentation/juz_screen.dart';
 import 'surahs_screen.dart';
 
@@ -93,9 +92,7 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
                       margin: EdgeInsets.zero,
                       color: const Color(0xffead9b1),
                       clipBehavior: Clip.antiAlias,
-                      child: Column(
-                        children: [
-                          ListTile(
+                      child: ListTile(
                             textColor: const Color(0xff14503f),
                             iconColor: const Color(0xff14503f),
                             leading: const Icon(Icons.headphones_rounded),
@@ -104,17 +101,10 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
                               style: TextStyle(fontWeight: FontWeight.bold),
                             ),
                             subtitle: const Text(
-                              'تحميل جميع التلاوات المتاحة',
+                              'تحميل التلاوات للاستماع دون إنترنت',
                             ),
                             trailing: const Icon(Icons.chevron_left_rounded),
                             onTap: _showDownloads,
-                          ),
-                          const OfflineIntro(
-                            storageKey: 'offline_audio_intro_seen_v226',
-                            message: 'حمّل التلاوات للاستماع دون إنترنت.',
-                            foregroundColor: Color(0xff14503f),
-                          ),
-                        ],
                       ),
                     ),
                   ),

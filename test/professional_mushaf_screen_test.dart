@@ -511,7 +511,7 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getInt('qcf4_bookmark_page'), 1);
     expect(prefs.getInt('qcf4_bookmark_verse'), 7);
-    await tester.tap(find.byTooltip('الفهرس'));
+    await tester.tap(find.byTooltip('البحث والفهرس'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '٥');
     await tester.pumpAndSettle();

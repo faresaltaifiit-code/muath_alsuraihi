@@ -67,6 +67,7 @@ class HomeScreen extends StatelessWidget {
                   future: SharedPreferences.getInstance(),
                   builder: (context, prefsSnapshot) {
                     final page = lastMushafReadingPage(prefsSnapshot.data);
+                    final verse = lastMushafReadingVerse(prefsSnapshot.data);
                     final entry = page == null
                         ? null
                         : fullMushafCatalog.page(page);
@@ -153,7 +154,9 @@ class HomeScreen extends StatelessWidget {
                               : 'أكمل القراءة',
                           subtitle: entry == null
                               ? 'مصحف المدينة النبوية'
-                              : '${entry.ranges.map((range) => range.name).toSet().join('، ')} · صفحة $page',
+                              : verse == null
+                                  ? '${entry.ranges.map((range) => range.name).toSet().join('، ')} · صفحة $page'
+                                  : '${verse.name} · صفحة $page · الآية ${verse.verse}',
                           footer: page == null
                               ? '604 صفحات'
                               : 'صفحة $page من 604',

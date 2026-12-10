@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:muath_alsuraihi/features/mushaf/data/mushaf_reading_position.dart';
 
 import 'package:muath_alsuraihi/features/mushaf/data/mushaf_full_catalog.dart';
 import 'package:muath_alsuraihi/features/mushaf/presentation/professional_mushaf_screen.dart';
@@ -84,6 +85,7 @@ void main() {
       expect(prefs.getInt('qcf4_bookmark_page'), 1);
       expect(prefs.getInt('qcf4_bookmark_verse'), 2);
       expect(prefs.getInt('mushaf_bookmark_surah'), 1);
+      expect(lastMushafReadingVerse(prefs)?.verse, 2);
 
       tester
           .widget<PageView>(
@@ -118,6 +120,7 @@ void main() {
       expect(prefs.containsKey('qcf4_bookmark_page'), false);
       expect(prefs.containsKey('qcf4_bookmark_verse'), false);
       expect(prefs.containsKey('mushaf_bookmark_surah'), false);
+      expect(lastMushafReadingVerse(prefs)?.verse, 2);
 
       await tester.pumpWidget(const SizedBox.shrink());
     },

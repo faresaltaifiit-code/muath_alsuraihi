@@ -6,7 +6,7 @@ import '../data/mushaf_full_catalog.dart';
 import '../data/mushaf_appearance.dart';
 import 'mushaf_appearance_picker.dart';
 import 'mushaf_download_card.dart';
-import '../../../widgets/offline_intro.dart';
+import '../data/mushaf_download_controller.dart';
 import '../data/mushaf_remote_store.dart';
 import 'mushaf_trial_index_sheet.dart';
 import '../data/mushaf_reading_position.dart';
@@ -127,6 +127,7 @@ class MushafHubScreen extends StatelessWidget {
         const SizedBox(height: 16),
         FutureBuilder<SharedPreferences>(future: SharedPreferences.getInstance(), builder: (context, snapshot) {
           final page = lastMushafReadingPage(snapshot.data);
+          final verse = lastMushafReadingVerse(snapshot.data);
           final entry = page == null ? null : fullMushafCatalog.page(page);
           return Container(padding: const EdgeInsets.all(22), decoration: BoxDecoration(
             gradient: const LinearGradient(colors: [AppColors.forestGreen, AppColors.emerald]),
@@ -134,8 +135,8 @@ class MushafHubScreen extends StatelessWidget {
               Row(children: [const Icon(Icons.auto_stories_outlined, color: AppColors.softGold, size: 42),
                 const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(entry == null ? 'ابدأ القراءة' : 'آخر موضع للقراءة', style: const TextStyle(color: AppColors.softGold)),
-                  Text(entry == null ? 'القرآن الكريم' : entry.ranges.map((range) => range.name).toSet().join('، '), style: theme.textTheme.headlineMedium?.copyWith(color: Colors.white)),
-                  if (entry != null) Text('الجزء ${entry.juz} · صفحة $page', style: const TextStyle(color: Colors.white)),
+                  Text(entry == null ? 'القرآن الكريم' : verse?.name ?? entry.ranges.map((range) => range.name).toSet().join('، '), style: theme.textTheme.headlineMedium?.copyWith(color: Colors.white)),
+                  if (entry != null) Text('الجزء ${entry.juz} · صفحة $page${verse == null ? '' : ' · الآية ${verse.verse}'}', style: const TextStyle(color: Colors.white)),
                 ]))]),
               const SizedBox(height: 14),
               FilledButton.icon(onPressed: onResume, icon: const Icon(Icons.menu_book_outlined),
@@ -145,11 +146,7 @@ class MushafHubScreen extends StatelessWidget {
         }),
         const SizedBox(height: 12),
         if (MushafRemoteStore.pilotEnabled) ...[
-          const MushafDownloadCard(),
-          const OfflineIntro(
-            storageKey: 'offline_mushaf_intro_seen_v226',
-            message: 'حمّل صفحات المصحف مرة واحدة لتقرأها دون إنترنت.',
-          ),
+          const _CompactMushafDownload(),
           const SizedBox(height: 12),
         ],
         _HubTile(icon: Icons.search, title: 'البحث في المصحف', subtitle: 'السورة أو الجزء أو الصفحة أو رقم الآية', onTap: () => _index(context)),
@@ -226,6 +223,49 @@ class MushafHubScreen extends StatelessWidget {
       ],
     )));
   }
+}
+
+class _CompactMushafDownload extends StatefulWidget {
+  const _CompactMushafDownload();
+  @override
+  State<_CompactMushafDownload> createState() => _CompactMushafDownloadState();
+}
+
+class _CompactMushafDownloadState extends State<_CompactMushafDownload> {
+  final model = MushafDownloadController.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !model.ready && !model.busy) model.refresh();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: model,
+    builder: (context, _) => _HubTile(
+      icon: Icons.download_outlined,
+      title: 'تنزيل المصحف',
+      subtitle: model.downloading
+          ? 'جار التحميل · ${(model.progress * 100).floor()}٪'
+          : model.complete
+              ? 'المصحف متاح دون إنترنت'
+              : 'للقراءة دون إنترنت · \u2066${(model.totalBytes / 1000000).toStringAsFixed(1)} MB\u2069',
+      onTap: () => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (context) => const SafeArea(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: MushafDownloadCard(),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _HubTile extends StatelessWidget {

@@ -53,7 +53,7 @@ void main() {
             : find.byType(PageView);
 
         expect(reader, findsOneWidget);
-        expect(find.byTooltip('الفهرس'), findsOneWidget);
+        expect(find.byTooltip('البحث والفهرس'), findsOneWidget);
         expect(find.byTooltip('العلامة المرجعية'), findsOneWidget);
         expect(find.byTooltip('مظهر المصحف'), findsOneWidget);
 
@@ -68,7 +68,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 350));
         await tester.pumpAndSettle();
 
-        expect(find.byTooltip('الفهرس'), findsNothing);
+        expect(find.byTooltip('البحث والفهرس'), findsNothing);
         expect(find.byTooltip('العلامة المرجعية'), findsNothing);
         expect(find.byTooltip('مظهر المصحف'), findsNothing);
 
@@ -86,7 +86,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 350));
         await tester.pumpAndSettle();
 
-        expect(find.byTooltip('الفهرس'), findsOneWidget);
+        expect(find.byTooltip('البحث والفهرس'), findsOneWidget);
         expect(find.byTooltip('تكبير'), findsOneWidget);
         expect(find.byTooltip('تصغير'), findsOneWidget);
 

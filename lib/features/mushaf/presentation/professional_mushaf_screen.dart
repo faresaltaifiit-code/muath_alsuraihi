@@ -147,6 +147,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
               ? target
               : null;
     });
+    _scheduleSave();
   }
   int? _bookmark;
   int? _bookmarkVerse;
@@ -369,6 +370,12 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
             target.page == _page &&
             _validVerseTarget(target)) {
           _selectedVerseTarget = target;
+        } else if (!_isKhatmaReader &&
+            position?['surah'] is int && position?['verse'] is int) {
+          final restored = MushafIndexTarget(saved,
+              surah: position!['surah'] as int,
+              verse: position['verse'] as int);
+          if (_validVerseTarget(restored)) _selectedVerseTarget = restored;
         }
       }
       if (widget.onConfirmRead != null) {
@@ -547,6 +554,11 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     final prefs = _preferences;
     if (prefs == null) return;
     final position = <String, Object>{'page': _page};
+    final selected = _selectedVerseTarget;
+    if (selected != null && selected.page == _page && _validVerseTarget(selected)) {
+      position['surah'] = selected.surah!;
+      position['verse'] = selected.verse!;
+    }
     if (_orientation == Orientation.landscape && _landscapeOffsetPerWidth != null) {
       position['landscapeOffsetPerWidth'] = _landscapeOffsetPerWidth!;
     }
@@ -641,7 +653,14 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         _bookmark = page;
         _bookmarkVerse = verse;
         _bookmarkSurah = surah;
+        if (!_isKhatmaReader && page != null && page == _page && verse != null && surah != null) {
+          _selectedVerseTarget = MushafIndexTarget(page, surah: surah, verse: verse);
+        }
       });
+
+      if (!_isKhatmaReader && page != null && page == _page && verse != null && surah != null) {
+        _saveReadingPosition();
+      }
 
       _bookmarkNotice(
         page == null
@@ -1281,6 +1300,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     );
     if (page != _page || !_validVerseTarget(target) || _bookmarkBusy) return;
     setState(() => _selectedVerseTarget = target);
+    _scheduleSave();
     final save = await showModalBottomSheet<bool>(
       context: context,
       showDragHandle: true,
@@ -1562,7 +1582,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                       },
                     ),
                     IconButton(
-                      tooltip: 'الفهرس', icon: const Icon(Icons.list_alt),
+                      tooltip: 'البحث والفهرس', icon: const Icon(Icons.search_rounded),
                       onPressed: () async {
                         final target = await showMushafIndex(
                           context,
