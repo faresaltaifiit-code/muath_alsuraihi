@@ -25,6 +25,7 @@ void main() {
     Rect? readingBounds,
     VoidCallback? onTap,
     bool rendererReady = true,
+    ValueChanged<MushafMarker>? onMarkerTap,
   }) {
     return MaterialApp(
       home: Center(
@@ -38,6 +39,7 @@ void main() {
             surah: surah,
             verse: verse,
             rendererReady: rendererReady,
+            onMarkerTap: onMarkerTap,
             readingBounds: readingBounds,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
@@ -97,6 +99,32 @@ void main() {
     await tester.pumpAndSettle();
 
     expectPosition(tester, 42, 2, 255);
+  });
+
+  testWidgets('only a ready rendered marker can be selected', (tester) async {
+    final future = Future.value(geometry);
+    MushafMarker? selected;
+    var backgroundTaps = 0;
+    Future<void> render(bool ready) async {
+      await tester.pumpWidget(frame(
+        future: future, page: 86, surah: 4, verse: 45,
+        rendererReady: ready, onMarkerTap: (marker) => selected = marker,
+        onTap: () => backgroundTaps++,
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    final page = geometry.pages[86]!;
+    final position = page.project(page.find(4, 45)!, size)!.center;
+    await render(false);
+    await tester.tapAt(tester.getTopLeft(find.byKey(frameKey)) + position);
+    expect(selected, isNull);
+    expect(backgroundTaps, 1);
+
+    await render(true);
+    await tester.tapAt(tester.getTopLeft(find.byKey(frameKey)) + position);
+    expect((selected?.surah, selected?.verse), (4, 45));
+    expect(backgroundTaps, 1);
   });
 
   testWidgets('outline remains hidden until renderer readiness and hides again',

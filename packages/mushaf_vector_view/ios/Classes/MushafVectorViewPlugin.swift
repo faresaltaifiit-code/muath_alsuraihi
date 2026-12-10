@@ -65,7 +65,15 @@ private final class VectorPage: NSObject, FlutterPlatformView {
     pageView = PDFDrawingView(frame: frame, assetKey: assetKey, localOriginalPath: localOriginalPath, localAppearancePath: localAppearancePath, strictRemoteFiles: strictRemoteFiles, deltaKeys: deltaKeys, initialAppearance: initialAppearance, initialBounds: initialBounds)
     channel = FlutterMethodChannel(name: "mushaf_vector_view/page/\(viewId)", binaryMessenger: messenger)
     super.init()
+    pageView.onFirstDraw = { [weak channel] in
+      DispatchQueue.main.async { channel?.invokeMethod("firstDraw", arguments: nil) }
+    }
     channel.setMethodCallHandler { [weak view = pageView] call, result in
+      if call.method == "requestFirstDraw" {
+        view?.requestFirstDraw()
+        result(nil)
+        return
+      }
       if call.method == "setReadingBounds" {
         view?.setReadingBounds(readingRect(call.arguments))
         result(nil)
@@ -109,6 +117,9 @@ private final class PDFDrawingView: UIView {
   private var requestedAppearance: String?
   private var loading = true
   private var readingBounds: CGRect?
+  var onFirstDraw: (() -> Void)?
+  private var firstDrawSent = false
+  private var drawRevision = 0
   init(frame: CGRect, assetKey: String, localOriginalPath: String?, localAppearancePath: String?, strictRemoteFiles: Bool, deltaKeys: [String: String], initialAppearance: String, initialBounds: CGRect?) {
     readingBounds = initialBounds
     self.strictRemoteFiles = strictRemoteFiles
@@ -144,10 +155,18 @@ private final class PDFDrawingView: UIView {
     setAppearance(initial) { _ in }
   }
   required init?(coder: NSCoder) { return nil }
+  func requestFirstDraw() {
+    drawingLock.lock()
+    firstDrawSent = false
+    drawRevision += 1
+    drawingLock.unlock()
+    setNeedsDisplay()
+  }
   func setReadingBounds(_ rect: CGRect?) {
     drawingLock.lock()
     let changed = readingBounds != rect
     readingBounds = rect
+    if changed { firstDrawSent = false; drawRevision += 1 }
     drawingLock.unlock()
     if changed { setNeedsDisplay() }
   }
@@ -182,6 +201,8 @@ private final class PDFDrawingView: UIView {
     let page = pageID
     drawingLock.lock()
     loading = true
+    firstDrawSent = false
+    drawRevision += 1
     drawingLock.unlock()
     Self.decodeQueue.async { [weak self] in
       guard self?.isCurrentLoad(revision) == true else {
@@ -221,6 +242,21 @@ private final class PDFDrawingView: UIView {
       let message = (loading ? "جارٍ تحميل الصفحة" : "تعذّر فتح صفحة المصحف") as NSString
       message.draw(in: bounds.insetBy(dx: 16, dy: 16), withAttributes: [.foregroundColor: UIColor.systemRed, .font: UIFont.systemFont(ofSize: 16)])
       return
+    }
+    // This confirms one tile was drawn, not that the entire page is visible.
+    let shouldNotify = !firstDrawSent
+    let revision = drawRevision
+    if shouldNotify { firstDrawSent = true }
+    defer {
+      if shouldNotify {
+        DispatchQueue.main.async { [weak self] in
+          guard let self = self else { return }
+          self.drawingLock.lock()
+          let current = self.drawRevision == revision && self.document != nil && !self.loading
+          self.drawingLock.unlock()
+          if current { self.onFirstDraw?() }
+        }
+      }
     }
     context.saveGState()
     // The source PDF has transparent areas. Fill the page itself according

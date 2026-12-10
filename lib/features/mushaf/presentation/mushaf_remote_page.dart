@@ -11,11 +11,13 @@ class MushafRemotePage extends StatefulWidget {
       required this.page,
       required this.appearance,
       this.transformation,
-      this.readingBounds});
+      this.readingBounds,
+      this.onFirstDraw});
   final int page;
   final String appearance;
   final TransformationController? transformation;
   final Rect? readingBounds;
+  final VoidCallback? onFirstDraw;
   @override
   State<MushafRemotePage> createState() => _MushafRemotePageState();
 }
@@ -95,6 +97,7 @@ class _MushafRemotePageState extends State<MushafRemotePage> {
             localOriginalPath: files.$1.path,
             localAppearancePath: files.$2?.path,
             strictRemoteFiles: _remoteAppearances,
+            onFirstDraw: widget.onFirstDraw,
             appearance: widget.appearance,
             transformation: widget.transformation,
             readingBounds: widget.readingBounds);

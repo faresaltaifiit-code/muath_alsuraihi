@@ -469,6 +469,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     }
     setState(() {
       _page = page;
+      _firstDrawKeys.clear();
       _selectedVerseTarget = null;
     });
     if (MushafRemoteStore.pilotEnabled && widget.pageBuilder == null) {
@@ -1257,9 +1258,44 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
 
   static const _markerPreviewEnabled =
       bool.fromEnvironment('MUSHAF_MARKER_PREVIEW');
+  final Set<String> _firstDrawKeys = {};
+
+  String _drawKey(BuildContext context, int page) =>
+      '$page:${resolveMushafAppearance(_appearance, Theme.of(context).brightness).name}:$_fitText:$_orientation';
+
+  void _markFirstDraw(String key, int page) {
+    if (!mounted || page != _page || _firstDrawKeys.contains(key)) return;
+    setState(() {
+      _firstDrawKeys
+        ..clear()
+        ..add(key);
+    });
+  }
 
   late final Future<MushafMarkerGeometry> _markerGeometry =
       MushafMarkerGeometry.load();
+
+  Future<void> _selectMarker(int page, MushafMarker marker) async {
+    final target = MushafIndexTarget(
+      page, surah: marker.surah, verse: marker.verse,
+    );
+    if (page != _page || !_validVerseTarget(target) || _bookmarkBusy) return;
+    setState(() => _selectedVerseTarget = target);
+    final save = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: ListTile(
+          leading: const Icon(Icons.bookmark_add_outlined),
+          title: Text('حفظ موضع القراءة · الآية ${marker.verse}'),
+          onTap: () => Navigator.pop(context, true),
+        ),
+      ),
+    );
+    if (save == true && mounted && _page == page) {
+      await _saveBookmark(marker.verse, marker.surah);
+    }
+  }
 
   Widget _pageContent(BuildContext context, int page) {
     final content = _rawPageContent(context, page);
@@ -1283,19 +1319,27 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       surah: selected ? target.surah : null,
       verse: selected ? target.verse : null,
       readingBounds: _fitBounds(page),
+      rendererReady: _firstDrawKeys.contains(_drawKey(context, page)),
+      onMarkerTap: (marker) => _selectMarker(page, marker),
       child: content,
     );
   }
 
-  Widget _rawPageContent(BuildContext context, int page) =>
-
-      widget.pageBuilder?.call(context, page) ??
+  Widget _rawPageContent(BuildContext context, int page) {
+    final drawKey = _drawKey(context, page);
+    void onFirstDraw() {
+      if (mounted && _drawKey(this.context, page) == drawKey) {
+        _markFirstDraw(drawKey, page);
+      }
+    }
+    return widget.pageBuilder?.call(context, page) ??
       (MushafRemoteStore.pilotEnabled
         ? MushafRemotePage(
             key: ValueKey('remote-page-$page'), page: page,
             transformation: _orientation == Orientation.landscape ? null : _transform(page),
             readingBounds: _fitBounds(page),
             appearance: resolveMushafAppearance(_appearance, Theme.of(context).brightness).name,
+             onFirstDraw: _markerPreviewEnabled ? onFirstDraw : null,
           )
         : MushafVectorView(
         key: ValueKey('vector-page-$page'),
@@ -1303,7 +1347,9 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         transformation: _orientation == Orientation.landscape ? null : _transform(page),
         readingBounds: _fitBounds(page),
         appearance: resolveMushafAppearance(_appearance, Theme.of(context).brightness).name,
+        onFirstDraw: _markerPreviewEnabled ? onFirstDraw : null,
       ));
+  }
 
   Widget _portraitPage(int page, bool zoomed) => GestureDetector(
         onTap: _toggleControls,

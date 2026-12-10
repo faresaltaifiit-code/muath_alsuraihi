@@ -16,7 +16,8 @@ class MushafVectorView extends StatefulWidget {
       this.readingBounds,
       this.localOriginalPath,
       this.localAppearancePath,
-      this.strictRemoteFiles = false});
+      this.strictRemoteFiles = false,
+      this.onFirstDraw});
 
   final String asset;
   final String? localOriginalPath;
@@ -25,6 +26,7 @@ class MushafVectorView extends StatefulWidget {
   final TransformationController? transformation;
   final String appearance;
   final Rect? readingBounds;
+  final VoidCallback? onFirstDraw;
 
   static List<double>? encodeBounds(Rect? bounds) => bounds == null
       ? null
@@ -75,6 +77,7 @@ class _MushafVectorViewState extends State<MushafVectorView> {
 
   @override
   void dispose() {
+    _channel?.setMethodCallHandler(null);
     _channel = null;
     super.dispose();
   }
@@ -102,6 +105,12 @@ class _MushafVectorViewState extends State<MushafVectorView> {
       onPlatformViewCreated: (id) {
         if (!mounted) return;
         _channel = MethodChannel('mushaf_vector_view/page/$id');
+        _channel!.setMethodCallHandler((call) async {
+          if (call.method == 'firstDraw' && mounted) widget.onFirstDraw?.call();
+        });
+        if (widget.onFirstDraw != null) {
+          unawaited(_channel!.invokeMethod<void>('requestFirstDraw'));
+        }
         if (widget.appearance != initialAppearance) _notifyAppearance();
         if (widget.readingBounds != initialBounds) _notifyBounds();
       },

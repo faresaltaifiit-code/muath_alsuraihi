@@ -15,6 +15,11 @@ on:
         required: true
         default: false
         type: boolean
+      experimental_verse_markers:
+        description: Experimental verse-end marker preview for internal testing only
+        required: true
+        default: false
+        type: boolean
 
 concurrency:
   group: ios-testflight-${{ github.workflow }}-${{ github.ref }}
@@ -26,6 +31,7 @@ jobs:
     timeout-minutes: 60
     env:
       REMOTE_MUSHAF_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.remote_mushaf_only == true }}
+      EXPERIMENTAL_VERSE_MARKERS: ${{ github.event_name == 'workflow_dispatch' && inputs.experimental_verse_markers == true }}
 
     steps:
       - name: Checkout source
@@ -128,7 +134,7 @@ jobs:
           echo "Mushaf source files retained; bundle inclusion disabled."
 
       - name: Build unsigned iOS app
-        run: flutter build ios --release --no-codesign --build-number "$GITHUB_RUN_NUMBER" --dart-define=MUSHAF_REMOTE_PILOT=true --dart-define=MUSHAF_REMOTE_APPEARANCES="$REMOTE_MUSHAF_ONLY" --dart-define=FEEDBACK_ENDPOINT=https://recitation-feedback.fares-altaifi-it.workers.dev
+        run: flutter build ios --release --no-codesign --build-number "$GITHUB_RUN_NUMBER" --dart-define=MUSHAF_REMOTE_PILOT=true --dart-define=MUSHAF_REMOTE_APPEARANCES="$REMOTE_MUSHAF_ONLY" --dart-define=MUSHAF_MARKER_PREVIEW="$EXPERIMENTAL_VERSE_MARKERS" --dart-define=FEEDBACK_ENDPOINT=https://recitation-feedback.fares-altaifi-it.workers.dev
 
       - name: Verify Mushaf in unsigned app bundle
         run: |
