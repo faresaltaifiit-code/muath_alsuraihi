@@ -19,7 +19,18 @@ import '../../../providers/recitations_provider.dart';
 import '../../../widgets/mini_player.dart';
 
 class RootNavigationScreen extends StatefulWidget {
-  const RootNavigationScreen({super.key});
+  const RootNavigationScreen({
+    super.key,
+    this.readerPageBuilder,
+    this.destinationBuilder,
+  });
+
+  @visibleForTesting
+  final Qcf4PageBuilder? readerPageBuilder;
+
+  @visibleForTesting
+  final Widget Function(Widget destination)? destinationBuilder;
+
   @override
   State<RootNavigationScreen> createState() => _RootNavigationScreenState();
 }
@@ -27,12 +38,11 @@ class RootNavigationScreen extends StatefulWidget {
 class _RootNavigationScreenState extends State<RootNavigationScreen> {
   int _index = 0;
   bool _focusSurahsSearch = false;
-  bool _readingKhatma = false;
   bool _readerOpen = false;
   bool _openingReader = false;
   int _readerReturnIndex = 0;
 
-  Future<void> _openReading({int? page, bool khatma = false}) async {
+  Future<void> _openReading({int? page}) async {
     if (_openingReader || _readerOpen) return;
     _openingReader = true;
     try {
@@ -46,7 +56,6 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
       setState(() {
         _readerReturnIndex = _index;
         _index = 2;
-        _readingKhatma = khatma;
         _readerOpen = true;
       });
     } finally { _openingReader = false; }
@@ -55,7 +64,6 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
   void _closeReader() => setState(() {
     _index = _readerReturnIndex;
     _readerOpen = false;
-    _readingKhatma = false;
   });
 
   void _openSurahs({bool focusSearch = false}) {
@@ -63,6 +71,127 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
       _index = 1;
       _focusSurahsSearch = focusSearch;
     });
+  }
+
+  Future<String?> _listenToSurah(int number) async {
+    final recitations = context.read<RecitationsProvider>();
+    final player = context.read<PlayerProvider>();
+    final matches = recitations.surahs.where((item) => item.number == number && item.available);
+    if (matches.isEmpty) return 'تلاوة هذه السورة غير متوفرة حاليًا.';
+    try {
+      await player.prepareSurah(matches.first, autoplay: true);
+      return player.error;
+    } catch (_) {
+      return 'تعذر تشغيل التلاوة. حاول مرة أخرى.';
+    }
+  }
+
+  Future<void> _openKhatmaReader(
+    BuildContext sourceContext, int page,
+  ) async {
+    if (_openingReader || _readerOpen) return;
+    _openingReader = true;
+
+    try {
+      if (fullMushafCatalog.page(page) == null) return;
+
+      if (!mounted || !sourceContext.mounted) return;
+      if (ModalRoute.of(sourceContext)?.isCurrent != true) return;
+
+
+
+
+      if (!mounted || !sourceContext.mounted) return;
+      if (ModalRoute.of(sourceContext)?.isCurrent != true) return;
+
+      final sessionStore = await KhatmaStore.load();
+      final savedSession = sessionStore.readingSession;
+      sessionStore.dispose();
+
+      final initialRangeStart =
+          savedSession?.currentPage == page
+              ? savedSession?.firstPage ?? page
+              : page;
+
+      if (!mounted || !sourceContext.mounted) return;
+      if (ModalRoute.of(sourceContext)?.isCurrent != true) return;
+
+      Future<void> pendingWrites = Future<void>.value();
+
+      Future<T> enqueue<T>(Future<T> Function() action) {
+        final operation = pendingWrites.then((_) => action());
+
+        pendingWrites = operation.then<void>(
+          (_) {},
+          onError: (Object error, StackTrace stack) {},
+        );
+
+        return operation;
+      }
+
+      final route = MaterialPageRoute<void>(
+        builder: (readerContext) => AnnotatedRegion<SystemUiOverlayStyle>(
+          value: Theme.of(readerContext).brightness == Brightness.dark
+              ? SystemUiOverlayStyle.light
+              : SystemUiOverlayStyle.dark,
+          child: ScaffoldMessenger(
+            child: ProfessionalMushafScreen(
+              catalog: fullMushafCatalog,
+              pageBuilder: widget.readerPageBuilder,
+              onListen: _listenToSurah,
+              initialKhatmaRangeStart: initialRangeStart,
+              initialKhatmaPage: page,
+
+              onReadingSessionChanged: (first, current) {
+                return enqueue(() async {
+                  final store = await KhatmaStore.load();
+
+                  try {
+                    await store.saveReadingSession(
+                      KhatmaReadingSession(
+                        firstPage: first,
+                        currentPage: current,
+                      ),
+                    );
+                  } finally {
+                    store.dispose();
+                  }
+                });
+              },
+
+              onConfirmRead: (first, last) {
+                return enqueue(
+                  () => _confirmKhatmaRange(first, last),
+                );
+              },
+
+              onConfirmPartialRead: (first, last, current) {
+                return enqueue(
+                  () => _confirmKhatmaRange(
+                    first,
+                    last,
+                    remainingPage: current,
+                  ),
+                );
+              },
+              onExit: () {
+                if (readerContext.mounted &&
+                    ModalRoute.of(readerContext)?.isCurrent == true) {
+                  Navigator.of(readerContext).pop();
+                }
+              },
+            ),
+          ),
+        ),
+      );
+
+      await Navigator.of(sourceContext).push(route);
+      await route.completed;
+
+      await pendingWrites;
+    } finally {
+      _openingReader = false;
+    }
   }
 
   Future<void> _openKhatma() async {
@@ -74,25 +203,64 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
           return;
         }
         if (!sheetContext.mounted || !mounted) return;
-        Navigator.of(sheetContext).pop();
-        await _openReading(page: page, khatma: true);
+        await _openKhatmaReader(sheetContext, page);
       })));
     if (mounted) setState(() {});
   }
 
-  Future<String> _confirmKhatmaPage(int page) async {
+  Future<String> _confirmKhatmaRange(
+    int first,
+    int last, {
+    int? remainingPage,
+  }) async {
+    if (remainingPage != null &&
+        (remainingPage != last + 1 ||
+            remainingPage > KhatmaStore.pageCount)) {
+      throw ArgumentError('Invalid remaining page');
+    }
+    if (first < 1 ||
+        last > KhatmaStore.pageCount ||
+        first > last) {
+      throw ArgumentError('Invalid reading range');
+    }
+
     final store = await KhatmaStore.load();
+
     try {
       if (!store.isActive) return 'لا توجد ختمة نشطة.';
-      final before = store.pagesRead;
-      await store.markPageRead(page);
-      if (store.pagesRead == before) return 'هذه الصفحة مسجلة مسبقًا.';
-      if (!store.isActive) return 'أتممت ختمتك، تقبّل الله منك.';
-      if (store.todayTarget > 0 && store.todayRead == store.todayTarget) {
+
+      final wasDone = store.todayTarget > 0 &&
+          store.todayRead >= store.todayTarget;
+
+      final added = await store.markPagesRead(
+        [for (var page = first; page <= last; page++) page],
+        finishSession: true,
+        remainingSession: remainingPage == null
+            ? null
+            : KhatmaReadingSession(
+                firstPage: remainingPage,
+                currentPage: remainingPage,
+              ),
+      );
+
+      if (added == 0) {
+        return 'الصفحات المحددة مسجلة مسبقًا.';
+      }
+
+      if (!store.isActive) {
+        return 'أتممت ختمتك، تقبّل الله منك.';
+      }
+
+      if (!wasDone &&
+          store.todayTarget > 0 &&
+          store.todayRead >= store.todayTarget) {
         return 'أتممت ورد اليوم، تقبّل الله منك';
       }
-      return 'تم تسجيل الصفحة $page في ختمتك.';
-    } finally { store.dispose(); }
+
+      return 'تم تسجيل $added صفحة في ختمتك.';
+    } finally {
+      store.dispose();
+    }
   }
 
   @override
@@ -102,7 +270,14 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
     final showMiniPlayer =
         player.currentSurah != null && player.hasPlaybackInSession;
     context.read<PlayerProvider>().setPlaylist(recitations.surahs);
-    return AnnotatedRegion<SystemUiOverlayStyle>(
+    return PopScope(
+      canPop: !_readerOpen,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && _readerOpen) {
+          _closeReader();
+        }
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
       value: Theme.of(context).brightness == Brightness.dark
           ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Scaffold(
@@ -113,7 +288,7 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
               index: _index,
               children: [
                 HomeScreen(onOpenSurahs: _openSurahs,
-                  onOpenMushaf: () => setState(() { _index = 2; _readingKhatma = false; }),
+                  onOpenMushaf: () => setState(() { _index = 2; }),
                   onResumeReading: () => _openReading(),
                   onOpenKahf: () => _openReading(page: 293),
                   onOpenKhatma: _openKhatma),
@@ -121,18 +296,9 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
                 if (_readerOpen)
                   ProfessionalMushafScreen(
                     catalog: fullMushafCatalog,
-                    onConfirmRead: _readingKhatma ? _confirmKhatmaPage : null,
+                    pageBuilder: widget.readerPageBuilder,
                     onExit: _closeReader,
-                    onListen: (number) async {
-                      final matches = recitations.surahs.where((item) => item.number == number && item.available);
-                      if (matches.isEmpty) return 'تلاوة هذه السورة غير متوفرة حاليًا.';
-                      try {
-                        await player.prepareSurah(matches.first, autoplay: true);
-                        return player.error;
-                      } catch (_) {
-                        return 'تعذر تشغيل التلاوة. حاول مرة أخرى.';
-                      }
-                    },
+                    onListen: _listenToSurah,
                   )
                 else
                   MushafHubScreen(
@@ -142,7 +308,13 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
                   ),
                 const FavoritesScreen(),
                 const MoreScreen(),
-              ],
+              ].map((destination) {
+                if (destination is ProfessionalMushafScreen) {
+                  return destination;
+                }
+                return widget.destinationBuilder?.call(destination)
+                    ?? destination;
+              }).toList(),
             ),
           ),
           if (showMiniPlayer && !_readerOpen)
@@ -161,7 +333,6 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
           selectedIndex: _index,
           onDestinationSelected: (value) => setState(() {
             _index = value;
-            _readingKhatma = false;
             _focusSurahsSearch = false;
           }),
           destinations: const [
@@ -188,7 +359,7 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
           ],
         ),
       ),
-    ));
+    )));
   }
 }
 

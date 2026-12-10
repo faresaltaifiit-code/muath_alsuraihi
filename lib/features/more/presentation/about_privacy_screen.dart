@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../mushaf/data/mushaf_verse_search.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_strings.dart';
@@ -42,6 +45,48 @@ class AboutPrivacyScreen extends StatelessWidget {
               title: 'حقوق التلاوات',
               child: const Text(kRecitationsRightsText,
                   textAlign: TextAlign.center),
+            ),
+            const SizedBox(height: 12),
+            _SectionCard(
+              title: 'المصادر وحقوق الاستخدام',
+              child: Column(
+                children: [
+                  const Text(
+                    'النص القرآني المستخدم في البحث: Tanzil Project — الإصدار 1.1',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Copyright (C) 2007-2021 Tanzil Project\n'
+                    'Creative Commons Attribution 3.0',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      try {
+                        final opened = await launchUrl(
+                          Uri.parse(
+                            MushafVerseSearchIndex.sourceUrl,
+                          ),
+                          mode: LaunchMode.externalApplication,
+                        );
+                        if (opened) return;
+                      } catch (_) {
+                        // Keep the current screen available.
+                      }
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('تعذر فتح الرابط الآن.'),
+                          ),
+                        );
+                      }
+                    },
+                    child: const Text('tanzil.net'),
+                  ),
+                ],
+              ),
             ),
           ],
         ),

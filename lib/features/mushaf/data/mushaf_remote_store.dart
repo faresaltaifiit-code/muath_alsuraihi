@@ -104,27 +104,57 @@ class MushafRemoteStore {
     }
     return bytes;
   }
-  // One bounded prefetch loop, always follows the latest requested page.
+  // One bounded prefetch loop follows the latest requested page.
   int? _prefetchTarget;
-  bool _prefetchActive = false;
+  Future<void>? _prefetchWork;
+
+  @visibleForTesting
+  Future<void> get prefetchIdle =>
+      _prefetchWork ?? Future<void>.value();
+
   void prefetchAfter(int page) {
+    if (!mushafRemotePages.containsKey(page)) return;
+
     _prefetchTarget = page;
-    if (!_prefetchActive) unawaited(_prefetch());
+    unawaited(_prefetchWork ??= _prefetch());
   }
-  void stopPrefetch() { _prefetchTarget = null; }
+
+  void stopPrefetch() {
+    _prefetchTarget = null;
+  }
+
   Future<void> _prefetch() async {
-    _prefetchActive = true;
     try {
       while (_prefetchTarget != null) {
         final target = _prefetchTarget!;
-        try { await pageFile(target); } catch (_) { break; }
-        for (var next = target + 1; next <= target + 2 && next <= 604; next++) {
-          if (_prefetchTarget != target) break;
-          try { await pageFile(next); } catch (_) { break; }
+
+        try {
+          await pageFile(target);
+        } catch (_) {
+          if (_prefetchTarget != target) continue;
+          break;
         }
+
+        if (_prefetchTarget != target) continue;
+
+        for (var next = target + 1;
+            next <= target + 2 && next <= 604;
+            next++) {
+          if (_prefetchTarget != target) break;
+
+          try {
+            await pageFile(next);
+          } catch (_) {
+            break;
+          }
+        }
+
         if (_prefetchTarget == target) break;
       }
-    } finally { _prefetchActive = false; _prefetchTarget = null; }
+    } finally {
+      _prefetchTarget = null;
+      _prefetchWork = null;
+    }
   }
   static const base = 'https://muath-mushaf-api.fares-altaifi-it.workers.dev/v1/pages/';
   final Future<Directory> Function() _directory;

@@ -42,16 +42,21 @@ class _MushafRemotePageState extends State<MushafRemotePage> {
     int page,
     String appearance,
   ) async {
-    final original = await MushafRemoteStore.instance.pageFile(page);
+    final original = MushafRemoteStore.instance.pageFile(page);
 
     if (!_remoteAppearances || appearance == 'daytime') {
-      return (original, null);
+      return (await original, null);
     }
 
-    final delta =
-        await MushafRemoteAppearanceStore.instance.pageFile(page, appearance);
+    final files = await Future.wait<File>([
+      original,
+      MushafRemoteAppearanceStore.instance.pageFile(
+        page,
+        appearance,
+      ),
+    ]);
 
-    return (original, delta);
+    return (files[0], files[1]);
   }
 
   @override

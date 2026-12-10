@@ -84,7 +84,10 @@ private final class VectorPage: NSObject, FlutterPlatformView {
     }
   }
   func view() -> UIView { pageView }
-  deinit { channel.setMethodCallHandler(nil) }
+  deinit {
+    pageView.cancelPendingLoad()
+    channel.setMethodCallHandler(nil)
+  }
 }
 
 private final class InstantMushafTiledLayer: CATiledLayer {
@@ -101,6 +104,7 @@ private final class PDFDrawingView: UIView {
   private var showingAppearance = "daytime"
   private let drawingLock = NSLock()
   private static let decodeQueue = DispatchQueue(label: "mushaf.decode", qos: .userInitiated)
+  private let requestLock = NSLock()
   private var loadRevision = 0
   private var requestedAppearance: String?
   private var loading = true
@@ -147,6 +151,18 @@ private final class PDFDrawingView: UIView {
     drawingLock.unlock()
     if changed { setNeedsDisplay() }
   }
+  private func isCurrentLoad(_ revision: Int) -> Bool {
+    requestLock.lock()
+    defer { requestLock.unlock() }
+    return loadRevision == revision
+  }
+
+  func cancelPendingLoad() {
+    requestLock.lock()
+    loadRevision += 1
+    requestLock.unlock()
+  }
+
   func setAppearance(_ appearance: String, completion: @escaping (Bool) -> Void) {
     // Flutter invokes this on the main thread. The decode queue does not touch UIKit.
     if requestedAppearance == appearance {
@@ -156,8 +172,10 @@ private final class PDFDrawingView: UIView {
       if alreadyLoaded { completion(true); return }
     }
     requestedAppearance = appearance
+    requestLock.lock()
     loadRevision += 1
     let revision = loadRevision
+    requestLock.unlock()
     let source = originalURL
     let delta = deltaURLs[appearance]
     let strict = strictRemoteFiles
@@ -166,7 +184,7 @@ private final class PDFDrawingView: UIView {
     loading = true
     drawingLock.unlock()
     Self.decodeQueue.async { [weak self] in
-      guard self != nil else {
+      guard self?.isCurrentLoad(revision) == true else {
         DispatchQueue.main.async { completion(false) }
         return
       }
@@ -184,7 +202,7 @@ private final class PDFDrawingView: UIView {
       }
       let actual = transformed == nil ? "daytime" : appearance
       DispatchQueue.main.async { [weak self] in
-        guard let self = self, self.loadRevision == revision else { completion(false); return }
+        guard let self = self, self.isCurrentLoad(revision) else { completion(false); return }
         self.drawingLock.lock()
         self.document = result
         self.showingAppearance = actual

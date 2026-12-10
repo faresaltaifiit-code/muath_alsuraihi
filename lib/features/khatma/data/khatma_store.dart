@@ -37,14 +37,58 @@ class KhatmaCompletion {
   }
 }
 
+/// An unconfirmed reading session, separate from completed pages.
+class KhatmaReadingSession {
+  const KhatmaReadingSession({
+    required this.firstPage,
+    required this.currentPage,
+  });
+
+  final int firstPage;
+  final int currentPage;
+
+  bool get isValid =>
+      firstPage >= 1 &&
+      currentPage <= KhatmaStore.pageCount &&
+      firstPage <= currentPage;
+
+  Map<String, dynamic> toJson() => {
+    'firstPage': firstPage,
+    'currentPage': currentPage,
+  };
+
+  static KhatmaReadingSession? fromJson(Object? value) {
+    if (value is! Map) return null;
+
+    final first = value['firstPage'];
+    final current = value['currentPage'];
+
+    if (first is! int || current is! int) return null;
+
+    final session = KhatmaReadingSession(
+      firstPage: first,
+      currentPage: current,
+    );
+
+    return session.isValid ? session : null;
+  }
+}
+
 /// A single local plan. Pages are tracked individually to avoid double-counting.
 class KhatmaStore extends ChangeNotifier {
-  KhatmaStore._(this._prefs, this._now);
+  KhatmaStore._(this._prefs, this._now, this._writePlan);
 
   static const _key = 'khatma_plan_v1';
   static const pageCount = 604;
   final SharedPreferences _prefs;
   final DateTime Function() _now;
+
+  final Future<bool> Function(String value)? _writePlan;
+
+  KhatmaReadingSession? _readingSession;
+
+  KhatmaReadingSession? get readingSession =>
+      isActive ? _readingSession : null;
   DateTime? _start;
   int _duration = 30;
   final Set<int> _read = {};
@@ -54,8 +98,15 @@ class KhatmaStore extends ChangeNotifier {
   final List<KhatmaCompletion> _history = [];
   List<KhatmaCompletion> get history => List.unmodifiable(_history.reversed);
 
-  static Future<KhatmaStore> load({DateTime Function()? now}) async {
-    final store = KhatmaStore._(await SharedPreferences.getInstance(), now ?? DateTime.now);
+  static Future<KhatmaStore> load({
+    DateTime Function()? now,
+    Future<bool> Function(String value)? writePlan,
+  }) async {
+    final store = KhatmaStore._(
+      await SharedPreferences.getInstance(),
+      now ?? DateTime.now,
+      writePlan,
+    );
     final raw = store._prefs.getString(_key);
     if (raw != null) {
       try {
@@ -75,11 +126,16 @@ class KhatmaStore extends ChangeNotifier {
           store._history.add(KhatmaCompletion(start: store._start!,
             completedAt: null, plannedDays: store._duration));
         }
+        store._readingSession = store.isActive
+            ? KhatmaReadingSession.fromJson(data['readingSession'])
+            : null;
+
         store._day = data['day'] as String?;
         store._dailyPages.addAll((data['dailyPages'] as List? ?? const []).whereType<num>().map((v) => v.toInt()).where((v) => v >= 1 && v <= pageCount));
       } catch (_) {
         store._start = null;
         store._read.clear();
+        store._readingSession = null;
       }
     }
     return store;
@@ -119,6 +175,7 @@ class KhatmaStore extends ChangeNotifier {
     _start = _now();
     _duration = days;
     _read.clear();
+    _readingSession = null;
     _day = null;
     _dailyPages.clear();
     reminderMinutes = reminder;
@@ -151,26 +208,166 @@ class KhatmaStore extends ChangeNotifier {
     await _save();
   }
 
-  Future<void> markPageRead(int page) async {
-    if (!isActive || page < 1 || page > pageCount || _read.contains(page)) return;
-    if (_day != _today) {
-      final pages = _todayPages;
-      _day = _today;
-      _dailyPages..clear()..addAll(pages);
+  /// Saves position without recording any page as read.
+  /// Passing null discards the unconfirmed session.
+  Future<void> saveReadingSession(
+    KhatmaReadingSession? session,
+  ) async {
+    if (!isActive) return;
+
+    if (session != null && !session.isValid) {
+      throw ArgumentError('Invalid reading session');
     }
-    _read.add(page);
-    if (_read.length == pageCount) {
-      _history.add(KhatmaCompletion(start: _start!,
-        completedAt: _now(), plannedDays: _duration));
+
+    final previous = _readingSession;
+
+    if (previous?.firstPage == session?.firstPage &&
+        previous?.currentPage == session?.currentPage) {
+      return;
     }
-    await _save();
-    if (_read.length == pageCount && reminderMinutes != null) {
-      try { await prayerNotificationsService.cancelKhatmaReminder(); } catch (_) { /* Progress remains saved if notification service is unavailable. */ }
+
+    _readingSession = session;
+
+    try {
+      await _save();
+    } catch (_) {
+      _readingSession = previous;
+      rethrow;
     }
   }
 
+  bool isPageRead(int page) => _read.contains(page);
+
+  Future<void> markPageRead(int page) async {
+    await markPagesRead([page]);
+  }
+
+  /// Records only explicitly confirmed pages, never an inferred interval.
+  /// Returns the number of newly recorded pages.
+  Future<int> markPagesRead(
+    Iterable<int> pages, {
+    bool finishSession = false,
+    KhatmaReadingSession? remainingSession,
+  }) async {
+    if (!isActive) return 0;
+
+    if (remainingSession != null &&
+        (!finishSession || !remainingSession.isValid)) {
+      throw ArgumentError('Invalid remaining reading session');
+    }
+
+    final confirmed = pages.toSet();
+
+    if (confirmed.isEmpty ||
+        confirmed.any((page) => page < 1 || page > pageCount)) {
+      return 0;
+    }
+
+    confirmed.removeAll(_read);
+
+    if (confirmed.isEmpty &&
+        (!finishSession ||
+            (_readingSession == null && remainingSession == null))) {
+      return 0;
+    }
+
+    final previousRead = Set<int>.of(_read);
+    final previousDay = _day;
+    final previousDaily = List<int>.of(_dailyPages);
+    final previousHistory = List<KhatmaCompletion>.of(_history);
+    final previousSession = _readingSession;
+
+    if (confirmed.isNotEmpty && _day != _today) {
+      final dailyPages = _todayPages;
+      _day = _today;
+
+      _dailyPages
+        ..clear()
+        ..addAll(dailyPages);
+    }
+
+    _read.addAll(confirmed);
+
+    final completed = _read.length == pageCount;
+
+    if (completed) {
+      _history.add(KhatmaCompletion(
+        start: _start!,
+        completedAt: _now(),
+        plannedDays: _duration,
+      ));
+    }
+
+    if (completed) {
+      _readingSession = null;
+    } else if (finishSession) {
+      _readingSession = remainingSession;
+    }
+
+    try {
+      await _save();
+    } catch (_) {
+      _read
+        ..clear()
+        ..addAll(previousRead);
+
+      _day = previousDay;
+
+      _dailyPages
+        ..clear()
+        ..addAll(previousDaily);
+
+      _history
+        ..clear()
+        ..addAll(previousHistory);
+
+      _readingSession = previousSession;
+
+      rethrow;
+    }
+
+    if (completed && reminderMinutes != null) {
+      try {
+        await prayerNotificationsService.cancelKhatmaReminder();
+      } catch (_) {
+        // Progress remains saved if notifications are unavailable.
+      }
+    }
+
+    return confirmed.length;
+  }
+
   Future<void> _save() async {
-    await _prefs.setString(_key, jsonEncode({'start': _start?.toIso8601String(), 'duration': _duration, 'read': _read.toList()..sort(), 'day': _day, 'dailyPages': _dailyPages, 'reminderMinutes': reminderMinutes, 'history': _history.map((e) => e.toJson()).toList()}));
+    final value = jsonEncode({
+      'start': _start?.toIso8601String(),
+      'duration': _duration,
+      'read': _read.toList()..sort(),
+      'day': _day,
+      'dailyPages': _dailyPages,
+      'reminderMinutes': reminderMinutes,
+      'history': _history.map((e) => e.toJson()).toList(),
+      'readingSession': _readingSession?.toJson(),
+    });
+
+    try {
+      final saved = await (
+        _writePlan?.call(value) ??
+        _prefs.setString(_key, value)
+      );
+
+      if (!saved) {
+        throw StateError('Khatma plan storage failed');
+      }
+    } catch (_) {
+      try {
+        await _prefs.reload();
+      } catch (_) {
+        // The original storage error remains visible to the caller.
+      }
+
+      rethrow;
+    }
+
     notifyListeners();
   }
 }

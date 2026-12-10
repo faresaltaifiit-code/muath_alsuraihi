@@ -4,7 +4,14 @@ import '../data/khatma_store.dart';
 import '../../../core/services/prayer_notifications_service.dart';
 
 class KhatmaScreen extends StatefulWidget {
-  const KhatmaScreen({super.key, required this.onOpenPage});
+  const KhatmaScreen({
+    super.key,
+    required this.onOpenPage,
+    this.loadStore,
+  });
+
+  @visibleForTesting
+  final Future<KhatmaStore> Function()? loadStore;
   final Future<void> Function(int page) onOpenPage;
 
   @override
@@ -18,11 +25,19 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
   TimeOfDay _reminderTime = const TimeOfDay(hour: 20, minute: 0);
   final _custom = TextEditingController();
   bool _editingPlan = false;
+  bool _openingPage = false;
+  bool _confirmingPage = false;
 
   @override
   void initState() {
     super.initState();
-    KhatmaStore.load().then((value) { if (mounted) setState(() => _store = value); });
+    (widget.loadStore?.call() ?? KhatmaStore.load()).then((value) {
+      if (mounted) {
+        setState(() => _store = value);
+      } else {
+        value.dispose();
+      }
+    });
   }
 
   @override
@@ -33,7 +48,9 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
     final store = _store;
     final colors = Theme.of(context).colorScheme;
     final doneToday = store != null && store.todayTarget > 0 && store.todayRead >= store.todayTarget;
-    return Scaffold(
+    return PopScope(
+      canPop: !_confirmingPage,
+      child: Scaffold(
       appBar: AppBar(title: const Text('ختمتي')),
       body: store == null ? const Center(child: CircularProgressIndicator()) :
         ListView(padding: const EdgeInsets.all(16), children: [
@@ -54,7 +71,7 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
                         color: const Color(0xffe5c27d),
                         backgroundColor: Colors.white24, strokeWidth: 8)),
                     Column(mainAxisSize: MainAxisSize.min, children: [
-                      Text('${(store.progress * 100).round()}٪',
+                      Text('${(store.progress * 100).toStringAsFixed(1)}٪',
                         style: const TextStyle(color: Colors.white,
                           fontSize: 32, fontWeight: FontWeight.bold)),
                       const Text('من الختمة',
@@ -92,23 +109,13 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
                   style: TextStyle(color: colors.primary)),
                 const SizedBox(height: 8),
               ],
-              FilledButton.icon(key: const ValueKey('khatma_read'), onPressed: _editingPlan ? null : () async {
-                await widget.onOpenPage(store.nextPage);
-                if (!mounted) return;
-                final updated = await KhatmaStore.load();
-                if (!mounted) { updated.dispose(); return; }
-                setState(() { _store = updated; });
-                store.dispose();
-              }, style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)), icon: const Icon(Icons.menu_book), label: Text(doneToday ? 'أكمل القراءة' : 'أكمل وردك اليوم')),
-              TextButton(key: const ValueKey('khatma_confirm'), onPressed: _editingPlan ? null : () async {
-                final current = store.nextPage;
-                await store.markPageRead(current);
-                if (!context.mounted) return;
-                setState(() {});
-                if (store.todayTarget > 0 && store.todayRead == store.todayTarget) {
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('أتممت ورد اليوم، تقبّل الله منك')));
-                }
-              }, child: Text('تأكيد إتمام صفحة ${store.nextPage}')),
+              FilledButton.icon(key: const ValueKey('khatma_read'), onPressed: (_editingPlan || _openingPage || _confirmingPage) ? null : () => _readPage(store), style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)), icon: const Icon(Icons.menu_book), label: Text(doneToday ? 'أكمل القراءة' : 'أكمل وردك اليوم')),
+              TextButton(
+                key: const ValueKey('khatma_confirm'),
+                onPressed: (_editingPlan || _openingPage || _confirmingPage)
+                    ? null : () => _confirmPage(store),
+                child: Text('تأكيد إتمام صفحة ${store.nextPage}'),
+              ),
             ]))),
             const SizedBox(height: 16),
             Card(margin: EdgeInsets.zero, child: Padding(
@@ -133,7 +140,7 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
                   trailing: Text(store.reminderMinutes == null ? 'غير مفعّل' : 'مفعّل')),
                 const Divider(height: 1),
                 TextButton.icon(
-                  onPressed: _editingPlan ? null : () => _editPlan(store),
+                  onPressed: (_editingPlan || _openingPage || _confirmingPage) ? null : () => _editPlan(store),
                   icon: const Icon(Icons.edit_outlined),
                   label: const Text('تعديل خطة الختمة')),
               ]),
@@ -176,7 +183,23 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            Wrap(spacing: 8, runSpacing: 8, children: [for (final n in [7, 15, 30, 60, 90, 120]) ChoiceChip(label: Text('$n يومًا'), selected: _days == n, onSelected: (_) => setState(() => _days = n))]),
+            Row(
+              children: [
+                for (final n in const [7, 15, 30]) ...[
+                  if (n != 7) const SizedBox(width: 8),
+                  Expanded(
+                    child: ChoiceChip(
+                      label: Text(n == 7 ? '7 أيام' : '$n يومًا'),
+                      selected: _days == n,
+                      onSelected: (_) {
+                        _custom.clear();
+                        setState(() => _days = n);
+                      },
+                    ),
+                  ),
+                ],
+              ],
+            ),
             const SizedBox(height: 16),
             TextField(controller: _custom, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مدة مخصصة بالأيام (١–٦٠٤)'), onChanged: (v) { final n = int.tryParse(v); if (n != null && n > 0 && n <= 604) setState(() => _days = n); }),
             const SizedBox(height: 12),
@@ -214,13 +237,143 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
             title: const Text('سجل الختمات'),
             subtitle: Text('${store.history.length} ختمة مكتملة'),
             trailing: const Icon(Icons.chevron_left_rounded),
-            onTap: () => _showHistory(store),
+            onTap: _confirmingPage ? null : () => _showHistory(store),
           )),
         ]),
+      ),
     );
   }
+
+  Future<void> _confirmPage(KhatmaStore store) async {
+    if (_confirmingPage || _openingPage || _editingPlan || !store.isActive) {
+      return;
+    }
+
+    final current = store.nextPage;
+    final wasDone = store.todayTarget > 0 &&
+        store.todayRead >= store.todayTarget;
+
+    setState(() => _confirmingPage = true);
+
+    try {
+      await store.markPageRead(current);
+
+      if (!mounted) return;
+
+      if (!wasDone &&
+          store.todayTarget > 0 &&
+          store.todayRead >= store.todayTarget) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('أتممت ورد اليوم، تقبّل الله منك'),
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('تعذر حفظ تقدم القراءة، حاول مرة أخرى.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _confirmingPage = false);
+      }
+    }
+  }
+
+  Future<void> _readPage(KhatmaStore store) async {
+    if (_openingPage || _editingPlan || _confirmingPage) return;
+    setState(() => _openingPage = true);
+
+    try {
+      var page = store.nextPage;
+      final session = store.readingSession;
+
+      if (session != null) {
+        final resume = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('متابعة القراءة'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Icon(Icons.auto_stories_outlined, size: 40),
+                const SizedBox(height: 16),
+                Text(
+                  'توقفت في جلسة القراءة السابقة عند صفحة '
+                  '${session.currentPage}، ولم تؤكد تقدمك بعد.',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'أول صفحة غير مؤكدة: ${store.nextPage}',
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
+            actions: [
+              FilledButton(
+                key: const ValueKey('khatma_resume_session'),
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: Text('متابعة من صفحة ${session.currentPage}'),
+              ),
+              TextButton(
+                key: const ValueKey('khatma_restart_unconfirmed'),
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: Text('العودة إلى صفحة ${store.nextPage}'),
+              ),
+              TextButton(
+                key: const ValueKey('khatma_cancel_resume'),
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('إلغاء'),
+              ),
+            ],
+          ),
+        );
+
+        if (!mounted || resume == null) return;
+
+        if (resume) {
+          page = session.currentPage;
+        } else {
+          await store.saveReadingSession(null);
+        }
+      }
+
+      if (!mounted) return;
+
+      await widget.onOpenPage(page);
+      if (!mounted) return;
+
+      final updated = await KhatmaStore.load();
+      if (!mounted) {
+        updated.dispose();
+        return;
+      }
+
+      setState(() => _store = updated);
+      store.dispose();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('تعذر استعادة جلسة القراءة، حاول مرة أخرى.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _openingPage = false);
+      }
+    }
+  }
+
   Future<void> _editPlan(KhatmaStore store) async {
-    if (_editingPlan || !store.isActive) return;
+    if (_editingPlan || _openingPage || _confirmingPage || !store.isActive) return;
     setState(() => _editingPlan = true);
     final previous = store.reminderMinutes;
     var duration = store.duration;

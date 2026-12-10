@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'mushaf_remote_page.dart';
 import '../data/mushaf_remote_store.dart';
+import '../data/mushaf_remote_appearance_store.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +12,7 @@ import '../data/mushaf_appearance.dart';
 import 'mushaf_appearance_picker.dart';
 import '../data/mushaf_trial_index.dart';
 import '../data/mushaf_catalog.dart';
+import '../data/mushaf_verse_search.dart';
 import '../data/mushaf_content_bounds.dart';
 import '../data/mushaf_safe_fit_bounds.dart';
 import 'mushaf_trial_index_sheet.dart';
@@ -28,10 +30,30 @@ class ProfessionalMushafScreen extends StatefulWidget {
     this.onListen,
     this.catalog,
     this.onConfirmRead,
+    this.onConfirmPartialRead,
+    this.onReadingSessionChanged,
+    this.initialKhatmaRangeStart,
+    this.initialKhatmaPage,
+    this.verseLoader,
   });
 
   final MushafCatalog? catalog;
-  final Future<String> Function(int page)? onConfirmRead;
+  final Future<String> Function(int first, int last)? onConfirmRead;
+
+  final Future<String> Function(
+    int first,
+    int last,
+    int current,
+  )? onConfirmPartialRead;
+
+  final Future<void> Function(int first, int current)?
+      onReadingSessionChanged;
+
+  final int? initialKhatmaRangeStart;
+  final int? initialKhatmaPage;
+
+  @visibleForTesting
+  final Future<MushafVerseSearchIndex> Function(MushafCatalog)? verseLoader;
   final VoidCallback? onExit;
   @visibleForTesting
   final Qcf4PageBuilder? pageBuilder;
@@ -53,6 +75,14 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   final ValueNotifier<double> _zoomScale = ValueNotifier(1);
   double _preferredZoom = 1;
   double _landscapeZoom = 1;
+
+  final Map<int, Offset> _landscapePointers = {};
+  bool _landscapePinching = false;
+  double _pinchStartDistance = 0;
+  double _pinchStartZoom = 1;
+  double? _pendingPinchZoom;
+  bool _pinchFrameQueued = false;
+  bool _pinchSavePending = false;
   bool _fitText = false;
   bool _modeChanged = false;
   static const _modeKey = 'mushaf_reading_fit_text_v224';
@@ -65,7 +95,11 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   int? _bookmark;
   int? _bookmarkVerse;
   int? _bookmarkSurah;
+  bool _bookmarkBusy = false;
   bool _confirmingRead = false;
+  int? _khatmaRangeStart;
+  bool _khatmaSessionDirty = false;
+  int _khatmaSaveRevision = 0;
   Timer? _saveTimer;
   SharedPreferences? _preferences;
   bool _restoringOffset = false;
@@ -80,6 +114,12 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   Orientation? _orientation;
   Offset _doubleTap = Offset.zero;
   int _pageRevision = 0;
+
+  List<double>? _cachedPageOffsets;
+  double? _cachedOffsetWidth;
+  double? _cachedOffsetZoom;
+  bool? _cachedOffsetFitText;
+  MushafCatalog? _cachedOffsetCatalog;
 
   double _pageHeight(int page) {
     final canvas = _fitBounds(page)?.size ?? mushafFullPageCanvas(page);
@@ -115,12 +155,55 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     }
   }
 
-  double _pageOffset(int page) {
-    var offset = 0.0;
-    for (var p = 1; p < page; p++) {
-      offset += _pageHeight(p);
+  List<double> _pageOffsets() {
+    final catalog = _catalog;
+    final cached = _cachedPageOffsets;
+
+    if (cached != null &&
+        _cachedOffsetWidth == _pageWidth &&
+        _cachedOffsetZoom == _landscapeZoom &&
+        _cachedOffsetFitText == _fitText &&
+        identical(_cachedOffsetCatalog, catalog)) {
+      return cached;
     }
-    return offset;
+
+    final offsets = List<double>.filled(_pageCount + 1, 0);
+
+    for (var page = 1; page <= _pageCount; page++) {
+      offsets[page] = offsets[page - 1] + _pageHeight(page);
+    }
+
+    _cachedOffsetWidth = _pageWidth;
+    _cachedOffsetZoom = _landscapeZoom;
+    _cachedOffsetFitText = _fitText;
+    _cachedOffsetCatalog = catalog;
+    _cachedPageOffsets = offsets;
+
+    return offsets;
+  }
+
+  double _pageOffset(int page) {
+    final index = (page - 1).clamp(0, _pageCount);
+    return _pageOffsets()[index];
+  }
+
+  int _pageAtOffset(double offset) {
+    final offsets = _pageOffsets();
+
+    var low = 1;
+    var high = _pageCount;
+
+    while (low < high) {
+      final middle = (low + high) ~/ 2;
+
+      if (offset >= offsets[middle]) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+
+    return low;
   }
 
   TransformationController _transform(int page) =>
@@ -149,21 +232,44 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+
     final orientation = MediaQuery.orientationOf(context);
+
     if (_orientation != null && _orientation != orientation) {
+      final page = _page;
+
+      _restoringOffset = true;
+      _landscapeOffsetPerWidth = null;
+      _landscapePointers.clear();
+      _landscapePinching = false;
+      _pendingPinchZoom = null;
+      _pinchSavePending = false;
+
       for (final controller in _transforms.values) {
         controller.value = Matrix4.identity();
       }
+
       _landscapeZoom = _preferredZoom;
       _zoomed.value = false;
-      final page = _page;
+
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          _jumpTo(page);
-          _applyZoom(_preferredZoom);
+        if (!mounted || _orientation != orientation) return;
+
+        _jumpTo(page);
+        _applyZoom(_preferredZoom);
+
+        if (orientation == Orientation.landscape &&
+            _vertical.hasClients &&
+            _pageWidth > 0) {
+          _landscapeOffsetPerWidth =
+              _vertical.offset / _pageWidth;
         }
+
+        _restoringOffset = false;
+        _scheduleSave();
       });
     }
+
     _orientation = orientation;
   }
 
@@ -177,8 +283,16 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       final raw = preferences.getString('mushaf_reading_position');
       if (raw != null) position = jsonDecode(raw) as Map<String, dynamic>;
     } catch (_) { position = null; }
-    final saved = ((position?['page'] as num?)?.toInt() ?? preferences.getInt('qcf4_last_page') ?? 1).clamp(1, _pageCount);
-    final savedOffset = (position?['landscapeOffsetPerWidth'] as num?)?.toDouble();
+    final saved = (_isKhatmaReader
+        ? (widget.initialKhatmaPage ??
+            widget.initialKhatmaRangeStart ??
+            1)
+        : ((position?['page'] as num?)?.toInt() ??
+            preferences.getInt('qcf4_last_page') ??
+            1)).clamp(1, _pageCount);
+    final savedOffset = _isKhatmaReader
+        ? null
+        : (position?['landscapeOffsetPerWidth'] as num?)?.toDouble();
     _landscapeOffsetPerWidth = savedOffset;
     if (!_modeChanged) {
       _fitText = preferences.getBool(_modeKey) ?? false;
@@ -191,11 +305,43 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     if (!mounted) return;
     setState(() {
       if (_pageRevision == revision) _page = saved;
+      if (widget.onConfirmRead != null) {
+        final restoredStart = widget.initialKhatmaRangeStart;
+
+        _khatmaRangeStart =
+            _pageRevision == revision &&
+                    restoredStart != null &&
+                    restoredStart >= 1 &&
+                    restoredStart <= _page
+                ? restoredStart
+                : _page;
+      }
       final savedBookmark = preferences.getInt('qcf4_bookmark_page');
       _bookmark = savedBookmark != null && savedBookmark >= 1 &&
           savedBookmark <= _pageCount ? savedBookmark : null;
-      _bookmarkVerse = preferences.getInt('qcf4_bookmark_verse');
-      _bookmarkSurah = preferences.getInt('mushaf_bookmark_surah');
+      _bookmarkVerse = null;
+      _bookmarkSurah = null;
+
+      final savedVerse =
+          preferences.getInt('qcf4_bookmark_verse');
+
+      final savedSurah =
+          preferences.getInt('mushaf_bookmark_surah');
+
+      if (_bookmark != null && savedVerse != null) {
+        final matches = _entry(_bookmark!).ranges.where(
+          (range) =>
+              (savedSurah == null ||
+                  range.surah == savedSurah) &&
+              savedVerse >= range.firstVerse &&
+              savedVerse <= range.lastVerse,
+        ).toList();
+
+        if (matches.length == 1) {
+          _bookmarkVerse = savedVerse;
+          _bookmarkSurah = matches.single.surah;
+        }
+      }
       if (!_appearanceChanged) {
         final savedAppearance = migrateMushafAppearanceName(preferences.getString(MushafAppearancePreferences.key));
         _appearance = MushafAppearance.values.firstWhere(
@@ -206,7 +352,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       }
     });
     if (MushafRemoteStore.pilotEnabled && widget.pageBuilder == null) {
-      MushafRemoteStore.instance.prefetchAfter(_page);
+      _prefetchReadingPage(_page);
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _pageRevision == revision) {
@@ -218,6 +364,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
           _jumpTo(saved);
         }
         _applyZoom(_preferredZoom);
+        _saveKhatmaSession();
       }
     });
   }
@@ -231,8 +378,24 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     }
   }
 
-  void _changePage(int page) {
-    if (_page == page) return;
+  void _changePage(int page, {bool discontinuous = false}) {
+    if (_confirmingRead) return;
+    final start = _khatmaRangeStart;
+
+    if (widget.onConfirmRead != null && start != null) {
+      if (discontinuous ||
+          (page - _page).abs() > 1 ||
+          page < start) {
+        _khatmaRangeStart = page;
+      }
+    }
+
+    if (_page == page) {
+      if (discontinuous && start != _khatmaRangeStart) {
+        _saveKhatmaSession();
+      }
+      return;
+    }
     _pageRevision++;
     if (_orientation != Orientation.landscape) {
       _transform(_page).value = Matrix4.identity();
@@ -240,25 +403,68 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     }
     setState(() => _page = page);
     if (MushafRemoteStore.pilotEnabled && widget.pageBuilder == null) {
-      MushafRemoteStore.instance.prefetchAfter(page);
+      _prefetchReadingPage(page);
     }
     if (_orientation != Orientation.landscape) {
       _zoomed.value = false;
       _applyZoom(_preferredZoom);
     }
     _scheduleSave();
+    _saveKhatmaSession();
   }
 
   void _trackVerticalPage() {
-    if (_orientation != Orientation.landscape || !_vertical.hasClients || _restoringOffset) return;
-    if (_pageWidth > 0) _landscapeOffsetPerWidth = _vertical.offset / _pageWidth;
-    final middle = _vertical.offset + _viewportHeight / 2;
-    var page = 1;
-    while (page < _pageCount && middle >= _pageOffset(page + 1)) {
-      page++;
+    if (_confirmingRead ||
+        _orientation != Orientation.landscape ||
+        !_vertical.hasClients ||
+        _restoringOffset) {
+      return;
     }
+
+    if (_pageWidth > 0) {
+      _landscapeOffsetPerWidth =
+          _vertical.offset / _pageWidth;
+    }
+
+    final middle =
+        _vertical.offset + _viewportHeight / 2;
+
+    final page = _pageAtOffset(middle);
+
     _changePage(page);
     _scheduleSave();
+  }
+
+  void _saveKhatmaSession() {
+    final callback = widget.onReadingSessionChanged;
+    final first = _khatmaRangeStart;
+    final current = _page;
+
+    if (callback == null ||
+        first == null ||
+        first > current ||
+        _confirmingRead) {
+      return;
+    }
+
+    final revision = ++_khatmaSaveRevision;
+    _khatmaSessionDirty = true;
+
+    unawaited(() async {
+      try {
+        await callback(first, current);
+
+        if (revision == _khatmaSaveRevision) {
+          _khatmaSessionDirty = false;
+        }
+      } catch (_) {
+        if (revision == _khatmaSaveRevision) {
+          _khatmaSessionDirty = true;
+        }
+
+        debugPrint('Khatma session save failed; retry pending.');
+      }
+    }());
   }
 
   void _scheduleSave() {
@@ -267,6 +473,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   }
 
   void _saveReadingPosition() {
+    if (_isKhatmaReader) return;
     final prefs = _preferences;
     if (prefs == null) return;
     final position = <String, Object>{'page': _page};
@@ -282,23 +489,113 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
       _saveTimer?.cancel();
       _saveReadingPosition();
+
+      if (_khatmaSessionDirty) {
+        _saveKhatmaSession();
+      }
     }
   }
 
   Future<void> _saveBookmark([int? verse, int? surah]) async {
     final page = _page;
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.setInt('qcf4_bookmark_page', page);
-    if (verse == null) {
-      await preferences.remove('qcf4_bookmark_verse');
-      await preferences.remove('mushaf_bookmark_surah');
-    } else {
-      await preferences.setInt('qcf4_bookmark_verse', verse);
-      await preferences.setInt('mushaf_bookmark_surah', surah ?? _entry(page).ranges.first.surah);
+    int? resolvedSurah;
+
+    if (verse != null) {
+      final matches = _entry(page).ranges.where(
+        (range) =>
+            (surah == null || range.surah == surah) &&
+            verse >= range.firstVerse &&
+            verse <= range.lastVerse,
+      ).toList();
+
+      if (matches.length != 1) {
+        _bookmarkNotice('تعذر تحديد موضع الآية.');
+        return;
+      }
+
+      resolvedSurah = matches.single.surah;
     }
-    if (mounted) {
-      setState(() { _bookmark = page; _bookmarkVerse = verse; _bookmarkSurah = surah; });
-      _bookmarkNotice('تم حفظ العلامة');
+
+    await _writeBookmark(page, verse, resolvedSurah);
+  }
+
+  Future<void> _writeBookmark(
+    int? page,
+    int? verse,
+    int? surah,
+  ) async {
+    final prefs = _preferences;
+
+    if (!mounted ||
+        prefs == null ||
+        _bookmarkBusy ||
+        _confirmingRead) {
+      return;
+    }
+
+    setState(() => _bookmarkBusy = true);
+
+    final previous = <String, int?>{
+      'qcf4_bookmark_page':
+          prefs.getInt('qcf4_bookmark_page'),
+      'qcf4_bookmark_verse':
+          prefs.getInt('qcf4_bookmark_verse'),
+      'mushaf_bookmark_surah':
+          prefs.getInt('mushaf_bookmark_surah'),
+    };
+
+    final updated = <String, int?>{
+      'qcf4_bookmark_verse': verse,
+      'mushaf_bookmark_surah': surah,
+      'qcf4_bookmark_page': page,
+    };
+
+    Future<void> write(String key, int? value) async {
+      final success = value == null
+          ? await prefs.remove(key)
+          : await prefs.setInt(key, value);
+
+      if (!success) {
+        throw StateError('Bookmark storage failed');
+      }
+    }
+
+    try {
+      for (final entry in updated.entries) {
+        await write(entry.key, entry.value);
+      }
+
+      if (!mounted) return;
+
+      setState(() {
+        _bookmark = page;
+        _bookmarkVerse = verse;
+        _bookmarkSurah = surah;
+      });
+
+      _bookmarkNotice(
+        page == null
+            ? 'تم حذف العلامة'
+            : 'تم حفظ العلامة',
+      );
+    } catch (_) {
+      for (final entry in previous.entries) {
+        try {
+          await write(entry.key, entry.value);
+        } catch (_) {
+          // Best-effort rollback.
+        }
+      }
+
+      if (mounted) {
+        _bookmarkNotice(
+          'تعذر حفظ تغيير العلامة، حاول مرة أخرى.',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _bookmarkBusy = false);
+      }
     }
   }
 
@@ -310,17 +607,255 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     return ranges.first.name;
   }
 
-  Future<void> _confirmRead() async {
-    if (_confirmingRead || widget.onConfirmRead == null) return;
+  bool get _isKhatmaReader =>
+      widget.onReadingSessionChanged != null &&
+      widget.onConfirmRead != null &&
+      widget.onExit != null;
+
+  Future<void> _requestExit() async {
+    if (_confirmingRead) return;
+
+    final first = _khatmaRangeStart;
+
+    if (!_isKhatmaReader ||
+        first == null ||
+        first > _page) {
+      widget.onExit?.call();
+      return;
+    }
+
+    await _confirmRead(exiting: true);
+  }
+
+  Future<void> _confirmRead({bool exiting = false}) async {
+    if (_confirmingRead ||
+        widget.onConfirmRead == null ||
+        _khatmaRangeStart == null) {
+      return;
+    }
+
     final page = _page;
+    final revision = _pageRevision;
+    final anchor = _khatmaRangeStart!;
+    final first = anchor > page ? page : anchor;
+    final partial = widget.onConfirmPartialRead;
+    final canConfirmPrevious =
+        partial != null && first < page;
+
+    var leave = false;
+
     setState(() => _confirmingRead = true);
+
     try {
-      final message = await widget.onConfirmRead!(page);
-      if (mounted) _bookmarkNotice(message);
+      if (_orientation == Orientation.landscape &&
+          _vertical.hasClients) {
+        _vertical.jumpTo(
+          _vertical.offset.clamp(
+            0.0,
+            _vertical.position.maxScrollExtent,
+          ),
+        );
+      } else if (_pages.hasClients) {
+        _pages.jumpToPage(page - 1);
+      }
+
+      final choice = await showDialog<int>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          scrollable: true,
+          title: Text(
+            exiting
+                ? 'قبل أن تغادر'
+                : 'تسجيل تقدم القراءة',
+            textAlign: TextAlign.center,
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Icon(
+                Icons.auto_stories_outlined,
+                size: 38,
+                color: Theme.of(dialogContext)
+                    .colorScheme.primary,
+              ),
+
+              const SizedBox(height: 12),
+
+              Text(
+                first == page
+                    ? 'هل أتممت قراءة الصفحة $page؟'
+                    : 'هل أتممت قراءة الصفحات من $first إلى $page؟',
+                key: const ValueKey('khatma_range_summary'),
+                textAlign: TextAlign.center,
+              ),
+
+              const SizedBox(height: 8),
+
+              Text(
+                'الصفحة الحالية: $page',
+                textAlign: TextAlign.center,
+              ),
+
+              const SizedBox(height: 20),
+
+              FilledButton(
+                key: ValueKey(
+                  exiting
+                      ? 'khatma_confirm_exit'
+                      : 'khatma_confirm_range',
+                ),
+                onPressed: () =>
+                    Navigator.pop(dialogContext, 1),
+                child: Text(
+                  exiting
+                      ? 'تأكيد حتى صفحة $page والخروج'
+                      : 'أتممت القراءة حتى صفحة $page',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+
+              if (canConfirmPrevious) ...[
+                const SizedBox(height: 8),
+
+                OutlinedButton(
+                  key: ValueKey(
+                    exiting
+                        ? 'khatma_confirm_partial_exit'
+                        : 'khatma_confirm_partial_range',
+                  ),
+                  onPressed: () =>
+                      Navigator.pop(dialogContext, 3),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 8,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          exiting
+                              ? 'تأكيد حتى صفحة ${page - 1} والخروج'
+                              : 'أتممت الصفحات السابقة فقط',
+                          textAlign: TextAlign.center,
+                        ),
+                        if (!exiting)
+                          Text(
+                            'حتى صفحة ${page - 1}',
+                            textAlign: TextAlign.center,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+
+              const SizedBox(height: 8),
+
+              if (exiting) ...[
+                TextButton(
+                  key: const ValueKey(
+                    'khatma_exit_without_confirmation',
+                  ),
+                  onPressed: () =>
+                      Navigator.pop(dialogContext, 2),
+                  child: const Text(
+                    'الخروج دون تأكيد',
+                  ),
+                ),
+
+                TextButton(
+                  key: const ValueKey(
+                    'khatma_continue_reading',
+                  ),
+                  onPressed: () =>
+                      Navigator.pop(dialogContext, 0),
+                  child: const Text('مواصلة القراءة'),
+                ),
+              ] else
+                TextButton(
+                  key: const ValueKey(
+                    'khatma_cancel_range',
+                  ),
+                  onPressed: () =>
+                      Navigator.pop(dialogContext, 0),
+                  child: const Text('إلغاء'),
+                ),
+            ],
+          ),
+        ),
+      );
+
+      if (!mounted || _pageRevision != revision) {
+        return;
+      }
+
+      if (exiting && choice == 2) {
+        // Explicit exit must preserve the pending session.
+        await widget.onReadingSessionChanged!(
+          first,
+          page,
+        );
+
+        if (mounted && _pageRevision == revision) {
+          _khatmaSaveRevision++;
+          _khatmaSessionDirty = false;
+          leave = true;
+        }
+      } else if (choice == 1 || choice == 3) {
+        final String message;
+
+        if (choice == 3) {
+          if (partial == null || first >= page) return;
+
+          // Save only completed previous pages.
+          // Keep the current page as the pending session.
+          message = await partial(
+            first,
+            page - 1,
+            page,
+          );
+        } else {
+          message = await widget.onConfirmRead!(
+            first,
+            page,
+          );
+        }
+
+        if (mounted) {
+          if (_pageRevision == revision) {
+            _khatmaRangeStart =
+                choice == 3 ? page : page + 1;
+
+            _khatmaSaveRevision++;
+            _khatmaSessionDirty = false;
+            leave = exiting;
+          }
+
+          if (!leave) {
+            _bookmarkNotice(message);
+          }
+        }
+      }
     } catch (_) {
-      if (mounted) _bookmarkNotice('تعذر حفظ تقدم الختمة، حاول مرة أخرى.');
+      if (mounted) {
+        _bookmarkNotice(
+          'تعذر حفظ تقدم الختمة، حاول مرة أخرى.',
+        );
+      }
     } finally {
-      if (mounted) setState(() => _confirmingRead = false);
+      if (mounted) {
+        setState(() => _confirmingRead = false);
+
+        if (_pageRevision != revision ||
+            _khatmaSessionDirty) {
+          _saveKhatmaSession();
+        }
+      }
+    }
+
+    if (leave && mounted) {
+      widget.onExit?.call();
     }
   }
 
@@ -330,15 +865,8 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       ..showSnackBar(SnackBar(content: Text(message), duration: const Duration(seconds: 2), behavior: SnackBarBehavior.floating));
   }
 
-  Future<void> _deleteBookmark() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('qcf4_bookmark_page');
-    await prefs.remove('qcf4_bookmark_verse');
-    await prefs.remove('mushaf_bookmark_surah');
-    if (!mounted) return;
-    setState(() { _bookmark = null; _bookmarkVerse = null; _bookmarkSurah = null; });
-    _bookmarkNotice('تم حذف العلامة');
-  }
+  Future<void> _deleteBookmark() =>
+      _writeBookmark(null, null, null);
 
   Future<void> _chooseBookmarkVerse() async {
     final current = _page;
@@ -369,6 +897,114 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     _savePreferredZoom();
   }
 
+  double _pinchDistance() {
+    if (_landscapePointers.length < 2) return 0;
+
+    final points =
+        _landscapePointers.values.take(2).toList();
+
+    return (points[0] - points[1]).distance;
+  }
+
+  void _landscapePointerDown(PointerEvent event) {
+    if (_confirmingRead ||
+        _orientation != Orientation.landscape) {
+      return;
+    }
+
+    _landscapePointers[event.pointer] = event.position;
+
+    if (_landscapePointers.length == 2) {
+      _pinchStartDistance = _pinchDistance();
+      _pinchStartZoom = _landscapeZoom;
+
+      setState(() => _landscapePinching = true);
+
+      if (_vertical.hasClients) {
+        _vertical.jumpTo(_vertical.offset);
+      }
+    }
+  }
+
+  void _landscapePointerMove(PointerEvent event) {
+    if (!_landscapePointers.containsKey(event.pointer)) {
+      return;
+    }
+
+    _landscapePointers[event.pointer] = event.position;
+
+    if (!_landscapePinching ||
+        _confirmingRead ||
+        _pinchStartDistance <= 0) {
+      return;
+    }
+
+    final scale = _pinchDistance() / _pinchStartDistance;
+
+    _pendingPinchZoom =
+        (_pinchStartZoom * scale).clamp(1.0, 3.0);
+
+    if (_pinchFrameQueued) return;
+
+    _pinchFrameQueued = true;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _pinchFrameQueued = false;
+
+      if (!mounted) return;
+
+      final target = _pendingPinchZoom;
+      _pendingPinchZoom = null;
+
+      if (_orientation == Orientation.landscape &&
+          !_confirmingRead) {
+        if (target != null) {
+          _applyZoom(target);
+        }
+
+        if (_pinchSavePending) {
+          unawaited(_savePreferredZoom());
+        }
+      }
+
+      _pinchSavePending = false;
+    });
+
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _landscapePointerEnd(PointerEvent event) {
+    _landscapePointers.remove(event.pointer);
+
+    if (!_landscapePinching) return;
+
+    if (_landscapePointers.length >= 2) {
+      _pinchStartDistance = _pinchDistance();
+      _pinchStartZoom =
+          _pendingPinchZoom ?? _landscapeZoom;
+      return;
+    }
+
+    setState(() => _landscapePinching = false);
+
+    if (_pinchFrameQueued) {
+      _pinchSavePending = true;
+    } else if (!_confirmingRead) {
+      unawaited(_savePreferredZoom());
+    }
+  }
+
+  Widget _landscapeGestures(Widget child) {
+    return Listener(
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: _landscapePointerDown,
+      onPointerMove: _landscapePointerMove,
+      onPointerUp: _landscapePointerEnd,
+      onPointerCancel: _landscapePointerEnd,
+      child: child,
+    );
+  }
+
   void _applyZoom(double scale, {Offset? focus}) {
     const maxZoom = 3.0;
     final bounded = scale.clamp(1.0, maxZoom);
@@ -378,14 +1014,27 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         return;
       }
       final ratio = bounded / _landscapeZoom;
-      final previous = _vertical.hasClients ? _vertical.offset : _pageOffset(_page);
+      final previous = _vertical.hasClients
+          ? _vertical.offset
+          : _pageOffset(_page);
+
+      final viewportCenter = _viewportHeight / 2;
+
+      final anchoredOffset =
+          (previous + viewportCenter) * ratio -
+          viewportCenter;
       _restoringOffset = true;
       setState(() => _landscapeZoom = bounded);
       _zoomScale.value = bounded;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         if (_vertical.hasClients) {
-          _vertical.jumpTo((previous * ratio).clamp(0.0, _vertical.position.maxScrollExtent));
+          _vertical.jumpTo(
+            anchoredOffset.clamp(
+              0.0,
+              _vertical.position.maxScrollExtent,
+            ),
+          );
           _landscapeOffsetPerWidth = _vertical.offset / _pageWidth;
         }
         _restoringOffset = false;
@@ -434,6 +1083,12 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   }
 
   void _toggleControls() {
+    if (_confirmingRead ||
+        _restoringOffset ||
+        _landscapePinching) {
+      return;
+    }
+
     setState(() => _showControls = !_showControls);
   }
 
@@ -480,9 +1135,17 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   void dispose() {
     if (MushafRemoteStore.pilotEnabled && widget.pageBuilder == null) {
       MushafRemoteStore.instance.stopPrefetch();
+      if (const bool.fromEnvironment('MUSHAF_REMOTE_APPEARANCES')) {
+        MushafRemoteAppearanceStore.instance.stopPrefetch();
+      }
     }
     _saveTimer?.cancel();
     _saveReadingPosition();
+
+    if (_khatmaSessionDirty) {
+      _saveKhatmaSession();
+    }
+
     WidgetsBinding.instance.removeObserver(this);
     for (final entry in _transforms.entries) {
       entry.value.removeListener(_listeners[entry.key]!);
@@ -494,6 +1157,33 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     _vertical.removeListener(_trackVerticalPage);
     _vertical.dispose();
     super.dispose();
+  }
+
+  void _prefetchReadingPage(int page) {
+    if (!mounted ||
+        !MushafRemoteStore.pilotEnabled ||
+        widget.pageBuilder != null) {
+      return;
+    }
+
+    MushafRemoteStore.instance.prefetchAfter(page);
+
+    if (!const bool.fromEnvironment('MUSHAF_REMOTE_APPEARANCES')) {
+      return;
+    }
+
+    final theme = resolveMushafAppearance(
+      _appearance,
+      Theme.of(context).brightness,
+    ).name;
+
+    final store = MushafRemoteAppearanceStore.instance;
+
+    if (theme == 'daytime') {
+      store.stopPrefetch();
+    } else {
+      store.prefetchAfter(page, theme);
+    }
   }
 
   Widget _pageContent(BuildContext context, int page) =>
@@ -539,11 +1229,47 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     final paper = palette?.background ?? const Color(0xfff2ede1);
     final foreground = palette?.ink ?? const Color(0xff102a20);
     if (_showControls) _measureToolbar();
-    return AnnotatedRegion<SystemUiOverlayStyle>(
+    return PopScope(
+      canPop: !_isKhatmaReader,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && _isKhatmaReader) {
+          unawaited(_requestExit());
+        }
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
       value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Scaffold(
       backgroundColor: paper,
-      body: SafeArea(
+      bottomNavigationBar:
+          _showControls && widget.onConfirmRead != null
+              ? SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: landscape ? 2 : 6,
+                    ),
+                    child: FilledButton.icon(
+                      key: const ValueKey('khatma_record_progress'),
+                      style: FilledButton.styleFrom(
+                        minimumSize: Size.fromHeight(
+                          landscape ? 40 : 48,
+                        ),
+                      ),
+                      onPressed: _confirmingRead ||
+                              _khatmaRangeStart == null
+                          ? null
+                          : _confirmRead,
+                      icon: const Icon(Icons.check_circle_outline),
+                      label: Text('تسجيل تقدمي · صفحة $_page'),
+                    ),
+                  ),
+                )
+              : null,
+      body: AbsorbPointer(
+        key: const ValueKey('mushaf_confirmation_lock'),
+        absorbing: _confirmingRead,
+        child: SafeArea(
         child: Stack(
           children: [
             Positioned(
@@ -566,9 +1292,12 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                   });
                 }
                 if (landscape) {
-                  return ListView.builder(
+                  return _landscapeGestures(ListView.builder(
                     key: const ValueKey('qcf4-landscape'),
                     controller: _vertical,
+                    physics: _confirmingRead || _landscapePinching
+                        ? const NeverScrollableScrollPhysics()
+                        : null,
                     itemExtentBuilder: _fullEdition
                         ? (index, dimensions) => _pageHeight(index + 1)
                         : null,
@@ -583,7 +1312,9 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                         height: _pageHeight(index + 1),
                         child: SingleChildScrollView(
                           scrollDirection: Axis.horizontal,
-                          physics: _landscapeZoom > 1.001
+                          physics: !_landscapePinching &&
+                                  !_confirmingRead &&
+                                  _landscapeZoom > 1.001
                               ? const ClampingScrollPhysics()
                               : const NeverScrollableScrollPhysics(),
                           child: SizedBox(
@@ -594,7 +1325,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                         ),
                       ),
                     ),
-                  );
+                  ));
                 }
                 return ValueListenableBuilder<bool>(
                   valueListenable: _zoomed,
@@ -603,10 +1334,14 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                     allowImplicitScrolling: true,
                     reverse: false,
                     itemCount: _pageCount,
-                    physics: zoomed
+                    physics: _confirmingRead || zoomed
                         ? const NeverScrollableScrollPhysics()
                         : const PageScrollPhysics(),
-                    onPageChanged: (index) => _changePage(index + 1),
+                    onPageChanged: (index) {
+                      if (!_restoringOffset && !_confirmingRead) {
+                        _changePage(index + 1);
+                      }
+                    },
                     itemBuilder: (context, index) => _fullEdition
                         ? _portraitPage(index + 1, zoomed)
                         : _KeepReadingPageAlive(
@@ -643,7 +1378,9 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                       style: TextStyle(color: foreground),
                       child: Column(mainAxisSize: MainAxisSize.min, children: [Row(children: [
                     IconButton(
-                      onPressed: widget.onExit,
+                      onPressed: widget.onExit == null
+                          ? null
+                          : _requestExit,
                       icon: const Icon(Icons.arrow_back),
                       tooltip: 'رجوع',
                     ),
@@ -679,11 +1416,14 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                     IconButton(
                       tooltip: 'الفهرس', icon: const Icon(Icons.list_alt),
                       onPressed: () async {
-                        final page = await showTrialIndex(context, catalog: _catalog);
-                        if (page != null && mounted) { _changePage(page); _jumpTo(page); }
+                        final page = await showTrialIndex(context, catalog: _catalog, verseLoader: widget.verseLoader);
+                        if (page != null && mounted) { _changePage(page, discontinuous: true); _jumpTo(page); }
                       },
                     ),
                     PopupMenuButton<String>(
+                      enabled: !_bookmarkBusy &&
+                          !_confirmingRead &&
+                          _preferences != null,
                       tooltip: 'العلامة المرجعية',
                       icon: Icon(_bookmark == null ? Icons.bookmark_border : Icons.bookmark,
                           color: _bookmark == null ? foreground : AppColors.goldAccent),
@@ -693,7 +1433,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                         } else if (action == 'verse') {
                           _chooseBookmarkVerse();
                         } else if (action == 'open' && _bookmark != null) {
-                          _changePage(_bookmark!);
+                          _changePage(_bookmark!, discontinuous: true);
                           _jumpTo(_bookmark!);
                         } else if (action == 'delete') {
                           _deleteBookmark();
@@ -716,18 +1456,12 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                         final selected = await showMushafAppearancePicker(context, _appearance);
                         if (selected == null || !mounted) return;
                         setState(() { _appearanceChanged = true; _appearance = selected; });
+                        _prefetchReadingPage(_page);
                         await MushafAppearancePreferences().write(selected);
                       },
                       icon: const Icon(Icons.palette_outlined),
                     ),
                   ]),
-                    if (widget.onConfirmRead != null)
-                      TextButton.icon(
-                        style: TextButton.styleFrom(foregroundColor: foreground),
-                        onPressed: _confirmingRead ? null : _confirmRead,
-                        icon: const Icon(Icons.check_circle_outline),
-                        label: Text('أتممت قراءة صفحة $_page'),
-                      ),
                     ValueListenableBuilder<double>(
                       valueListenable: _zoomScale,
                       builder: (context, scale, _) => LayoutBuilder(
@@ -760,7 +1494,8 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
           ],
         ),
       ),
-    ));
+      ),
+    )));
   }
 }
 

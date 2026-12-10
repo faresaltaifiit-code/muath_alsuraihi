@@ -1,0 +1,103 @@
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:muath_alsuraihi/features/mushaf/data/mushaf_full_catalog.dart';
+import 'package:muath_alsuraihi/features/mushaf/data/mushaf_verse_search.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late MushafVerseSearchIndex index;
+
+  setUpAll(() async {
+    index = await MushafVerseSearchIndex.load(
+      fullMushafCatalog,
+    );
+  });
+
+  test('verified index maps all 6236 verses to 604 pages', () {
+    expect(index.verses.length, 6236);
+    expect(index.verses.map((v) => v.surah).toSet().length, 114);
+    expect(index.verses.map((v) => v.page).toSet().length, 604);
+
+    final kursi = index.verses.singleWhere(
+      (v) => v.surah == 2 && v.verse == 255,
+    );
+
+    expect(kursi.page, 42);
+    expect(index.verses.first.page, 1);
+    expect(index.verses.last.page, 604);
+  });
+
+  test('search finds Arabic phrases without diacritics', () {
+    final results = index.search('الحي القيوم');
+
+    expect(
+      results.any((v) => v.surah == 2 && v.verse == 255),
+      isTrue,
+    );
+
+    expect(
+      results.any((v) => v.surah == 3 && v.verse == 2),
+      isTrue,
+    );
+  });
+
+  test('diacritics and whitespace do not prevent matching', () {
+    final plain = index.search('الحمد لله');
+
+    final marked = index.search('  الْحَمْدُ   لِلَّهِ  ');
+
+    expect(
+      marked.map((v) => (v.surah, v.verse)),
+      orderedEquals(
+        plain.map((v) => (v.surah, v.verse)),
+      ),
+    );
+
+    expect(index.search('   '), isEmpty);
+  });
+
+  test('opening basmala is not incorrectly indexed', () {
+    final results = index.search(
+      'بسم الله الرحمن الرحيم',
+    );
+
+    expect(
+      results.map((v) => (v.surah, v.verse)),
+      orderedEquals([(1, 1), (27, 30)]),
+    );
+  });
+
+  test('modified Quran file is rejected', () async {
+    final clean = await rootBundle.load(
+      MushafVerseSearchIndex.cleanAsset,
+    );
+
+    final uthmani = await rootBundle.load(
+      MushafVerseSearchIndex.uthmaniAsset,
+    );
+
+    final modified = Uint8List.fromList(
+      clean.buffer.asUint8List(
+        clean.offsetInBytes,
+        clean.lengthInBytes,
+      ),
+    );
+
+    modified[0] = modified[0] ^ 1;
+
+    expect(
+      () => MushafVerseSearchIndex.fromBytes(
+        catalog: fullMushafCatalog,
+        clean: modified,
+        uthmani: uthmani.buffer.asUint8List(
+          uthmani.offsetInBytes,
+          uthmani.lengthInBytes,
+        ),
+      ),
+      throwsFormatException,
+    );
+  });
+}

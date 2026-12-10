@@ -132,4 +132,455 @@ void main() {
     plan.dispose();
     restored.dispose();
   });
+
+  test('records multiple sessions without counting pages twice', () async {
+    final plan = await KhatmaStore.load();
+    await plan.start(30);
+
+    expect(await plan.markPagesRead(
+      List.generate(9, (i) => i + 1),
+    ), 9);
+
+    expect(plan.pagesRead, 9);
+    expect(plan.todayRead, 9);
+    expect(plan.nextPage, 10);
+
+    expect(await plan.markPagesRead(
+      List.generate(8, (i) => i + 8),
+    ), 6);
+
+    expect(plan.pagesRead, 15);
+    expect(plan.todayRead, 15);
+    expect(plan.nextPage, 16);
+
+    expect(await plan.markPagesRead([9, 9, 15]), 0);
+
+    final restored = await KhatmaStore.load();
+    expect(restored.pagesRead, 15);
+    expect(restored.nextPage, 16);
+    expect(restored.todayRead, 15);
+
+    plan.dispose();
+    restored.dispose();
+  });
+
+  test('preserves skipped pages and resumes at first unread page', () async {
+    final plan = await KhatmaStore.load();
+    await plan.start(30);
+
+    expect(await plan.markPagesRead([1, 2, 3, 9]), 4);
+
+    expect(plan.nextPage, 4);
+    expect(plan.isPageRead(9), isTrue);
+    expect(plan.isPageRead(4), isFalse);
+    expect(plan.isPageRead(8), isFalse);
+
+    expect(await plan.markPagesRead([4, 5, 6, 7, 8, 9]), 5);
+
+    expect(plan.pagesRead, 9);
+    expect(plan.nextPage, 10);
+
+    plan.dispose();
+  });
+
+  test('rejects invalid batch without partial progress', () async {
+    final plan = await KhatmaStore.load();
+    await plan.start(30);
+
+    expect(await plan.markPagesRead([1, 0, 2]), 0);
+    expect(await plan.markPagesRead([1, 605]), 0);
+    expect(await plan.markPagesRead([]), 0);
+    expect(plan.pagesRead, 0);
+    expect(plan.nextPage, 1);
+
+    plan.dispose();
+  });
+
+  test('extra reading is credited without overflowing daily target', () async {
+    final plan = await KhatmaStore.load();
+    await plan.start(30);
+
+    expect(plan.todayTarget, 21);
+
+    expect(await plan.markPagesRead(
+      List.generate(25, (i) => i + 1),
+    ), 25);
+
+    expect(plan.pagesRead, 25);
+    expect(plan.todayTarget, 21);
+    expect(plan.todayRead, 21);
+    expect(plan.nextPage, 26);
+
+    plan.dispose();
+  });
+
+  test('new day reallocates unread pages after partial sessions', () async {
+    var now = DateTime(2026, 12, 1, 20);
+    final plan = await KhatmaStore.load(now: () => now);
+
+    await plan.start(30);
+    await plan.markPagesRead(List.generate(9, (i) => i + 1));
+
+    now = DateTime(2026, 12, 2, 5);
+
+    expect(plan.todayStart, 10);
+    expect(plan.todayRead, 0);
+
+    expect(await plan.markPagesRead([10, 11, 12]), 3);
+
+    expect(plan.pagesRead, 12);
+    expect(plan.todayRead, 3);
+    expect(plan.nextPage, 13);
+
+    final restored = await KhatmaStore.load(now: () => now);
+    expect(restored.pagesRead, 12);
+    expect(restored.todayRead, 3);
+    expect(restored.nextPage, 13);
+
+    plan.dispose();
+    restored.dispose();
+  });
+
+  test('batch completion creates exactly one history entry', () async {
+    final plan = await KhatmaStore.load();
+
+    await plan.start(30);
+
+    expect(await plan.markPagesRead(
+      List.generate(604, (i) => i + 1),
+    ), 604);
+
+    expect(plan.pagesRead, 604);
+    expect(plan.isActive, isFalse);
+    expect(plan.progress, 1.0);
+    expect(plan.history.length, 1);
+
+    expect(await plan.markPagesRead([603, 604]), 0);
+    expect(plan.history.length, 1);
+
+    final restored = await KhatmaStore.load();
+    expect(restored.history.length, 1);
+    expect(restored.pagesRead, 604);
+
+    await restored.start(30);
+    expect(restored.pagesRead, 0);
+    expect(restored.history.length, 1);
+
+    plan.dispose();
+    restored.dispose();
+  });
+
+  test('unconfirmed session survives reload without counting reading', () async {
+    final plan = await KhatmaStore.load();
+
+    await plan.start(30);
+    await plan.markPagesRead([1, 2, 3, 4, 5]);
+
+    await plan.saveReadingSession(
+      const KhatmaReadingSession(
+        firstPage: 6,
+        currentPage: 9,
+      ),
+    );
+
+    expect(plan.pagesRead, 5);
+    expect(plan.todayRead, 5);
+    expect(plan.nextPage, 6);
+
+    plan.dispose();
+
+    final prefs = await SharedPreferences.getInstance();
+
+    await prefs.setInt('qcf4_last_page', 200);
+    await prefs.setString(
+      'mushaf_reading_position',
+      jsonEncode({'page': 200}),
+    );
+
+    final restored = await KhatmaStore.load();
+
+    expect(restored.readingSession?.firstPage, 6);
+    expect(restored.readingSession?.currentPage, 9);
+    expect(restored.pagesRead, 5);
+    expect(restored.nextPage, 6);
+
+    restored.dispose();
+  });
+
+  test('confirmation saves progress and clears session together', () async {
+    final plan = await KhatmaStore.load();
+
+    await plan.start(30);
+    await plan.markPagesRead([1, 2, 3, 4, 5]);
+
+    await plan.saveReadingSession(
+      const KhatmaReadingSession(
+        firstPage: 6,
+        currentPage: 9,
+      ),
+    );
+
+    expect(
+      await plan.markPagesRead(
+        [6, 7, 8, 9],
+        finishSession: true,
+      ),
+      4,
+    );
+
+    expect(plan.readingSession, isNull);
+    expect(plan.pagesRead, 9);
+    expect(plan.nextPage, 10);
+
+    final restored = await KhatmaStore.load();
+
+    expect(restored.readingSession, isNull);
+    expect(restored.pagesRead, 9);
+    expect(restored.nextPage, 10);
+
+    expect(
+      await restored.markPagesRead(
+        [6, 7, 8, 9],
+        finishSession: true,
+      ),
+      0,
+    );
+
+    plan.dispose();
+    restored.dispose();
+  });
+
+  test('session rejects invalid bounds and resets with new plan', () async {
+    final plan = await KhatmaStore.load();
+
+    await plan.start(30);
+
+    await expectLater(
+      plan.saveReadingSession(
+        const KhatmaReadingSession(
+          firstPage: 9,
+          currentPage: 6,
+        ),
+      ),
+      throwsArgumentError,
+    );
+
+    await expectLater(
+      plan.saveReadingSession(
+        const KhatmaReadingSession(
+          firstPage: 604,
+          currentPage: 605,
+        ),
+      ),
+      throwsArgumentError,
+    );
+
+    await plan.saveReadingSession(
+      const KhatmaReadingSession(
+        firstPage: 1,
+        currentPage: 9,
+      ),
+    );
+
+    await plan.editPlan(15, reminder: null);
+
+    expect(plan.readingSession?.currentPage, 9);
+    expect(plan.pagesRead, 0);
+
+    await plan.start(7);
+
+    expect(plan.readingSession, isNull);
+    expect(plan.pagesRead, 0);
+
+    final restored = await KhatmaStore.load();
+
+    expect(restored.readingSession, isNull);
+    expect(restored.pagesRead, 0);
+    expect(restored.duration, 7);
+
+    plan.dispose();
+    restored.dispose();
+  });
+
+  test('failed session write restores previous reading position', () async {
+    final plan = await KhatmaStore.load();
+
+    await plan.start(30);
+
+    await plan.saveReadingSession(
+      const KhatmaReadingSession(
+        firstPage: 1,
+        currentPage: 3,
+      ),
+    );
+
+    plan.dispose();
+
+    final failing = await KhatmaStore.load(
+      writePlan: (_) async => false,
+    );
+
+    await expectLater(
+      failing.saveReadingSession(
+        const KhatmaReadingSession(
+          firstPage: 1,
+          currentPage: 9,
+        ),
+      ),
+      throwsStateError,
+    );
+
+    expect(failing.readingSession?.currentPage, 3);
+    expect(failing.pagesRead, 0);
+
+    final restored = await KhatmaStore.load();
+
+    expect(restored.readingSession?.currentPage, 3);
+    expect(restored.pagesRead, 0);
+
+    failing.dispose();
+    restored.dispose();
+  });
+
+  test('failed confirmation preserves progress and pending session', () async {
+    final plan = await KhatmaStore.load();
+
+    await plan.start(30);
+    await plan.markPagesRead([1, 2, 3, 4, 5]);
+
+    await plan.saveReadingSession(
+      const KhatmaReadingSession(
+        firstPage: 6,
+        currentPage: 9,
+      ),
+    );
+
+    plan.dispose();
+
+    final failing = await KhatmaStore.load(
+      writePlan: (_) async => false,
+    );
+
+    await expectLater(
+      failing.markPagesRead(
+        [6, 7, 8, 9],
+        finishSession: true,
+      ),
+      throwsStateError,
+    );
+
+    expect(failing.pagesRead, 5);
+    expect(failing.todayRead, 5);
+    expect(failing.nextPage, 6);
+    expect(failing.readingSession?.currentPage, 9);
+
+    final restored = await KhatmaStore.load();
+
+    expect(restored.pagesRead, 5);
+    expect(restored.readingSession?.firstPage, 6);
+    expect(restored.readingSession?.currentPage, 9);
+
+    failing.dispose();
+    restored.dispose();
+  });
+
+  test('partial confirmation retains the current page', () async {
+    final plan = await KhatmaStore.load();
+
+    await plan.start(30);
+    await plan.markPagesRead([1, 2, 3, 4, 5]);
+
+    await plan.saveReadingSession(
+      const KhatmaReadingSession(
+        firstPage: 6,
+        currentPage: 9,
+      ),
+    );
+
+    expect(
+      await plan.markPagesRead(
+        [6, 7, 8],
+        finishSession: true,
+        remainingSession: const KhatmaReadingSession(
+          firstPage: 9,
+          currentPage: 9,
+        ),
+      ),
+      3,
+    );
+
+    plan.dispose();
+
+    final restored = await KhatmaStore.load();
+
+    expect(restored.pagesRead, 8);
+    expect(restored.todayRead, 8);
+    expect(restored.nextPage, 9);
+    expect(restored.isPageRead(9), isFalse);
+
+    expect(restored.readingSession?.firstPage, 9);
+    expect(restored.readingSession?.currentPage, 9);
+
+    expect(
+      await restored.markPagesRead(
+        [9],
+        finishSession: true,
+      ),
+      1,
+    );
+
+    expect(restored.pagesRead, 9);
+    expect(restored.nextPage, 10);
+    expect(restored.readingSession, isNull);
+
+    restored.dispose();
+  });
+
+  test('failed partial confirmation preserves original session', () async {
+    final plan = await KhatmaStore.load();
+
+    await plan.start(30);
+    await plan.markPagesRead([1, 2, 3, 4, 5]);
+
+    await plan.saveReadingSession(
+      const KhatmaReadingSession(
+        firstPage: 6,
+        currentPage: 9,
+      ),
+    );
+
+    plan.dispose();
+
+    final failing = await KhatmaStore.load(
+      writePlan: (_) async => false,
+    );
+
+    await expectLater(
+      failing.markPagesRead(
+        [6, 7, 8],
+        finishSession: true,
+        remainingSession: const KhatmaReadingSession(
+          firstPage: 9,
+          currentPage: 9,
+        ),
+      ),
+      throwsStateError,
+    );
+
+    expect(failing.pagesRead, 5);
+    expect(failing.nextPage, 6);
+    expect(failing.readingSession?.firstPage, 6);
+    expect(failing.readingSession?.currentPage, 9);
+
+    failing.dispose();
+
+    final restored = await KhatmaStore.load();
+
+    expect(restored.pagesRead, 5);
+    expect(restored.nextPage, 6);
+    expect(restored.readingSession?.firstPage, 6);
+    expect(restored.readingSession?.currentPage, 9);
+
+    restored.dispose();
+  });
 }

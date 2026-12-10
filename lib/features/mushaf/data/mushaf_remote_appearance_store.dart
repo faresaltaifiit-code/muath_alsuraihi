@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'mushaf_remote_store.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -45,6 +46,51 @@ class MushafRemoteAppearanceStore {
 
   final Map<String, Future<File>> _reading = {};
   final Map<String, Future<File>> _saving = {};
+
+  (int, String)? _prefetchTarget;
+  Future<void>? _prefetchWork;
+
+  @visibleForTesting
+  Future<void> get prefetchIdle =>
+      _prefetchWork ?? Future<void>.value();
+
+  void prefetchAfter(int page, String theme) {
+    if (page < 1 || page > 604 || !themes.contains(theme)) {
+      return;
+    }
+
+    _prefetchTarget = (page, theme);
+    _prefetchWork ??= Future<void>.microtask(_prefetch);
+  }
+
+  void stopPrefetch() {
+    _prefetchTarget = null;
+  }
+
+  Future<void> _prefetch() async {
+    try {
+      while (_prefetchTarget != null) {
+        final target = _prefetchTarget!;
+
+        for (var page = target.$1;
+            page <= target.$1 + 2 && page <= 604;
+            page++) {
+          if (_prefetchTarget != target) break;
+
+          try {
+            await pageFile(page, target.$2);
+          } catch (_) {
+            break;
+          }
+        }
+
+        if (_prefetchTarget == target) break;
+      }
+    } finally {
+      _prefetchTarget = null;
+      _prefetchWork = null;
+    }
+  }
 
   static String fileName(int page, String theme) {
     if (page < 1 || page > 604 || !themes.contains(theme)) {

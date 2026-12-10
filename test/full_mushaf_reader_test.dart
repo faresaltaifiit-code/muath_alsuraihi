@@ -57,12 +57,26 @@ void main() {
       child: ProfessionalMushafScreen(
         catalog: fullMushafCatalog,
         pageBuilder: (_, page) => Center(child: Text('mock page $page')),
-        onConfirmRead: (page) async { confirmed.add(page); return 'saved'; },
+        onConfirmRead: (first, last) async {
+          confirmed.addAll([
+            for (var page = first; page <= last; page++) page,
+          ]);
+          return 'saved';
+        },
       ),
     )));
     await tester.pumpAndSettle();
     expect(confirmed, isEmpty);
-    await tester.tap(find.text('أتممت قراءة صفحة 604'));
+    await tester.tap(find.byKey(
+      const ValueKey('khatma_record_progress'),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(confirmed, isEmpty);
+
+    await tester.tap(find.byKey(
+      const ValueKey('khatma_confirm_range'),
+    ));
     await tester.pumpAndSettle();
     expect(confirmed, [604]);
   });

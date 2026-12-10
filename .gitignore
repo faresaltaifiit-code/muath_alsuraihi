@@ -2,3 +2,19 @@ assets/audio_backup_32kbps/
 assets/audio_original/
 auth-login.log
 tools/github_auth.cmd
+
+# Generated Flutter files
+/.dart_tool/
+/.flutter-plugins
+/.flutter-plugins-dependencies
+/build/
+/ios/Flutter/ephemeral/
+/ios/Flutter/Generated.xcconfig
+/ios/Flutter/flutter_export_environment.sh
+/ios/Flutter/.last_build_id
+/ios/Flutter/flutter_assets/
+/ios/Flutter/App.framework/
+/ios/Flutter/Flutter.framework/
+/ios/Flutter/Flutter.podspec
+/ios/Runner/GeneratedPluginRegistrant.h
+/ios/Runner/GeneratedPluginRegistrant.m
