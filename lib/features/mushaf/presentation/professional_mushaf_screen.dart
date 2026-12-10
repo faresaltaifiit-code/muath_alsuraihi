@@ -478,7 +478,6 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     }
     setState(() {
       _page = page;
-      _firstDrawKeys.clear();
       _selectedVerseTarget = null;
     });
     if (MushafRemoteStore.pilotEnabled && widget.pageBuilder == null) {
@@ -1287,11 +1286,10 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       '$page:${resolveMushafAppearance(_appearance, Theme.of(context).brightness).name}:$_fitText:$_orientation';
 
   void _markFirstDraw(String key, int page) {
-    if (!mounted || page != _page || _firstDrawKeys.contains(key)) return;
+    if (!mounted || _firstDrawKeys.contains(key)) return;
     setState(() {
-      _firstDrawKeys
-        ..clear()
-        ..add(key);
+      _firstDrawKeys.add(key);
+      if (_firstDrawKeys.length > 8) _firstDrawKeys.remove(_firstDrawKeys.first);
     });
   }
 
