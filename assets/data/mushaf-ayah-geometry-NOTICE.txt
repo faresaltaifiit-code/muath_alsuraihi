@@ -1,0 +1,7 @@
+Candidate verse geometry (CANDIDATE_ONLY_NOT_APPROVED).
+Derived from quran-ws/quran-svg, commit ad3dfc17a2853635e3ed566ebce9f6d3cad8d478.
+Source: https://github.com/quran-ws/quran-svg
+Geometry data: Creative Commons Attribution 4.0 International (CC BY 4.0).
+https://creativecommons.org/licenses/by/4.0/
+The geometry has been modified and has not passed complete semantic review.
+The original Mushaf page artwork has separate King Fahd Complex usage terms.

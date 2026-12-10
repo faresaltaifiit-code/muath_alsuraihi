@@ -134,7 +134,7 @@ jobs:
           echo "Mushaf source files retained; bundle inclusion disabled."
 
       - name: Build unsigned iOS app
-        run: flutter build ios --release --no-codesign --build-number "$GITHUB_RUN_NUMBER" --dart-define=MUSHAF_REMOTE_PILOT=true --dart-define=MUSHAF_REMOTE_APPEARANCES="$REMOTE_MUSHAF_ONLY" --dart-define=MUSHAF_MARKER_PREVIEW="$EXPERIMENTAL_VERSE_MARKERS" --dart-define=FEEDBACK_ENDPOINT=https://recitation-feedback.fares-altaifi-it.workers.dev
+        run: flutter build ios --release --no-codesign --build-number "$GITHUB_RUN_NUMBER" --dart-define=MUSHAF_REMOTE_PILOT=true --dart-define=MUSHAF_REMOTE_APPEARANCES="$REMOTE_MUSHAF_ONLY" --dart-define=MUSHAF_MARKER_PREVIEW="$EXPERIMENTAL_VERSE_MARKERS" --dart-define=MUSHAF_AYAH_HIGHLIGHT="$EXPERIMENTAL_VERSE_MARKERS" --dart-define=FEEDBACK_ENDPOINT=https://recitation-feedback.fares-altaifi-it.workers.dev
 
       - name: Verify Mushaf in unsigned app bundle
         run: |

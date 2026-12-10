@@ -1,0 +1,63 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:muath_alsuraihi/core/services/prayer_times_service.dart';
+import 'package:muath_alsuraihi/features/prayer_times/presentation/prayer_times_screen.dart';
+import 'package:muath_alsuraihi/providers/prayer_times_provider.dart';
+
+class _PrayerFixture extends PrayerTimesProvider {
+  final DateTime now = DateTime.now();
+  @override bool get isLoaded => true;
+  @override PrayerDay get today => PrayerDay(
+    date: now,
+    times: {
+      for (final entry in PrayerName.values.indexed)
+        entry.$2: DateTime(now.year, now.month, now.day, 5 + entry.$1 * 3, 12),
+    },
+    hijriDate: '١ شعبان',
+  );
+  @override PrayerName? get nextPrayer => PrayerName.maghrib;
+  @override PrayerName? get currentIqamaPrayer => null;
+  @override DateTime? get nextPrayerAt => today.timeFor(PrayerName.maghrib);
+  @override Duration? get timeUntilNextPrayer => const Duration(hours: 1, minutes: 2, seconds: 3);
+}
+
+void main() {
+  for (final brightness in [Brightness.light, Brightness.dark]) {
+    testWidgets('prayer layout keeps time and controls visible in $brightness', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 700);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final fixture = _PrayerFixture();
+      addTearDown(fixture.dispose);
+      await tester.pumpWidget(ChangeNotifierProvider<PrayerTimesProvider>.value(
+        value: fixture,
+        child: MaterialApp(
+          theme: ThemeData(brightness: brightness),
+          home: const Directionality(textDirection: TextDirection.rtl, child: PrayerTimesScreen()),
+        ),
+      ));
+      await tester.pump();
+      expect(find.text('01:02:03'), findsOneWidget);
+      final countdown = tester.widget<Text>(find.text('01:02:03'));
+      expect(countdown.textDirection, TextDirection.ltr);
+      expect(countdown.style!.fontFeatures, contains(const FontFeature.tabularFigures()));
+      expect(find.text('وقت الإقامة محسوب حسب إعدادات مسجدك'), findsOneWidget);
+      expect(find.text('م 2:12'), findsOneWidget);
+      expect(find.text('م 2:22'), findsOneWidget);
+      expect(find.textContaining('AM'), findsNothing);
+      expect(find.textContaining('PM'), findsNothing);
+      await tester.scrollUntilVisible(find.text('الفجر'), 200);
+      expect(tester.getTopLeft(find.text('5:12')).dx,
+          greaterThan(tester.getTopLeft(find.text('الفجر')).dx));
+      final row = find.ancestor(of: find.text('الفجر'), matching: find.byType(ListTile)).first;
+      expect(tester.getTopLeft(find.descendant(of: row, matching: find.text('ص'))).dx,
+          lessThan(tester.getTopLeft(find.text('5:12')).dx));
+      await tester.scrollUntilVisible(find.text('تنبيهات الأذان والإقامة'), 300);
+      expect(find.text('تنبيهات الأذان والإقامة'), findsWidgets);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+}

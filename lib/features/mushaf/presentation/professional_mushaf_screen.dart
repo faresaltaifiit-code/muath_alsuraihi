@@ -1,4 +1,6 @@
 import '../data/mushaf_marker_geometry.dart';
+import '../data/mushaf_ayah_geometry.dart';
+import 'mushaf_ayah_overlay.dart';
 import 'mushaf_marker_preview.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -1277,6 +1279,8 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
 
   static const _markerPreviewEnabled =
       bool.fromEnvironment('MUSHAF_MARKER_PREVIEW');
+  static const _ayahHighlightEnabled =
+      bool.fromEnvironment('MUSHAF_AYAH_HIGHLIGHT');
   final Set<String> _firstDrawKeys = {};
 
   String _drawKey(BuildContext context, int page) =>
@@ -1293,12 +1297,14 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
 
   late final Future<MushafMarkerGeometry> _markerGeometry =
       MushafMarkerGeometry.load();
+  late final Future<MushafAyahGeometry> _ayahGeometry = MushafAyahGeometry.load();
 
-  Future<void> _selectMarker(int page, MushafMarker marker) async {
+  Future<void> _selectAyah(int page, int surah, int verse) async {
     final target = MushafIndexTarget(
-      page, surah: marker.surah, verse: marker.verse,
+      page, surah: surah, verse: verse,
     );
     if (page != _page || !_validVerseTarget(target) || _bookmarkBusy) return;
+    final name = _entry(page).ranges.firstWhere((range) => range.surah == surah).name;
     setState(() => _selectedVerseTarget = target);
     _scheduleSave();
     final save = await showModalBottomSheet<bool>(
@@ -1307,20 +1313,21 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       builder: (context) => SafeArea(
         child: ListTile(
           leading: const Icon(Icons.bookmark_add_outlined),
-          title: Text('حفظ موضع القراءة · الآية ${marker.verse}'),
+          title: Text('سورة $name · الآية $verse'),
+          subtitle: const Text('حفظ موضع القراءة'),
           onTap: () => Navigator.pop(context, true),
         ),
       ),
     );
     if (save == true && mounted && _page == page) {
-      await _saveBookmark(marker.verse, marker.surah);
+      await _saveBookmark(verse, surah);
     }
   }
 
   Widget _pageContent(BuildContext context, int page) {
     final content = _rawPageContent(context, page);
 
-    if (!_markerPreviewEnabled ||
+    if ((!_markerPreviewEnabled && !_ayahHighlightEnabled) ||
         widget.pageBuilder != null ||
         !_fullEdition) {
       return content;
@@ -1333,6 +1340,23 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         page == _page &&
         _validVerseTarget(target);
 
+    if (_ayahHighlightEnabled) {
+      final appearance = resolveMushafAppearance(_appearance, Theme.of(context).brightness);
+      return MushafAyahOverlay(
+        page: page,
+        markers: _markerGeometry,
+        geometry: _ayahGeometry,
+        // Internal experiment: tile readiness and polygon accuracy require iOS validation.
+        ready: _ayahHighlightEnabled,
+        readingBounds: _fitBounds(page),
+        surah: selected ? target.surah : null,
+        ayah: selected ? target.verse : null,
+        onSelect: (surah, ayah) => _selectAyah(page, surah, ayah),
+        dark: appearance == MushafAppearance.emerald || appearance == MushafAppearance.black,
+        child: content,
+      );
+    }
+
     return MushafMarkerPreview(
       page: page,
       geometry: _markerGeometry,
@@ -1340,7 +1364,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       verse: selected ? target.verse : null,
       readingBounds: _fitBounds(page),
       rendererReady: _firstDrawKeys.contains(_drawKey(context, page)),
-      onMarkerTap: (marker) => _selectMarker(page, marker),
+      onMarkerTap: (marker) => _selectAyah(page, marker.surah, marker.verse),
       child: content,
     );
   }
@@ -1359,7 +1383,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
             transformation: _orientation == Orientation.landscape ? null : _transform(page),
             readingBounds: _fitBounds(page),
             appearance: resolveMushafAppearance(_appearance, Theme.of(context).brightness).name,
-             onFirstDraw: _markerPreviewEnabled ? onFirstDraw : null,
+             onFirstDraw: (_markerPreviewEnabled || _ayahHighlightEnabled) ? onFirstDraw : null,
           )
         : MushafVectorView(
         key: ValueKey('vector-page-$page'),
@@ -1367,7 +1391,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         transformation: _orientation == Orientation.landscape ? null : _transform(page),
         readingBounds: _fitBounds(page),
         appearance: resolveMushafAppearance(_appearance, Theme.of(context).brightness).name,
-        onFirstDraw: _markerPreviewEnabled ? onFirstDraw : null,
+        onFirstDraw: (_markerPreviewEnabled || _ayahHighlightEnabled) ? onFirstDraw : null,
       ));
   }
 
