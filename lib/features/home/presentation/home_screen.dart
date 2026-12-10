@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../mushaf/data/mushaf_reading_position.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_strings.dart';
@@ -65,7 +66,7 @@ class HomeScreen extends StatelessWidget {
                 child: FutureBuilder<SharedPreferences>(
                   future: SharedPreferences.getInstance(),
                   builder: (context, prefsSnapshot) {
-                    final page = prefsSnapshot.data?.getInt('qcf4_last_page');
+                    final page = lastMushafReadingPage(prefsSnapshot.data);
                     final entry = page == null
                         ? null
                         : fullMushafCatalog.page(page);
@@ -152,7 +153,7 @@ class HomeScreen extends StatelessWidget {
                               : 'أكمل القراءة',
                           subtitle: entry == null
                               ? 'مصحف المدينة النبوية'
-                              : 'سورة ${entry.ranges.first.name} · صفحة $page',
+                              : '${entry.ranges.map((range) => range.name).toSet().join('، ')} · صفحة $page',
                           footer: page == null
                               ? '604 صفحات'
                               : 'صفحة $page من 604',

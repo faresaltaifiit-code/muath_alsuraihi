@@ -1,15 +1,35 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../data/mushaf_trial_index.dart';
 import '../data/mushaf_catalog.dart';
 import '../data/mushaf_verse_search.dart';
 
+class MushafIndexTarget {
+  const MushafIndexTarget(this.page, {this.surah, this.verse});
+
+  final int page;
+  final int? surah;
+  final int? verse;
+}
+
 Future<int?> showTrialIndex(
   BuildContext context, {
   MushafCatalog? catalog,
   Future<MushafVerseSearchIndex> Function(MushafCatalog)? verseLoader,
+}) async =>
+    (await showMushafIndex(
+      context,
+      catalog: catalog,
+      verseLoader: verseLoader,
+    ))?.page;
+
+Future<MushafIndexTarget?> showMushafIndex(
+  BuildContext context, {
+  MushafCatalog? catalog,
+  Future<MushafVerseSearchIndex> Function(MushafCatalog)? verseLoader,
 }) =>
-    showModalBottomSheet<int>(
+    showModalBottomSheet<MushafIndexTarget>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
@@ -35,6 +55,32 @@ class _TrialIndex extends StatefulWidget {
 
 class _TrialIndexState extends State<_TrialIndex> {
   String query = '';
+  bool _selectingResult = false;
+
+  Future<void> _selectResult(MushafIndexTarget target) async {
+    if (_selectingResult || !mounted) return;
+    _selectingResult = true;
+
+    FocusScope.of(context).unfocus();
+
+    try {
+      await SystemChannels.textInput
+          .invokeMethod<void>('TextInput.hide');
+    } on PlatformException {
+      // Focus has already been released.
+    } on MissingPluginException {
+      // Focus has already been released.
+    }
+
+    if (!mounted) return;
+
+    if (ModalRoute.of(context)?.isCurrent != true) {
+      _selectingResult = false;
+      return;
+    }
+
+    Navigator.of(context).pop(target);
+  }
 
   MushafVerseSearchIndex? _verseIndex;
 
@@ -110,10 +156,9 @@ class _TrialIndexState extends State<_TrialIndex> {
         );
       }
 
-      juzs.putIfAbsent(
-        page.juz,
-        () => ('الجزء ${page.juz}', page.page),
-      );
+    }
+    for (final entry in widget.catalog.juzStartPages.entries) {
+      juzs[entry.key] = ('الجزء ${entry.key}', entry.value);
     }
 
     bool matches(String value) =>
@@ -123,7 +168,7 @@ class _TrialIndexState extends State<_TrialIndex> {
       r'^(\d{1,3})\s*[:：]\s*(\d{1,3})$',
     ).firstMatch(q);
 
-    final results = <(String, String, int)>[];
+    final results = <(String, String, MushafIndexTarget)>[];
 
     if (reference != null) {
       final surah = int.parse(reference.group(1)!);
@@ -137,7 +182,11 @@ class _TrialIndexState extends State<_TrialIndex> {
             results.add((
               'سورة ${range.name} · الآية $verse',
               'صفحة ${page.page}',
-              page.page,
+              MushafIndexTarget(
+                page.page,
+                surah: surah,
+                verse: verse,
+              ),
             ));
           }
         }
@@ -151,7 +200,7 @@ class _TrialIndexState extends State<_TrialIndex> {
           results.add((
             entry.$1,
             'صفحة ${entry.$2}',
-            entry.$2,
+            MushafIndexTarget(entry.$2),
           ));
         }
       }
@@ -165,7 +214,7 @@ class _TrialIndexState extends State<_TrialIndex> {
           results.add((
             'صفحة ${page.page}',
             'سورة ${page.ranges.first.name}',
-            page.page,
+            MushafIndexTarget(page.page),
           ));
         }
       }
@@ -235,10 +284,7 @@ class _TrialIndexState extends State<_TrialIndex> {
                           return ListTile(
                             title: Text(result.$1),
                             subtitle: Text(result.$2),
-                            onTap: () => Navigator.pop(
-                              context,
-                              result.$3,
-                            ),
+                            onTap: () => _selectResult(result.$3),
                           );
                         }
 
@@ -268,9 +314,12 @@ class _TrialIndexState extends State<_TrialIndex> {
                               'سورة ${verse.surahName} · الآية ${verse.verse} · صفحة ${verse.page}',
                               textDirection: TextDirection.rtl,
                             ),
-                            onTap: () => Navigator.pop(
-                              context,
-                              verse.page,
+                            onTap: () => _selectResult(
+                              MushafIndexTarget(
+                                verse.page,
+                                surah: verse.surah,
+                                verse: verse.verse,
+                              ),
                             ),
                           );
                         }

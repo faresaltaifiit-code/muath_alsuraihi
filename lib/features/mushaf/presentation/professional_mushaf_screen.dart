@@ -1,3 +1,5 @@
+import '../data/mushaf_marker_geometry.dart';
+import 'mushaf_marker_preview.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'mushaf_remote_page.dart';
@@ -35,7 +37,10 @@ class ProfessionalMushafScreen extends StatefulWidget {
     this.initialKhatmaRangeStart,
     this.initialKhatmaPage,
     this.verseLoader,
+    this.initialIndexTarget,
   });
+
+  final MushafIndexTarget? initialIndexTarget;
 
   final MushafCatalog? catalog;
   final Future<String> Function(int first, int last)? onConfirmRead;
@@ -92,6 +97,57 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   bool get _fullEdition => _pageCount > 4;
   MushafPageEntry _entry(int page) => _catalog.page(page)!;
   int _page = 1;
+  MushafIndexTarget? _selectedVerseTarget;
+
+  bool _validVerseTarget(MushafIndexTarget? target) {
+    if (target == null ||
+        target.surah == null ||
+        target.verse == null) {
+      return false;
+    }
+
+    final entry = _catalog.page(target.page);
+    if (entry == null) return false;
+
+    return entry.ranges.any(
+      (range) => range.surah == target.surah &&
+          target.verse! >= range.firstVerse &&
+          target.verse! <= range.lastVerse,
+    );
+  }
+
+  String get _readingHeading {
+    final target = _selectedVerseTarget;
+    final entry = _entry(_page);
+
+    if (target != null &&
+        target.page == _page &&
+        _validVerseTarget(target)) {
+      final range = entry.ranges.firstWhere(
+        (item) => item.surah == target.surah,
+      );
+
+      return '${range.name} · صفحة $_page · الآية ${target.verse}';
+    }
+
+    return '${entry.ranges.first.name} · صفحة $_page';
+  }
+
+  void _openIndexTarget(MushafIndexTarget target) {
+    if (_confirmingRead || _catalog.page(target.page) == null) return;
+
+    _changePage(target.page, discontinuous: true);
+    _jumpTo(target.page);
+
+    if (!mounted) return;
+
+    setState(() {
+      _selectedVerseTarget =
+          target.page == _page && _validVerseTarget(target)
+              ? target
+              : null;
+    });
+  }
   int? _bookmark;
   int? _bookmarkVerse;
   int? _bookmarkSurah;
@@ -304,7 +360,17 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     }
     if (!mounted) return;
     setState(() {
-      if (_pageRevision == revision) _page = saved;
+      if (_pageRevision == revision) {
+        _page = saved;
+        final target = widget.initialIndexTarget;
+
+        if (!_isKhatmaReader &&
+            target != null &&
+            target.page == _page &&
+            _validVerseTarget(target)) {
+          _selectedVerseTarget = target;
+        }
+      }
       if (widget.onConfirmRead != null) {
         final restoredStart = widget.initialKhatmaRangeStart;
 
@@ -401,7 +467,10 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       _transform(_page).value = Matrix4.identity();
       _transform(page).value = Matrix4.identity();
     }
-    setState(() => _page = page);
+    setState(() {
+      _page = page;
+      _selectedVerseTarget = null;
+    });
     if (MushafRemoteStore.pilotEnabled && widget.pageBuilder == null) {
       _prefetchReadingPage(page);
     }
@@ -1186,7 +1255,40 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     }
   }
 
-  Widget _pageContent(BuildContext context, int page) =>
+  static const _markerPreviewEnabled =
+      bool.fromEnvironment('MUSHAF_MARKER_PREVIEW');
+
+  late final Future<MushafMarkerGeometry> _markerGeometry =
+      MushafMarkerGeometry.load();
+
+  Widget _pageContent(BuildContext context, int page) {
+    final content = _rawPageContent(context, page);
+
+    if (!_markerPreviewEnabled ||
+        widget.pageBuilder != null ||
+        !_fullEdition) {
+      return content;
+    }
+
+    final target = _selectedVerseTarget;
+
+    final selected = target != null &&
+        target.page == page &&
+        page == _page &&
+        _validVerseTarget(target);
+
+    return MushafMarkerPreview(
+      page: page,
+      geometry: _markerGeometry,
+      surah: selected ? target.surah : null,
+      verse: selected ? target.verse : null,
+      readingBounds: _fitBounds(page),
+      child: content,
+    );
+  }
+
+  Widget _rawPageContent(BuildContext context, int page) =>
+
       widget.pageBuilder?.call(context, page) ??
       (MushafRemoteStore.pilotEnabled
         ? MushafRemotePage(
@@ -1357,7 +1459,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(_fullEdition ? 'الجزء ${_entry(_page).juz}' : 'الجزء ١', style: TextStyle(color: foreground, fontSize: 12)),
-                      Text('${_entry(_page).ranges.first.name} · صفحة $_page',
+                      Text(_readingHeading,
                           style: TextStyle(color: foreground, fontSize: 12)),
                     ],
                   ))),
@@ -1385,7 +1487,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                       tooltip: 'رجوع',
                     ),
                     Expanded(
-                      child: Text('${_entry(_page).ranges.first.name} · صفحة $_page',
+                      child: Text(_readingHeading,
                           textAlign: TextAlign.center),
                     ),
                     IconButton(
@@ -1416,8 +1518,15 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                     IconButton(
                       tooltip: 'الفهرس', icon: const Icon(Icons.list_alt),
                       onPressed: () async {
-                        final page = await showTrialIndex(context, catalog: _catalog, verseLoader: widget.verseLoader);
-                        if (page != null && mounted) { _changePage(page, discontinuous: true); _jumpTo(page); }
+                        final target = await showMushafIndex(
+                          context,
+                          catalog: _catalog,
+                          verseLoader: widget.verseLoader,
+                        );
+
+                        if (target != null && mounted) {
+                          _openIndexTarget(target);
+                        }
                       },
                     ),
                     PopupMenuButton<String>(
@@ -1433,8 +1542,20 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                         } else if (action == 'verse') {
                           _chooseBookmarkVerse();
                         } else if (action == 'open' && _bookmark != null) {
-                          _changePage(_bookmark!, discontinuous: true);
-                          _jumpTo(_bookmark!);
+                          final page = _bookmark!;
+                          final target = MushafIndexTarget(
+                            page,
+                            surah: _bookmarkSurah,
+                            verse: _bookmarkVerse,
+                          );
+
+                          if (_validVerseTarget(target)) {
+                            _openIndexTarget(target);
+                          } else {
+                            _openIndexTarget(
+                              MushafIndexTarget(page),
+                            );
+                          }
                         } else if (action == 'delete') {
                           _deleteBookmark();
                         }

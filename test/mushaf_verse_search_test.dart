@@ -70,6 +70,45 @@ void main() {
     );
   });
 
+  test('whole words appear before partial verse matches', () {
+    final results = index.search('قل');
+    final normalized = normalizeVerseQuery('قل');
+
+    bool whole(MushafVerseResult verse) =>
+        ' ${verse.searchText} '.contains(' $normalized ') ||
+        ' ${verse.uthmaniSearchText} '.contains(' $normalized ');
+
+    expect(results, isNotEmpty);
+    expect(whole(results.first), isTrue);
+    expect(results.any((verse) => !whole(verse)), isTrue);
+
+    var reachedPartial = false;
+
+    for (final verse in results) {
+      if (!whole(verse)) {
+        reachedPartial = true;
+      } else {
+        expect(reachedPartial, isFalse);
+      }
+    }
+
+    expect(
+      results.any((v) => v.surah == 112 && v.verse == 1),
+      isTrue,
+    );
+
+    final originalMatches = index.verses.where(
+      (verse) =>
+          verse.searchText.contains(normalized) ||
+          verse.uthmaniSearchText.contains(normalized),
+    );
+
+    expect(
+      results.map((v) => (v.surah, v.verse)).toSet(),
+      originalMatches.map((v) => (v.surah, v.verse)).toSet(),
+    );
+  });
+
   test('modified Quran file is rejected', () async {
     final clean = await rootBundle.load(
       MushafVerseSearchIndex.cleanAsset,

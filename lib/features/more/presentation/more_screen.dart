@@ -229,7 +229,7 @@ class MoreScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 28),
-          Text('\u062a\u0627\u0628\u0639 \u0627\u0644\u0642\u0627\u0631\u0626',
+          Text('تابع تلاوات القارئ معاذ السريحي',
             style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 10),
           Row(children: [
@@ -338,8 +338,8 @@ class MoreScreen extends StatelessWidget {
   }
 
   static String _formatBytes(int bytes) {
-    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    if (bytes < 1024 * 1024) return '\u2066${(bytes / 1024).toStringAsFixed(1)} KB\u2069';
+    return '\u2066${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB\u2069';
   }
 
   Future<void> _confirmDownloadAll(

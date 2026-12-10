@@ -241,10 +241,22 @@ class MushafVerseSearchIndex {
       return const [];
     }
 
-    return verses.where(
-      (verse) =>
-          verse.searchText.contains(normalized) ||
-          verse.uthmaniSearchText.contains(normalized),
-    ).toList(growable: false);
+    final exact = <MushafVerseResult>[];
+    final partial = <MushafVerseResult>[];
+
+    bool wholeMatch(String text) =>
+        ' $text '.contains(' $normalized ');
+
+    for (final verse in verses) {
+      if (wholeMatch(verse.searchText) ||
+          wholeMatch(verse.uthmaniSearchText)) {
+        exact.add(verse);
+      } else if (verse.searchText.contains(normalized) ||
+          verse.uthmaniSearchText.contains(normalized)) {
+        partial.add(verse);
+      }
+    }
+
+    return List.unmodifiable([...exact, ...partial]);
   }
 }

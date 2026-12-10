@@ -37,7 +37,7 @@ void main() {
     await checkSection('الإعدادات');
     await checkSection('التنزيلات');
     await checkSection('تنزيلات التلاوات');
-    await checkSection('تابع القارئ');
+    await checkSection('تابع تلاوات القارئ معاذ السريحي');
 
     expect(find.text('YouTube'), findsOneWidget);
     expect(find.text('TikTok'), findsOneWidget);

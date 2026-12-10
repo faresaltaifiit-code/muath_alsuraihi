@@ -29,17 +29,23 @@ void main() {
             body: Builder(
               builder: (context) => TextButton(
                 onPressed: () async {
-                  final page = await showTrialIndex(
+                  final target = await showMushafIndex(
                     context,
                     catalog: fullMushafCatalog,
                     verseLoader: (_) => loader(),
                   );
 
-                  if (page != null && context.mounted) {
+                  if (target != null && context.mounted) {
                     ScaffoldMessenger.of(context)
                         .showSnackBar(
                       SnackBar(
-                        content: Text('page $page'),
+                        content: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text('page ${target.page}'),
+                            Text('verse ${target.surah}:${target.verse}'),
+                          ],
+                        ),
                       ),
                     );
                   }
@@ -122,7 +128,10 @@ void main() {
         await tester.tap(result);
         await tester.pumpAndSettle();
 
+        expect(tester.testTextInput.isVisible, isFalse);
+        expect(find.byType(TextField), findsNothing);
         expect(find.text('page 42'), findsOneWidget);
+        expect(find.text('verse 2:255'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );
@@ -157,6 +166,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('page 42'), findsOneWidget);
+      expect(find.text('verse 2:255'), findsOneWidget);
     },
   );
 

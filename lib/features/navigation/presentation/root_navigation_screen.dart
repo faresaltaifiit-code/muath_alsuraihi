@@ -8,6 +8,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../home/presentation/home_screen.dart';
 import '../../mushaf/presentation/professional_mushaf_screen.dart';
 import '../../mushaf/presentation/mushaf_hub_screen.dart';
+import '../../mushaf/presentation/mushaf_trial_index_sheet.dart';
 import '../../mushaf/data/mushaf_full_catalog.dart';
 import '../../khatma/presentation/khatma_screen.dart';
 import '../../khatma/data/khatma_store.dart';
@@ -41,8 +42,13 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
   bool _readerOpen = false;
   bool _openingReader = false;
   int _readerReturnIndex = 0;
+  MushafIndexTarget? _readerTarget;
 
-  Future<void> _openReading({int? page}) async {
+  Future<void> _openReading({
+    int? page,
+    MushafIndexTarget? target,
+  }) async {
+    page ??= target?.page;
     if (_openingReader || _readerOpen) return;
     _openingReader = true;
     try {
@@ -55,6 +61,7 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
       if (!mounted) return;
       setState(() {
         _readerReturnIndex = _index;
+        _readerTarget = target;
         _index = 2;
         _readerOpen = true;
       });
@@ -64,6 +71,7 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
   void _closeReader() => setState(() {
     _index = _readerReturnIndex;
     _readerOpen = false;
+    _readerTarget = null;
   });
 
   void _openSurahs({bool focusSearch = false}) {
@@ -299,11 +307,13 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
                     pageBuilder: widget.readerPageBuilder,
                     onExit: _closeReader,
                     onListen: _listenToSurah,
+                    initialIndexTarget: _readerTarget,
                   )
                 else
                   MushafHubScreen(
                     onResume: () => _openReading(),
                     onOpenPage: (page) => _openReading(page: page),
+                    onOpenTarget: (target) => _openReading(target: target),
                     onOpenKhatma: _openKhatma,
                   ),
                 const FavoritesScreen(),

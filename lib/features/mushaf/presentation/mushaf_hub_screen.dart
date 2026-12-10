@@ -9,17 +9,64 @@ import 'mushaf_download_card.dart';
 import '../../../widgets/offline_intro.dart';
 import '../data/mushaf_remote_store.dart';
 import 'mushaf_trial_index_sheet.dart';
+import '../data/mushaf_reading_position.dart';
+
+
+/// Restores a bookmark without guessing an ambiguous verse.
+/// Invalid verse metadata falls back to its saved page.
+MushafIndexTarget? resolveMushafBookmarkTarget({
+  required int? page,
+  required int? surah,
+  required int? verse,
+}) {
+  if (page == null) return null;
+
+  final entry = fullMushafCatalog.page(page);
+  if (entry == null) return null;
+
+  if (verse == null) {
+    return MushafIndexTarget(page);
+  }
+
+  final matches = entry.ranges.where(
+    (range) =>
+        (surah == null || range.surah == surah) &&
+        verse >= range.firstVerse &&
+        verse <= range.lastVerse,
+  ).toList();
+
+  if (matches.length != 1) {
+    return MushafIndexTarget(page);
+  }
+
+  return MushafIndexTarget(
+    page,
+    surah: matches.single.surah,
+    verse: verse,
+  );
+}
 
 class MushafHubScreen extends StatelessWidget {
   const MushafHubScreen({super.key, required this.onResume,
-    required this.onOpenPage, required this.onOpenKhatma});
+    required this.onOpenPage, required this.onOpenKhatma,
+    this.onOpenTarget});
+  final ValueChanged<MushafIndexTarget>? onOpenTarget;
   final VoidCallback onResume;
   final ValueChanged<int> onOpenPage;
   final VoidCallback onOpenKhatma;
 
   Future<void> _index(BuildContext context) async {
-    final page = await showTrialIndex(context, catalog: fullMushafCatalog);
-    if (context.mounted && page != null) onOpenPage(page);
+    final target = await showMushafIndex(
+      context, catalog: fullMushafCatalog,
+    );
+
+    if (!context.mounted || target == null) return;
+
+    if (onOpenTarget != null) {
+      onOpenTarget!(target);
+    } else {
+      onOpenPage(target.page);
+    }
   }
 
   Future<void> _choose(BuildContext context, bool bySurah) async {
@@ -29,8 +76,11 @@ class MushafHubScreen extends StatelessWidget {
         for (final range in page.ranges) {
           items.putIfAbsent(range.surah, () => ('سورة ${range.name}', page.page));
         }
-      } else {
-        items.putIfAbsent(page.juz, () => ('الجزء ${page.juz}', page.page));
+      }
+    }
+    if (!bySurah) {
+      for (final entry in fullMushafCatalog.juzStartPages.entries) {
+        items[entry.key] = ('الجزء ${entry.key}', entry.value);
       }
     }
     final selected = await showModalBottomSheet<int>(context: context,
@@ -68,7 +118,7 @@ class MushafHubScreen extends StatelessWidget {
         const Text('مصحف المدينة النبوية · رواية حفص'),
         const SizedBox(height: 16),
         FutureBuilder<SharedPreferences>(future: SharedPreferences.getInstance(), builder: (context, snapshot) {
-          final page = snapshot.data?.getInt('qcf4_last_page');
+          final page = lastMushafReadingPage(snapshot.data);
           final entry = page == null ? null : fullMushafCatalog.page(page);
           return Container(padding: const EdgeInsets.all(22), decoration: BoxDecoration(
             gradient: const LinearGradient(colors: [AppColors.forestGreen, AppColors.emerald]),
@@ -76,7 +126,7 @@ class MushafHubScreen extends StatelessWidget {
               Row(children: [const Icon(Icons.auto_stories_outlined, color: AppColors.softGold, size: 42),
                 const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(entry == null ? 'ابدأ القراءة' : 'آخر موضع للقراءة', style: const TextStyle(color: AppColors.softGold)),
-                  Text(entry == null ? 'القرآن الكريم' : 'سورة ${entry.ranges.first.name}', style: theme.textTheme.headlineMedium?.copyWith(color: Colors.white)),
+                  Text(entry == null ? 'القرآن الكريم' : entry.ranges.map((range) => range.name).toSet().join('، '), style: theme.textTheme.headlineMedium?.copyWith(color: Colors.white)),
                   if (entry != null) Text('الجزء ${entry.juz} · صفحة $page', style: const TextStyle(color: Colors.white)),
                 ]))]),
               const SizedBox(height: 14),
@@ -133,14 +183,30 @@ class MushafHubScreen extends StatelessWidget {
         const SizedBox(height: 12),
         FutureBuilder<SharedPreferences>(future: SharedPreferences.getInstance(), builder: (context, snapshot) {
           final page = snapshot.data?.getInt('qcf4_bookmark_page');
-          final verse = snapshot.data?.getInt('qcf4_bookmark_verse');
-          final entry = page == null ? null : fullMushafCatalog.page(page);
-          final surah = snapshot.data?.getInt('mushaf_bookmark_surah');
-          final matching = entry?.ranges.where((range) => range.surah == surah);
-          final name = matching != null && matching.isNotEmpty ? matching.first.name : entry?.ranges.first.name;
+          final target = resolveMushafBookmarkTarget(
+            page: page,
+            surah: snapshot.data?.getInt('mushaf_bookmark_surah'),
+            verse: snapshot.data?.getInt('qcf4_bookmark_verse'),
+          );
+          final entry = target == null
+              ? null
+              : fullMushafCatalog.page(target.page);
+          final verse = target?.verse;
+          final matching = entry?.ranges.where(
+            (range) => range.surah == target?.surah,
+          );
+          final name = matching != null && matching.isNotEmpty
+              ? matching.first.name
+              : entry?.ranges.first.name;
           return _HubTile(icon: Icons.bookmark_border, title: 'العلامة المرجعية',
             subtitle: entry == null ? 'احفظ موضعك من داخل المصحف' : 'سورة $name · صفحة $page${verse == null ? '' : ' · الآية $verse'}',
-            onTap: entry == null ? null : () => onOpenPage(entry.page));
+            onTap: target == null ? null : () {
+              if (onOpenTarget != null) {
+                onOpenTarget!(target);
+              } else {
+                onOpenPage(target.page);
+              }
+            });
         }),
         const SizedBox(height: 12),
         _HubTile(icon: Icons.calendar_month_outlined, title: 'ختمتي', subtitle: 'تابع وردك اليومي وخطة الختمة', onTap: onOpenKhatma),

@@ -116,6 +116,12 @@ void main() {
           findsOneWidget,
         );
 
+        expect(
+          find.text('البقرة · صفحة 42 · الآية 255'),
+          findsOneWidget,
+        );
+        expect(tester.testTextInput.isVisible, isFalse);
+
         expect(audioRequests, [1]);
         expect(confirmed, isEmpty);
         expect(pending.last, (42, 42));

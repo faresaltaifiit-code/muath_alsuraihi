@@ -42,6 +42,48 @@ class MushafCatalog {
 
   final List<MushafPageEntry> pages;
 
+
+  /// Resolves juz navigation from opening verse references.
+  /// Metadata: Tanzil Project (CC BY).
+  /// https://tanzil.net/docs/Quran_Metadata
+  Map<int, int> get juzStartPages {
+    final result = <int, int>{};
+
+    // Preserve existing navigation for restricted preview catalogs.
+    if (pages.length != 604) {
+      for (final entry in pages) {
+        result.putIfAbsent(entry.juz, () => entry.page);
+      }
+      return Map.unmodifiable(result);
+    }
+
+    const starts = <(int, int)>[
+      (1,1), (2,142), (2,253), (3,93), (4,24),
+      (4,148), (5,82), (6,111), (7,88), (8,41),
+      (9,93), (11,6), (12,53), (15,1), (17,1),
+      (18,75), (21,1), (23,1), (25,21), (27,56),
+      (29,46), (33,31), (36,28), (39,32), (41,47),
+      (46,1), (51,31), (58,1), (67,1), (78,1),
+    ];
+
+    for (var i = 0; i < starts.length; i++) {
+      final ref = starts[i];
+      final matching = pages.where((page) =>
+        page.ranges.any((range) =>
+          range.surah == ref.$1 &&
+          ref.$2 >= range.firstVerse &&
+          ref.$2 <= range.lastVerse));
+
+      if (matching.length != 1) {
+        throw StateError('Invalid juz start: ${i + 1}');
+      }
+
+      result[i + 1] = matching.single.page;
+    }
+
+    return Map.unmodifiable(result);
+  }
+
   MushafPageEntry? page(int number) {
     for (final entry in pages) {
       if (entry.page == number) return entry;

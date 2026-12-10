@@ -1,6 +1,7 @@
 // Metadata source: Tanzil Project (CC BY).
 // https://tanzil.net/docs/Quran_Metadata
 // Source SHA256: 8867c1d88191472adec9db694b3cd9f135b1a2ef580574d32cf888dcb22c5c7a
+// Page ranges corrected against the Vector edition (36 pages).
 import 'mushaf_catalog.dart';
 
 final fullMushafCatalog = MushafCatalog(const [
@@ -363,16 +364,16 @@ final fullMushafCatalog = MushafCatalog(const [
     MushafVerseRange(surah: 5, name: "المائدة", firstVerse: 65, lastVerse: 70),
   ]),
   MushafPageEntry(page: 120, juz: 6, ranges: [
-    MushafVerseRange(surah: 5, name: "المائدة", firstVerse: 71, lastVerse: 76),
+    MushafVerseRange(surah: 5, name: "المائدة", firstVerse: 71, lastVerse: 77),
   ]),
   MushafPageEntry(page: 121, juz: 6, ranges: [
-    MushafVerseRange(surah: 5, name: "المائدة", firstVerse: 77, lastVerse: 82),
+    MushafVerseRange(surah: 5, name: "المائدة", firstVerse: 78, lastVerse: 83),
   ]),
   MushafPageEntry(page: 122, juz: 7, ranges: [
-    MushafVerseRange(surah: 5, name: "المائدة", firstVerse: 83, lastVerse: 89),
+    MushafVerseRange(surah: 5, name: "المائدة", firstVerse: 84, lastVerse: 90),
   ]),
   MushafPageEntry(page: 123, juz: 7, ranges: [
-    MushafVerseRange(surah: 5, name: "المائدة", firstVerse: 90, lastVerse: 95),
+    MushafVerseRange(surah: 5, name: "المائدة", firstVerse: 91, lastVerse: 95),
   ]),
   MushafPageEntry(page: 124, juz: 7, ranges: [
     MushafVerseRange(surah: 5, name: "المائدة", firstVerse: 96, lastVerse: 103),
@@ -435,10 +436,10 @@ final fullMushafCatalog = MushafCatalog(const [
     MushafVerseRange(surah: 6, name: "الأنعام", firstVerse: 119, lastVerse: 124),
   ]),
   MushafPageEntry(page: 144, juz: 8, ranges: [
-    MushafVerseRange(surah: 6, name: "الأنعام", firstVerse: 125, lastVerse: 131),
+    MushafVerseRange(surah: 6, name: "الأنعام", firstVerse: 125, lastVerse: 130),
   ]),
   MushafPageEntry(page: 145, juz: 8, ranges: [
-    MushafVerseRange(surah: 6, name: "الأنعام", firstVerse: 132, lastVerse: 137),
+    MushafVerseRange(surah: 6, name: "الأنعام", firstVerse: 131, lastVerse: 137),
   ]),
   MushafPageEntry(page: 146, juz: 8, ranges: [
     MushafVerseRange(surah: 6, name: "الأنعام", firstVerse: 138, lastVerse: 142),
@@ -1617,16 +1618,16 @@ final fullMushafCatalog = MushafCatalog(const [
   ]),
   MushafPageEntry(page: 531, juz: 27, ranges: [
     MushafVerseRange(surah: 54, name: "القمر", firstVerse: 50, lastVerse: 55),
-    MushafVerseRange(surah: 55, name: "الرحمن", firstVerse: 1, lastVerse: 16),
+    MushafVerseRange(surah: 55, name: "الرحمن", firstVerse: 1, lastVerse: 18),
   ]),
   MushafPageEntry(page: 532, juz: 27, ranges: [
-    MushafVerseRange(surah: 55, name: "الرحمن", firstVerse: 17, lastVerse: 40),
+    MushafVerseRange(surah: 55, name: "الرحمن", firstVerse: 19, lastVerse: 41),
   ]),
   MushafPageEntry(page: 533, juz: 27, ranges: [
-    MushafVerseRange(surah: 55, name: "الرحمن", firstVerse: 41, lastVerse: 67),
+    MushafVerseRange(surah: 55, name: "الرحمن", firstVerse: 42, lastVerse: 69),
   ]),
   MushafPageEntry(page: 534, juz: 27, ranges: [
-    MushafVerseRange(surah: 55, name: "الرحمن", firstVerse: 68, lastVerse: 78),
+    MushafVerseRange(surah: 55, name: "الرحمن", firstVerse: 70, lastVerse: 78),
     MushafVerseRange(surah: 56, name: "الواقعة", firstVerse: 1, lastVerse: 16),
   ]),
   MushafPageEntry(page: 535, juz: 27, ranges: [
@@ -1722,27 +1723,27 @@ final fullMushafCatalog = MushafCatalog(const [
   ]),
   MushafPageEntry(page: 564, juz: 29, ranges: [
     MushafVerseRange(surah: 67, name: "الملك", firstVerse: 27, lastVerse: 30),
-    MushafVerseRange(surah: 68, name: "القلم", firstVerse: 1, lastVerse: 15),
+    MushafVerseRange(surah: 68, name: "القلم", firstVerse: 1, lastVerse: 16),
   ]),
   MushafPageEntry(page: 565, juz: 29, ranges: [
-    MushafVerseRange(surah: 68, name: "القلم", firstVerse: 16, lastVerse: 42),
+    MushafVerseRange(surah: 68, name: "القلم", firstVerse: 17, lastVerse: 42),
   ]),
   MushafPageEntry(page: 566, juz: 29, ranges: [
     MushafVerseRange(surah: 68, name: "القلم", firstVerse: 43, lastVerse: 52),
     MushafVerseRange(surah: 69, name: "الحاقة", firstVerse: 1, lastVerse: 8),
   ]),
   MushafPageEntry(page: 567, juz: 29, ranges: [
-    MushafVerseRange(surah: 69, name: "الحاقة", firstVerse: 9, lastVerse: 34),
+    MushafVerseRange(surah: 69, name: "الحاقة", firstVerse: 9, lastVerse: 35),
   ]),
   MushafPageEntry(page: 568, juz: 29, ranges: [
-    MushafVerseRange(surah: 69, name: "الحاقة", firstVerse: 35, lastVerse: 52),
+    MushafVerseRange(surah: 69, name: "الحاقة", firstVerse: 36, lastVerse: 52),
     MushafVerseRange(surah: 70, name: "المعارج", firstVerse: 1, lastVerse: 10),
   ]),
   MushafPageEntry(page: 569, juz: 29, ranges: [
-    MushafVerseRange(surah: 70, name: "المعارج", firstVerse: 11, lastVerse: 39),
+    MushafVerseRange(surah: 70, name: "المعارج", firstVerse: 11, lastVerse: 40),
   ]),
   MushafPageEntry(page: 570, juz: 29, ranges: [
-    MushafVerseRange(surah: 70, name: "المعارج", firstVerse: 40, lastVerse: 44),
+    MushafVerseRange(surah: 70, name: "المعارج", firstVerse: 41, lastVerse: 44),
     MushafVerseRange(surah: 71, name: "نوح", firstVerse: 1, lastVerse: 10),
   ]),
   MushafPageEntry(page: 571, juz: 29, ranges: [
@@ -1759,10 +1760,10 @@ final fullMushafCatalog = MushafCatalog(const [
   ]),
   MushafPageEntry(page: 575, juz: 29, ranges: [
     MushafVerseRange(surah: 73, name: "المزمل", firstVerse: 20, lastVerse: 20),
-    MushafVerseRange(surah: 74, name: "المدثر", firstVerse: 1, lastVerse: 17),
+    MushafVerseRange(surah: 74, name: "المدثر", firstVerse: 1, lastVerse: 18),
   ]),
   MushafPageEntry(page: 576, juz: 29, ranges: [
-    MushafVerseRange(surah: 74, name: "المدثر", firstVerse: 18, lastVerse: 47),
+    MushafVerseRange(surah: 74, name: "المدثر", firstVerse: 19, lastVerse: 47),
   ]),
   MushafPageEntry(page: 577, juz: 29, ranges: [
     MushafVerseRange(surah: 74, name: "المدثر", firstVerse: 48, lastVerse: 56),
@@ -1787,70 +1788,76 @@ final fullMushafCatalog = MushafCatalog(const [
   ]),
   MushafPageEntry(page: 583, juz: 30, ranges: [
     MushafVerseRange(surah: 78, name: "النبإ", firstVerse: 31, lastVerse: 40),
-    MushafVerseRange(surah: 79, name: "النازعات", firstVerse: 1, lastVerse: 15),
+    MushafVerseRange(surah: 79, name: "النازعات", firstVerse: 1, lastVerse: 16),
   ]),
   MushafPageEntry(page: 584, juz: 30, ranges: [
-    MushafVerseRange(surah: 79, name: "النازعات", firstVerse: 16, lastVerse: 46),
+    MushafVerseRange(surah: 79, name: "النازعات", firstVerse: 17, lastVerse: 46),
   ]),
   MushafPageEntry(page: 585, juz: 30, ranges: [
-    MushafVerseRange(surah: 80, name: "عبس", firstVerse: 1, lastVerse: 42),
+    MushafVerseRange(surah: 80, name: "عبس", firstVerse: 1, lastVerse: 40),
   ]),
   MushafPageEntry(page: 586, juz: 30, ranges: [
+    MushafVerseRange(surah: 80, name: "عبس", firstVerse: 41, lastVerse: 42),
     MushafVerseRange(surah: 81, name: "التكوير", firstVerse: 1, lastVerse: 29),
   ]),
   MushafPageEntry(page: 587, juz: 30, ranges: [
     MushafVerseRange(surah: 82, name: "الإنفطار", firstVerse: 1, lastVerse: 19),
-    MushafVerseRange(surah: 83, name: "المطففين", firstVerse: 1, lastVerse: 6),
+    MushafVerseRange(surah: 83, name: "المطففين", firstVerse: 1, lastVerse: 4),
   ]),
   MushafPageEntry(page: 588, juz: 30, ranges: [
-    MushafVerseRange(surah: 83, name: "المطففين", firstVerse: 7, lastVerse: 34),
+    MushafVerseRange(surah: 83, name: "المطففين", firstVerse: 5, lastVerse: 33),
   ]),
   MushafPageEntry(page: 589, juz: 30, ranges: [
-    MushafVerseRange(surah: 83, name: "المطففين", firstVerse: 35, lastVerse: 36),
-    MushafVerseRange(surah: 84, name: "الإنشقاق", firstVerse: 1, lastVerse: 25),
+    MushafVerseRange(surah: 83, name: "المطففين", firstVerse: 34, lastVerse: 36),
+    MushafVerseRange(surah: 84, name: "الإنشقاق", firstVerse: 1, lastVerse: 24),
   ]),
   MushafPageEntry(page: 590, juz: 30, ranges: [
+    MushafVerseRange(surah: 84, name: "الإنشقاق", firstVerse: 25, lastVerse: 25),
     MushafVerseRange(surah: 85, name: "البروج", firstVerse: 1, lastVerse: 22),
   ]),
   MushafPageEntry(page: 591, juz: 30, ranges: [
     MushafVerseRange(surah: 86, name: "الطارق", firstVerse: 1, lastVerse: 17),
-    MushafVerseRange(surah: 87, name: "الأعلى", firstVerse: 1, lastVerse: 15),
+    MushafVerseRange(surah: 87, name: "الأعلى", firstVerse: 1, lastVerse: 10),
   ]),
   MushafPageEntry(page: 592, juz: 30, ranges: [
-    MushafVerseRange(surah: 87, name: "الأعلى", firstVerse: 16, lastVerse: 19),
-    MushafVerseRange(surah: 88, name: "الغاشية", firstVerse: 1, lastVerse: 26),
+    MushafVerseRange(surah: 87, name: "الأعلى", firstVerse: 11, lastVerse: 19),
+    MushafVerseRange(surah: 88, name: "الغاشية", firstVerse: 1, lastVerse: 22),
   ]),
   MushafPageEntry(page: 593, juz: 30, ranges: [
-    MushafVerseRange(surah: 89, name: "الفجر", firstVerse: 1, lastVerse: 23),
+    MushafVerseRange(surah: 88, name: "الغاشية", firstVerse: 23, lastVerse: 26),
+    MushafVerseRange(surah: 89, name: "الفجر", firstVerse: 1, lastVerse: 22),
   ]),
   MushafPageEntry(page: 594, juz: 30, ranges: [
-    MushafVerseRange(surah: 89, name: "الفجر", firstVerse: 24, lastVerse: 30),
-    MushafVerseRange(surah: 90, name: "البلد", firstVerse: 1, lastVerse: 20),
+    MushafVerseRange(surah: 89, name: "الفجر", firstVerse: 23, lastVerse: 30),
+    MushafVerseRange(surah: 90, name: "البلد", firstVerse: 1, lastVerse: 18),
   ]),
   MushafPageEntry(page: 595, juz: 30, ranges: [
+    MushafVerseRange(surah: 90, name: "البلد", firstVerse: 19, lastVerse: 20),
     MushafVerseRange(surah: 91, name: "الشمس", firstVerse: 1, lastVerse: 15),
-    MushafVerseRange(surah: 92, name: "الليل", firstVerse: 1, lastVerse: 14),
+    MushafVerseRange(surah: 92, name: "الليل", firstVerse: 1, lastVerse: 9),
   ]),
   MushafPageEntry(page: 596, juz: 30, ranges: [
-    MushafVerseRange(surah: 92, name: "الليل", firstVerse: 15, lastVerse: 21),
+    MushafVerseRange(surah: 92, name: "الليل", firstVerse: 10, lastVerse: 21),
     MushafVerseRange(surah: 93, name: "الضحى", firstVerse: 1, lastVerse: 11),
-    MushafVerseRange(surah: 94, name: "الشرح", firstVerse: 1, lastVerse: 8),
+    MushafVerseRange(surah: 94, name: "الشرح", firstVerse: 1, lastVerse: 2),
   ]),
   MushafPageEntry(page: 597, juz: 30, ranges: [
+    MushafVerseRange(surah: 94, name: "الشرح", firstVerse: 3, lastVerse: 8),
     MushafVerseRange(surah: 95, name: "التين", firstVerse: 1, lastVerse: 8),
-    MushafVerseRange(surah: 96, name: "العلق", firstVerse: 1, lastVerse: 19),
+    MushafVerseRange(surah: 96, name: "العلق", firstVerse: 1, lastVerse: 12),
   ]),
   MushafPageEntry(page: 598, juz: 30, ranges: [
+    MushafVerseRange(surah: 96, name: "العلق", firstVerse: 13, lastVerse: 19),
     MushafVerseRange(surah: 97, name: "القدر", firstVerse: 1, lastVerse: 5),
-    MushafVerseRange(surah: 98, name: "البينة", firstVerse: 1, lastVerse: 7),
+    MushafVerseRange(surah: 98, name: "البينة", firstVerse: 1, lastVerse: 5),
   ]),
   MushafPageEntry(page: 599, juz: 30, ranges: [
-    MushafVerseRange(surah: 98, name: "البينة", firstVerse: 8, lastVerse: 8),
+    MushafVerseRange(surah: 98, name: "البينة", firstVerse: 6, lastVerse: 8),
     MushafVerseRange(surah: 99, name: "الزلزلة", firstVerse: 1, lastVerse: 8),
-    MushafVerseRange(surah: 100, name: "العاديات", firstVerse: 1, lastVerse: 9),
+    MushafVerseRange(surah: 100, name: "العاديات", firstVerse: 1, lastVerse: 5),
   ]),
   MushafPageEntry(page: 600, juz: 30, ranges: [
-    MushafVerseRange(surah: 100, name: "العاديات", firstVerse: 10, lastVerse: 11),
+    MushafVerseRange(surah: 100, name: "العاديات", firstVerse: 6, lastVerse: 11),
     MushafVerseRange(surah: 101, name: "القارعة", firstVerse: 1, lastVerse: 11),
     MushafVerseRange(surah: 102, name: "التكاثر", firstVerse: 1, lastVerse: 8),
   ]),

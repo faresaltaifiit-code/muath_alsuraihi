@@ -33,7 +33,7 @@ class _MushafDownloadCardState extends State<MushafDownloadCard> {
     });
   }
 
-  String _mb(int bytes) => '${(bytes / 1000000).toStringAsFixed(1)} MB';
+  String _mb(int bytes) => '\u2066${(bytes / 1000000).toStringAsFixed(1)} MB\u2069';
 
   Future<void> _confirmDelete() async {
     final approved = await showDialog<bool>(

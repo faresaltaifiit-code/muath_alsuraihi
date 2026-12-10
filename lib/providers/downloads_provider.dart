@@ -1,9 +1,21 @@
 import 'package:flutter/foundation.dart';
+import 'dart:io';
 
 import '../core/services/audio_download_service.dart';
 import '../data/models/surah_model.dart';
 
 class DownloadsProvider extends ChangeNotifier {
+  DownloadsProvider({
+    Future<void> Function(SurahModel, {required void Function(int, int?) onProgress})? downloadAudio,
+    Future<File?> Function(String)? localFileFor,
+    Future<int> Function()? storageUsageBytes,
+  }) : _downloadAudio = downloadAudio ?? AudioDownloadService.download,
+       _localFileFor = localFileFor ?? AudioDownloadService.localFileFor,
+       _storageUsageBytes = storageUsageBytes ?? AudioDownloadService.storageUsageBytes;
+
+  final Future<void> Function(SurahModel, {required void Function(int, int?) onProgress}) _downloadAudio;
+  final Future<File?> Function(String) _localFileFor;
+  final Future<int> Function() _storageUsageBytes;
   final Map<String, _DownloadProgress> _progress = {};
   Set<String> _downloadedIds = {};
   String? _error;
@@ -57,34 +69,33 @@ class DownloadsProvider extends ChangeNotifier {
   }) async {
     if (isDownloaded(surah) || isDownloading(surah)) return;
     _error = null;
-    _cancelDownloadAll = false;
     _progress[surah.id] = const _DownloadProgress(0, null);
     notifyListeners();
     try {
-      await AudioDownloadService.download(surah, onProgress: (received, total) {
+      await _downloadAudio(surah, onProgress: (received, total) {
         _progress[surah.id] = _DownloadProgress(received, total);
         onProgress?.call(received, total);
         notifyListeners();
       });
-      final savedFile = await AudioDownloadService.localFileFor(surah.id);
+      final savedFile = await _localFileFor(surah.id);
       if (savedFile == null) {
         throw StateError('The downloaded file was not found after completion.');
       }
       _downloadedIds = {..._downloadedIds, surah.id};
-      _storageBytes = await AudioDownloadService.storageUsageBytes();
+      _storageBytes = await _storageUsageBytes();
     } catch (_) {
       // The platform can report a late filesystem error after the final rename.
       // Reconcile with disk so a completed download is shown immediately.
-      final savedFile = await AudioDownloadService.localFileFor(surah.id);
+      final savedFile = await _localFileFor(surah.id);
       if (savedFile != null) {
         _downloadedIds = {..._downloadedIds, surah.id};
         try {
-          _storageBytes = await AudioDownloadService.storageUsageBytes();
+          _storageBytes = await _storageUsageBytes();
         } catch (_) {
           // The downloaded state is still correct; refresh storage next launch.
         }
         _error = null;
-      } else {
+      } else if (!(_isDownloadingAll && _cancelDownloadAll)) {
         _error =
             'تعذر تنزيل سورة ${surah.name}. تحقق من الاتصال ثم أعد المحاولة.';
       }

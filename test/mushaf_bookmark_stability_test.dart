@@ -85,9 +85,12 @@ void main() {
       expect(prefs.getInt('qcf4_bookmark_verse'), 2);
       expect(prefs.getInt('mushaf_bookmark_surah'), 1);
 
-      tester.widget<PageView>(
-        find.byType(PageView),
-      ).controller!.jumpToPage(1);
+      tester
+          .widget<PageView>(
+            find.byType(PageView),
+          )
+          .controller!
+          .jumpToPage(1);
 
       await tester.pumpAndSettle();
 
@@ -102,6 +105,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('mock page 1'), findsOneWidget);
+      expect(find.textContaining('· الآية 2'), findsOneWidget);
 
       await openBookmarks(tester);
 
