@@ -21,7 +21,12 @@ on:
         default: false
         type: boolean
       experimental_word_marks:
-        description: Experimental word-review marks for internal testing only
+        description: Enable experimental word-review marks
+        required: true
+        default: false
+        type: boolean
+      external_testflight:
+        description: Allow this build to be added to external TestFlight groups
         required: true
         default: false
         type: boolean
@@ -38,6 +43,7 @@ jobs:
       REMOTE_MUSHAF_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.remote_mushaf_only == true }}
       EXPERIMENTAL_VERSE_MARKERS: ${{ github.event_name == 'workflow_dispatch' && inputs.experimental_verse_markers == true }}
       EXPERIMENTAL_WORD_MARKS: ${{ github.event_name == 'workflow_dispatch' && inputs.experimental_word_marks == true }}
+      EXTERNAL_TESTFLIGHT: ${{ github.event_name == 'workflow_dispatch' && inputs.external_testflight == true }}
 
     steps:
       - name: Checkout source
@@ -325,7 +331,7 @@ jobs:
           </dict>
           </plist>
           EOF
-          if [ "$EXPERIMENTAL_WORD_MARKS" = "true" ]; then
+          if [ "$EXPERIMENTAL_WORD_MARKS" = "true" ] && [ "$EXTERNAL_TESTFLIGHT" != "true" ]; then
             xcodebuild -help > "$RUNNER_TEMP/xcode-help.txt" 2>&1
             grep -q 'testFlightInternalTestingOnly' "$RUNNER_TEMP/xcode-help.txt"
             /usr/libexec/PlistBuddy -c 'Add :testFlightInternalTestingOnly bool true' "$RUNNER_TEMP/ExportOptions.plist"
