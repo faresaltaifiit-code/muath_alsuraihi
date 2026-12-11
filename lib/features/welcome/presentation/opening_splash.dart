@@ -55,8 +55,10 @@ class _OpeningSplashState extends State<OpeningSplash>
   @override
   Widget build(BuildContext context) => Stack(fit: StackFit.expand, children: [
     widget.child,
-    if (visible) Positioned.fill(child: _SplashArt(animation: controller,
-      name: 'تلاوات القارئ معاذ السريحي')),
+    if (visible) Positioned.fill(child: Material(
+      type: MaterialType.transparency,
+      child: _SplashArt(animation: controller,
+        name: 'تلاوات القارئ معاذ السريحي'))),
   ]);
 }
 

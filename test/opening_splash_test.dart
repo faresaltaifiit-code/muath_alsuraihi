@@ -4,11 +4,17 @@ import 'package:muath_alsuraihi/features/welcome/presentation/opening_splash.dar
 
 void main() {
   testWidgets('shows on opening and background return without rebuilding child', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: Scaffold(body:
-      OpeningSplash(child: Text('reader')))));
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => OpeningSplash(child: child!),
+      home: const Scaffold(body: Text('reader'))));
     expect(find.text('reader'), findsOneWidget);
     expect(find.text('تلاوات القارئ معاذ السريحي'), findsOneWidget);
     expect(find.text('﴿لِتَقْرَأَهُ'), findsOneWidget);
+    final wordContext = tester.element(find.text('﴿لِتَقْرَأَهُ'));
+    final nameContext = tester.element(find.text('تلاوات القارئ معاذ السريحي'));
+    expect(DefaultTextStyle.of(wordContext).style.decoration, isNot(TextDecoration.underline));
+    expect(DefaultTextStyle.of(nameContext).style.decoration, isNot(TextDecoration.underline));
+    expect(Material.maybeOf(wordContext), isNotNull);
     await tester.pump(const Duration(milliseconds: 4500));
     await tester.pump();
     expect(find.text('تلاوات القارئ معاذ السريحي'), findsNothing);
