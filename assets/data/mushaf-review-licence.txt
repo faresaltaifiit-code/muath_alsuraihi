@@ -1,0 +1,7 @@
+Experimental word decomposition derived from Quran SVG Elements v2.0.0
+https://github.com/quran-ws/quran-svg-elements
+Copyright Quran.ws. Decomposition and indexes: Creative Commons Attribution 4.0.
+The provider states that attribution is waived for in-product use, but retained
+here for provenance. Data has been geometrically transformed and screened;
+it is experimental and has not been semantically approved.
+The original Mushaf artwork remains subject to the King Fahd Complex's terms.

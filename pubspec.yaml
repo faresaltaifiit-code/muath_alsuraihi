@@ -45,6 +45,7 @@ flutter:
   assets:
     - assets/mushaf-preview/
     - assets/mushaf-vector/
+    - assets/mushaf-review-words/
     - assets/data/
     - assets/audio/
     - assets/images/carplay-artwork.png

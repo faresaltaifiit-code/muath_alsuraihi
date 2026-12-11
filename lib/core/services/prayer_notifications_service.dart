@@ -26,6 +26,26 @@ int prayerNotificationBudget(Iterable<int> pendingIds) {
   );
 }
 
+/// Friday's mosque time is not provided by the current calculation service.
+/// The user has selected calculated Dhuhr as an explicitly approximate proxy.
+bool isApproximateFridayPrayer(PrayerName prayer, DateTime adhan) =>
+    prayer == PrayerName.dhuhr && adhan.weekday == DateTime.friday;
+
+({String title, String body}) fridayPrayerNotificationText(
+    {required bool reminder, int minutes = 0, bool iqama = false}) {
+  if (reminder) {
+    final unit = minutes == 15 ? 'دقيقة' : 'دقائق';
+    return (title: 'اقترب موعد صلاة الجمعة',
+      body: 'تبقّى $minutes $unit على موعد الجمعة التقريبي، حسب وقت الظهر المحسوب.');
+  }
+  if (iqama) {
+    return (title: 'وقت إقامة الجمعة التقريبي',
+      body: 'الوقت تقديري حسب الظهر وإعدادات الإقامة؛ تحقّق من مسجدك.');
+  }
+  return (title: 'موعد صلاة الجمعة التقريبي',
+    body: 'الوقت تقديري حسب وقت الظهر المحسوب؛ تحقّق من موعد مسجدك.');
+}
+
 /// The app uses one instance from launch through scheduling and playback.
 final prayerNotificationsService = PrayerNotificationsService();
 
@@ -298,10 +318,13 @@ class PrayerNotificationsService {
         );
         final reminder =
             adhan.subtract(Duration(minutes: preAdhanReminderMinutes));
+        final friday = isApproximateFridayPrayer(prayer, adhan);
         if (preAdhanReminderMinutes > 0 &&
             reminder.isAfter(now) &&
             id < limit) {
-          final text = preAdhanReminderText(prayer, preAdhanReminderMinutes);
+          final text = friday
+              ? fridayPrayerNotificationText(reminder: true, minutes: preAdhanReminderMinutes)
+              : preAdhanReminderText(prayer, preAdhanReminderMinutes);
           await _schedule(
             id: id++,
             title: text.title,
@@ -311,10 +334,11 @@ class PrayerNotificationsService {
           );
         }
         if (adhan.isAfter(now) && id < limit) {
+          final fridayText = friday ? fridayPrayerNotificationText(reminder: false) : null;
           await _schedule(
             id: id++,
-            title: 'حان وقت صلاة ${prayer.arabicName}',
-            body: adhanMessageFor(prayer, adhan),
+            title: fridayText?.title ?? 'حان وقت صلاة ${prayer.arabicName}',
+            body: fridayText?.body ?? adhanMessageFor(prayer, adhan),
             time: adhan,
             details: adhanDetails,
             payload: 'open_adhan',
@@ -322,10 +346,11 @@ class PrayerNotificationsService {
         }
         if (iqama.isAfter(now) &&
             id < limit) {
+          final fridayText = friday ? fridayPrayerNotificationText(reminder: false, iqama: true) : null;
           await _schedule(
             id: id++,
-            title: 'إقامة صلاة ${prayer.arabicName}',
-            body: 'قد قامت الصلاة',
+            title: fridayText?.title ?? 'إقامة صلاة ${prayer.arabicName}',
+            body: fridayText?.body ?? 'قد قامت الصلاة',
             time: iqama,
             details: iqamaDetails,
             payload: 'open_iqama',

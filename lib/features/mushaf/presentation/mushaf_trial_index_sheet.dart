@@ -4,13 +4,15 @@ import 'package:flutter/services.dart';
 import '../data/mushaf_trial_index.dart';
 import '../data/mushaf_catalog.dart';
 import '../data/mushaf_verse_search.dart';
+import '../data/mushaf_review_marks.dart';
 
 class MushafIndexTarget {
-  const MushafIndexTarget(this.page, {this.surah, this.verse, this.highlightText = false});
+  const MushafIndexTarget(this.page, {this.surah, this.verse, this.word, this.highlightText = false});
 
   final int page;
   final int? surah;
   final int? verse;
+  final int? word;
   final bool highlightText;
 }
 
@@ -29,6 +31,7 @@ Future<MushafIndexTarget?> showMushafIndex(
   BuildContext context, {
   MushafCatalog? catalog,
   Future<MushafVerseSearchIndex> Function(MushafCatalog)? verseLoader,
+  List<MushafReviewMark> reviewMarks = const [],
 }) =>
     showModalBottomSheet<MushafIndexTarget>(
       context: context,
@@ -38,6 +41,7 @@ Future<MushafIndexTarget?> showMushafIndex(
       builder: (_) => _TrialIndex(
         catalog: catalog ?? trialCatalog,
         verseLoader: verseLoader,
+        reviewMarks: reviewMarks,
       ),
     );
 
@@ -45,9 +49,11 @@ class _TrialIndex extends StatefulWidget {
   const _TrialIndex({
     required this.catalog,
     this.verseLoader,
+    this.reviewMarks = const [],
   });
 
   final MushafCatalog catalog;
+  final List<MushafReviewMark> reviewMarks;
   final Future<MushafVerseSearchIndex> Function(MushafCatalog)?
       verseLoader;
 
@@ -171,6 +177,19 @@ class _TrialIndexState extends State<_TrialIndex> {
     ).firstMatch(q);
 
     final results = <(String, String, MushafIndexTarget)>[];
+
+    for (final mark in widget.reviewMarks) {
+      final entry = widget.catalog.page(mark.page);
+      if (entry == null) continue;
+      final ranges = entry.ranges.where((range) => range.surah == mark.surah &&
+          mark.verse >= range.firstVerse && mark.verse <= range.lastVerse);
+      if (ranges.isEmpty) continue;
+      final label = 'علامات المراجعة · ${ranges.first.name} · الآية ${mark.verse}';
+      if (matches(label)) {
+        results.add((label, 'صفحة ${mark.page} · الكلمة ${mark.word}',
+          MushafIndexTarget(mark.page, surah: mark.surah, verse: mark.verse, word: mark.word)));
+      }
+    }
 
     if (reference != null) {
       final surah = int.parse(reference.group(1)!);

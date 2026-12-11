@@ -13,6 +13,7 @@ import 'core/theme/app_theme.dart';
 import 'features/player/presentation/player_screen.dart';
 import 'features/navigation/presentation/root_navigation_screen.dart';
 import 'features/welcome/presentation/welcome_screen.dart';
+import 'features/welcome/presentation/opening_splash.dart';
 import 'providers/recitations_provider.dart';
 import 'providers/player_provider.dart';
 import 'providers/favorites_provider.dart';
@@ -203,7 +204,7 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
           themeMode: settings.themeMode,
           builder: (context, child) => Directionality(
             textDirection: TextDirection.rtl,
-            child: child ?? const SizedBox.shrink(),
+            child: OpeningSplash(child: child ?? const SizedBox.shrink()),
           ),
           home: !settings.isLoaded
               ? const Scaffold(body: Center(child: CircularProgressIndicator()))

@@ -7,7 +7,7 @@ import 'package:muath_alsuraihi/features/mushaf/presentation/professional_mushaf
 
 void main() {
   testWidgets(
-    'landscape pinch zoom supports 100 to 300 percent',
+    'landscape pinch is limited and snaps to verified text fit',
     (tester) async {
       SharedPreferences.setMockInitialValues({
         'qcf4_last_page': 3,
@@ -65,7 +65,7 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('200٪'), findsOneWidget);
+      expect(find.text('125٪'), findsOneWidget);
 
       await finger1.moveTo(
         center - const Offset(200, 0),
@@ -77,7 +77,7 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('300٪'), findsOneWidget);
+      expect(find.text('125٪'), findsOneWidget);
 
       await finger1.moveTo(
         center - const Offset(25, 0),
@@ -90,6 +90,16 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('100٪'), findsOneWidget);
+
+      await finger1.moveTo(
+        center - const Offset(100, 0),
+      );
+      await finger2.moveTo(
+        center + const Offset(100, 0),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('125\u066a'), findsOneWidget);
 
       await finger1.up();
       await finger2.up();
@@ -105,6 +115,10 @@ void main() {
         find.textContaining('· صفحة 3'),
         findsOneWidget,
       );
+
+      expect(find.text('100\u066a'), findsOneWidget);
+      expect((await SharedPreferences.getInstance())
+          .getBool('mushaf_reading_fit_text_v224'), isTrue);
 
       await tester.pumpWidget(const SizedBox.shrink());
     },

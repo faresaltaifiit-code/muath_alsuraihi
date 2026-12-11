@@ -67,7 +67,10 @@ class _PrayerTimesHomeStripState extends State<PrayerTimesHomeStrip> {
         : null;
     final target = currentIqama != null ? iqamaAt : adhanAt;
     final countdown = target?.difference(DateTime.now());
-    final title = prayer?.arabicName ??
+    final title = prayer != null && adhanAt != null &&
+            prayer == PrayerName.dhuhr && adhanAt.weekday == DateTime.friday
+        ? 'الجمعة'
+        : prayer?.arabicName ??
         (prayers.isRefreshing ? 'جاري تحديث المواقيت' : 'مواقيت الصلاة');
 
     const ink = Color(0xFF0F3A2E);
@@ -360,7 +363,8 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                             _PrayerIcon(prayer: highlightedPrayer, highlighted: false),
                             const SizedBox(width: 8),
                           ],
-                          Text(highlightedPrayer?.arabicName ?? 'مواقيت الغد قريبًا',
+                          Text(highlightedPrayer == PrayerName.dhuhr && adhanAt?.weekday == DateTime.friday
+                              ? 'الجمعة' : highlightedPrayer?.arabicName ?? 'مواقيت الغد قريبًا',
                           style: theme.textTheme.headlineMedium?.copyWith(
                               color: theme.brightness == Brightness.light
                                   ? AppColors.forestGreen
@@ -754,7 +758,7 @@ class _PrayerRow extends StatelessWidget {
           Expanded(flex: 3, child: _timeCell(context, time, strong: true)),
           Expanded(flex: 3, child: _timeCell(context, time.add(iqamaDelay))),
           Expanded(flex: 4, child: Row(textDirection: TextDirection.rtl, children: [
-            Expanded(child: Text(prayer.arabicName, textDirection: TextDirection.rtl, textAlign: TextAlign.right,
+            Expanded(child: Text(prayer == PrayerName.dhuhr && time.weekday == DateTime.friday ? 'الجمعة' : prayer.arabicName, textDirection: TextDirection.rtl, textAlign: TextAlign.right,
               style: theme.textTheme.titleMedium?.copyWith(fontFamily: 'Tajawal', fontSize: 17, fontWeight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis)),
             const SizedBox(width: 8),
             _PrayerIcon(prayer: prayer, highlighted: highlighted),

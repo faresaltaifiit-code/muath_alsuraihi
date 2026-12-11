@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'package:mushaf_vector_view/mushaf_vector_view.dart';
+import 'package:muath_alsuraihi/features/mushaf/data/mushaf_safe_fit_bounds.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -141,16 +143,34 @@ void main() {
     expect(disposed[1], isNull);
   });
 
-  testWidgets('double tap zooms and locks paging without showing toolbar', (tester) async {
+  testWidgets('double tap toggles text fit without locking paging', (tester) async {
     await mount(tester);
-    await tester.tapAt(const Offset(195, 400));
-    await tester.pump(const Duration(milliseconds: 80));
-    await tester.tapAt(const Offset(195, 400));
-    await tester.pumpAndSettle();
-    final viewer = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer).first);
-    expect(viewer.transformationController!.value.getMaxScaleOnAxis(), greaterThan(1));
-    expect(tester.widget<PageView>(find.byType(PageView)).physics, isA<NeverScrollableScrollPhysics>());
-    expect(find.byTooltip('العلامة المرجعية'), findsNothing);
+    final prefs = await SharedPreferences.getInstance();
+
+    Future<void> doubleTap() async {
+      await tester.tapAt(const Offset(195, 400));
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.tapAt(const Offset(195, 400));
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+    }
+
+    await doubleTap();
+
+    final viewer = tester.widget<InteractiveViewer>(
+        find.byType(InteractiveViewer).first);
+
+    expect(prefs.getBool('mushaf_reading_fit_text_v224'), isTrue);
+    expect(viewer.transformationController!.value, Matrix4.identity());
+    expect(tester.widget<PageView>(find.byType(PageView)).physics,
+        isNot(isA<NeverScrollableScrollPhysics>()));
+    expect(find.byTooltip('\u0627\u0644\u0639\u0644\u0627\u0645\u0629 \u0627\u0644\u0645\u0631\u062c\u0639\u064a\u0629'), findsNothing);
+
+    await doubleTap();
+
+    expect(prefs.getBool('mushaf_reading_fit_text_v224'), isFalse);
+    expect(viewer.transformationController!.value, Matrix4.identity());
+    expect(find.text('mock page 1'), findsOneWidget);
   });
 
   testWidgets('portrait reading area fits below visible tools and expands when hidden', (tester) async {
@@ -249,7 +269,7 @@ void main() {
     expect(controller.value, Matrix4.identity());
   });
 
-  testWidgets('pinch zoom and pan remain bounded within the reading viewport', (tester) async {
+  testWidgets('pinch snaps to text fit and manual pan remains bounded', (tester) async {
     await mount(tester);
     final viewerFinder = find.byType(InteractiveViewer).first;
     final controller = tester.widget<InteractiveViewer>(viewerFinder).transformationController!;
@@ -258,10 +278,20 @@ void main() {
     await left.moveTo(const Offset(80, 400));
     await right.moveTo(const Offset(310, 400));
     await tester.pump();
+    expect(controller.value.getMaxScaleOnAxis(),
+        inInclusiveRange(1.01, 1.251));
+
     await left.up();
     await right.up();
     await tester.pumpAndSettle();
-    expect(controller.value.getMaxScaleOnAxis(), greaterThan(1));
+
+    expect(controller.value, Matrix4.identity());
+    expect((await SharedPreferences.getInstance())
+        .getBool('mushaf_reading_fit_text_v224'), isTrue);
+
+    controller.value = Matrix4.diagonal3Values(1.25, 1.25, 1);
+    await tester.pumpAndSettle();
+
     await tester.dragFrom(const Offset(195, 400), const Offset(-150, -150));
     await tester.pumpAndSettle();
     final scale = controller.value.getMaxScaleOnAxis();
@@ -292,29 +322,69 @@ void main() {
   });
 
   for (var page = 1; page <= 4; page++) {
-    testWidgets('page $page fits verified content width without horizontal clipping', (tester) async {
+    testWidgets('page $page uses verified safe fit bounds without clipping',
+        (tester) async {
       SharedPreferences.setMockInitialValues({'qcf4_last_page': page});
-      await mount(tester);
+
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(const MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: ProfessionalMushafScreen(),
+        ),
+      ));
+
+      await tester.pumpAndSettle();
+
+      final vector = find.byWidgetPredicate(
+        (widget) => widget is MushafVectorView &&
+            widget.asset.endsWith(
+                '${page.toString().padLeft(3, '0')}.aiz'),
+      );
+
+      expect(vector, findsOneWidget);
+      expect(tester.widget<MushafVectorView>(vector).readingBounds, isNull);
+
+      await tester.tapAt(const Offset(195, 400));
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+
       await tester.tapAt(const Offset(195, 400));
       await tester.pump(const Duration(milliseconds: 80));
       await tester.tapAt(const Offset(195, 400));
       await tester.pumpAndSettle();
-      final finder = find.byType(InteractiveViewer).first;
-      final viewer = tester.widget<InteractiveViewer>(finder);
-      final size = tester.getSize(finder);
-      final art = mushafArtBounds[page]!;
-      final content = mushafContentBounds[page]!;
-      final canvas = mushafFullPageCanvas(page);
-      final base = math.min(size.width / canvas.width, size.height / canvas.height);
-      final matrix = viewer.transformationController!.value;
-      final scale = matrix.getMaxScaleOnAxis();
-      final left = (size.width - art.width * base) / 2 + (content.left - art.left) * base;
-      final visibleLeft = left * scale + matrix.getTranslation().x;
-      final visibleRight = visibleLeft + content.width * base * scale;
-      expect(scale, closeTo(MushafPageGeometry(page, size).contentFitZoom, 0.01));
-      expect(visibleLeft, greaterThanOrEqualTo(-0.1));
-      expect(visibleRight, lessThanOrEqualTo(size.width + 0.1));
-      expect(visibleRight - visibleLeft, closeTo(size.width - 2, 0.2));
+
+      final source = mushafSafeFitBounds[page]!;
+
+      expect(
+        tester.widget<MushafVectorView>(vector).readingBounds,
+        source,
+      );
+
+      final viewerFinder = find.ancestor(
+        of: vector,
+        matching: find.byType(InteractiveViewer),
+      );
+
+      final viewer = tester.widget<InteractiveViewer>(viewerFinder);
+      final size = tester.getSize(viewerFinder);
+      final geometry = MushafPageGeometry(page, size, source: source);
+      final content = geometry.renderedContent;
+
+      expect(viewer.transformationController!.value, Matrix4.identity());
+      expect(content.left, greaterThanOrEqualTo(-0.1));
+      expect(content.top, greaterThanOrEqualTo(-0.1));
+      expect(content.right, lessThanOrEqualTo(size.width + 0.1));
+      expect(content.bottom, lessThanOrEqualTo(size.height + 0.1));
+      expect(math.max(
+        content.width / size.width,
+        content.height / size.height,
+      ), closeTo(1, 0.001));
     });
   }
 
@@ -339,14 +409,17 @@ void main() {
     await tester.pumpAndSettle();
     final page = find.byKey(const ValueKey('landscape-page-1'));
     await tester.tapAt(const Offset(422, 200));
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     final before = tester.getTopLeft(page);
     await tester.tapAt(const Offset(422, 200));
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     expect(find.byTooltip('العلامة المرجعية'), findsOneWidget);
     expect(tester.getTopLeft(page).dy, greaterThan(before.dy));
     expect(tester.getTopLeft(page).dy, greaterThanOrEqualTo(tester.getBottomLeft(find.text('إعادة الحجم')).dy));
     await tester.tapAt(const Offset(422, 200));
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     expect(find.byTooltip('العلامة المرجعية'), findsNothing);
     expect(tester.getTopLeft(page), before);
@@ -360,6 +433,7 @@ void main() {
     tester.view.physicalSize = const Size(844, 390);
     await tester.pumpAndSettle();
     await tester.tapAt(const Offset(422, 250));
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('تكبير'));
     await tester.pumpAndSettle();
@@ -386,6 +460,7 @@ void main() {
     tester.view.physicalSize = const Size(844, 390);
     await tester.pumpAndSettle();
     await tester.tapAt(const Offset(422, 200));
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     expect(find.byTooltip('العلامة المرجعية'), findsNothing);
     tester.view.physicalSize = const Size(390, 844);
@@ -393,6 +468,7 @@ void main() {
     tester.view.physicalSize = const Size(844, 390);
     await tester.pumpAndSettle();
     await tester.tapAt(const Offset(422, 200));
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     expect(find.byTooltip('العلامة المرجعية'), findsOneWidget);
   });
