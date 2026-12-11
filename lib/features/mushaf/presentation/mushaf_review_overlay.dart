@@ -100,10 +100,11 @@ class ExperimentalReviewGeometryStore {
   }
 }
 
-class MushafReviewOverlay extends StatelessWidget {
+class MushafReviewOverlay extends StatefulWidget {
   const MushafReviewOverlay({super.key, required this.child, required this.page,
     required this.markerPage, required this.geometry, required this.marks,
-    required this.onWord, this.readingBounds});
+    required this.onWord, this.readingBounds, this.penEnabled = false,
+    this.onStrokeStart, this.onStrokeEnd});
   final Widget child;
   final int page;
   final MushafMarkerPage? markerPage;
@@ -111,24 +112,56 @@ class MushafReviewOverlay extends StatelessWidget {
   final List<MushafReviewMark> marks;
   final Rect? readingBounds;
   final void Function(MushafReviewWordGeometry word, Offset globalPosition) onWord;
+  final bool penEnabled;
+  final VoidCallback? onStrokeStart, onStrokeEnd;
+
+  @override
+  State<MushafReviewOverlay> createState() => _MushafReviewOverlayState();
+}
+
+class _MushafReviewOverlayState extends State<MushafReviewOverlay> {
+  final Set<int> pointers = {};
+  bool stroke = false;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, constraints) {
-    final marker = markerPage;
-    final data = geometry;
-    if (marker == null || data == null || data.page != page ||
-        marker.page != page || marker.sha256 != data.sourceHash ||
-        mushafRemotePages[page]?.$4 != data.sourceHash ||
-        !constraints.hasBoundedWidth || !constraints.hasBoundedHeight) return child;
-    final painter = _ReviewPainter(marker, data, marks, constraints.biggest, readingBounds);
-    return GestureDetector(
+    final marker = widget.markerPage;
+    final data = widget.geometry;
+    if (marker == null || data == null || data.page != widget.page ||
+        marker.page != widget.page || marker.sha256 != data.sourceHash ||
+        mushafRemotePages[widget.page]?.$4 != data.sourceHash ||
+        !constraints.hasBoundedWidth || !constraints.hasBoundedHeight) return widget.child;
+    final painter = _ReviewPainter(marker, data, widget.marks, constraints.biggest, widget.readingBounds);
+    void apply(PointerEvent event) {
+      if (!stroke || pointers.length != 1) return;
+      final word = painter.hit(event.localPosition);
+      if (word != null) widget.onWord(word, event.position);
+    }
+    return Listener(
       behavior: HitTestBehavior.translucent,
-      onLongPressStart: (event) {
-        final word = painter.hit(event.localPosition);
-        if (word != null) onWord(word, event.globalPosition);
+      onPointerDown: (event) {
+        pointers.add(event.pointer);
+        if (!widget.penEnabled) return;
+        if (pointers.length == 1) {
+          stroke = true;
+          widget.onStrokeStart?.call();
+          apply(event);
+        } else if (stroke) {
+          stroke = false;
+          widget.onStrokeEnd?.call();
+        }
+      },
+      onPointerMove: (event) { if (widget.penEnabled) apply(event); },
+      onPointerUp: (event) {
+        pointers.remove(event.pointer);
+        if (stroke) { stroke = false; widget.onStrokeEnd?.call(); }
+      },
+      onPointerCancel: (event) {
+        pointers.remove(event.pointer);
+        if (stroke) { stroke = false; widget.onStrokeEnd?.call(); }
       },
       child: Stack(fit: StackFit.expand, children: [
-        child, IgnorePointer(child: CustomPaint(painter: painter)),
+        widget.child, IgnorePointer(child: CustomPaint(painter: painter)),
       ]),
     );
   });
@@ -141,6 +174,7 @@ class _ReviewPainter extends CustomPainter {
   final List<MushafReviewMark> marks;
   final Size size;
   final Rect? bounds;
+  final Map<MushafReviewWordGeometry, Path> _projected = {};
 
   Matrix4? get transform {
     for (final item in marker.markers) {
@@ -159,7 +193,8 @@ class _ReviewPainter extends CustomPainter {
     if (matrix == null) return null;
     MushafReviewWordGeometry? found;
     for (final word in geometry.words.where((word) => word.verified)) {
-      if (word.path.transform(matrix.storage).contains(point)) {
+      final path = _projected.putIfAbsent(word, () => word.path.transform(matrix.storage));
+      if (path.getBounds().contains(point) && path.contains(point)) {
         if (found != null) return null;
         found = word;
       }
@@ -173,13 +208,11 @@ class _ReviewPainter extends CustomPainter {
     if (matrix == null) return;
     final colors = {for (final m in marks.where((m) => m.page == geometry.page)) m.id: m.color};
     for (final word in geometry.words.where((word) => word.verified)) {
-      final color = switch (colors[word.id]) {
-        MushafReviewColor.gold => const Color(0xffc99b31),
-        MushafReviewColor.red => const Color(0xffc63939),
-        MushafReviewColor.green => const Color(0xff258b5c),
-        null => null,
-      };
-      if (color != null) canvas.drawPath(word.path.transform(matrix.storage), Paint()..color = color.withValues(alpha: .5));
+      final color = colors[word.id] == null ? null : const Color(0xffb98a2e);
+      if (color != null) {
+        final path = _projected.putIfAbsent(word, () => word.path.transform(matrix.storage));
+        canvas.drawPath(path, Paint()..color = color.withValues(alpha: .5));
+      }
     }
   }
 

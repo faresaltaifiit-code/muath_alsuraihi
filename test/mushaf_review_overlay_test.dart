@@ -32,7 +32,7 @@ void main() {
           geometry: MushafReviewPageGeometry(page: 1, sourceHash: sourceHash,
             words: [MushafReviewWordGeometry(surah: 1, verse: 1, word: 1,
               path: word.path, verified: verified)]),
-          marks: const [], onWord: (value, _) => selected = value.id,
+          marks: const [], penEnabled: true, onWord: (value, _) => selected = value.id,
           child: const ColoredBox(color: Colors.white)))))));
     await render(true, hash);
     final origin = tester.getTopLeft(find.byType(MushafReviewOverlay));
@@ -47,7 +47,7 @@ void main() {
     expect(selected, isEmpty);
   });
 
-  testWidgets('review hit testing follows the viewer at 300% and preserves taps', (tester) async {
+  testWidgets('review hit testing follows the viewer at 300% in pen mode', (tester) async {
     final hash = mushafRemotePages[1]!.$4;
     final marker = MushafMarker(1, 1, const Rect.fromLTRB(10, 10, 20, 20));
     final page = MushafMarkerPage(page: 1, sha256: hash,
@@ -56,15 +56,14 @@ void main() {
     final word = MushafReviewWordGeometry(surah: 1, verse: 1, word: 1,
       path: Path()..addRect(const Rect.fromLTRB(10, 80, 20, 90)), verified: true);
     var presses = 0;
-    var taps = 0;
     final controller = TransformationController(Matrix4.identity()..scaleByDouble(3, 3, 1, 1));
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(
       child: SizedBox(width: 200, height: 200, child: GestureDetector(
-        onTap: () => taps++, child: InteractiveViewer(
+        onTap: null, child: InteractiveViewer(
           transformationController: controller, minScale: 1, maxScale: 3,
           child: MushafReviewOverlay(page: 1, markerPage: page,
             geometry: MushafReviewPageGeometry(page: 1, sourceHash: hash, words: [word]),
-            marks: const [], onWord: (word, point) => presses++, child: const ColoredBox(color: Colors.white)),
+            marks: const [], penEnabled: true, onWord: (word, point) => presses++, child: const ColoredBox(color: Colors.white)),
         )))))));
     final origin = tester.getTopLeft(find.byType(InteractiveViewer));
     // The word's untransformed centre is (30,170); shift the test viewport
@@ -74,6 +73,35 @@ void main() {
     await tester.longPressAt(origin + const Offset(90, 110));
     expect(presses, 1);
     await tester.tapAt(origin + const Offset(90, 110));
-    expect(taps, 1);
+    expect(presses, 2);
+  });
+
+  testWidgets('drag selects multiple words only when pen is enabled', (tester) async {
+    final hash = mushafRemotePages[1]!.$4;
+    final marker = MushafMarker(1, 1, const Rect.fromLTRB(10, 10, 20, 20));
+    final page = MushafMarkerPage(page: 1, sha256: hash,
+      media: const Rect.fromLTRB(0, 0, 100, 100),
+      art: const Rect.fromLTRB(0, 0, 100, 100), body: null, markers: [marker]);
+    final words = [for (var i = 0; i < 2; i++)
+      MushafReviewWordGeometry(surah: 1, verse: 1, word: i + 1, verified: true,
+        path: Path()..addRect(Rect.fromLTRB(10 + i * 15, 80, 20 + i * 15, 90)))];
+    final selected = <String>{};
+    var starts = 0, ends = 0;
+    Future<void> mount(bool enabled) => tester.pumpWidget(MaterialApp(home: Scaffold(
+      body: Center(child: SizedBox(width: 200, height: 200, child: MushafReviewOverlay(
+        page: 1, markerPage: page, geometry: MushafReviewPageGeometry(page: 1, sourceHash: hash, words: words),
+        marks: const [], penEnabled: enabled, onStrokeStart: () => starts++, onStrokeEnd: () => ends++,
+        onWord: (word, point) => selected.add(word.id), child: const ColoredBox(color: Colors.white)))))));
+    await mount(false);
+    var origin = tester.getTopLeft(find.byType(MushafReviewOverlay));
+    await tester.longPressAt(origin + const Offset(30, 170));
+    expect(selected, isEmpty);
+    await mount(true);
+    origin = tester.getTopLeft(find.byType(MushafReviewOverlay));
+    final gesture = await tester.startGesture(origin + const Offset(30, 170));
+    await gesture.moveTo(origin + const Offset(60, 170));
+    await gesture.up();
+    expect(selected, {'1:1:1', '1:1:2'});
+    expect((starts, ends), (1, 1));
   });
 }

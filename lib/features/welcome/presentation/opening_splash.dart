@@ -23,6 +23,7 @@ class _OpeningSplashState extends State<OpeningSplash>
   late final AnimationController controller;
   bool visible = true;
   bool wasBackgrounded = false;
+  bool skipping = false;
 
   @override
   void initState() {
@@ -40,7 +41,7 @@ class _OpeningSplashState extends State<OpeningSplash>
       wasBackgrounded = true;
     } else if (state == AppLifecycleState.resumed && wasBackgrounded) {
       wasBackgrounded = false;
-      setState(() => visible = true);
+      setState(() { visible = true; skipping = false; });
       controller.forward(from: 0);
     }
   }
@@ -57,8 +58,14 @@ class _OpeningSplashState extends State<OpeningSplash>
     widget.child,
     if (visible) Positioned.fill(child: Material(
       type: MaterialType.transparency,
-      child: _SplashArt(animation: controller,
-        name: 'تلاوات القارئ معاذ السريحي'))),
+      child: Stack(fit: StackFit.expand, children: [
+        _SplashArt(animation: controller, name: 'تلاوات القارئ معاذ السريحي'),
+        if (!skipping) SafeArea(child: Align(alignment: Alignment.topLeft,
+          child: TextButton(onPressed: () {
+            setState(() => skipping = true);
+            controller.forward(from: .9);
+          }, child: const Text('تخطي', style: TextStyle(color: softGold))))),
+      ]))),
   ]);
 }
 

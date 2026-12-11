@@ -42,9 +42,15 @@ class ProfessionalMushafScreen extends StatefulWidget {
     this.initialKhatmaPage,
     this.verseLoader,
     this.initialIndexTarget,
+    this.reviewGeometryLoader,
+    this.reviewMarkerForPage,
   });
 
   final MushafIndexTarget? initialIndexTarget;
+  @visibleForTesting
+  final Future<MushafReviewPageGeometry?> Function(int page)? reviewGeometryLoader;
+  @visibleForTesting
+  final MushafMarkerPage? Function(int page)? reviewMarkerForPage;
 
   final MushafCatalog? catalog;
   final Future<String> Function(int first, int last)? onConfirmRead;
@@ -1447,43 +1453,77 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   static const _reviewMarksEnabled =
       bool.fromEnvironment('MUSHAF_REVIEW_MARKS');
   MushafReviewMarkStore? _reviewStore;
+  bool _reviewPen = false;
+  bool _reviewEraser = false;
+  Map<String, MushafReviewMark>? _reviewCurrent;
+  Map<String, MushafReviewMark> _strokeBefore = {};
+  final Set<String> _strokeVisited = {};
+  final List<Map<String, MushafReviewMark?>> _reviewUndo = [];
+  Map<String, MushafReviewMark?> _strokeUndo = {};
 
-  Future<void> _chooseReviewMark(int page, MushafReviewWordGeometry word, Offset point) async {
-    final prefs = _preferences;
-    if (prefs == null || !word.verified || page != _page) return;
-    final store = _reviewStore ??= MushafReviewMarkStore(prefs);
-    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
-    final action = await showMenu<String>(context: context,
-      position: RelativeRect.fromRect(point & const Size(1, 1), Offset.zero & overlay.size),
-      items: const [
-        PopupMenuItem(value: 'gold', child: Text('ذهبي · مراجعة')),
-        PopupMenuItem(value: 'red', child: Text('أحمر · خطأ متكرر')),
-        PopupMenuItem(value: 'green', child: Text('أخضر · إتقان')),
-        PopupMenuItem(value: 'remove', child: Text('إزالة العلامة')),
-      ]);
-    if (action == null || !mounted) return;
-    final id = '${word.surah}:${word.verse}:${word.word}';
-    if (action == 'remove') {
-      await store.remove(id);
-    } else {
-      final color = MushafReviewColor.values.where((value) => value.name == action).firstOrNull;
-      if (color == null) return;
-      await store.save(MushafReviewMark(page: page, surah: word.surah,
-          verse: word.verse, word: word.word, color: color));
-    }
+  void _beginReviewStroke() {
+    final store = _reviewStore;
+    if (store == null) return;
+    _reviewCurrent ??= {for (final mark in store.read()) mark.id: mark};
+    _strokeBefore = Map.of(_reviewCurrent!);
+    _strokeVisited.clear();
+    _strokeUndo = {};
+  }
+
+  void _markReviewWord(int page, MushafReviewWordGeometry word) {
+    final store = _reviewStore;
+    if (!_reviewPen || store == null || !word.verified || page != _page ||
+        !_strokeVisited.add(word.id)) return;
+    final previous = _strokeBefore[word.id];
+    if (_reviewEraser && previous == null) return;
+    if (!_reviewEraser && previous?.color == MushafReviewColor.gold) return;
+    _strokeUndo[word.id] = previous;
+    final mark = MushafReviewMark(page: page, surah: word.surah, verse: word.verse,
+        word: word.word, color: MushafReviewColor.gold);
+    if (_reviewEraser) { _reviewCurrent?.remove(word.id); }
+    else { _reviewCurrent?[word.id] = mark; }
+    final future = _reviewEraser ? store.remove(word.id) : store.save(mark);
+    unawaited(future.then((_) { if (mounted) setState(() {}); }).catchError((Object _) {
+      if (mounted) _bookmarkNotice('تعذر حفظ علامة المراجعة');
+    }));
+  }
+
+  void _endReviewStroke() {
+    if (_strokeUndo.isEmpty) return;
+    _reviewUndo.add(Map.of(_strokeUndo));
+    if (_reviewUndo.length > 30) _reviewUndo.removeAt(0);
+    _strokeUndo = {};
     if (mounted) setState(() {});
   }
 
+  Future<void> _undoReviewStroke() async {
+    final store = _reviewStore;
+    if (store == null || _reviewUndo.isEmpty) return;
+    final changes = _reviewUndo.removeLast();
+    try {
+      for (final entry in changes.entries) {
+        if (entry.value == null) { _reviewCurrent?.remove(entry.key); await store.remove(entry.key); }
+        else { _reviewCurrent?[entry.key] = entry.value!; await store.save(entry.value!); }
+      }
+      if (mounted) setState(() {});
+    } catch (_) { if (mounted) _bookmarkNotice('تعذر التراجع عن التظليل'); }
+  }
+
   Widget _withReviewOverlay(Widget child, int page) {
-    if (!_reviewMarksEnabled || _preferences == null || widget.pageBuilder != null) return child;
+    if (!_reviewMarksEnabled || _preferences == null ||
+        (widget.pageBuilder != null && widget.reviewGeometryLoader == null)) return child;
     final store = _reviewStore ??= MushafReviewMarkStore(_preferences!);
-    return FutureBuilder<MushafMarkerGeometry>(future: _markerGeometry,
+    return FutureBuilder<MushafMarkerPage?>(future: widget.reviewMarkerForPage == null
+        ? _markerGeometry.then((geometry) => geometry.pages[page])
+        : Future.value(widget.reviewMarkerForPage!(page)),
       builder: (context, snapshot) => FutureBuilder<MushafReviewPageGeometry?>(
-        future: ExperimentalReviewGeometryStore.instance.load(page),
+        future: widget.reviewGeometryLoader?.call(page) ?? ExperimentalReviewGeometryStore.instance.load(page),
         builder: (context, words) => MushafReviewOverlay(
-          page: page, markerPage: snapshot.data?.pages[page],
+          page: page, markerPage: snapshot.data,
           geometry: words.data, marks: store.read(),
-          readingBounds: _fitBounds(page), onWord: (word, point) => _chooseReviewMark(page, word, point),
+          readingBounds: _fitBounds(page), penEnabled: _reviewPen && page == _page,
+          onStrokeStart: _beginReviewStroke, onStrokeEnd: _endReviewStroke,
+          onWord: (word, point) => _markReviewWord(page, word),
           child: child)));
   }
   final Set<String> _firstDrawKeys = {};
@@ -1593,13 +1633,13 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   }
 
   Widget _portraitPage(int page, bool zoomed) => GestureDetector(
-        onTap: _toggleControls,
-        onDoubleTap: () => _toggleZoom(page),
+        onTap: _reviewPen ? null : _toggleControls,
+        onDoubleTap: _reviewPen ? null : () => _toggleZoom(page),
         child: InteractiveViewer(
           transformationController: _transform(page),
           minScale: 1,
           maxScale: 3,
-          panEnabled: zoomed,
+          panEnabled: zoomed && !_reviewPen,
           onInteractionStart: (_) {
             _portraitPinchChanged = false;
             _portraitPinchStartZoom =
@@ -1715,7 +1755,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                   return _landscapeGestures(ListView.builder(
                     key: const ValueKey('qcf4-landscape'),
                     controller: _vertical,
-                    physics: _confirmingRead || _landscapePinching
+                    physics: _confirmingRead || _landscapePinching || _reviewPen
                         ? const NeverScrollableScrollPhysics()
                         : null,
                     itemExtentBuilder: _fullEdition
@@ -1726,8 +1766,8 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                     padding: EdgeInsets.zero,
                     itemBuilder: (context, index) => GestureDetector(
                       behavior: HitTestBehavior.opaque,
-                      onTap: _toggleControls,
-                      onDoubleTap: () => _toggleZoom(_page),
+                      onTap: _reviewPen ? null : _toggleControls,
+                      onDoubleTap: _reviewPen ? null : () => _toggleZoom(_page),
                       child: SizedBox(
                         width: box.maxWidth,
                         height: _pageHeight(index + 1),
@@ -1740,6 +1780,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                               : null,
                           physics: !_landscapePinching &&
                                   !_confirmingRead &&
+                                  !_reviewPen &&
                                   _landscapeZoom > 1.001
                               ? const ClampingScrollPhysics()
                               : const NeverScrollableScrollPhysics(),
@@ -1763,7 +1804,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                     allowImplicitScrolling: true,
                     reverse: false,
                     itemCount: _pageCount,
-                    physics: _confirmingRead || zoomed
+                    physics: _confirmingRead || zoomed || _reviewPen
                         ? const NeverScrollableScrollPhysics()
                         : const PageScrollPhysics(),
                     onPageChanged: (index) {
@@ -1864,6 +1905,19 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                         }
                       },
                     ),
+                    if (_reviewMarksEnabled)
+                      IconButton(
+                        tooltip: 'قلم التظليل',
+                        icon: Icon(Icons.edit_outlined, color: _reviewPen ? const Color(0xffb98a2e) : foreground),
+                        onPressed: _preferences == null ? null : () => setState(() {
+                          _reviewPen = !_reviewPen;
+                          _reviewEraser = false;
+                          if (_reviewPen) {
+                            _reviewStore ??= MushafReviewMarkStore(_preferences!);
+                            _reviewCurrent ??= {for (final mark in _reviewStore!.read()) mark.id: mark};
+                          }
+                        }),
+                      ),
                     PopupMenuButton<String>(
                       enabled: !_bookmarkBusy &&
                           !_confirmingRead &&
@@ -1918,7 +1972,19 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                       icon: const Icon(Icons.palette_outlined),
                     ),
                   ]),
-                    ValueListenableBuilder<double>(
+                    if (_reviewPen) Wrap(alignment: WrapAlignment.center, children: [
+                      TextButton.icon(onPressed: () => setState(() => _reviewEraser = false),
+                        icon: Icon(Icons.edit, color: !_reviewEraser ? const Color(0xffb98a2e) : foreground),
+                        label: const Text('قلم')),
+                      TextButton.icon(onPressed: () => setState(() => _reviewEraser = true),
+                        icon: Icon(Icons.auto_fix_off, color: _reviewEraser ? const Color(0xffb98a2e) : foreground),
+                        label: const Text('ممحاة')),
+                      TextButton.icon(onPressed: _reviewUndo.isEmpty ? null : _undoReviewStroke,
+                        icon: const Icon(Icons.undo), label: const Text('تراجع')),
+                      TextButton(onPressed: () => setState(() { _reviewPen = false; _reviewEraser = false; }),
+                        child: const Text('تم')),
+                    ]),
+                    if (!_reviewPen) ValueListenableBuilder<double>(
                       valueListenable: _zoomScale,
                       builder: (context, scale, _) => LayoutBuilder(
                         builder: (context, constraints) {

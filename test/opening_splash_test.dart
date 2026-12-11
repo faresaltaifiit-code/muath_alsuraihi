@@ -10,6 +10,7 @@ void main() {
     expect(find.text('reader'), findsOneWidget);
     expect(find.text('تلاوات القارئ معاذ السريحي'), findsOneWidget);
     expect(find.text('﴿لِتَقْرَأَهُ'), findsOneWidget);
+    expect(find.text('تخطي'), findsOneWidget);
     final wordContext = tester.element(find.text('﴿لِتَقْرَأَهُ'));
     final nameContext = tester.element(find.text('تلاوات القارئ معاذ السريحي'));
     expect(DefaultTextStyle.of(wordContext).style.decoration, isNot(TextDecoration.underline));
@@ -26,5 +27,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 4500));
     await tester.pump();
     expect(find.text('تلاوات القارئ معاذ السريحي'), findsNothing);
+  });
+  testWidgets('skip dismisses splash without rebuilding its child', (tester) async {
+    await tester.pumpWidget(MaterialApp(builder: (context, child) => OpeningSplash(child: child!),
+      home: const Scaffold(body: Text('reader'))));
+    await tester.tap(find.text('تخطي'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('تخطي'), findsNothing);
+    expect(find.text('reader'), findsOneWidget);
   });
 }

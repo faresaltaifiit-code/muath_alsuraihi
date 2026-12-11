@@ -286,6 +286,10 @@ func drawMushaf225(_ layout: Mushaf225Layout, page: CGPDFPage, context: CGContex
   piece(layout.header, CGRect(x: 2, y: h-19, width: w-4, height: 17))
   let count = CGFloat(layout.footer.count)
   for (i, fragment) in layout.footer.enumerated() {
+    // The last verified footer fragment is the printed page number. Flutter
+    // provides one dedicated number below the artwork in text-fit mode.
+    // Keep its slot empty so body/header scale and other fragments never move.
+    if i == layout.footer.count - 1 { continue }
     let cell = w/count
     piece(fragment, CGRect(x: CGFloat(i)*cell + 2, y: 2, width: cell-4, height: 17))
   }
