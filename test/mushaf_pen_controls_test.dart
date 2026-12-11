@@ -27,6 +27,9 @@ void main() {
       expect(find.text('ممحاة'), findsOneWidget);
       expect(find.text('تراجع'), findsOneWidget);
       expect(find.text('تم'), findsOneWidget);
+      expect(find.byTooltip('أصفر ذهبي'), findsOneWidget);
+      expect(find.byTooltip('أخضر'), findsOneWidget);
+      expect(find.byTooltip('وردي'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.tap(find.text('تم'));
       await tester.pumpAndSettle();
@@ -66,6 +69,12 @@ void main() {
     await tester.tapAt(tester.getTopLeft(overlay) + center);
     await tester.pumpAndSettle();
     expect(store.read().map((m) => m.id), containsAll(['1:1:1', '1:1:2']));
+    await tester.tap(find.byTooltip('وردي'));
+    await tester.pumpAndSettle();
+    expect(prefs.getString('mushaf_review_pen_color_v1'), 'pink');
+    await tester.tapAt(tester.getTopLeft(overlay) + center);
+    await tester.pumpAndSettle();
+    expect(store.read().firstWhere((m) => m.id == '1:1:1').color, MushafReviewColor.pink);
     await tester.tap(find.text('ممحاة'));
     await tester.pumpAndSettle();
     await tester.tapAt(tester.getTopLeft(overlay) + center);
@@ -74,6 +83,7 @@ void main() {
     await tester.tap(find.text('تراجع'));
     await tester.pumpAndSettle();
     expect(store.read().map((m) => m.id), containsAll(['1:1:1', '1:1:2']));
+    expect(store.read().firstWhere((m) => m.id == '1:1:1').color, MushafReviewColor.pink);
     expect(store.read().firstWhere((m) => m.id == '1:1:2').color, MushafReviewColor.red);
   });
 

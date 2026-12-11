@@ -207,11 +207,35 @@ class _ReviewPainter extends CustomPainter {
     final matrix = transform;
     if (matrix == null) return;
     final colors = {for (final m in marks.where((m) => m.page == geometry.page)) m.id: m.color};
+    if (colors.isEmpty) return;
+    final projected = <Path>[
+      for (final word in geometry.words.where((word) => word.verified))
+        _projected.putIfAbsent(word, () => word.path.transform(matrix.storage)),
+    ];
     for (final word in geometry.words.where((word) => word.verified)) {
-      final color = colors[word.id] == null ? null : const Color(0xffb98a2e);
+      final color = switch (colors[word.id]) {
+        MushafReviewColor.gold => const Color(0xffe8c34b),
+        MushafReviewColor.green => const Color(0xffa8d5a2),
+        MushafReviewColor.pink || MushafReviewColor.red => const Color(0xffe5a1a1),
+        null => null,
+      };
       if (color != null) {
         final path = _projected.putIfAbsent(word, () => word.path.transform(matrix.storage));
-        canvas.drawPath(path, Paint()..color = color.withValues(alpha: .5));
+        final area = path.getBounds().inflate(1);
+        canvas.saveLayer(area, Paint());
+        canvas.drawRRect(RRect.fromRectAndRadius(area, const Radius.circular(3)),
+            Paint()..color = color.withValues(alpha: .48));
+        // Remove glyph ink from the overlay so the existing vector renderer
+        // remains solely responsible for text and diacritic colors.
+        final eraseInk = Paint()..blendMode = BlendMode.dstOut;
+        for (final ink in projected) {
+          if (ink.getBounds().overlaps(area)) canvas.drawPath(ink, eraseInk);
+        }
+        for (final verseMarker in marker.markers) {
+          final rect = marker.project(verseMarker, size, readingBounds: bounds);
+          if (rect != null && rect.overlaps(area)) canvas.drawRect(rect, eraseInk);
+        }
+        canvas.restore();
       }
     }
   }

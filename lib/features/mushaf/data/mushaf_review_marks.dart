@@ -3,7 +3,8 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// A review mark is separate from reading position, bookmarks and khatma.
-enum MushafReviewColor { gold, red, green }
+// Keep `red` for existing saved marks; it is displayed using the new pink.
+enum MushafReviewColor { gold, red, green, pink }
 
 class MushafReviewMark {
   const MushafReviewMark({required this.page, required this.surah,

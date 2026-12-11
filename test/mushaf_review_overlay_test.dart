@@ -1,10 +1,56 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'dart:ui' as ui;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muath_alsuraihi/features/mushaf/data/mushaf_marker_geometry.dart';
 import 'package:muath_alsuraihi/features/mushaf/data/mushaf_remote_manifest.dart';
 import 'package:muath_alsuraihi/features/mushaf/presentation/mushaf_review_overlay.dart';
+import 'package:muath_alsuraihi/features/mushaf/data/mushaf_review_marks.dart';
+
+class _TestInk extends CustomPainter {
+  _TestInk({this.dark = false});
+  final bool dark;
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawColor(dark ? Colors.black : Colors.white, BlendMode.src);
+    canvas.drawRect(const Rect.fromLTRB(20, 160, 40, 180), Paint()..color = dark ? Colors.white : Colors.black);
+  }
+  @override
+  bool shouldRepaint(_TestInk oldDelegate) => oldDelegate.dark != dark;
+}
 
 void main() {
+  for (final dark in [false, true]) {
+   for (final color in [MushafReviewColor.gold, MushafReviewColor.green, MushafReviewColor.pink]) {
+  testWidgets('highlight $color preserves ${dark ? 'light' : 'dark'} ink', (tester) async {
+    final hash = mushafRemotePages[1]!.$4;
+    final marker = MushafMarker(1, 1, const Rect.fromLTRB(10, 10, 20, 20));
+    final page = MushafMarkerPage(page: 1, sha256: hash, media: const Rect.fromLTRB(0, 0, 100, 100),
+      art: const Rect.fromLTRB(0, 0, 100, 100), body: null, markers: [marker]);
+    final word = MushafReviewWordGeometry(surah: 1, verse: 1, word: 1,
+      path: Path()..addRect(const Rect.fromLTRB(10, 80, 20, 90)), verified: true);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(child: RepaintBoundary(
+      key: const ValueKey('capture'), child: SizedBox(width: 200, height: 200,
+      child: MushafReviewOverlay(page: 1, markerPage: page,
+        geometry: MushafReviewPageGeometry(page: 1, sourceHash: hash, words: [word]),
+        marks: [MushafReviewMark(page: 1, surah: 1, verse: 1, word: 1, color: color)],
+        onWord: (word, point) {}, child: CustomPaint(painter: _TestInk(dark: dark)))))))));
+    await tester.pump();
+    final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(const ValueKey('capture')));
+    final bytes = await tester.runAsync(() async {
+      final image = await boundary.toImage(pixelRatio: 1);
+      final result = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!.buffer.asUint8List();
+      image.dispose();
+      return result;
+    });
+    List<int> pixel(int x, int y) => bytes!.sublist((y * 200 + x) * 4, (y * 200 + x) * 4 + 4);
+    final ink = dark ? [255, 255, 255] : [0, 0, 0];
+    final background = dark ? [0, 0, 0] : [255, 255, 255];
+    expect(pixel(30, 170).take(3), ink);
+    expect(pixel(19, 170).take(3), isNot(background));
+  });
+   }
+  }
   testWidgets('experimental data loads only geometrically screened words', (tester) async {
     final pages = await tester.runAsync(() async => [
       await ExperimentalReviewGeometryStore.instance.load(1),

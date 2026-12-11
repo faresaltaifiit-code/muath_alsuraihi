@@ -1455,6 +1455,8 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   MushafReviewMarkStore? _reviewStore;
   bool _reviewPen = false;
   bool _reviewEraser = false;
+  static const _reviewColorKey = 'mushaf_review_pen_color_v1';
+  MushafReviewColor _reviewColor = MushafReviewColor.gold;
   Map<String, MushafReviewMark>? _reviewCurrent;
   Map<String, MushafReviewMark> _strokeBefore = {};
   final Set<String> _strokeVisited = {};
@@ -1476,10 +1478,10 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         !_strokeVisited.add(word.id)) return;
     final previous = _strokeBefore[word.id];
     if (_reviewEraser && previous == null) return;
-    if (!_reviewEraser && previous?.color == MushafReviewColor.gold) return;
+    if (!_reviewEraser && previous?.color == _reviewColor) return;
     _strokeUndo[word.id] = previous;
     final mark = MushafReviewMark(page: page, surah: word.surah, verse: word.verse,
-        word: word.word, color: MushafReviewColor.gold);
+        word: word.word, color: _reviewColor);
     if (_reviewEraser) { _reviewCurrent?.remove(word.id); }
     else { _reviewCurrent?[word.id] = mark; }
     final future = _reviewEraser ? store.remove(word.id) : store.save(mark);
@@ -1915,6 +1917,12 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                           if (_reviewPen) {
                             _reviewStore ??= MushafReviewMarkStore(_preferences!);
                             _reviewCurrent ??= {for (final mark in _reviewStore!.read()) mark.id: mark};
+                            final savedColor = _preferences!.getString(_reviewColorKey);
+                            _reviewColor = switch (savedColor) {
+                              'green' => MushafReviewColor.green,
+                              'pink' => MushafReviewColor.pink,
+                              _ => MushafReviewColor.gold,
+                            };
                           }
                         }),
                       ),
@@ -1973,6 +1981,17 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                     ),
                   ]),
                     if (_reviewPen) Wrap(alignment: WrapAlignment.center, children: [
+                      for (final item in const [
+                        (MushafReviewColor.gold, Color(0xffe8c34b), 'أصفر ذهبي'),
+                        (MushafReviewColor.green, Color(0xffa8d5a2), 'أخضر'),
+                        (MushafReviewColor.pink, Color(0xffe5a1a1), 'وردي'),
+                      ])
+                        IconButton(tooltip: item.$3, icon: Icon(
+                          _reviewColor == item.$1 && !_reviewEraser ? Icons.check_circle : Icons.circle,
+                          color: item.$2), onPressed: () {
+                          setState(() { _reviewColor = item.$1; _reviewEraser = false; });
+                          unawaited(_preferences!.setString(_reviewColorKey, item.$1.name));
+                        }),
                       TextButton.icon(onPressed: () => setState(() => _reviewEraser = false),
                         icon: Icon(Icons.edit, color: !_reviewEraser ? const Color(0xffb98a2e) : foreground),
                         label: const Text('قلم')),
