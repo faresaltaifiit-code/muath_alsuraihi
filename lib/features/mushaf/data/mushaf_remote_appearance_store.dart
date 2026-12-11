@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'mushaf_remote_store.dart';
+import 'mushaf_prefetch_window.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'mushaf_remote_appearance_manifest.dart';
@@ -49,6 +50,14 @@ class MushafRemoteAppearanceStore {
 
   (int, String)? _prefetchTarget;
   Future<void>? _prefetchWork;
+  int _prefetchCount = 6;
+
+  @visibleForTesting
+  int get prefetchCount => _prefetchCount;
+
+  void _observeDownload(int bytes, Duration elapsed) {
+    _prefetchCount = mushafPrefetchWindow(bytes, elapsed, previous: _prefetchCount);
+  }
 
   @visibleForTesting
   Future<void> get prefetchIdle =>
@@ -72,13 +81,20 @@ class MushafRemoteAppearanceStore {
       while (_prefetchTarget != null) {
         final target = _prefetchTarget!;
 
-        for (var page = target.$1;
-            page <= target.$1 + 2 && page <= 604;
-            page++) {
+        try { await pageFile(target.$1, target.$2); } catch (_) {
+          if (_prefetchTarget != target) continue;
+          break;
+        }
+        for (var page = target.$1 + 1;
+            page <= target.$1 + _prefetchCount && page <= 604;
+            page += 2) {
           if (_prefetchTarget != target) break;
 
           try {
-            await pageFile(page, target.$2);
+            await Future.wait([
+              pageFile(page, target.$2),
+              if (page + 1 <= target.$1 + _prefetchCount && page + 1 <= 604) pageFile(page + 1, target.$2),
+            ], eagerError: true);
           } catch (_) {
             break;
           }
@@ -159,10 +175,12 @@ class MushafRemoteAppearanceStore {
         final cached = await _verified(folder, name);
         if (cached != null) return cached;
 
+        final stopwatch = Stopwatch()..start();
         final data = await _fetch(
           Uri.parse('$base$theme/$name'),
           mushafRemoteAppearances[name]!.$1,
         );
+        _observeDownload(data.length, stopwatch.elapsed);
 
         return await _writeVerified(folder, name, data);
       } finally {
@@ -229,14 +247,17 @@ class MushafRemoteAppearanceStore {
     }
   }
 
+  static final _httpClient = HttpClient()
+    ..connectionTimeout = const Duration(seconds: 15)
+    ..maxConnectionsPerHost = 3
+    ..idleTimeout = const Duration(seconds: 30);
+
   static Future<Uint8List> _download(
     Uri uri,
     int expected,
   ) async {
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 15);
+    final client = _httpClient;
 
-    try {
       return await (() async {
         final request = await client.getUrl(uri);
 
@@ -279,8 +300,5 @@ class MushafRemoteAppearanceStore {
         return builder.takeBytes();
       })()
           .timeout(const Duration(seconds: 60));
-    } finally {
-      client.close(force: true);
-    }
   }
 }

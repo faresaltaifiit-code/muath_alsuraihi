@@ -75,7 +75,9 @@ void main() {
         await idle.timeout(const Duration(seconds: 15));
 
         expect(calls, contains('604.aiz'));
-        expect(calls, isNot(contains('304.aiz')));
+        // One other request may already be in flight with the failed neighbor.
+        expect(calls, isNot(contains('305.aiz')));
+        if (!failNeighbor) expect(calls, isNot(contains('304.aiz')));
         expect(calls, isNot(contains('002.aiz')));
 
         final count = calls.length;

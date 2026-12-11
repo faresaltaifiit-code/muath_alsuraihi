@@ -56,6 +56,8 @@ void main() {
           lessThan(tester.getTopLeft(find.text('5:12')).dx));
       expect(tester.getTopLeft(find.text('5:37')).dx,
           greaterThan(tester.getTopLeft(find.text('الفجر')).dx));
+      expect(tester.getTopLeft(find.byIcon(Icons.nights_stay_outlined).first).dx,
+          lessThan(tester.getTopLeft(find.text('الفجر')).dx));
       final name = tester.widget<Text>(find.text('الفجر'));
       expect(name.style?.fontFamily, 'Tajawal');
       await tester.scrollUntilVisible(find.text('تنبيهات الأذان والإقامة'), 300);

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'mushaf_remote_manifest.dart';
+import 'mushaf_prefetch_window.dart';
 
 /// Verified temporary reading cache and separately managed permanent downloads.
 class MushafRemoteStore {
@@ -107,6 +108,14 @@ class MushafRemoteStore {
   // One bounded prefetch loop follows the latest requested page.
   int? _prefetchTarget;
   Future<void>? _prefetchWork;
+  int _prefetchCount = 6;
+
+  @visibleForTesting
+  int get prefetchCount => _prefetchCount;
+
+  void _observeDownload(int bytes, Duration elapsed) {
+    _prefetchCount = mushafPrefetchWindow(bytes, elapsed, previous: _prefetchCount);
+  }
 
   @visibleForTesting
   Future<void> get prefetchIdle =>
@@ -138,12 +147,15 @@ class MushafRemoteStore {
         if (_prefetchTarget != target) continue;
 
         for (var next = target + 1;
-            next <= target + 2 && next <= 604;
-            next++) {
+            next <= target + _prefetchCount && next <= 604;
+            next += 2) {
           if (_prefetchTarget != target) break;
 
           try {
-            await pageFile(next);
+            await Future.wait([
+              pageFile(next),
+              if (next + 1 <= target + _prefetchCount && next + 1 <= 604) pageFile(next + 1),
+            ], eagerError: true);
           } catch (_) {
             break;
           }
@@ -209,7 +221,9 @@ class MushafRemoteStore {
       }
       await file.delete();
     }
+    final stopwatch = Stopwatch()..start();
     final bytes = await _fetch(Uri.parse('$base${fileName(page)}'), entry.$1);
+    _observeDownload(bytes.length, stopwatch.elapsed);
     if (!await compute(_isValid, (page, bytes))) {
       throw const FormatException('Mushaf page integrity verification failed');
     }
@@ -238,9 +252,13 @@ class MushafRemoteStore {
     } on FormatException { return false; }
   }
 
+  static final _httpClient = HttpClient()
+    ..connectionTimeout = const Duration(seconds: 15)
+    ..maxConnectionsPerHost = 3
+    ..idleTimeout = const Duration(seconds: 30);
+
   static Future<Uint8List> _download(Uri uri, int expected) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
-    try {
+    final client = _httpClient;
       return await (() async {
         final request = await client.getUrl(uri);
         request.headers.set(HttpHeaders.userAgentHeader, 'MuathMushaf/1.1.1');
@@ -261,6 +279,5 @@ class MushafRemoteStore {
         if (builder.length != expected) throw const FormatException('Incomplete Mushaf response');
         return builder.takeBytes();
       })().timeout(const Duration(seconds: 60));
-    } finally { client.close(force: true); }
   }
 }
