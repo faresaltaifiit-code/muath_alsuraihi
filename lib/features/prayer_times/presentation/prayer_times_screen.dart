@@ -441,9 +441,9 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                     child: Row(textDirection: TextDirection.rtl, children: [
+                      Expanded(flex: 4, child: Text('الصلاة', textAlign: TextAlign.center, style: theme.textTheme.bodySmall)),
                       Expanded(flex: 3, child: Text('الأذان', textAlign: TextAlign.center, style: theme.textTheme.bodySmall)),
                       Expanded(flex: 3, child: Text('الإقامة', textAlign: TextAlign.center, style: theme.textTheme.bodySmall)),
-                      Expanded(flex: 4, child: Text('الصلاة', textAlign: TextAlign.center, style: theme.textTheme.bodySmall)),
                     ]),
                   ),
                 if (prayers.today == null && prayers.isRefreshing)
@@ -755,14 +755,14 @@ class _PrayerRow extends StatelessWidget {
       child: SizedBox(height: 76, child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         child: Row(textDirection: TextDirection.rtl, children: [
-          Expanded(flex: 3, child: _timeCell(context, time, strong: true)),
-          Expanded(flex: 3, child: _timeCell(context, time.add(iqamaDelay))),
           Expanded(flex: 4, child: Row(textDirection: TextDirection.rtl, children: [
+            _PrayerIcon(prayer: prayer, highlighted: highlighted),
+            const SizedBox(width: 8),
             Expanded(child: Text(prayer == PrayerName.dhuhr && time.weekday == DateTime.friday ? 'الجمعة' : prayer.arabicName, textDirection: TextDirection.rtl, textAlign: TextAlign.right,
               style: theme.textTheme.titleMedium?.copyWith(fontFamily: 'Tajawal', fontSize: 17, fontWeight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis)),
-            const SizedBox(width: 8),
-            _PrayerIcon(prayer: prayer, highlighted: highlighted),
           ])),
+          Expanded(flex: 3, child: _timeCell(context, time, strong: true)),
+          Expanded(flex: 3, child: _timeCell(context, time.add(iqamaDelay))),
         ]),
       )),
     );

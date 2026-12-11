@@ -51,15 +51,26 @@ void main() {
       expect(find.textContaining('PM'), findsNothing);
       await tester.scrollUntilVisible(find.text('الفجر'), 200);
       expect(tester.getTopLeft(find.text('5:12')).dx,
-          greaterThan(tester.getTopLeft(find.text('الفجر')).dx));
+          lessThan(tester.getTopLeft(find.text('الفجر')).dx));
       expect(tester.getTopLeft(find.text('5:37')).dx,
           lessThan(tester.getTopLeft(find.text('5:12')).dx));
-      expect(tester.getTopLeft(find.text('5:37')).dx,
-          greaterThan(tester.getTopLeft(find.text('الفجر')).dx));
       expect(tester.getTopLeft(find.byIcon(Icons.nights_stay_outlined).first).dx,
-          lessThan(tester.getTopLeft(find.text('الفجر')).dx));
+          greaterThan(tester.getTopLeft(find.text('الفجر')).dx));
+      final adhan = find.text('5:12');
+      final adhanRow = find.ancestor(of: adhan, matching: find.byType(Row)).first;
+      expect(tester.getTopLeft(find.descendant(of: adhanRow, matching: find.text('ص'))).dx,
+          lessThan(tester.getTopLeft(adhan).dx));
+      final iqama = find.text('5:37');
+      final iqamaRow = find.ancestor(of: iqama, matching: find.byType(Row)).first;
+      expect(tester.getTopLeft(find.descendant(of: iqamaRow, matching: find.text('ص'))).dx,
+          lessThan(tester.getTopLeft(iqama).dx));
       final name = tester.widget<Text>(find.text('الفجر'));
       expect(name.style?.fontFamily, 'Tajawal');
+      final maghrib = find.text('2:12');
+      await tester.scrollUntilVisible(maghrib, 150);
+      final maghribRow = find.ancestor(of: maghrib, matching: find.byType(Row)).first;
+      expect(tester.getTopLeft(find.descendant(of: maghribRow, matching: find.text('م'))).dx,
+          lessThan(tester.getTopLeft(maghrib).dx));
       await tester.scrollUntilVisible(find.text('تنبيهات الأذان والإقامة'), 300);
       expect(find.text('تنبيهات الأذان والإقامة'), findsWidgets);
       expect(tester.takeException(), isNull);
