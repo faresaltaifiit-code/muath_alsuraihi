@@ -5,6 +5,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/services/prayer_notifications_service.dart';
+import '../../core/constants/app_colors.dart';
 
 class Dhikr {
   const Dhikr(this.id, this.text, this.source, this.categories, {this.repetitions});
@@ -101,17 +102,18 @@ class AzkarScreen extends StatefulWidget {
 }
 
 class _AzkarScreenState extends State<AzkarScreen> {
-  static const _categories = ['الكل', 'الصباح', 'المساء', 'النوم', 'الاستيقاظ', 'بعد الصلاة', 'أدعية القرآن', 'أدعية السنة', 'المفضلة'];
   SharedPreferences? _prefs;
   Set<String> _favorites = {};
   Map<String, int> _counts = {};
   List<Dhikr> _items = dhikrItems;
   String _category = 'الكل', _query = '';
+  bool _reading = false;
+  int _index = 0;
   @override void initState() { super.initState(); _load(); }
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
     final favorites = prefs.getStringList('azkar_favorites_v1') ?? [];
-    final quran = await rootBundle.loadString('assets/data/quran-uthmani.txt');
+    final quran = await rootBundle.loadString('assets/data/quran-uthmani.txt', cache: false);
     final verses = <Dhikr>[];
     for (final line in const LineSplitter().convert(quran)) {
       final parts = line.split('|');
@@ -136,9 +138,15 @@ class _AzkarScreenState extends State<AzkarScreen> {
   }
   Future<void> _advance(Dhikr item) async {
     final key = item.id;
-    setState(() => _counts[key] = ((_counts[key] ?? 0) + 1).clamp(0, item.repetitions!));
+    setState(() => _counts[key] = ((_counts[key] ?? 0) + 1).clamp(0, item.repetitions ?? 1));
     await _prefs?.setString('azkar_counts_v1', jsonEncode(_counts));
   }
+  Future<void> _resetCount(Dhikr item) async {
+    setState(() => _counts[item.id] = 0);
+    await _prefs?.setString('azkar_counts_v1', jsonEncode(_counts));
+  }
+  List<Dhikr> _forCategory(String category) => _items.where((item) => category == 'الكل' || (category == 'المفضلة' ? _favorites.contains(item.id) : item.categories.contains(category))).toList();
+  void _openCategory(String category) => setState(() { _category = category; _index = 0; _reading = true; _query = ''; });
   Future<void> _reminder(bool morning) async {
     final action = await showModalBottomSheet<String>(context: context, builder: (context) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
       ListTile(title: const Text('تحديد وقت التذكير'), onTap: () => Navigator.pop(context, 'set')),
@@ -156,29 +164,100 @@ class _AzkarScreenState extends State<AzkarScreen> {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم تحديث التذكير')));
     } catch (_) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر ضبط التذكير؛ تحقق من الإذن ومساحة الإشعارات'))); }
   }
-  @override Widget build(BuildContext context) {
-    final query = normalizeDhikrSearch(_query);
-    final items = _items.where((item) => (_category == 'الكل' || (_category == 'المفضلة' ? _favorites.contains(item.id) : item.categories.contains(_category))) && (normalizeDhikrSearch(item.text).contains(query) || normalizeDhikrSearch(item.source).contains(query))).toList();
-    return Scaffold(appBar: AppBar(title: const Text('زاد المسلم'), actions: [PopupMenuButton<bool>(tooltip: 'التذكيرات', onSelected: _reminder, itemBuilder: (_) => const [PopupMenuItem(value: true, child: Text('تذكير الصباح')), PopupMenuItem(value: false, child: Text('تذكير المساء'))])]),
-      body: _prefs == null ? const Center(child: CircularProgressIndicator()) : Column(children: [
-        Padding(padding: const EdgeInsets.all(16), child: TextField(onChanged: (v) => setState(() => _query = v.trim()), decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'ابحث في الأذكار والأدعية'))),
-        SizedBox(height: 50, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [for (final category in _categories) Padding(padding: const EdgeInsets.symmetric(horizontal: 3), child: ChoiceChip(label: Text(category), selected: _category == category, onSelected: (_) => setState(() => _category = category)))])),
-        Expanded(child: items.isEmpty ? const Center(child: Text('لا توجد نتائج')) : ListView.builder(padding: const EdgeInsets.all(12), itemCount: items.length, itemBuilder: (context, i) {
-          final item = items[i]; final count = _counts[item.id] ?? 0;
-          return Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(item.text, textAlign: TextAlign.right, style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 8),
-            if (item.id.startsWith('quran:'))
-              Align(alignment: Alignment.centerRight, child: TextButton(onPressed: () => launchUrl(Uri.parse('https://tanzil.net/'), mode: LaunchMode.externalApplication), child: Text(item.source)))
-            else Text(item.source, textAlign: TextAlign.right, style: Theme.of(context).textTheme.bodySmall),
-            Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
-              if (item.repetitions != null) TextButton.icon(onPressed: () async { if (count < item.repetitions!) { await _advance(item); } else { setState(() => _counts[item.id] = 0); await _prefs?.setString('azkar_counts_v1', jsonEncode(_counts)); } }, icon: Icon(count < item.repetitions! ? Icons.touch_app_outlined : Icons.refresh), label: Text('$count / ${item.repetitions}')),
-              IconButton(tooltip: 'المفضلة', onPressed: () => _favorite(item), icon: Icon(_favorites.contains(item.id) ? Icons.favorite : Icons.favorite_border)),
-              IconButton(tooltip: 'نسخ', onPressed: () => Clipboard.setData(ClipboardData(text: item.text)), icon: const Icon(Icons.copy)),
-              IconButton(tooltip: 'مشاركة', onPressed: () => Share.share('${item.text}\n${item.source}'), icon: const Icon(Icons.share_outlined)),
-            ])
-          ])));
-        }))
-      ]));
+  Widget _tile(String title, String category, IconData icon, {bool gold = false}) {
+    final color = gold ? AppColors.goldAccent : AppColors.emerald;
+    return Card(child: InkWell(borderRadius: BorderRadius.circular(22), onTap: () => _openCategory(category),
+      child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: color.withValues(alpha: .14), borderRadius: BorderRadius.circular(15)), child: Icon(icon, color: color)),
+        const SizedBox(height: 8), Text(title, style: Theme.of(context).textTheme.titleLarge),
+        Text('${_forCategory(category).length} ${category.startsWith('أدعية') ? 'دعاء' : 'أذكار'}', style: Theme.of(context).textTheme.bodySmall),
+      ]))));
   }
+
+  Widget _overview() {
+    final query = normalizeDhikrSearch(_query);
+    final matches = _items.where((item) => normalizeDhikrSearch(item.text).contains(query) || normalizeDhikrSearch(item.source).contains(query)).toList();
+    final daily = DateTime.now().hour < 12 ? 'الصباح' : 'المساء';
+    final dailyItems = _forCategory(daily);
+    final complete = dailyItems.where((item) => (_counts[item.id] ?? 0) >= (item.repetitions ?? 1)).length;
+    final progress = dailyItems.isEmpty ? 0.0 : complete / dailyItems.length;
+    return ListView(padding: const EdgeInsets.all(16), children: [
+      TextField(onChanged: (v) => setState(() => _query = v.trim()), decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'ابحث في الأذكار والأدعية')),
+      const SizedBox(height: 16),
+      if (query.isNotEmpty) ...[
+        if (matches.isEmpty) const Center(child: Text('لا توجد نتائج')),
+        for (final item in matches) Card(child: ListTile(title: Text(item.text, maxLines: 2, overflow: TextOverflow.ellipsis), subtitle: Text(item.source),
+          onTap: () => setState(() { _category = 'الكل'; _index = _items.indexOf(item); _reading = true; _query = ''; }))),
+      ] else ...[
+        Container(padding: const EdgeInsets.all(20), decoration: BoxDecoration(color: AppColors.forestGreen, borderRadius: BorderRadius.circular(28)), child: Column(children: [
+          Row(children: [Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('زادك اليومي', style: TextStyle(color: AppColors.softGold)),
+            Text('أذكار $daily', style: const TextStyle(fontFamily: 'Amiri', fontSize: 26, color: Colors.white)),
+            Text('أكملت $complete من ${dailyItems.length} أذكار', style: const TextStyle(color: AppColors.softGold)),
+          ])), SizedBox(width: 78, height: 78, child: Stack(alignment: Alignment.center, children: [
+            SizedBox.expand(child: CircularProgressIndicator(value: progress, strokeWidth: 5, backgroundColor: Colors.white24, color: AppColors.softGold)),
+            Text('${(progress * 100).round()}%', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          ]))]),
+          const SizedBox(height: 16),
+          SizedBox(width: double.infinity, child: FilledButton(style: FilledButton.styleFrom(backgroundColor: AppColors.softGold, foregroundColor: AppColors.forestGreen), onPressed: () => _openCategory(daily), child: const Text('استكمل أذكارك'))),
+        ])),
+        const SizedBox(height: 18), Text('الأذكار اليومية', style: Theme.of(context).textTheme.titleLarge),
+        Row(children: [Expanded(child: _tile('أذكار الصباح', 'الصباح', Icons.wb_twilight, gold: true)), Expanded(child: _tile('أذكار المساء', 'المساء', Icons.nightlight_outlined))]),
+        Row(children: [Expanded(child: _tile('أذكار النوم', 'النوم', Icons.bedtime_outlined)), Expanded(child: _tile('أذكار الاستيقاظ', 'الاستيقاظ', Icons.wb_sunny_outlined, gold: true))]),
+        Card(child: ListTile(leading: const Icon(Icons.access_time), title: const Text('أذكار بعد الصلاة'), subtitle: Text('${_forCategory('بعد الصلاة').length} أذكار'), trailing: const Icon(Icons.chevron_left), onTap: () => _openCategory('بعد الصلاة'))),
+        const SizedBox(height: 12), Text('الأدعية', style: Theme.of(context).textTheme.titleLarge),
+        Row(children: [Expanded(child: _tile('أدعية القرآن', 'أدعية القرآن', Icons.menu_book_outlined)), Expanded(child: _tile('أدعية السنة', 'أدعية السنة', Icons.favorite_outline, gold: true))]),
+        Card(child: ListTile(leading: const Icon(Icons.favorite_outline, color: AppColors.favoriteRed), title: const Text('المفضلة'), trailing: const Icon(Icons.chevron_left), onTap: () => _openCategory('المفضلة'))),
+      ]
+    ]);
+  }
+
+  Widget _reader() {
+    final items = _forCategory(_category);
+    if (items.isEmpty) return const Center(child: Text('لا توجد أذكار هنا'));
+    final index = _index.clamp(0, items.length - 1);
+    final item = items[index];
+    final count = _counts[item.id] ?? 0;
+    final target = item.repetitions ?? 1;
+    final done = items.where((entry) => (_counts[entry.id] ?? 0) >= (entry.repetitions ?? 1)).length;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return ListView(padding: const EdgeInsets.all(16), children: [
+      Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: AppColors.forestGreen, borderRadius: BorderRadius.circular(26)), child: Column(children: [
+        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('تقدمك', style: TextStyle(color: Colors.white)), Text('$done من ${items.length}', style: const TextStyle(color: AppColors.softGold))]),
+        const SizedBox(height: 12), LinearProgressIndicator(value: done / items.length, backgroundColor: Colors.white24, color: AppColors.softGold),
+      ])),
+      const SizedBox(height: 16), Card(child: Padding(padding: const EdgeInsets.all(20), child: Column(children: [
+        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text('الذكر ${index + 1}'), if (item.repetitions != null) Text('${item.repetitions} مرات')]),
+        const SizedBox(height: 24), Text(item.text, textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineSmall?.copyWith(height: 1.9, fontFamily: 'Amiri')),
+        const SizedBox(height: 12),
+        if (item.id.startsWith('quran:')) TextButton(onPressed: () => launchUrl(Uri.parse('https://tanzil.net/'), mode: LaunchMode.externalApplication), child: Text(item.source, textAlign: TextAlign.center))
+        else Text(item.source, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
+        const SizedBox(height: 20), InkWell(onTap: count < target ? () => _advance(item) : null, customBorder: const CircleBorder(), child: SizedBox(width: 150, height: 150, child: Stack(alignment: Alignment.center, children: [
+          SizedBox.expand(child: CircularProgressIndicator(value: (count / target).clamp(0, 1), strokeWidth: 6, backgroundColor: dark ? AppColors.darkSecondarySurface : AppColors.lightSecondarySurface, color: AppColors.emerald)),
+          Column(mainAxisSize: MainAxisSize.min, children: [Text(item.repetitions == null ? (count > 0 ? 'تم' : 'قرأت') : '$count / $target', style: Theme.of(context).textTheme.headlineSmall), Text(item.repetitions == null ? 'تسجيل القراءة' : count >= target ? 'تم الإكمال' : 'اضغط للعد')]),
+        ]))),
+        const SizedBox(height: 20), const Divider(),
+        Wrap(alignment: WrapAlignment.spaceEvenly, children: [
+          TextButton.icon(onPressed: () => _resetCount(item), icon: const Icon(Icons.refresh), label: const Text('إعادة العد')),
+          TextButton.icon(onPressed: () => _favorite(item), icon: Icon(_favorites.contains(item.id) ? Icons.favorite : Icons.favorite_border), label: const Text('المفضلة')),
+          TextButton.icon(onPressed: () => Clipboard.setData(ClipboardData(text: item.text)), icon: const Icon(Icons.copy), label: const Text('نسخ')),
+          TextButton.icon(onPressed: () => Share.share('${item.text}\n${item.source}'), icon: const Icon(Icons.share_outlined), label: const Text('مشاركة')),
+        ]),
+      ]))),
+      const SizedBox(height: 12), Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        OutlinedButton(onPressed: index > 0 ? () => setState(() => _index = index - 1) : null, child: const Text('السابق')),
+        Text('${index + 1} من ${items.length}'),
+        FilledButton(onPressed: index + 1 < items.length ? () => setState(() => _index = index + 1) : null, child: const Text('التالي')),
+      ]),
+    ]);
+  }
+
+  @override Widget build(BuildContext context) => PopScope(
+    canPop: !_reading,
+    onPopInvokedWithResult: (didPop, _) { if (!didPop && _reading) setState(() { _reading = false; _query = ''; }); },
+    child: Scaffold(
+    appBar: AppBar(title: Text(_reading ? (_category == 'الكل' ? 'الأذكار والأدعية' : _category == 'المفضلة' || _category.startsWith('أدعية') ? _category : 'أذكار $_category') : 'زاد المسلم'),
+      leading: _reading ? IconButton(icon: const Icon(Icons.arrow_back), tooltip: 'رجوع', onPressed: () => setState(() { _reading = false; _query = ''; })) : null,
+      actions: [PopupMenuButton<bool>(tooltip: 'التذكيرات', onSelected: _reminder, itemBuilder: (_) => const [PopupMenuItem(value: true, child: Text('تذكير الصباح')), PopupMenuItem(value: false, child: Text('تذكير المساء'))])]),
+    body: _prefs == null ? const Center(child: CircularProgressIndicator()) : _reading ? _reader() : _overview()));
 }

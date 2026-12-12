@@ -3,8 +3,24 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:muath_alsuraihi/features/azkar/azkar_screen.dart';
+import 'package:muath_alsuraihi/core/theme/app_theme.dart';
 
 void main() {
+  for (final brightness in Brightness.values) {
+    testWidgets('overview and reader adapt to $brightness', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(MaterialApp(theme: brightness == Brightness.light ? AppTheme.light : AppTheme.dark, home: const Directionality(textDirection: TextDirection.rtl, child: AzkarScreen())));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+      await tester.pumpAndSettle();
+      expect(find.text('الأذكار اليومية'), findsOneWidget);
+      await tester.tap(find.text('أذكار الصباح').last);
+      await tester.pumpAndSettle();
+      expect(find.text('0 / 3'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
   test('all Quran references exist once in the unmodified licensed asset', () async {
     final lines = await File('assets/data/quran-uthmani.txt').readAsLines();
     final occurrences = <String, int>{};
@@ -46,15 +62,24 @@ void main() {
       await tester.pumpAndSettle();
     }
     await open();
-    expect(find.byWidgetPredicate((widget) => widget is Text && normalizeDhikrSearch(widget.data ?? '').contains('بسم الله الذي لا يضر')), findsWidgets);
-    await tester.tap(find.byTooltip('المفضلة').first);
+    await tester.tap(find.text('أذكار الصباح').last);
+    await tester.pumpAndSettle();
+    expect(find.byWidgetPredicate((widget) => widget is Text && normalizeDhikrSearch(widget.data ?? '').contains('بسم الله الذي لا يضر')), findsOneWidget);
     await tester.tap(find.text('0 / 3').first);
     await tester.pumpAndSettle();
     expect(find.text('1 / 3'), findsOneWidget);
+    await tester.ensureVisible(find.text('المفضلة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('المفضلة'));
+    await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox());
     await open();
+    await tester.tap(find.text('أذكار الصباح').last);
+    await tester.pumpAndSettle();
     expect(find.text('1 / 3'), findsOneWidget);
     expect(find.byIcon(Icons.favorite), findsOneWidget);
+    await tester.tap(find.byTooltip('رجوع'));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'الهدى');
     await tester.pumpAndSettle();
     expect(find.byWidgetPredicate((widget) => widget is Text && normalizeDhikrSearch(widget.data ?? '').contains('الهدي والتقي')), findsOneWidget);

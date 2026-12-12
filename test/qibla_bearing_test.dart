@@ -1,7 +1,18 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/material.dart';
 import 'package:muath_alsuraihi/features/qibla/qibla_screen.dart';
 
 void main() {
+  for (final brightness in Brightness.values) {
+    testWidgets('compass uses actual relative direction in $brightness', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(MaterialApp(theme: ThemeData(brightness: brightness), home: const Scaffold(body: SizedBox(width: 300, height: 300, child: QiblaCompass(heading: 28, relative: 32, aligned: false)))));
+      expect(find.bySemanticsLabel('اتجه يمينًا 32 درجة'), findsOneWidget);
+      await tester.pumpWidget(MaterialApp(theme: ThemeData(brightness: brightness), home: const Scaffold(body: SizedBox(width: 300, height: 300, child: QiblaCompass(heading: 60, relative: 0, aligned: true)))));
+      expect(find.bySemanticsLabel('أنت باتجاه القبلة'), findsOneWidget);
+      semantics.dispose();
+    });
+  }
   test('great-circle direction and relative heading wrap correctly', () {
     expect(qiblaBearing(24.7136, 46.6753), closeTo(243, 2));
     expect(qiblaBearing(51.5074, -0.1278), closeTo(119, 2));

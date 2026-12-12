@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
+import '../../core/constants/app_colors.dart';
 
 /// Initial great-circle bearing relative to geographic north.
 double qiblaBearing(double latitude, double longitude) {
@@ -82,21 +83,79 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
 
   @override Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
     final ready = _bearing != null && _heading != null && _accuracy != null && _accuracy! <= 20;
     final angle = ready ? qiblaRelativeAngle(_bearing!, _heading!) : 0.0;
-    return Scaffold(appBar: AppBar(title: const Text('اتجاه القبلة')), body: SafeArea(child: Center(child:
-      Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-        if (_loading) const CircularProgressIndicator()
-        else if (_error != null) ...[Text(_error!, textAlign: TextAlign.center), TextButton(onPressed: _start, child: const Text('إعادة المحاولة'))]
-        else ...[
-          Icon(Icons.explore_outlined, size: 55, color: theme.colorScheme.primary),
-          const SizedBox(height: 20),
-          Transform.rotate(angle: angle * math.pi / 180, child: Icon(Icons.navigation, size: 140, color: theme.colorScheme.primary)),
-          const SizedBox(height: 20),
-          Text(!ready ? 'حرّك الهاتف على شكل ٨ لمعايرة البوصلة' : _aligned ? 'أنت باتجاه القبلة' : 'حرّك الهاتف حتى يشير السهم للأعلى', textAlign: TextAlign.center),
-          const SizedBox(height: 8),
-          Text('أبعد الهاتف عن المعادن ومصادر التشويش', style: theme.textTheme.bodySmall, textAlign: TextAlign.center),
-        ],
-      ])))));
+    final status = !ready ? 'حرّك الهاتف لمعايرة البوصلة' : _aligned ? 'أنت باتجاه القبلة' : 'اتجه ${angle > 0 ? 'يمينًا' : 'يسارًا'} ${angle.abs().round()}°';
+    return Scaffold(appBar: AppBar(title: const Text('اتجاه القبلة')), body: SafeArea(child:
+      _loading ? const Center(child: CircularProgressIndicator()) :
+      _error != null ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [Text(_error!, textAlign: TextAlign.center), TextButton(onPressed: _start, child: const Text('إعادة المحاولة'))])) :
+      ListView(padding: const EdgeInsets.all(16), children: [
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [const Icon(Icons.location_on_outlined, color: AppColors.emerald, size: 20), Text('اتجاه القبلة من موقعك الحالي', style: theme.textTheme.bodySmall)]),
+        const SizedBox(height: 16),
+        Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(children: [
+          ConstrainedBox(constraints: const BoxConstraints(maxWidth: 330), child: AspectRatio(aspectRatio: 1, child: ready
+            ? QiblaCompass(heading: _heading!, relative: angle, aligned: _aligned)
+            : const Center(child: Icon(Icons.explore_outlined, size: 100, color: AppColors.emerald)))),
+          const SizedBox(height: 12), Text(status, textAlign: TextAlign.center, style: theme.textTheme.titleLarge?.copyWith(color: ready && _aligned ? AppColors.emerald : null)),
+          const SizedBox(height: 4), Text(ready ? 'حرّك الهاتف حتى تتطابق علامة القبلة مع المؤشر العلوي' : 'حرّك الهاتف على شكل ٨ حتى تتحسن الدقة', textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
+        ]))),
+        const SizedBox(height: 12), Row(children: [
+          Expanded(child: Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(children: [const Icon(Icons.explore_outlined, color: AppColors.emerald), Text(_bearing == null ? '—' : '${_bearing!.round()}°', style: theme.textTheme.titleLarge), const Text('اتجاه القبلة')])))),
+          Expanded(child: Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(children: [const Icon(Icons.gps_fixed, color: AppColors.emerald), Text(_accuracy == null ? '—' : _accuracy! <= 10 ? 'جيدة' : _accuracy! <= 20 ? 'متوسطة' : 'ضعيفة', style: theme.textTheme.titleLarge), const Text('دقة البوصلة')])))),
+        ]),
+        const SizedBox(height: 12), Container(padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: dark ? AppColors.darkSecondarySurface : AppColors.lightSecondarySurface, borderRadius: BorderRadius.circular(22)), child: Row(children: [
+          const Icon(Icons.phone_android, color: AppColors.goldAccent), const SizedBox(width: 14),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('معايرة البوصلة', style: theme.textTheme.titleMedium), Text('ضع الهاتف بشكل أفقي وبعيدًا عن المعادن ومصادر التشويش.', style: theme.textTheme.bodySmall)])),
+        ])),
+      ])));
   }
+}
+
+@visibleForTesting
+class QiblaCompass extends StatelessWidget {
+  const QiblaCompass({super.key, required this.heading, required this.relative, required this.aligned});
+  final double heading, relative;
+  final bool aligned;
+  @override Widget build(BuildContext context) => Semantics(
+    label: aligned ? 'أنت باتجاه القبلة' : 'اتجه ${relative > 0 ? 'يمينًا' : 'يسارًا'} ${relative.abs().round()} درجة',
+    child: CustomPaint(painter: _CompassPainter(heading: heading, relative: relative, aligned: aligned)));
+}
+
+class _CompassPainter extends CustomPainter {
+  const _CompassPainter({required this.heading, required this.relative, required this.aligned});
+  final double heading, relative;
+  final bool aligned;
+  @override void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final radius = size.shortestSide * .46;
+    final paint = Paint()..style = PaintingStyle.fill;
+    canvas.drawCircle(center, radius, paint..shader = const LinearGradient(colors: [AppColors.emerald, AppColors.forestGreen], begin: Alignment.topRight, end: Alignment.bottomLeft).createShader(Rect.fromCircle(center: center, radius: radius)));
+    canvas.drawCircle(center, radius + 5, Paint()..style = PaintingStyle.stroke..strokeWidth = aligned ? 3 : 1.3..color = aligned ? AppColors.emerald : AppColors.goldAccent.withValues(alpha: .5));
+    canvas.save(); canvas.translate(center.dx, center.dy); canvas.rotate(-heading * math.pi / 180);
+    for (var i = 0; i < 72; i++) {
+      final angle = i * math.pi / 36;
+      final outer = radius * .92, inner = radius * (i % 6 == 0 ? .82 : .87);
+      canvas.drawLine(Offset(math.sin(angle) * inner, -math.cos(angle) * inner), Offset(math.sin(angle) * outer, -math.cos(angle) * outer), Paint()..color = AppColors.softGold.withValues(alpha: i % 6 == 0 ? 1 : .55)..strokeWidth = i % 6 == 0 ? 2 : 1);
+    }
+    canvas.restore();
+    for (final entry in [('شمال', 0.0), ('شرق', 90.0), ('جنوب', 180.0), ('غرب', 270.0)]) {
+      final angle = (entry.$2 - heading) * math.pi / 180;
+      final text = TextPainter(text: TextSpan(text: entry.$1, style: const TextStyle(color: Colors.white, fontSize: 12, fontFamily: 'Tajawal')), textDirection: TextDirection.rtl)..layout();
+      text.paint(canvas, center + Offset(math.sin(angle) * radius * .7 - text.width / 2, -math.cos(angle) * radius * .7 - text.height / 2));
+    }
+    canvas.drawCircle(center, radius * .38, Paint()..color = AppColors.softGold.withValues(alpha: .2)..style = PaintingStyle.stroke);
+    final angle = relative * math.pi / 180;
+    final direction = Offset(math.sin(angle), -math.cos(angle));
+    final target = center + direction * radius * .72;
+    canvas.drawLine(center, target, Paint()..color = AppColors.softGold..strokeWidth = 2);
+    canvas.drawCircle(target, radius * .14, Paint()..color = AppColors.softGold);
+    final icon = TextPainter(text: TextSpan(text: String.fromCharCode(Icons.mosque.codePoint), style: TextStyle(fontFamily: Icons.mosque.fontFamily, package: Icons.mosque.fontPackage, fontSize: radius * .18, color: AppColors.forestGreen)), textDirection: TextDirection.ltr)..layout();
+    icon.paint(canvas, target - Offset(icon.width / 2, icon.height / 2));
+    canvas.drawCircle(center, radius * .12, Paint()..color = AppColors.forestGreen);
+    canvas.drawCircle(center, radius * .12, Paint()..style = PaintingStyle.stroke..color = AppColors.softGold);
+    final pointer = Path()..moveTo(center.dx, center.dy - radius - 2)..lineTo(center.dx - 8, center.dy - radius + 12)..lineTo(center.dx + 8, center.dy - radius + 12)..close();
+    canvas.drawPath(pointer, Paint()..color = aligned ? AppColors.emerald : AppColors.goldAccent);
+  }
+  @override bool shouldRepaint(covariant _CompassPainter old) => old.heading != heading || old.relative != relative || old.aligned != aligned;
 }
