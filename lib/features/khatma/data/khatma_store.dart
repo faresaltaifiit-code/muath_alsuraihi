@@ -182,6 +182,37 @@ class KhatmaStore extends ChangeNotifier {
     await _save();
   }
 
+  /// Restarts the current plan without touching completed history or settings.
+  Future<void> resetActivePlan() => _replaceActivePlan(reset: true);
+
+  /// Removes only the active plan. Reminder cancellation is coordinated by UI.
+  Future<void> cancelActivePlan() => _replaceActivePlan(reset: false);
+
+  Future<void> _replaceActivePlan({required bool reset}) async {
+    if (!isActive) throw StateError('No active Khatma');
+    final oldStart = _start;
+    final oldDay = _day;
+    final oldRead = Set<int>.of(_read);
+    final oldDaily = List<int>.of(_dailyPages);
+    final oldSession = _readingSession;
+    final oldReminder = reminderMinutes;
+    _start = reset ? _now() : null;
+    _read.clear();
+    _readingSession = null;
+    _day = null;
+    _dailyPages.clear();
+    if (!reset) reminderMinutes = null;
+    try {
+      await _save();
+    } catch (_) {
+      _start = oldStart; _day = oldDay; reminderMinutes = oldReminder;
+      _read..clear()..addAll(oldRead);
+      _dailyPages..clear()..addAll(oldDaily);
+      _readingSession = oldSession;
+      rethrow;
+    }
+  }
+
   /// Change total duration from the original start, retaining every read page.
   /// A duration already elapsed means the remaining pages are due today.
   Future<void> editPlan(int days, {required int? reminder}) async {

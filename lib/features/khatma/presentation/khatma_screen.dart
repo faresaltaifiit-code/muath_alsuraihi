@@ -143,6 +143,14 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
                   onPressed: (_editingPlan || _openingPage || _confirmingPage) ? null : () => _editPlan(store),
                   icon: const Icon(Icons.edit_outlined),
                   label: const Text('تعديل خطة الختمة')),
+                Wrap(alignment: WrapAlignment.center, children: [
+                  TextButton.icon(key: const ValueKey('khatma_reset'),
+                    onPressed: (_editingPlan || _openingPage || _confirmingPage) ? null : () => _replacePlan(store, reset: true),
+                    icon: const Icon(Icons.restart_alt), label: const Text('إعادة تعيين الختمة')),
+                  TextButton.icon(key: const ValueKey('khatma_cancel'),
+                    onPressed: (_editingPlan || _openingPage || _confirmingPage) ? null : () => _replacePlan(store, reset: false),
+                    icon: const Icon(Icons.cancel_outlined), label: const Text('إلغاء الختمة')),
+                ]),
               ]),
             )),
           ] else ...[
@@ -242,6 +250,38 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
         ]),
       ),
     );
+  }
+
+  Future<void> _replacePlan(KhatmaStore store, {required bool reset}) async {
+    if (_editingPlan || _openingPage || _confirmingPage || !store.isActive) return;
+    final confirmed = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+      title: Text(reset ? 'إعادة تعيين الختمة؟' : 'إلغاء الختمة؟'),
+      content: Text(reset ? 'ستبدأ الختمة من الصفحة الأولى بتاريخ اليوم مع الاحتفاظ بالمدة والتذكير.' : 'ستُحذف الخطة النشطة وتذكيرها، ويُحفظ سجل الختمات.'),
+      actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('رجوع')),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(reset ? 'إعادة التعيين' : 'إلغاء الختمة'))],
+    ));
+    if (confirmed != true || !mounted) return;
+    setState(() => _editingPlan = true);
+    final oldReminder = store.reminderMinutes;
+    var reminderCancelled = false;
+    try {
+      if (reset) {
+        await store.resetActivePlan();
+      } else {
+        if (oldReminder != null) {
+          await prayerNotificationsService.cancelKhatmaReminder();
+          reminderCancelled = true;
+        }
+        await store.cancelActivePlan();
+      }
+    } catch (_) {
+      if (reminderCancelled && oldReminder != null) {
+        try { await prayerNotificationsService.scheduleKhatmaReminder(hour: oldReminder ~/ 60, minute: oldReminder % 60); } catch (_) {}
+      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر تحديث الخطة، حاول مرة أخرى.')));
+    } finally {
+      if (mounted) setState(() => _editingPlan = false);
+    }
   }
 
   Future<void> _confirmPage(KhatmaStore store) async {

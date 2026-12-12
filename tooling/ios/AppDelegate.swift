@@ -2,11 +2,13 @@ import Flutter
 import UIKit
 import UserNotifications
 import WidgetKit
+import CoreLocation
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let pendingPrayerNotificationKey = "pending_prayer_notification_payload"
   private var prayerNotificationsChannel: FlutterMethodChannel?
+  private var qiblaHeadingHandler: QiblaHeadingHandler?
 
   override func application(
     _ application: UIApplication,
@@ -21,6 +23,10 @@ import WidgetKit
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     let messenger = engineBridge.applicationRegistrar.messenger()
+    let headingHandler = QiblaHeadingHandler()
+    let headingChannel = FlutterEventChannel(name: "com.faresaltaifi.muath_alsuraihi/qibla_heading", binaryMessenger: messenger)
+    headingChannel.setStreamHandler(headingHandler)
+    qiblaHeadingHandler = headingHandler
     do {
       let widgetChannel = FlutterMethodChannel(
         name: "com.faresaltaifi.muath_alsuraihi/prayer_widget",
@@ -121,4 +127,54 @@ import WidgetKit
       withCompletionHandler: completionHandler
     )
   }
+}
+
+/// Supplies true north only when Core Location can calculate it reliably.
+private final class QiblaHeadingHandler: NSObject, FlutterStreamHandler, CLLocationManagerDelegate {
+  private let manager = CLLocationManager()
+  private var sink: FlutterEventSink?
+
+  func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
+    guard CLLocationManager.headingAvailable() else {
+      return FlutterError(code: "heading_unavailable", message: "البوصلة غير متوفرة على هذا الجهاز", details: nil)
+    }
+    sink = events
+    UIDevice.current.beginGeneratingDeviceOrientationNotifications()
+    manager.delegate = self
+    manager.headingFilter = 1
+    manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
+    if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
+    manager.startUpdatingLocation()
+    manager.startUpdatingHeading()
+    return nil
+  }
+
+  func onCancel(withArguments arguments: Any?) -> FlutterError? {
+    manager.stopUpdatingHeading()
+    manager.stopUpdatingLocation()
+    UIDevice.current.endGeneratingDeviceOrientationNotifications()
+    sink = nil
+    return nil
+  }
+
+  func locationManager(_ manager: CLLocationManager, didUpdateHeading heading: CLHeading) {
+    switch UIDevice.current.orientation {
+    case .landscapeLeft: manager.headingOrientation = .landscapeLeft
+    case .landscapeRight: manager.headingOrientation = .landscapeRight
+    case .portraitUpsideDown: manager.headingOrientation = .portraitUpsideDown
+    case .portrait: manager.headingOrientation = .portrait
+    default: break
+    }
+    guard heading.trueHeading >= 0, heading.headingAccuracy >= 0 else {
+      sink?(["ready": false, "accuracy": heading.headingAccuracy])
+      return
+    }
+    sink?(["ready": true, "heading": heading.trueHeading, "accuracy": heading.headingAccuracy])
+  }
+
+  func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+    sink?(FlutterError(code: "location_failed", message: error.localizedDescription, details: nil))
+  }
+
+  func locationManagerShouldDisplayHeadingCalibration(_ manager: CLLocationManager) -> Bool { true }
 }

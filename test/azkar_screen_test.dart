@@ -1,0 +1,63 @@
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:muath_alsuraihi/features/azkar/azkar_screen.dart';
+
+void main() {
+  test('all Quran references exist once in the unmodified licensed asset', () async {
+    final lines = await File('assets/data/quran-uthmani.txt').readAsLines();
+    final occurrences = <String, int>{};
+    for (final line in lines) {
+      final parts = line.split('|');
+      if (parts.length != 3) continue;
+      final key = '${parts[0]}|${parts[1]}';
+      if (quranPrayerReferences.containsKey(key)) occurrences[key] = (occurrences[key] ?? 0) + 1;
+    }
+    expect(occurrences.keys.toSet(), quranPrayerReferences.keys.toSet());
+    expect(occurrences.values.every((count) => count == 1), isTrue);
+    expect(lines.any((line) => line.contains('License: Creative Commons Attribution 3.0')), isTrue);
+    final daily = dailyQuranAdhkar(lines.join('\n'));
+    expect(daily.length, 6);
+    expect(daily.every((item) => item.repetitions == 3 && item.source.contains('٥٠٨٢')), isTrue);
+    expect(daily.map((item) => item.id).toSet().length, 6);
+    for (final surah in [112, 113, 114]) {
+      final expected = lines.where((line) => line.startsWith('$surah|')).map((line) => line.split('|')[2]).join('\n');
+      expect(daily.where((item) => item.id.endsWith(':$surah')).every((item) => item.text == expected), isTrue);
+    }
+  });
+  test('Arabic search ignores vowel marks and normalizes hamza', () {
+    expect(normalizeDhikrSearch('أَذْكَارُ الإِسْتِيقَاظِ'), 'اذكار الاستيقاظ');
+    expect(quranPrayerReferences.length, 20);
+    expect(dhikrItems.where((item) => item.categories.contains('الصباح')).length, 7);
+    expect(dhikrItems.where((item) => item.categories.contains('المساء')).length, 7);
+    expect(dhikrItems.where((item) => item.categories.contains('النوم')).length, 6);
+    expect(dhikrItems.where((item) => item.categories.contains('الاستيقاظ')).length, 3);
+    expect(dhikrItems.where((item) => item.categories.contains('بعد الصلاة')).length, 7);
+    expect(dhikrItems.where((item) => item.categories.contains('أدعية السنة')).length, 10);
+    expect(dhikrItems.every((item) => item.source.isNotEmpty && (item.repetitions == null || item.repetitions! > 0)), isTrue);
+    expect(dhikrItems.map((item) => item.id).toSet().length, dhikrItems.length);
+  });
+  testWidgets('saves favorites and counts and searches offline', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    Future<void> open() async {
+      await tester.pumpWidget(const MaterialApp(home: Directionality(textDirection: TextDirection.rtl, child: AzkarScreen())));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await tester.pumpAndSettle();
+    }
+    await open();
+    expect(find.byWidgetPredicate((widget) => widget is Text && normalizeDhikrSearch(widget.data ?? '').contains('بسم الله الذي لا يضر')), findsWidgets);
+    await tester.tap(find.byTooltip('المفضلة').first);
+    await tester.tap(find.text('0 / 3').first);
+    await tester.pumpAndSettle();
+    expect(find.text('1 / 3'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await open();
+    expect(find.text('1 / 3'), findsOneWidget);
+    expect(find.byIcon(Icons.favorite), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'الهدى');
+    await tester.pumpAndSettle();
+    expect(find.byWidgetPredicate((widget) => widget is Text && normalizeDhikrSearch(widget.data ?? '').contains('الهدي والتقي')), findsOneWidget);
+    expect(find.textContaining('بسم الله الذي'), findsNothing);
+  });
+}

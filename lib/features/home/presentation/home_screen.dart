@@ -16,6 +16,8 @@ import '../../library/presentation/special_recitations_screen.dart';
 import '../../khatma/data/khatma_store.dart';
 import '../../prayer_times/presentation/prayer_times_screen.dart';
 import '../../surahs/presentation/surahs_screen.dart';
+import '../../azkar/azkar_screen.dart';
+import '../../qibla/qibla_screen.dart';
 
 
 Future<({int start, int end, int read, int target})?> _khatmaSummary() async {
@@ -257,6 +259,10 @@ class HomeScreen extends StatelessWidget {
                     onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SpecialRecitationsScreen()))),
                   _ExploreTile(icon: Icons.bookmark_outline, color: AppColors.emerald,
                     title: 'ختمتي', subtitle: 'خطط لختم القرآن', onTap: onOpenKhatma),
+                  _ExploreTile(icon: Icons.auto_stories_outlined, color: AppColors.emerald,
+                    title: 'زاد المسلم', subtitle: 'الأذكار والأدعية', onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AzkarScreen()))),
+                  _ExploreTile(icon: Icons.explore_outlined, color: AppColors.goldAccent,
+                    title: 'اتجاه القبلة', subtitle: 'تحديد اتجاه القبلة', onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const QiblaScreen()))),
                 ]),
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 2,

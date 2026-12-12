@@ -179,6 +179,27 @@ class PrayerNotificationsService {
     await _plugin.cancel(id: 42000);
   });
 
+  Future<void> setDhikrReminder({required bool morning, int? hour, int? minute}) => _serialize(() async {
+    await initialize();
+    final id = morning ? 44000 : 44001;
+    if (hour == null || minute == null) { await _plugin.cancel(id: id); return; }
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) throw ArgumentError('Invalid reminder time');
+    final pending = await _plugin.pendingNotificationRequests();
+    if (!pending.any((item) => item.id == id) && pending.length >= 64) {
+      throw StateError('لا توجد مساحة لتذكير إضافي');
+    }
+    final now = tz.TZDateTime.now(tz.local);
+    var when = tz.TZDateTime(tz.local, now.year, now.month, now.day, hour, minute);
+    if (!when.isAfter(now)) when = when.add(const Duration(days: 1));
+    await _plugin.zonedSchedule(
+      id: id, title: morning ? 'أذكار الصباح' : 'أذكار المساء',
+      body: 'حان وقت أذكارك', scheduledDate: when,
+      notificationDetails: const NotificationDetails(iOS: DarwinNotificationDetails(presentAlert: true, presentSound: true)),
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      matchDateTimeComponents: DateTimeComponents.time,
+    );
+  });
+
   Future<bool> notificationsAreEnabled() async {
     await initialize();
     final ios = _plugin.resolvePlatformSpecificImplementation<
