@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:timezone/data/latest.dart' as tz_data;
+import 'package:timezone/timezone.dart' as tz;
 import 'package:muath_alsuraihi/core/services/notification_plan.dart';
 import 'package:muath_alsuraihi/core/services/prayer_notifications_service.dart';
 import 'package:muath_alsuraihi/core/services/prayer_times_service.dart';
@@ -48,10 +50,25 @@ void main() {
       expect(request!['title'], candidate.title);
       expect(request['body'], candidate.body);
       expect(request['payload'], candidate.payload ?? '');
-      expect(request['scheduledDateTime'], startsWith(candidate.time.toIso8601String().substring(0, 19)));
+      final riyadh = tz.getLocation('Asia/Riyadh');
+      final expected = tz.TZDateTime.from(candidate.time, riyadh);
+      final wallTime = DateTime.parse(request['scheduledDateTime'] as String);
+      final scheduled = tz.TZDateTime(riyadh, wallTime.year, wallTime.month,
+          wallTime.day, wallTime.hour, wallTime.minute, wallTime.second);
+      expect(request['timeZoneName'], 'Asia/Riyadh');
+      expect(scheduled.millisecondsSinceEpoch, expected.millisecondsSinceEpoch);
       final details = Map<String, dynamic>.from(request['platformSpecifics'] as Map);
       expect(details['sound'], candidate.sound);
     }
     debugDefaultTargetPlatformOverride = null;
+  });
+
+  test('UTC and Riyadh representations preserve the scheduled instant', () {
+    tz_data.initializeTimeZones();
+    final riyadh = tz.getLocation('Asia/Riyadh');
+    final utc = DateTime.utc(2026, 12, 14, 4, 45);
+    final local = tz.TZDateTime(riyadh, 2026, 12, 14, 7, 45);
+    expect(tz.TZDateTime.from(utc, riyadh), local);
+    expect(local.toUtc(), utc);
   });
 }
