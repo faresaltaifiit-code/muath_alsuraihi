@@ -8,6 +8,33 @@ import CoreLocation
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let pendingPrayerNotificationKey = "pending_prayer_notification_payload"
   private var prayerNotificationsChannel: FlutterMethodChannel?
+  private var notificationSnapshot: [UNNotificationRequest]?
+  private var notificationTransactionIDs = Set<String>()
+  private var notificationSnapshotDates: [String: Date] = [:]
+
+  private func nextNotificationDate(_ request: UNNotificationRequest) -> Date? {
+    if let trigger = request.trigger as? UNCalendarNotificationTrigger { return trigger.nextTriggerDate() }
+    if let trigger = request.trigger as? UNTimeIntervalNotificationTrigger { return trigger.nextTriggerDate() }
+    return nil
+  }
+
+  private func sameNotification(_ expected: UNNotificationRequest, _ actual: UNNotificationRequest) -> Bool {
+    let a = expected.content, b = actual.content
+    guard expected.identifier == actual.identifier, a.title == b.title,
+          a.subtitle == b.subtitle, a.body == b.body, a.categoryIdentifier == b.categoryIdentifier,
+          a.threadIdentifier == b.threadIdentifier, a.badge == b.badge,
+          NSDictionary(dictionary: a.userInfo).isEqual(to: b.userInfo),
+          (a.sound == nil) == (b.sound == nil), expected.trigger?.repeats == actual.trigger?.repeats else { return false }
+    if let left = expected.trigger as? UNCalendarNotificationTrigger,
+       let right = actual.trigger as? UNCalendarNotificationTrigger {
+      return left.dateComponents == right.dateComponents
+    }
+    if let left = expected.trigger as? UNTimeIntervalNotificationTrigger,
+       let right = actual.trigger as? UNTimeIntervalNotificationTrigger {
+      return left.timeInterval == right.timeInterval
+    }
+    return false
+  }
   private var qiblaHeadingHandler: QiblaHeadingHandler?
 
   override func application(
@@ -96,6 +123,132 @@ import CoreLocation
         binaryMessenger: messenger
       )
       prayerNotificationsChannel.setMethodCallHandler { [weak self] call, result in
+        if call.method == "getPendingSchedule" {
+          UNUserNotificationCenter.current().getPendingNotificationRequests { requests in
+            let rows: [[String: Any]] = requests.map { request in
+              let trigger = request.trigger
+              let calendar = trigger as? UNCalendarNotificationTrigger
+              let interval = trigger as? UNTimeIntervalNotificationTrigger
+              let next = calendar?.nextTriggerDate() ?? interval?.nextTriggerDate()
+              var row: [String: Any] = [
+                "identifier": request.identifier,
+                "title": request.content.title,
+                "subtitle": request.content.subtitle,
+                "body": request.content.body,
+                "category": request.content.categoryIdentifier,
+                "thread": request.content.threadIdentifier,
+                "triggerType": calendar != nil ? "calendar" : interval != nil ? "interval" : "other",
+                "repeats": trigger?.repeats ?? false
+              ]
+              if let next = next { row["nextMilliseconds"] = Int64(next.timeIntervalSince1970 * 1000) }
+              if let payload = request.content.userInfo["payload"] as? String { row["payload"] = payload }
+              if let badge = request.content.badge { row["badge"] = badge }
+              if let interval = interval { row["intervalSeconds"] = interval.timeInterval }
+              if let calendar = calendar {
+                let components = calendar.dateComponents
+                var values: [String: Int] = [:]
+                if let v = components.year { values["year"] = v }
+                if let v = components.month { values["month"] = v }
+                if let v = components.day { values["day"] = v }
+                if let v = components.weekday { values["weekday"] = v }
+                if let v = components.hour { values["hour"] = v }
+                if let v = components.minute { values["minute"] = v }
+                if let v = components.second { values["second"] = v }
+                row["components"] = values
+                if let zone = components.timeZone { row["timeZone"] = zone.identifier }
+              }
+              return row
+            }
+            DispatchQueue.main.async { result(rows) }
+          }
+          return
+        }
+        if call.method == "beginNotificationTransaction" {
+          guard let owner = self, owner.notificationSnapshot == nil,
+                let identifiers = call.arguments as? [String] else {
+            result(FlutterError(code: "invalid_transaction", message: nil, details: nil)); return
+          }
+          let touched = Set(identifiers)
+          UNUserNotificationCenter.current().getPendingNotificationRequests { requests in
+            DispatchQueue.main.async {
+              let saved = requests.filter { touched.contains($0.identifier) }
+              owner.notificationTransactionIDs = touched
+              owner.notificationSnapshot = saved
+              owner.notificationSnapshotDates = Dictionary(uniqueKeysWithValues: saved.compactMap { request in
+                owner.nextNotificationDate(request).map { (request.identifier, $0) }
+              })
+              result(nil)
+            }
+          }
+          return
+        }
+        if call.method == "commitNotificationTransaction" {
+          self?.notificationSnapshot = nil
+          self?.notificationTransactionIDs = []
+          self?.notificationSnapshotDates = [:]
+          result(nil)
+          return
+        }
+        if call.method == "rollbackNotificationTransaction" {
+          guard let owner = self, let snapshot = owner.notificationSnapshot else {
+            result(FlutterError(code: "missing_snapshot", message: nil, details: nil)); return
+          }
+          let center = UNUserNotificationCenter.current()
+          let touched = owner.notificationTransactionIDs
+          let now = Date()
+          let valid = snapshot.filter { request in
+            if request.trigger?.repeats == true { return owner.nextNotificationDate(request) != nil }
+            guard let next = owner.notificationSnapshotDates[request.identifier] else { return false }
+            return next > now
+          }
+          let validIDs = Set(valid.map { $0.identifier })
+          // Remove only newly introduced or expired touched requests. Re-add
+          // the original objects at their existing IDs (no temporary bank).
+          center.removePendingNotificationRequests(withIdentifiers: Array(touched.subtracting(validIDs)))
+          let group = DispatchGroup()
+          let lock = NSLock()
+          var restoreFailed = false
+          for request in valid {
+            group.enter()
+            center.add(request) { error in
+              if error != nil { lock.lock(); restoreFailed = true; lock.unlock() }
+              group.leave()
+            }
+          }
+          group.notify(queue: .main) {
+            center.getPendingNotificationRequests { restored in
+              let byID = Dictionary(uniqueKeysWithValues: restored.map { ($0.identifier, $0) })
+              let current = Date()
+              let expected = valid.filter { request in
+                request.trigger?.repeats == true || (owner.notificationSnapshotDates[request.identifier] ?? .distantPast) > current
+              }
+              let validRestore = !restoreFailed && expected.allSatisfy { request in
+                guard let found = byID[request.identifier] else { return false }
+                return owner.sameNotification(request, found)
+              } && !restored.contains { touched.contains($0.identifier) && !validIDs.contains($0.identifier) }
+              DispatchQueue.main.async {
+                owner.notificationSnapshot = nil
+                owner.notificationTransactionIDs = []
+                owner.notificationSnapshotDates = [:]
+                if validRestore { result(nil) }
+                else { result(FlutterError(code: "restore_verification_failed", message: nil, details: nil)) }
+              }
+            }
+          }
+          return
+        }
+        if call.method == "legacyDailyNafila" {
+          UNUserNotificationCenter.current().getPendingNotificationRequests { requests in
+            let indices = requests.compactMap { request -> Int? in
+              guard let id = Int(request.identifier), (id == 43000 || id == 43001),
+                    let trigger = request.trigger as? UNCalendarNotificationTrigger,
+                    trigger.repeats else { return nil }
+              return id - 43000
+            }
+            DispatchQueue.main.async { result(indices) }
+          }
+          return
+        }
         guard call.method == "takePendingNotificationPayload" else {
           result(FlutterMethodNotImplemented)
           return

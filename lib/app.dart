@@ -66,6 +66,8 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
       await Future<void>.delayed(const Duration(milliseconds: 50));
     }
     if (!mounted || prayers.isRefreshing) return;
+    await prayers.refreshAuthorizedLocation();
+    if (!mounted || prayers.isRefreshing) return;
     await prayers.refreshPrayerTimes();
   }
 

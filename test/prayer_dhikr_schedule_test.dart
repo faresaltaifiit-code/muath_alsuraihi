@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muath_alsuraihi/core/services/prayer_notifications_service.dart';
+import 'package:muath_alsuraihi/core/services/notification_plan.dart';
 import 'package:muath_alsuraihi/core/services/prayer_times_service.dart';
 import 'package:muath_alsuraihi/providers/prayer_times_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -18,9 +19,12 @@ class _Notifications extends PrayerNotificationsService {
   int prayerDays = 0;
   int dhikrDays = 0;
   @override
-  Future<void> schedulePrayersAndDhikr({required List<PrayerDay> prayerDays, required List<PrayerDay> dhikrDays, required Map<PrayerName, Duration> iqamaDelays, required int preAdhanReminderMinutes, required int delayMinutes, required bool morning, required bool evening, required Set<String> completed}) async {
+  Future<List<NotificationCandidate>> reconcileCalendar({required List<PrayerDay> prayerDays, required List<PrayerDay> calendarDays, required bool completeCalendar, required bool alertsEnabled, required Map<PrayerName, Duration> iqamaDelays, required int preAdhanReminderMinutes}) async {
     this.prayerDays = prayerDays.length;
-    this.dhikrDays = dhikrDays.length;
+    this.dhikrDays = calendarDays.where((day) => !day.date.isBefore(DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day))).length;
+    expect(completeCalendar, isFalse);
+    expect(alertsEnabled, isTrue);
+    return [];
   }
 }
 

@@ -10,6 +10,7 @@ void main() {
     expect(isApproximateFridayPrayer(PrayerName.dhuhr, friday.add(const Duration(days: 1))), isFalse);
     final before = fridayPrayerNotificationText(reminder: true, minutes: 15);
     final at = fridayPrayerNotificationText(reminder: false);
+    expect(at.title, 'الأذان الثاني لصلاة الجمعة');
     final iqama = fridayPrayerNotificationText(reminder: false, iqama: true);
     for (final message in [before, at, iqama]) {
       expect(message.title, contains('الجمعة'));

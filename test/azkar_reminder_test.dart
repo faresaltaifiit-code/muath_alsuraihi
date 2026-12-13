@@ -42,35 +42,13 @@ void main() {
     expect(pending[44000]!['payload'], contains('${nextWeek.year}-${nextWeek.month.toString().padLeft(2, '0')}-${nextWeek.day.toString().padLeft(2, '0')}'));
     expect(pending.containsKey(41000), isTrue);
     expect(pending.containsKey(42000), isTrue);
-    pending.clear();
-    for (var i = 0; i < 48; i++) { pending[50000 + i] = {'id': 50000 + i}; }
-    await service.schedulePrayersAndDhikr(prayerDays: [day(tomorrow)], dhikrDays: [day(tomorrow)], iqamaDelays: {}, preAdhanReminderMinutes: 0, delayMinutes: 10, morning: true, evening: true, completed: {});
-    expect(pending.keys.where((id) => id >= 41000 && id < 41064).length, 10);
-    expect(pending.containsKey(44000), isTrue);
-    expect(pending.containsKey(44001), isTrue);
-    expect(pending.length, 60);
-    pending[50048] = {'id': 50048};
-    await expectLater(service.schedulePrayersAndDhikr(prayerDays: [day(tomorrow)], dhikrDays: [day(tomorrow)], iqamaDelays: {}, preAdhanReminderMinutes: 0, delayMinutes: 10, morning: true, evening: true, completed: {}), throwsStateError);
-    expect(pending.keys.where((id) => id >= 41000 && id < 41064).length, 10);
-    expect(pending.length, 60);
-    pending.clear();
-    await service.setFridayReminder(kahf: true, hour: 9, minute: 15);
-    await service.setFridayReminder(kahf: false, hour: 10, minute: 0);
-    expect(pending[45000]!['payload'], 'open_kahf');
-    expect(pending.containsKey(45001), isTrue);
-    await service.schedulePrayersAndDhikr(prayerDays: [day(tomorrow)], dhikrDays: const [], iqamaDelays: {}, preAdhanReminderMinutes: 0, delayMinutes: 10, morning: false, evening: false, completed: {});
-    expect(pending.keys.where((id) => id >= 41000 && id < 41064).length, 10);
-    expect(pending[45000]!['payload'], 'open_kahf');
-    expect(pending.containsKey(45001), isTrue);
-    await service.setNafilaReminder(index: 0, time: tomorrow.add(const Duration(hours: 8)), daily: true);
-    expect(pending.containsKey(43000), isTrue);
-    await service.setFridayReminder(kahf: true);
-    expect(pending.containsKey(45000), isFalse);
-    expect(pending.containsKey(45001), isTrue);
-    pending.clear();
-    for (var i = 0; i < 60; i++) { pending[50000 + i] = {'id': 50000 + i}; }
-    await expectLater(service.scheduleDhikrReminders(days: [day(tomorrow)], fajrIqama: const Duration(minutes: 25), asrIqama: const Duration(minutes: 20), delayMinutes: 10, morning: true, evening: false, completed: {}), throwsStateError);
-    expect(pending.length, 60);
+    // A user cancellation is scoped to the requested period, even without a
+    // subsequent network/calendar refresh.
+    await service.setDhikrReminder(morning: true);
+    expect(pending.keys.where((id) => id >= 44000 && id < 44014 && id.isEven), isEmpty);
+    expect(pending[44001], isNotNull);
+    expect(pending[41000], isNotNull);
+    expect(pending[42000], isNotNull);
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
     debugDefaultTargetPlatformOverride = null;
   });

@@ -28,13 +28,14 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
   bool _editingPlan = false;
   bool _openingPage = false;
   bool _confirmingPage = false;
+  Future<bool>? _pendingReminder;
 
   @override
   void initState() {
     super.initState();
     (widget.loadStore?.call() ?? KhatmaStore.load()).then((value) {
       if (mounted) {
-        setState(() => _store = value);
+        setState(() { _store = value; if (value.reminderMinutes != null && value.isActive) _pendingReminder = prayerNotificationsService.pendingKhatmaReminder(); });
       } else {
         value.dispose();
       }
@@ -137,7 +138,7 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
                   title: const Text('التذكير اليومي'),
                   subtitle: store.reminderMinutes == null ? null : Text(arabicClock(
                     store.reminderMinutes! ~/ 60, store.reminderMinutes! % 60)),
-                  trailing: Text(store.reminderMinutes == null ? 'غير مفعّل' : 'مفعّل')),
+                  trailing: store.reminderMinutes == null ? const Text('غير مفعّل') : FutureBuilder<bool>(future: _pendingReminder, builder: (context, state) => Text(state.data == true ? 'مجدول' : state.data == false ? 'غير مجدول حاليًا' : 'مفعّل'))),
                 const Divider(height: 1),
                 TextButton.icon(
                   onPressed: (_editingPlan || _openingPage || _confirmingPage) ? null : () => _editPlan(store),
@@ -233,7 +234,7 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
                   await prayerNotificationsService.cancelKhatmaReminder();
                 }
                 await store.start(_days, reminder: _reminder ? _reminderTime.hour * 60 + _reminderTime.minute : null);
-                if (mounted) setState(() {});
+                if (mounted) setState(() { _pendingReminder = _reminder ? prayerNotificationsService.pendingKhatmaReminder() : null; });
               } catch (_) {
                 if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر إعداد التذكير، تحقق من إذن الإشعارات.')));
               }
@@ -475,8 +476,10 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
         }
       }
       await store.editPlan(result.days, reminder: result.reminder);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تم تعديل الخطة مع حفظ تقدمك')));
+      if (mounted) {
+        setState(() => _pendingReminder = result.reminder == null ? null : prayerNotificationsService.pendingKhatmaReminder());
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم تعديل الخطة مع حفظ تقدمك')));
+      }
     } catch (_) {
       if (changedNotification) {
         try {

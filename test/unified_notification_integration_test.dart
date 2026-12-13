@@ -1,0 +1,174 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:muath_alsuraihi/core/services/notification_catalog.dart';
+import 'package:muath_alsuraihi/core/services/notification_plan.dart';
+import 'package:muath_alsuraihi/core/services/prayer_notifications_service.dart';
+import 'package:muath_alsuraihi/core/services/prayer_times_service.dart';
+
+List<PrayerDay> calendar() {
+  final now = DateTime.now();
+  final tomorrow = DateTime(now.year, now.month, now.day + 1);
+  return List.generate(8, (index) {
+    final date = DateTime(tomorrow.year, tomorrow.month, tomorrow.day + index);
+    return PrayerDay(date: date, sunrise: date.add(Duration(hours: 6, minutes: index)), times: {
+      for (final prayer in PrayerName.values) prayer: date.add(Duration(hours: [5, 12, 15, 18, 20][prayer.index], minutes: index)),
+    });
+  });
+}
+
+void main() {
+  testWidgets('actual shared executor plans all four activation scenarios and preserves independent reminders', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    IOSFlutterLocalNotificationsPlugin.registerWith();
+    const channel = MethodChannel('dexterous.com/flutter/local_notifications');
+    final pending = <int, Map<String, dynamic>>{};
+    var peak = 0;
+    var dropNext = false;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'initialize') return true;
+      if (call.method == 'pendingNotificationRequests') return pending.values.toList();
+      if (call.method == 'cancel') {
+        final args = call.arguments;
+        pending.remove(args is Map ? args['id'] : args);
+      }
+      if (call.method == 'zonedSchedule') {
+        final request = Map<String, dynamic>.from(call.arguments as Map);
+        final id = request['id'] as int;
+        if (dropNext) { dropNext = false; return null; }
+        if (!pending.containsKey(id) && pending.length == 64) throw StateError('iOS cap exceeded');
+        pending[id] = request;
+        if (pending.length > peak) peak = pending.length;
+      }
+      return null;
+    });
+    addTearDown(() {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
+      debugDefaultTargetPlatformOverride = null;
+    });
+    for (final scenario in [0, 1, 2, 3]) {
+      final days = calendar();
+      final dhikr = scenario == 1 || scenario == 3;
+      final nafila = scenario == 2 || scenario == 3;
+      SharedPreferences.setMockInitialValues({
+        'prayer_alerts_enabled': true,
+        'friday_first_enabled': true,
+        'friday_first_adhan_minutes': 60,
+        'friday_kahf_minutes': 540,
+        'friday_evening_enabled': true,
+        'friday_last_hour_enabled': true,
+        'azkar_reminder_morning': dhikr,
+        'azkar_reminder_evening': dhikr,
+        if (nafila) 'nafila_daily_bank_0': 1,
+        if (nafila) 'nafila_daily_bank_1': 0,
+        if (scenario == 3) 'khatma_plan_v1': jsonEncode({'start': days.first.date.toIso8601String(), 'read': [], 'reminderMinutes': 1200}),
+      });
+      pending.clear();
+      pending[99000] = {'id': 99000, 'title': 'unrelated'};
+      // Simulate old prayer IDs and both nafila banks before upgrade.
+      pending[41000] = {'id': 41000, 'title': 'old prayer'};
+      if (nafila) {
+        for (var i = 0; i < 7; i++) { pending[43210 + i] = {'id': 43210 + i, 'title': 'old duha'}; }
+      }
+      peak = pending.length;
+      final service = PrayerNotificationsService(useNativeTransactions: false);
+      Future<List<NotificationCandidate>> refresh() => service.reconcileCalendar(
+        prayerDays: days.take(6).toList(), calendarDays: days,
+        completeCalendar: true, alertsEnabled: true, iqamaDelays: const {},
+        preAdhanReminderMinutes: scenario == 3 ? 15 : 0,
+      );
+      final plan = await refresh();
+      expect(plan.map((c) => c.id).toSet().length, plan.length);
+      expect(pending.length, plan.length + 1);
+      expect(pending[99000]!['title'], 'unrelated');
+      expect(pending.containsKey(41000), isFalse);
+      expect(pending.keys.any((id) => id >= 43210 && id < 43217), isFalse);
+      expect(plan.where((c) => c.family == NotificationFamily.prayer).length, greaterThanOrEqualTo(40));
+      expect(plan.where((c) => c.family == NotificationFamily.firstAdhan).length, 1);
+      expect(plan.where((c) => c.family == NotificationFamily.friday).length, 3);
+      expect(plan.any((c) => c.family == NotificationFamily.dhikr), dhikr);
+      expect(plan.any((c) => c.family == NotificationFamily.nafila), nafila);
+      expect(plan.any((c) => c.family == NotificationFamily.khatma), scenario == 3);
+      if (dhikr) {
+        expect(plan.any((c) => c.payload?.startsWith('open_azkar_morning|') == true), isTrue);
+        expect(plan.any((c) => c.payload?.startsWith('open_azkar_evening|') == true), isTrue);
+      }
+      if (nafila) {
+        expect(plan.any((c) => notificationScope(c.id) == 'nafila0'), isTrue);
+        expect(plan.any((c) => notificationScope(c.id) == 'nafila1'), isTrue);
+      }
+      for (final candidate in plan) {
+        expect(pending[candidate.id]!['title'], candidate.title);
+        expect(pending[candidate.id]!['body'], candidate.body);
+      }
+      final second = await refresh();
+      expect(second.map((c) => c.id).toSet(), plan.map((c) => c.id).toSet());
+      expect(peak, lessThanOrEqualTo(64));
+      final counts = {for (final family in NotificationFamily.values) family.name: plan.where((c) => c.family == family).length};
+      final core = plan.where((c) => c.family == NotificationFamily.prayer).toList()..sort((a, b) => a.time.compareTo(b.time));
+      debugPrint('scenario $scenario: $counts, core through ${core.last.time}, pending=${pending.length}');
+      if (scenario == 3) {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool('prayer_alerts_enabled', false);
+        await service.cancelPrayerNotifications();
+        expect(pending.keys.any((id) => ['prayer', 'firstAdhan'].contains(notificationScope(id))), isFalse);
+        expect(pending.containsKey(45000), isTrue);
+        expect(pending.containsKey(42000), isTrue);
+        expect(await service.pendingDhikrReminder(true), isTrue);
+        expect((await service.enabledNafilaReminders()).containsAll([0, 1]), isTrue);
+        await service.setNafilaReminder(index: 0);
+        expect(pending.keys.any((id) => notificationScope(id) == 'nafila0'), isFalse);
+        expect((await service.enabledNafilaReminders()).contains(1), isTrue);
+        await prefs.setBool('azkar_reminder_morning', false);
+        await service.cancelDisabledDhikr();
+        expect(await service.pendingDhikrReminder(true), isFalse);
+        expect(await service.pendingDhikrReminder(false), isTrue);
+      }
+    }
+    // A full device queue retains a desired reminder without claiming it
+    // was scheduled. It is retried when an actual slot becomes available.
+    SharedPreferences.setMockInitialValues({});
+    pending.clear();
+    for (var i = 0; i < 64; i++) { pending[99000 + i] = {'id': 99000 + i, 'title': 'external'}; }
+    final full = PrayerNotificationsService(useNativeTransactions: false);
+    await full.scheduleKhatmaReminder(hour: 20, minute: 0);
+    expect(pending.length, 64);
+    expect(await full.pendingKhatmaReminder(), isFalse);
+    pending.remove(99000);
+    await full.reconcileNotifications({});
+    expect(await full.pendingKhatmaReminder(), isTrue);
+    expect(pending.length, 64);
+
+    // A failure is not reported as success. Native rollback is exercised in
+    // notification_transaction_test.dart; this mock has no native transaction.
+    SharedPreferences.setMockInitialValues({});
+    pending.clear();
+    dropNext = true;
+    await expectLater(PrayerNotificationsService(useNativeTransactions: false).scheduleKhatmaReminder(hour: 20, minute: 0), throwsStateError);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  test('variable Friday and nafila requests keep actual calendar times', () {
+    final days = calendar();
+    final now = DateTime.now();
+    final friday = days.firstWhere((d) => d.date.weekday == DateTime.friday);
+    final thursday = days.firstWhere((d) => d.date.weekday == DateTime.thursday);
+    final f = buildFridayCandidates(days: days, firstAdhanMinutes: 60, firstEnabled: true, eveningEnabled: true, lastHourEnabled: true, now: now);
+    expect(f['firstAdhan']!.single.time, friday.timeFor(PrayerName.dhuhr).subtract(const Duration(hours: 1)));
+    expect(f['fridayLast']!.single.time, friday.timeFor(PrayerName.maghrib).subtract(const Duration(hours: 1)));
+    expect(f['fridayEvening']!.single.time, thursday.timeFor(PrayerName.maghrib).add(const Duration(minutes: 30)));
+    final duha = buildNafilaCandidates(index: 0, days: days, now: now, stableCalendarIds: true);
+    final night = buildNafilaCandidates(index: 1, days: days, now: now, stableCalendarIds: true);
+    expect(duha.length, 7);
+    expect(night.length, 7);
+    expect(duha.first.time, days.first.sunrise!.add(const Duration(minutes: 15)));
+    expect(duha.every((c) => !c.repeats), isTrue);
+    expect(night.every((c) => !c.repeats), isTrue);
+    final maghrib = days.first.timeFor(PrayerName.maghrib);
+    expect(night.first.time, maghrib.add(Duration(microseconds: days[1].timeFor(PrayerName.fajr).difference(maghrib).inMicroseconds * 2 ~/ 3)));
+  });
+}

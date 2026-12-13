@@ -209,7 +209,8 @@ class _AzkarScreenState extends State<AzkarScreen> {
       await prefs.setBool('azkar_reminder_ever_enabled', true);
       if (action != 'cancel') await prefs.setInt('azkar_reminder_delay', int.parse(action));
       await provider.rescheduleDhikrReminders();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم تحديث التذكير')));
+      final scheduled = action != 'cancel' && await prayerNotificationsService.pendingDhikrReminder(morning);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(action == 'cancel' ? 'أُلغي التذكير' : scheduled ? 'تم تحديث التذكير' : 'حُفظ اختيارك، لا يوجد موعد مجدول حاليًا')));
     } catch (_) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر ضبط التذكير؛ تحقق من الإذن ومساحة الإشعارات'))); }
   }
   Widget _tile(String title, String category, IconData icon, {bool gold = false}) {
@@ -306,7 +307,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
     child: Scaffold(
     appBar: AppBar(title: Text(_reading ? (_category == 'بعد الصلاة' && _prayer != null ? 'أذكار بعد $_prayer' : _category == 'الكل' ? 'الأذكار والأدعية' : _category == 'المفضلة' || _category.startsWith('أدعية') ? _category : 'أذكار $_category') : 'زاد المسلم'),
       leading: _reading ? IconButton(icon: const Icon(Icons.arrow_back), tooltip: 'رجوع', onPressed: () => setState(() { _reading = false; _query = ''; })) : null,
-      actions: [PopupMenuButton<String>(tooltip: 'المزيد', onSelected: (value) {
+      actions: [PopupMenuButton<String>(tooltip: 'التذكيرات', child: const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.notifications_outlined), SizedBox(width: 4), Text('التذكيرات')])), onSelected: (value) {
         _reminder(value == 'morning');
       }, itemBuilder: (_) => const [PopupMenuItem(value: 'morning', child: Text('تذكير الصباح')), PopupMenuItem(value: 'evening', child: Text('تذكير المساء'))])]),
     body: _prefs == null ? const Center(child: CircularProgressIndicator()) : _reading ? _reader() : _overview()));
