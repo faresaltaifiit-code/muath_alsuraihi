@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 class SettingsProvider extends ChangeNotifier {
   static const _themeKey = 'theme_mode';
   static const _welcomeKey = 'has_seen_welcome';
+  static const _welcomeVersionKey = 'welcome_version';
   ThemeMode _themeMode = ThemeMode.system;
   bool _hasSeenWelcome = false;
   bool _isLoaded = false;
@@ -18,7 +19,7 @@ class SettingsProvider extends ChangeNotifier {
       'dark' => ThemeMode.dark,
       _ => ThemeMode.system,
     };
-    _hasSeenWelcome = preferences.getBool(_welcomeKey) ?? false;
+    _hasSeenWelcome = (preferences.getInt(_welcomeVersionKey) ?? 0) >= 2;
     _isLoaded = true;
     notifyListeners();
   }
@@ -28,6 +29,7 @@ class SettingsProvider extends ChangeNotifier {
     notifyListeners();
     final preferences = await SharedPreferences.getInstance();
     await preferences.setBool(_welcomeKey, true);
+    await preferences.setInt(_welcomeVersionKey, 2);
   }
 
   Future<void> setThemeMode(ThemeMode value) async {

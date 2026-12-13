@@ -13,7 +13,7 @@ class MiniPlayer extends StatelessWidget {
   Widget build(BuildContext context) {
     final player = context.watch<PlayerProvider>();
     final surah = player.currentSurah;
-    if (surah == null || !player.hasPlaybackInSession) {
+    if (surah == null || !player.miniPlayerVisible) {
       return const SizedBox.shrink();
     }
     final duration = player.duration;
@@ -95,6 +95,7 @@ class MiniPlayer extends StatelessWidget {
                         ],
                       ),
                     ),
+                    IconButton(tooltip: 'إخفاء المشغل', onPressed: player.hideMiniPlayer, icon: const Icon(Icons.close_rounded)),
                     IconButton(
                       tooltip: player.isPlaying ? 'إيقاف مؤقت' : 'تشغيل',
                       onPressed: player.togglePlayPause,

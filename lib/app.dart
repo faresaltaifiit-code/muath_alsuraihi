@@ -2,9 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/constants/app_strings.dart';
 import 'core/constants/adhan_content.dart';
@@ -47,7 +45,6 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
     // Keep notification taps available even before the prayer screen is built.
     unawaited(_prayerNotifications.initialize());
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(_requestStartupPermissions());
       unawaited(_refreshPrayersOnOpen());
     });
     final launchAction = PrayerNotificationEvents.takePendingAction();
@@ -70,38 +67,6 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
     }
     if (!mounted || prayers.isRefreshing) return;
     await prayers.refreshPrayerTimes();
-  }
-
-  Future<void> _requestStartupPermissions() async {
-    try {
-      // iOS must finish one permission prompt before presenting another.
-      final notificationsGranted = await _prayerNotifications.requestPermission();
-      if (!mounted) return;
-      final preferences = await SharedPreferences.getInstance();
-      const askedKey = 'startup_location_permission_requested';
-      final context = _navigatorKey.currentContext;
-      if (!mounted || context == null) return;
-      final prayers = context.read<PrayerTimesProvider>();
-      while (mounted && !prayers.isLoaded) {
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-      }
-      if (!mounted) return;
-      if (preferences.getBool(askedKey) != true) {
-        final permission = await Geolocator.checkPermission();
-        if (permission == LocationPermission.denied &&
-            await Geolocator.isLocationServiceEnabled()) {
-          await prayers.useCurrentLocation();
-        }
-        if (!mounted) return;
-        if (permission != LocationPermission.denied ||
-            await Geolocator.isLocationServiceEnabled()) {
-          await preferences.setBool(askedKey, true);
-        }
-      }
-      if (notificationsGranted) await prayers.enableAlertsIfNotConfigured();
-    } catch (_) {
-      // Leave the app usable and allow another attempt on a later launch.
-    }
   }
 
   void _queuePrayerNotification(PrayerNotificationAction action) {
@@ -145,6 +110,10 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
     NavigatorState navigator,
     BuildContext context,
   ) async {
+    if (action == PrayerNotificationAction.openKahf) {
+      unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => const RootNavigationScreen(initialMushafPage: 293))).then<void>((_) {}));
+      return;
+    }
     if (action == PrayerNotificationAction.openMorningAzkar || action == PrayerNotificationAction.openEveningAzkar) {
       unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => AzkarScreen(initialCategory: action == PrayerNotificationAction.openMorningAzkar ? 'الصباح' : 'المساء'))).then<void>((_) {}));
       return;
@@ -153,6 +122,7 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
       PrayerNotificationAction.openAdhan => kAdhanAudio,
       PrayerNotificationAction.openIqama => kIqamaAudio,
       PrayerNotificationAction.openMorningAzkar || PrayerNotificationAction.openEveningAzkar => throw StateError('Handled above'),
+      PrayerNotificationAction.openKahf => throw StateError('Handled above'),
     };
     final player = context.read<PlayerProvider>();
     // Show the destination before requesting playback. On a notification tap

@@ -57,7 +57,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
   late final QiblaAlignmentGate _alignment = QiblaAlignmentGate(() {
     if (!mounted || !_active) return;
     setState(() => _aligned = true);
-    unawaited(HapticFeedback.mediumImpact());
+    unawaited(HapticFeedback.heavyImpact());
   });
 
   @override void initState() { super.initState(); WidgetsBinding.instance.addObserver(this); unawaited(_start()); }
@@ -171,11 +171,12 @@ class _CompassPainter extends CustomPainter {
     canvas.drawCircle(center, radius * .38, Paint()..color = AppColors.softGold.withValues(alpha: .2)..style = PaintingStyle.stroke);
     final angle = relative * math.pi / 180;
     final direction = Offset(math.sin(angle), -math.cos(angle));
-    final target = center + direction * radius * .72;
+    final target = center + direction * radius * .90;
     canvas.drawLine(center, target, Paint()..color = AppColors.softGold..strokeWidth = 2);
     canvas.drawCircle(target, radius * .14, Paint()..color = AppColors.softGold);
-    final icon = TextPainter(text: TextSpan(text: String.fromCharCode(Icons.mosque.codePoint), style: TextStyle(fontFamily: Icons.mosque.fontFamily, package: Icons.mosque.fontPackage, fontSize: radius * .18, color: AppColors.forestGreen)), textDirection: TextDirection.ltr)..layout();
-    icon.paint(canvas, target - Offset(icon.width / 2, icon.height / 2));
+    final cube = Rect.fromCenter(center: target, width: radius * .16, height: radius * .16);
+    canvas.drawRRect(RRect.fromRectAndRadius(cube, const Radius.circular(2)), Paint()..color = AppColors.forestGreen);
+    canvas.drawLine(Offset(cube.left, cube.top + cube.height * .3), Offset(cube.right, cube.top + cube.height * .3), Paint()..color = AppColors.goldAccent..strokeWidth = 2);
     canvas.drawCircle(center, radius * .12, Paint()..color = AppColors.forestGreen);
     canvas.drawCircle(center, radius * .12, Paint()..style = PaintingStyle.stroke..color = AppColors.softGold);
     final pointer = Path()..moveTo(center.dx, center.dy - radius - 2)..lineTo(center.dx - 8, center.dy - radius + 12)..lineTo(center.dx + 8, center.dy - radius + 12)..close();

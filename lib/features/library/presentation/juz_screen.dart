@@ -36,7 +36,7 @@ class _JuzScreenState extends State<JuzScreen> {
     final recitations = context.watch<RecitationsProvider>();
     final currentNumber = player.currentSurah?.number;
     final showMiniPlayer =
-        player.currentSurah != null && player.hasPlaybackInSession;
+        player.miniPlayerVisible;
     final q = _normalize(_query);
     final indices = List<int>.generate(_juzNames.length, (i) => i).where((i) =>
       q.isEmpty || _normalize(_juzNames[i]).contains(q) || '${i + 1}' == q || 'الجزء ${i + 1}' == q).toList();

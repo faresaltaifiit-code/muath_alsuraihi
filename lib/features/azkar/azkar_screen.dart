@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../core/services/prayer_notifications_service.dart';
 import '../../core/constants/app_colors.dart';
 import 'azkar_progress_store.dart';
@@ -254,10 +253,10 @@ class _AzkarScreenState extends State<AzkarScreen> {
         const SizedBox(height: 18), Text('الأذكار اليومية', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 8), IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(child: _tile('أذكار الصباح', 'الصباح', Icons.wb_twilight, gold: true)), const SizedBox(width: 10), Expanded(child: _tile('أذكار المساء', 'المساء', Icons.nightlight_outlined))])),
         const SizedBox(height: 10), IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(child: _tile('أذكار النوم', 'النوم', Icons.bedtime_outlined)), const SizedBox(width: 10), Expanded(child: _tile('أذكار الاستيقاظ', 'الاستيقاظ', Icons.wb_sunny_outlined, gold: true))])),
-        Card(child: ListTile(leading: const Icon(Icons.access_time), title: const Text('أذكار بعد الصلاة'), subtitle: Text('${_forCategory('بعد الصلاة').length} أذكار'), trailing: const Icon(Icons.chevron_left), onTap: () => _openCategory('بعد الصلاة'))),
+        const SizedBox(height: 10), Card(margin: EdgeInsets.zero, child: ListTile(leading: const Icon(Icons.access_time), title: const Text('أذكار بعد الصلاة'), subtitle: Text('${_forCategory('بعد الصلاة').length} أذكار'), trailing: const Icon(Icons.chevron_left), onTap: () => _openCategory('بعد الصلاة'))),
         const SizedBox(height: 12), Text('الأدعية', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 8), IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(child: _tile('أدعية القرآن', 'أدعية القرآن', Icons.menu_book_outlined)), const SizedBox(width: 10), Expanded(child: _tile('أدعية السنة', 'أدعية السنة', Icons.favorite_outline, gold: true))])),
-        Card(child: ListTile(leading: const Icon(Icons.favorite_outline, color: AppColors.favoriteRed), title: const Text('المفضلة'), trailing: const Icon(Icons.chevron_left), onTap: () => _openCategory('المفضلة'))),
+        const SizedBox(height: 10), Card(margin: EdgeInsets.zero, child: ListTile(leading: const Icon(Icons.favorite_outline, color: AppColors.favoriteRed), title: const Text('المفضلة'), trailing: const Icon(Icons.chevron_left), onTap: () => _openCategory('المفضلة'))),
       ]
     ]);
   }
@@ -308,8 +307,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
     appBar: AppBar(title: Text(_reading ? (_category == 'بعد الصلاة' && _prayer != null ? 'أذكار بعد $_prayer' : _category == 'الكل' ? 'الأذكار والأدعية' : _category == 'المفضلة' || _category.startsWith('أدعية') ? _category : 'أذكار $_category') : 'زاد المسلم'),
       leading: _reading ? IconButton(icon: const Icon(Icons.arrow_back), tooltip: 'رجوع', onPressed: () => setState(() { _reading = false; _query = ''; })) : null,
       actions: [PopupMenuButton<String>(tooltip: 'المزيد', onSelected: (value) {
-        if (value == 'sources') { showDialog<void>(context: context, builder: (context) => AlertDialog(title: const Text('الحقوق والمصادر'), content: Column(mainAxisSize: MainAxisSize.min, children: [const Text('النص القرآني من مشروع Tanzil، الإصدار 1.1، برخصة المشاع الإبداعي: نسب المصنف 3.0. يُعرض النص دون تعديل.'), TextButton(onPressed: () => launchUrl(Uri.parse('https://tanzil.net/'), mode: LaunchMode.externalApplication), child: const Text('tanzil.net')), TextButton(onPressed: () => launchUrl(Uri.parse('https://creativecommons.org/licenses/by/3.0/'), mode: LaunchMode.externalApplication), child: const Text('تفاصيل الترخيص'))]))); }
-        else { _reminder(value == 'morning'); }
-      }, itemBuilder: (_) => const [PopupMenuItem(value: 'morning', child: Text('تذكير الصباح')), PopupMenuItem(value: 'evening', child: Text('تذكير المساء')), PopupMenuItem(value: 'sources', child: Text('الحقوق والمصادر'))])]),
+        _reminder(value == 'morning');
+      }, itemBuilder: (_) => const [PopupMenuItem(value: 'morning', child: Text('تذكير الصباح')), PopupMenuItem(value: 'evening', child: Text('تذكير المساء'))])]),
     body: _prefs == null ? const Center(child: CircularProgressIndicator()) : _reading ? _reader() : _overview()));
 }

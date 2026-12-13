@@ -24,6 +24,7 @@ class RootNavigationScreen extends StatefulWidget {
     super.key,
     this.readerPageBuilder,
     this.destinationBuilder,
+    this.initialMushafPage,
   });
 
   @visibleForTesting
@@ -31,12 +32,18 @@ class RootNavigationScreen extends StatefulWidget {
 
   @visibleForTesting
   final Widget Function(Widget destination)? destinationBuilder;
+  final int? initialMushafPage;
 
   @override
   State<RootNavigationScreen> createState() => _RootNavigationScreenState();
 }
 
 class _RootNavigationScreenState extends State<RootNavigationScreen> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialMushafPage != null) WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _openReading(page: widget.initialMushafPage); });
+  }
   int _index = 0;
   bool _focusSurahsSearch = false;
   bool _readerOpen = false;
@@ -276,7 +283,7 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
     final recitations = context.watch<RecitationsProvider>();
     final player = context.watch<PlayerProvider>();
     final showMiniPlayer =
-        player.currentSurah != null && player.hasPlaybackInSession;
+        player.miniPlayerVisible;
     context.read<PlayerProvider>().setPlaylist(recitations.surahs);
     return PopScope(
       canPop: !_readerOpen,

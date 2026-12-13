@@ -51,8 +51,11 @@ class AboutPrivacyScreen extends StatelessWidget {
               title: 'المصادر وحقوق الاستخدام',
               child: Column(
                 children: [
+                  const Text('مصحف المدينة النبوية برواية حفص عن عاصم، إصدار مجمع الملك فهد لطباعة المصحف الشريف.', textAlign: TextAlign.center),
+                  TextButton(onPressed: () => launchUrl(Uri.parse('https://qurancomplex.gov.sa/mushaf-printing/'), mode: LaunchMode.externalApplication), child: const Text('مصدر المصحف وحقوق استخدامه')),
+                  const SizedBox(height: 8),
                   const Text(
-                    'النص القرآني المستخدم في البحث: Tanzil Project — الإصدار 1.1',
+                    'النص القرآني المستخدم في البحث والأذكار: Tanzil Project — الإصدار 1.1',
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 8),
@@ -62,6 +65,7 @@ class AboutPrivacyScreen extends StatelessWidget {
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 12),
                   ),
+                  TextButton(onPressed: () => launchUrl(Uri.parse('https://creativecommons.org/licenses/by/3.0/'), mode: LaunchMode.externalApplication), child: const Text('ترخيص النص القرآني')),
                   TextButton(
                     onPressed: () async {
                       try {

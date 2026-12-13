@@ -169,7 +169,7 @@ class PrayerTimesProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> setAlertsEnabled(bool enabled) async {
+  Future<void> setAlertsEnabled(bool enabled, {bool requestLocation = true, bool permissionGranted = false}) async {
     if (!enabled) {
       _alertsEnabled = false;
       await _notificationsService.cancelPrayerNotifications();
@@ -182,8 +182,8 @@ class PrayerTimesProvider extends ChangeNotifier {
     // Turning on prayer alerts is the clear user action that asks to use GPS.
     // If location is declined, the saved city (Jeddah on first use) remains a
     // usable fallback instead of blocking the notification permission prompt.
-    await useCurrentLocation();
-    final granted = await _notificationsService.requestPermission();
+    if (requestLocation) await useCurrentLocation();
+    final granted = permissionGranted || await _notificationsService.requestPermission();
     if (!granted) {
       _error = 'يلزم السماح بالإشعارات لتفعيل تنبيهات الصلاة.';
       notifyListeners();

@@ -9,9 +9,9 @@ import '../../../providers/settings_provider.dart';
 import '../../../providers/downloads_provider.dart';
 import '../../../providers/recitations_provider.dart';
 import 'about_privacy_screen.dart';
-import '../../prayer_times/presentation/prayer_times_screen.dart';
 import 'feedback_screen.dart';
 import 'unified_search_screen.dart';
+import 'notification_settings_screen.dart';
 import '../../mushaf/data/mushaf_appearance.dart';
 import '../../mushaf/presentation/mushaf_appearance_picker.dart';
 import '../../mushaf/data/mushaf_remote_store.dart';
@@ -102,11 +102,11 @@ class MoreScreen extends StatelessWidget {
           Card(
             child: ListTile(
               leading: const Icon(Icons.notifications_active_outlined),
-              title: const Text('\u0625\u0634\u0639\u0627\u0631\u0627\u062a \u0627\u0644\u0635\u0644\u0627\u0629'),
+              title: const Text('الإشعارات والتذكيرات'),
               trailing: const Icon(Icons.chevron_left_rounded),
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
-                  builder: (_) => const PrayerTimesScreen()),
+                  builder: (_) => const NotificationSettingsScreen()),
               ),
             ),
           ),

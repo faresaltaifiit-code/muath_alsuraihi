@@ -3,11 +3,12 @@ import 'dart:async';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'prayer_times_service.dart';
 import 'adhan_messages.dart';
 
-enum PrayerNotificationAction { openAdhan, openIqama, openMorningAzkar, openEveningAzkar }
+enum PrayerNotificationAction { openAdhan, openIqama, openMorningAzkar, openEveningAzkar, openKahf }
 
 DateTime dhikrReminderTime(PrayerDay day, {required bool morning, required Duration iqama, required int delayMinutes}) =>
     day.timeFor(morning ? PrayerName.fajr : PrayerName.asr).add(iqama).add(Duration(minutes: delayMinutes));
@@ -88,6 +89,7 @@ class PrayerNotificationEvents {
     final action = switch (payload) {
       'open_adhan' => PrayerNotificationAction.openAdhan,
       'open_iqama' => PrayerNotificationAction.openIqama,
+      'open_kahf' => PrayerNotificationAction.openKahf,
       _ when payload?.startsWith('open_azkar_morning|') == true => PrayerNotificationAction.openMorningAzkar,
       _ when payload?.startsWith('open_azkar_evening|') == true => PrayerNotificationAction.openEveningAzkar,
       _ => null,
@@ -273,7 +275,7 @@ class PrayerNotificationsService {
     await ios?.openAppNotificationSettings();
   }
 
-  Future<void> setNafilaReminder({required int index, DateTime? time}) => _serialize(() async {
+  Future<void> setNafilaReminder({required int index, DateTime? time, bool daily = false}) => _serialize(() async {
     if (index < 0 || index > 2) throw RangeError.range(index, 0, 2);
     await initialize();
     final id = 43000 + index;
@@ -284,8 +286,8 @@ class PrayerNotificationsService {
       throw StateError('لا توجد مساحة لتذكير إضافي');
     }
     const labels = ['الضحى', 'قيام الليل', 'الوتر'];
-    await _schedule(id: id, title: index == 1 ? 'قيام الليل' : 'تذكير ${labels[index]}', body: index == 1 ? 'حان وقت الثلث الأخير من الليل، اغتنم هذه الساعات المباركة بالصلاة والدعاء والاستغفار.' : 'حان وقت الصلاة', time: time,
-      details: const NotificationDetails(iOS: DarwinNotificationDetails(presentAlert: true, presentSound: true)));
+    await _plugin.zonedSchedule(id: id, title: index == 1 ? 'قيام الليل' : 'تذكير ${labels[index]}', body: index == 1 ? 'حان وقت الثلث الأخير من الليل، اغتنم هذه الساعات المباركة بالصلاة والدعاء والاستغفار.' : 'حان وقت الصلاة', scheduledDate: tz.TZDateTime.from(time, tz.local),
+      notificationDetails: const NotificationDetails(iOS: DarwinNotificationDetails(presentAlert: true, presentSound: true)), androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle, matchDateTimeComponents: daily ? DateTimeComponents.time : null);
   });
 
   Future<Set<int>> pendingNafilaReminders() async {
@@ -293,6 +295,31 @@ class PrayerNotificationsService {
     final pending = await _plugin.pendingNotificationRequests();
     return pending.where((item) => item.id >= 43000 && item.id <= 43002)
         .map((item) => item.id - 43000).toSet();
+  }
+
+  Future<void> setFridayReminder({required bool kahf, int? hour, int? minute}) => _serialize(() async {
+    await initialize();
+    final prefs = await SharedPreferences.getInstance();
+    final key = kahf ? 'friday_kahf_minutes' : 'friday_salawat_minutes';
+    final id = kahf ? 45000 : 45001;
+    if (hour == null || minute == null) { await _plugin.cancel(id: id); await prefs.remove(key); return; }
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) throw ArgumentError('Invalid time');
+    final pending = await _plugin.pendingNotificationRequests();
+    if (!pending.any((item) => item.id == id) && prayerNotificationBudget(pending.map((item) => item.id)) < 1) throw StateError('لا توجد مساحة للتذكير');
+    await _scheduleFriday(kahf, hour * 60 + minute);
+    await prefs.setInt(key, hour * 60 + minute);
+  });
+
+  Future<Set<int>> pendingFridayReminders() async {
+    await initialize();
+    return (await _plugin.pendingNotificationRequests()).where((item) => item.id == 45000 || item.id == 45001).map((item) => item.id).toSet();
+  }
+
+  Future<void> _scheduleFriday(bool kahf, int minutes) async {
+    final now = tz.TZDateTime.now(tz.local);
+    var when = tz.TZDateTime(tz.local, now.year, now.month, now.day, minutes ~/ 60, minutes % 60);
+    while (when.weekday != DateTime.friday || !when.isAfter(now)) { when = when.add(const Duration(days: 1)); }
+    await _plugin.zonedSchedule(id: kahf ? 45000 : 45001, title: kahf ? 'سورة الكهف' : 'الصلاة على النبي ﷺ', body: kahf ? 'تذكير بقراءة سورة الكهف يوم الجمعة' : 'أكثروا من الصلاة على النبي ﷺ يوم الجمعة', scheduledDate: when, notificationDetails: const NotificationDetails(iOS: DarwinNotificationDetails(presentAlert: true, presentSound: true)), payload: kahf ? 'open_kahf' : null, androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle, matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime);
   }
 
   Future<void> cancelPrayerNotifications() => _serialize(_cancelPrayerNotifications);
@@ -354,6 +381,9 @@ class PrayerNotificationsService {
     required Map<PrayerName, Duration> iqamaDelays,
     required int preAdhanReminderMinutes,
   }) async {
+    await initialize();
+    await _plugin.cancel(id: 45000);
+    await _plugin.cancel(id: 45001);
     await _cancelPrayerNotifications();
     var id = _notificationIdBase;
     final pending = await _plugin.pendingNotificationRequests();
@@ -435,6 +465,12 @@ class PrayerNotificationsService {
           );
         }
       }
+    }
+    final prefs = await SharedPreferences.getInstance();
+    var remaining = prayerNotificationBudget((await _plugin.pendingNotificationRequests()).map((item) => item.id));
+    for (final kahf in [true, false]) {
+      final minutes = prefs.getInt(kahf ? 'friday_kahf_minutes' : 'friday_salawat_minutes');
+      if (minutes != null && remaining > 0) { await _scheduleFriday(kahf, minutes); remaining--; }
     }
   }
 

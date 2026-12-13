@@ -57,6 +57,8 @@ class _NafilaCardState extends State<NafilaCard> {
                 if (_enabled.contains(i)) {
                   await prayerNotificationsService.setNafilaReminder(index: i);
                 } else {
+                  final daily = await showModalBottomSheet<bool>(context: context, builder: (context) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [ListTile(title: const Text('مرة واحدة'), onTap: () => Navigator.pop(context, false)), ListTile(title: const Text('يوميًا'), subtitle: const Text('في الوقت المحسوب اليوم؛ قد يتغير وقت الصلاة لاحقًا'), onTap: () => Navigator.pop(context, true))])));
+                  if (daily == null || !context.mounted) return;
                   final now = DateTime.now();
                   final nextDuha = tomorrow == null ? null : NafilaTimes.fromDays(tomorrow, null).duhaStart;
                   final initialDuha = times?.duhaStart;
@@ -67,10 +69,10 @@ class _NafilaCardState extends State<NafilaCard> {
                   };
                   if (when == null || !when.isAfter(now)) throw StateError('وقت التذكير غير متاح؛ حدّث المواقيت أولًا');
                   if (!await prayerNotificationsService.requestPermission()) throw StateError('يلزم السماح بالإشعارات');
-                  await prayerNotificationsService.setNafilaReminder(index: i, time: when);
+                  await prayerNotificationsService.setNafilaReminder(index: i, time: when, daily: daily);
                 }
                 await _load();
-                if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_enabled.contains(i) ? 'تم ضبط تذكير مرة واحدة' : 'أُلغي التذكير')));
+                if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_enabled.contains(i) ? 'تم ضبط التذكير' : 'أُلغي التذكير')));
               } catch (error) {
                 if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
               }

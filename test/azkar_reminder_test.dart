@@ -4,9 +4,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:muath_alsuraihi/core/services/prayer_notifications_service.dart';
 import 'package:muath_alsuraihi/core/services/prayer_times_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   testWidgets('schedules two days and cancels only the completed period', (tester) async {
+    SharedPreferences.setMockInitialValues({});
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     IOSFlutterLocalNotificationsPlugin.registerWith();
     final pending = <int, Map<String, dynamic>>{42000: {'id': 42000, 'title': 'khatma'}, 41000: {'id': 41000, 'title': 'prayer'}};
@@ -52,6 +54,20 @@ void main() {
     expect(pending.keys.where((id) => id >= 41000 && id < 41064).length, 10);
     expect(pending.length, 60);
     pending.clear();
+    await service.setFridayReminder(kahf: true, hour: 9, minute: 15);
+    await service.setFridayReminder(kahf: false, hour: 10, minute: 0);
+    expect(pending[45000]!['payload'], 'open_kahf');
+    expect(pending.containsKey(45001), isTrue);
+    await service.schedulePrayersAndDhikr(prayerDays: [day(tomorrow)], dhikrDays: const [], iqamaDelays: {}, preAdhanReminderMinutes: 0, delayMinutes: 10, morning: false, evening: false, completed: {});
+    expect(pending.keys.where((id) => id >= 41000 && id < 41064).length, 10);
+    expect(pending[45000]!['payload'], 'open_kahf');
+    expect(pending.containsKey(45001), isTrue);
+    await service.setNafilaReminder(index: 0, time: tomorrow.add(const Duration(hours: 8)), daily: true);
+    expect(pending.containsKey(43000), isTrue);
+    await service.setFridayReminder(kahf: true);
+    expect(pending.containsKey(45000), isFalse);
+    expect(pending.containsKey(45001), isTrue);
+    pending.clear();
     for (var i = 0; i < 60; i++) { pending[50000 + i] = {'id': 50000 + i}; }
     await expectLater(service.scheduleDhikrReminders(days: [day(tomorrow)], fajrIqama: const Duration(minutes: 25), asrIqama: const Duration(minutes: 20), delayMinutes: 10, morning: true, evening: false, completed: {}), throwsStateError);
     expect(pending.length, 60);
@@ -70,6 +86,9 @@ void main() {
     PrayerNotificationEvents.handlePayload('open_azkar_morning|2026-12-13');
     await Future<void>.delayed(Duration.zero);
     expect(actions, [PrayerNotificationAction.openMorningAzkar]);
+    PrayerNotificationEvents.handlePayload('open_kahf');
+    await Future<void>.delayed(Duration.zero);
+    expect(actions.last, PrayerNotificationAction.openKahf);
     await subscription.cancel();
     PrayerNotificationEvents.takePendingAction();
   });

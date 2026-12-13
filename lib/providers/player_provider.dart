@@ -44,6 +44,7 @@ class PlayerProvider extends ChangeNotifier {
   Duration _lastPosition = Duration.zero;
   bool _isPlaying = false;
   bool _hasPlaybackInSession = false;
+  String? _hiddenMiniPlayerPath;
   bool _closingPlayback = false;
   bool _isReady = false;
   bool _autoPlayNext = true;
@@ -71,6 +72,8 @@ class PlayerProvider extends ChangeNotifier {
 
   /// True only after the user starts or resumes playback in this app session.
   bool get hasPlaybackInSession => _hasPlaybackInSession;
+  bool get miniPlayerVisible => _currentSurah != null && _hasPlaybackInSession && _hiddenMiniPlayerPath != _currentSurah!.audioPath;
+  void hideMiniPlayer() { _hiddenMiniPlayerPath = _currentSurah?.audioPath; notifyListeners(); }
   bool get isReady => _isReady;
   bool get autoPlayNext => _autoPlayNext;
   bool get shuffleEnabled => _shuffleEnabled;
