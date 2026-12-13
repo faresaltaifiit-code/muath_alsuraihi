@@ -11,6 +11,7 @@ import 'core/constants/adhan_content.dart';
 import 'core/services/prayer_notifications_service.dart';
 import 'core/theme/app_theme.dart';
 import 'features/player/presentation/player_screen.dart';
+import 'features/azkar/azkar_screen.dart';
 import 'features/navigation/presentation/root_navigation_screen.dart';
 import 'features/welcome/presentation/welcome_screen.dart';
 import 'features/welcome/presentation/opening_splash.dart';
@@ -144,9 +145,14 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
     NavigatorState navigator,
     BuildContext context,
   ) async {
+    if (action == PrayerNotificationAction.openMorningAzkar || action == PrayerNotificationAction.openEveningAzkar) {
+      unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => AzkarScreen(initialCategory: action == PrayerNotificationAction.openMorningAzkar ? 'الصباح' : 'المساء'))).then<void>((_) {}));
+      return;
+    }
     final audio = switch (action) {
       PrayerNotificationAction.openAdhan => kAdhanAudio,
       PrayerNotificationAction.openIqama => kIqamaAudio,
+      PrayerNotificationAction.openMorningAzkar || PrayerNotificationAction.openEveningAzkar => throw StateError('Handled above'),
     };
     final player = context.read<PlayerProvider>();
     // Show the destination before requesting playback. On a notification tap

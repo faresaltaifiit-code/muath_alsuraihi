@@ -23,6 +23,24 @@ double qiblaBearing(double latitude, double longitude) {
 
 double qiblaRelativeAngle(double bearing, double heading) => (bearing - heading + 540) % 360 - 180;
 
+class QiblaAlignmentGate {
+  QiblaAlignmentGate(this.onAligned, {this.stability = const Duration(seconds: 1)});
+  final VoidCallback onAligned;
+  final Duration stability;
+  Timer? _timer;
+  bool _armed = true;
+  bool get confirmed => !_armed;
+  void update(double? delta, double? accuracy) {
+    if (delta == null || accuracy == null || !delta.isFinite || !accuracy.isFinite || accuracy < 0 || accuracy > 10) {
+      _timer?.cancel(); _timer = null; return;
+    }
+    if (delta.abs() > 5) { _armed = true; _timer?.cancel(); _timer = null; return; }
+    if (delta.abs() > 3 || !_armed) { _timer?.cancel(); _timer = null; return; }
+    _timer ??= Timer(stability, () { _timer = null; _armed = false; onAligned(); });
+  }
+  void dispose() { _timer?.cancel(); _timer = null; }
+}
+
 class QiblaScreen extends StatefulWidget {
   const QiblaScreen({super.key});
   @override State<QiblaScreen> createState() => _QiblaScreenState();
@@ -36,15 +54,21 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
   bool _loading = true, _aligned = false;
   bool _starting = false, _active = true;
   int _generation = 0;
+  late final QiblaAlignmentGate _alignment = QiblaAlignmentGate(() {
+    if (!mounted || !_active) return;
+    setState(() => _aligned = true);
+    unawaited(HapticFeedback.mediumImpact());
+  });
 
   @override void initState() { super.initState(); WidgetsBinding.instance.addObserver(this); unawaited(_start()); }
   @override void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
       _active = false; _generation++;
+      _alignment.update(null, null);
       unawaited(_subscription?.cancel()); _subscription = null;
     } else if (state == AppLifecycleState.resumed) { _active = true; if (_subscription == null && !_starting) unawaited(_start()); }
   }
-  @override void dispose() { WidgetsBinding.instance.removeObserver(this); unawaited(_subscription?.cancel()); super.dispose(); }
+  @override void dispose() { _alignment.dispose(); WidgetsBinding.instance.removeObserver(this); unawaited(_subscription?.cancel()); super.dispose(); }
 
   Future<void> _start() async {
     if (_subscription != null || _starting || !_active) return;
@@ -69,12 +93,12 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
         if (!mounted || event is! Map) return;
         final heading = event['heading'], accuracy = event['accuracy'];
         if (event['ready'] != true || heading is! num || accuracy is! num || !heading.isFinite || !accuracy.isFinite || heading < 0 || heading >= 360 || accuracy < 0) {
+          _alignment.update(null, null);
           setState(() { _heading = null; _accuracy = null; _aligned = false; }); return;
         }
         final delta = qiblaRelativeAngle(bearing, heading.toDouble()).abs();
-        final aligned = delta <= 3 && accuracy <= 10;
-        if (aligned && !_aligned) unawaited(HapticFeedback.lightImpact());
-        setState(() { _heading = heading.toDouble(); _accuracy = accuracy.toDouble(); _aligned = aligned; });
+        _alignment.update(delta, accuracy.toDouble());
+        setState(() { _heading = heading.toDouble(); _accuracy = accuracy.toDouble(); _aligned = delta <= 3 && accuracy <= 10 && _alignment.confirmed; });
       }, onError: (Object _) { unawaited(_subscription?.cancel()); _subscription = null; if (mounted) setState(() => _error = 'تعذرت قراءة البوصلة؛ تحقق من إذن الموقع والمستشعر.'); });
     } catch (error) {
       if (mounted) setState(() { _loading = false; _error = error is StateError ? error.message : 'تعذر تحديد الموقع. حاول مجددًا.'; });

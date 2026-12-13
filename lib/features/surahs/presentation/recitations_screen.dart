@@ -18,6 +18,7 @@ class RecitationsScreen extends StatefulWidget {
 
 class _RecitationsScreenState extends State<RecitationsScreen> {
   int _tab = 0;
+  double _headerVisibility = 1;
 
   @override
   void didUpdateWidget(covariant RecitationsScreen oldWidget) {
@@ -44,15 +45,11 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final compact = constraints.maxHeight < 650 ||
-                constraints.maxWidth < 380 ||
-                MediaQuery.viewInsetsOf(context).bottom > 0 ||
-                MediaQuery.textScalerOf(context).scale(1) > 1.3;
-
             return Column(
               children: [
+                ClipRect(child: Align(heightFactor: _headerVisibility, child:
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                  padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
                   child: Row(
                     children: [
                       Expanded(
@@ -76,43 +73,22 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
                           },
                         ),
                       ),
-                      if (compact)
-                        IconButton(
+                      IconButton(
                           tooltip: 'تنزيل التلاوات دون إنترنت',
                           onPressed: _showDownloads,
                           icon: const Icon(Icons.download_rounded),
                         ),
                     ],
                   ),
-                ),
-                if (!compact)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-                    child: Card(
-                      margin: EdgeInsets.zero,
-                      color: Theme.of(context).brightness == Brightness.dark
-                          ? AppColors.forestGreen
-                          : const Color(0xffead9b1),
-                      clipBehavior: Clip.antiAlias,
-                      child: ListTile(
-                            dense: true,
-                            visualDensity: const VisualDensity(vertical: -2),
-                            textColor: Theme.of(context).brightness == Brightness.dark ? AppColors.softGold : const Color(0xff14503f),
-                            iconColor: Theme.of(context).brightness == Brightness.dark ? AppColors.softGold : const Color(0xff14503f),
-                            leading: const Icon(Icons.headphones_rounded),
-                            title: const Text(
-                              'استمع أينما كنت',
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                            subtitle: const Text(
-                              'تحميل التلاوات للاستماع دون إنترنت',
-                            ),
-                            trailing: const Icon(Icons.chevron_left_rounded),
-                            onTap: _showDownloads,
-                      ),
-                    ),
-                  ),
+                ))),
                 Expanded(
+                  child: NotificationListener<ScrollUpdateNotification>(
+                    onNotification: (notification) {
+                      final delta = notification.scrollDelta ?? 0;
+                      final next = notification.metrics.pixels <= 0 ? 1.0 : (_headerVisibility - delta / 120).clamp(0.0, 1.0);
+                      if ((next - _headerVisibility).abs() > .01) setState(() => _headerVisibility = next);
+                      return false;
+                    },
                   child: IndexedStack(
                     index: _tab,
                     children: [
@@ -121,7 +97,7 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
                       ),
                       const JuzScreen(embedded: true),
                     ],
-                  ),
+                  )),
                 ),
               ],
             );

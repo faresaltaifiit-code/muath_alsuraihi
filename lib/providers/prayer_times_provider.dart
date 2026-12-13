@@ -66,6 +66,17 @@ class PrayerTimesProvider extends ChangeNotifier {
 
   Future<void> load() async {
     final preferences = await SharedPreferences.getInstance();
+    if (Platform.isIOS && preferences.getBool('azkar_reminder_migrated_v2') != true) {
+      try {
+        final legacy = await _notificationsService.legacyDhikrReminders();
+        if (legacy.isNotEmpty) {
+          if (!preferences.containsKey('azkar_reminder_morning')) await preferences.setBool('azkar_reminder_morning', legacy.contains(44000));
+          if (!preferences.containsKey('azkar_reminder_evening')) await preferences.setBool('azkar_reminder_evening', legacy.contains(44001));
+          await preferences.setBool('azkar_reminder_ever_enabled', true);
+        }
+        await preferences.setBool('azkar_reminder_migrated_v2', true);
+      } catch (_) { /* Retry migration after notification initialization. */ }
+    }
     _alertsEnabled = preferences.getBool(_alertsKey) ?? false;
     _latitude = preferences.getDouble(_latitudeKey) ?? _latitude;
     _longitude = preferences.getDouble(_longitudeKey) ?? _longitude;
@@ -109,7 +120,7 @@ class PrayerTimesProvider extends ChangeNotifier {
         _yesterday = null;
       }
       await _updatePrayerWidget();
-      if (_alertsEnabled) await _scheduleUpcomingAlerts();
+      if (_alertsEnabled) { await _scheduleUpcomingAlerts(); } else { await rescheduleDhikrReminders(); }
     } catch (_) {
       _error = 'تعذر تحديث المواقيت الآن. تحقق من اتصال الإنترنت.';
     } finally {
@@ -224,7 +235,7 @@ class PrayerTimesProvider extends ChangeNotifier {
       );
     }
     await _updatePrayerWidget();
-    if (_alertsEnabled) _rescheduleAlertsInBackground();
+    if (_alertsEnabled) { _rescheduleAlertsInBackground(); } else { unawaited(rescheduleDhikrReminders()); }
   }
 
   Future<void> _updatePrayerWidget() async {
@@ -300,23 +311,56 @@ class PrayerTimesProvider extends ChangeNotifier {
   Future<void> _performScheduleUpcomingAlerts() async {
     if (!_alertsEnabled) return;
     final days = <PrayerDay>[];
-    for (var offset = 0; offset < scheduledDaysCount; offset++) {
+    final prefs = await SharedPreferences.getInstance();
+    final enabled = (prefs.getBool('azkar_reminder_morning') ?? false) || (prefs.getBool('azkar_reminder_evening') ?? false);
+    final horizon = enabled ? 7 : scheduledDaysCount;
+    for (var offset = 0; offset < horizon; offset++) {
       final day = DateTime.now().add(Duration(days: offset));
-      final prayerDay = offset == 0 && _today != null
-          ? _today!
-          : await _prayerTimesService.fetchDay(
-              date: day, latitude: _latitude, longitude: _longitude);
-      days.add(prayerDay);
+      try {
+        final prayerDay = offset == 0 && _today != null
+            ? _today!
+            : await _prayerTimesService.fetchDay(
+                date: day, latitude: _latitude, longitude: _longitude);
+        days.add(prayerDay);
+      } catch (_) {
+        // Optional extra dhikr days must not prevent prayer rescheduling.
+        if (offset < scheduledDaysCount) rethrow;
+        break;
+      }
     }
     if (!_alertsEnabled) return;
-    await _notificationsService.schedule(
-      days: days,
-      iqamaDelays: {
-        for (final prayer in PrayerName.values) prayer: iqamaDelayFor(prayer),
-      },
+    await _notificationsService.schedulePrayersAndDhikr(
+      prayerDays: days.take(scheduledDaysCount).toList(),
+      dhikrDays: enabled ? days : [],
+      iqamaDelays: {for (final prayer in PrayerName.values) prayer: iqamaDelayFor(prayer)},
       preAdhanReminderMinutes: _preAdhanReminderMinutes,
+      delayMinutes: (prefs.getInt('azkar_reminder_delay') ?? 10).clamp(0, 120),
+      morning: prefs.getBool('azkar_reminder_morning') ?? false,
+      evening: prefs.getBool('azkar_reminder_evening') ?? false,
+      completed: (prefs.getStringList('azkar_completed_v1') ?? []).toSet(),
     );
   }
+
+  Future<void> rescheduleDhikrReminders() async {
+    final prefs = await SharedPreferences.getInstance();
+    final enabled = (prefs.getBool('azkar_reminder_morning') ?? false) || (prefs.getBool('azkar_reminder_evening') ?? false);
+    if (!enabled && prefs.getBool('azkar_reminder_ever_enabled') != true) return;
+    if (_alertsEnabled) { await _scheduleUpcomingAlerts(); return; }
+    if (!enabled) { await _scheduleDhikr([], prefs); return; }
+    final days = <PrayerDay>[];
+    for (var offset = 0; offset < 7; offset++) {
+      final day = DateTime.now().add(Duration(days: offset));
+      days.add(offset == 0 && _today != null ? _today! : await _prayerTimesService.fetchDay(date: day, latitude: _latitude, longitude: _longitude));
+    }
+    await _scheduleDhikr(days, prefs);
+  }
+
+  Future<void> _scheduleDhikr(List<PrayerDay> days, SharedPreferences prefs) => _notificationsService.scheduleDhikrReminders(
+    days: days, fajrIqama: iqamaDelayFor(PrayerName.fajr), asrIqama: iqamaDelayFor(PrayerName.asr),
+    delayMinutes: (prefs.getInt('azkar_reminder_delay') ?? 10).clamp(0, 120),
+    morning: prefs.getBool('azkar_reminder_morning') ?? false,
+    evening: prefs.getBool('azkar_reminder_evening') ?? false,
+    completed: (prefs.getStringList('azkar_completed_v1') ?? []).toSet());
 
   PrayerName? get nextPrayer {
     final day = _today;

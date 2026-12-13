@@ -3,6 +3,17 @@ import 'package:flutter/material.dart';
 import 'package:muath_alsuraihi/features/qibla/qibla_screen.dart';
 
 void main() {
+  testWidgets('stable alignment vibrates once and rearms only after five degrees', (tester) async {
+    var count = 0;
+    final gate = QiblaAlignmentGate(() => count++);
+    gate.update(2, 5); await tester.pump(const Duration(milliseconds: 500));
+    gate.update(4, 5); await tester.pump(const Duration(seconds: 2)); expect(count, 0);
+    gate.update(2, 12); await tester.pump(const Duration(seconds: 2)); expect(count, 0);
+    gate.update(2, 5); await tester.pump(const Duration(seconds: 1)); expect(count, 1);
+    gate.update(4, 5); gate.update(2, 5); await tester.pump(const Duration(seconds: 1)); expect(count, 1);
+    gate.update(5.1, 5); gate.update(2, 5); await tester.pump(const Duration(seconds: 1)); expect(count, 2);
+    gate.dispose();
+  });
   for (final brightness in Brightness.values) {
     testWidgets('compass uses actual relative direction in $brightness', (tester) async {
       final semantics = tester.ensureSemantics();

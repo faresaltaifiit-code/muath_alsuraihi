@@ -117,7 +117,7 @@ import CoreLocation
     withCompletionHandler completionHandler: @escaping () -> Void
   ) {
     let payload = response.notification.request.content.userInfo["payload"] as? String
-    if payload == "open_adhan" || payload == "open_iqama" {
+    if payload == "open_adhan" || payload == "open_iqama" || payload?.hasPrefix("open_azkar_morning|") == true || payload?.hasPrefix("open_azkar_evening|") == true {
       UserDefaults.standard.set(payload, forKey: pendingPrayerNotificationKey)
       prayerNotificationsChannel?.invokeMethod("notificationTapped", arguments: payload)
     }

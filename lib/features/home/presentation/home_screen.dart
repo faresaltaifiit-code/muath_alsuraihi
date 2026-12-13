@@ -10,7 +10,6 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../providers/player_provider.dart';
 import '../../../widgets/app_design_widgets.dart';
-import '../../library/presentation/library_screens.dart';
 import '../../mushaf/data/mushaf_full_catalog.dart';
 import '../../library/presentation/special_recitations_screen.dart';
 import '../../khatma/data/khatma_store.dart';
@@ -265,19 +264,10 @@ class HomeScreen extends StatelessWidget {
                     title: 'اتجاه القبلة', subtitle: 'تحديد اتجاه القبلة', onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const QiblaScreen()))),
                 ]),
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 12,
-                  mainAxisExtent: 164 + 100 * (MediaQuery.textScalerOf(context).scale(1.0) - 1).clamp(0.0, 2.0),
-                ),
-              ),
-              const SliverToBoxAdapter(child: SizedBox(height: 12)),
-              SliverToBoxAdapter(
-                child: _FavoritesCard(
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                        builder: (_) => const FavoritesScreen()),
-                  ),
+                  crossAxisCount: 3,
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                  mainAxisExtent: 145 + 95 * (MediaQuery.textScalerOf(context).scale(1.0) - 1).clamp(0.0, 2.0),
                 ),
               ),
               const SliverToBoxAdapter(child: SizedBox(height: 20)),
@@ -628,59 +618,18 @@ class _ExploreTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(26),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(10),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                TintedIconTile(icon: icon, color: color, size: 46),
+                TintedIconTile(icon: icon, color: color, size: 40),
                 const Spacer(),
-                Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleLarge),
+                Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium),
                 Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis,
                     style: Theme.of(context)
                         .textTheme
                         .bodyMedium
-                        ?.copyWith(fontSize: 13)),
-              ],
-            ),
-          ),
-        ),
-      );
-}
-
-class _FavoritesCard extends StatelessWidget {
-  const _FavoritesCard({required this.onTap});
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Card(
-        margin: EdgeInsets.zero,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(22),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            child: Row(
-              children: [
-                const TintedIconTile(
-                    icon: Icons.favorite_border_rounded,
-                    color: AppColors.favoriteRed),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('المفضلة',
-                          style: Theme.of(context).textTheme.titleMedium),
-                      Text('تلاواتك المحفوظة',
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodyMedium
-                              ?.copyWith(fontSize: 13)),
-                    ],
-                  ),
-                ),
-                Icon(Icons.chevron_left_rounded,
-                    color: Theme.of(context).textTheme.bodyMedium?.color),
+                        ?.copyWith(fontSize: 11)),
               ],
             ),
           ),

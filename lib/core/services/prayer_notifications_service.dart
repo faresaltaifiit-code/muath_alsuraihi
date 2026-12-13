@@ -7,7 +7,10 @@ import 'package:timezone/timezone.dart' as tz;
 import 'prayer_times_service.dart';
 import 'adhan_messages.dart';
 
-enum PrayerNotificationAction { openAdhan, openIqama }
+enum PrayerNotificationAction { openAdhan, openIqama, openMorningAzkar, openEveningAzkar }
+
+DateTime dhikrReminderTime(PrayerDay day, {required bool morning, required Duration iqama, required int delayMinutes}) =>
+    day.timeFor(morning ? PrayerName.fajr : PrayerName.asr).add(iqama).add(Duration(minutes: delayMinutes));
 
 /// Capacity after cancelling the app's prayer IDs; other pending IDs are kept.
 int prayerNotificationBudget(Iterable<int> pendingIds) {
@@ -85,6 +88,8 @@ class PrayerNotificationEvents {
     final action = switch (payload) {
       'open_adhan' => PrayerNotificationAction.openAdhan,
       'open_iqama' => PrayerNotificationAction.openIqama,
+      _ when payload?.startsWith('open_azkar_morning|') == true => PrayerNotificationAction.openMorningAzkar,
+      _ when payload?.startsWith('open_azkar_evening|') == true => PrayerNotificationAction.openEveningAzkar,
       _ => null,
     };
     if (action != null) {
@@ -200,6 +205,55 @@ class PrayerNotificationsService {
     );
   });
 
+  Future<void> cancelDhikrForDate({required bool morning, required DateTime date}) => _serialize(() async {
+    await initialize();
+    final day = '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+    final payload = 'open_azkar_${morning ? 'morning' : 'evening'}|$day';
+    final pending = await _plugin.pendingNotificationRequests();
+    for (final item in pending) {
+      if ((item.id >= 44000 && item.id < 44014 && item.payload == payload) || (item.id == (morning ? 44000 : 44001) && item.payload == null)) await _plugin.cancel(id: item.id);
+    }
+  });
+
+  Future<Set<int>> legacyDhikrReminders() async {
+    await initialize();
+    final pending = await _plugin.pendingNotificationRequests();
+    return pending.where((item) => (item.id == 44000 || item.id == 44001) && item.payload == null).map((item) => item.id).toSet();
+  }
+
+  Future<void> scheduleDhikrReminders({required List<PrayerDay> days, required Duration fajrIqama, required Duration asrIqama, required int delayMinutes, required bool morning, required bool evening, required Set<String> completed}) => _serialize(() => _scheduleDhikrReminders(days: days, fajrIqama: fajrIqama, asrIqama: asrIqama, delayMinutes: delayMinutes, morning: morning, evening: evening, completed: completed));
+
+  Future<void> schedulePrayersAndDhikr({required List<PrayerDay> prayerDays, required List<PrayerDay> dhikrDays, required Map<PrayerName, Duration> iqamaDelays, required int preAdhanReminderMinutes, required int delayMinutes, required bool morning, required bool evening, required Set<String> completed}) => _serialize(() async {
+    await initialize();
+    for (var id = 44000; id < 44014; id++) { await _plugin.cancel(id: id); }
+    await _schedulePrayers(days: prayerDays, iqamaDelays: iqamaDelays, preAdhanReminderMinutes: preAdhanReminderMinutes);
+    await _scheduleDhikrReminders(days: dhikrDays, fajrIqama: iqamaDelays[PrayerName.fajr] ?? PrayerName.fajr.defaultIqamaDelay, asrIqama: iqamaDelays[PrayerName.asr] ?? PrayerName.asr.defaultIqamaDelay, delayMinutes: delayMinutes, morning: morning, evening: evening, completed: completed);
+  });
+
+  Future<void> _scheduleDhikrReminders({required List<PrayerDay> days, required Duration fajrIqama, required Duration asrIqama, required int delayMinutes, required bool morning, required bool evening, required Set<String> completed}) async {
+    if (delayMinutes < 0 || delayMinutes > 120) throw ArgumentError('Invalid delay');
+    await initialize();
+    for (var id = 44000; id < 44014; id++) { await _plugin.cancel(id: id); }
+    final pending = await _plugin.pendingNotificationRequests();
+    var available = prayerNotificationBudget(pending.map((item) => item.id));
+    var exhausted = false;
+    final now = DateTime.now();
+    const details = NotificationDetails(iOS: DarwinNotificationDetails(presentAlert: true, presentSound: true));
+    for (var i = 0; i < days.length && i < 7; i++) {
+      final day = days[i];
+      final key = '${day.date.year}-${day.date.month.toString().padLeft(2, '0')}-${day.date.day.toString().padLeft(2, '0')}';
+      for (final isMorning in [true, false]) {
+        if (!(isMorning ? morning : evening) || completed.contains('$key|${isMorning ? 'الصباح' : 'المساء'}')) continue;
+        final time = dhikrReminderTime(day, morning: isMorning, iqama: isMorning ? fajrIqama : asrIqama, delayMinutes: delayMinutes);
+        if (!time.isAfter(now)) continue;
+        if (available <= 0) { exhausted = true; continue; }
+        await _schedule(id: 44000 + i * 2 + (isMorning ? 0 : 1), title: isMorning ? 'أذكار الصباح' : 'أذكار المساء', body: 'حان وقت أذكارك', time: time, details: details, payload: 'open_azkar_${isMorning ? 'morning' : 'evening'}|$key');
+        available--;
+      }
+    }
+    if (exhausted) throw StateError('لا توجد مساحة كافية لكل تذكيرات الأذكار');
+  }
+
   Future<bool> notificationsAreEnabled() async {
     await initialize();
     final ios = _plugin.resolvePlatformSpecificImplementation<
@@ -227,7 +281,7 @@ class PrayerNotificationsService {
       throw StateError('لا توجد مساحة لتذكير إضافي');
     }
     const labels = ['الضحى', 'قيام الليل', 'الوتر'];
-    await _schedule(id: id, title: 'تذكير ${labels[index]}', body: 'حان وقت الصلاة', time: time,
+    await _schedule(id: id, title: index == 1 ? 'قيام الليل' : 'تذكير ${labels[index]}', body: index == 1 ? 'حان وقت الثلث الأخير من الليل، اغتنم هذه الساعات المباركة بالصلاة والدعاء والاستغفار.' : 'حان وقت الصلاة', time: time,
       details: const NotificationDetails(iOS: DarwinNotificationDetails(presentAlert: true, presentSound: true)));
   });
 

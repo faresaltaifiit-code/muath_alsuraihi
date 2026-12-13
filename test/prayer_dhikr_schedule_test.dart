@@ -1,0 +1,40 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:muath_alsuraihi/core/services/prayer_notifications_service.dart';
+import 'package:muath_alsuraihi/core/services/prayer_times_service.dart';
+import 'package:muath_alsuraihi/providers/prayer_times_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _Times extends PrayerTimesService {
+  @override
+  Future<PrayerDay> fetchDay({required DateTime date, required double latitude, required double longitude}) async {
+    final now = DateTime.now();
+    final offset = DateTime(date.year, date.month, date.day).difference(DateTime(now.year, now.month, now.day)).inDays;
+    if (offset >= 6) throw StateError('extra dhikr day unavailable');
+    return PrayerDay(date: date, times: {for (final prayer in PrayerName.values) prayer: DateTime(date.year, date.month, date.day, 12)});
+  }
+}
+
+class _Notifications extends PrayerNotificationsService {
+  int prayerDays = 0;
+  int dhikrDays = 0;
+  @override
+  Future<void> schedulePrayersAndDhikr({required List<PrayerDay> prayerDays, required List<PrayerDay> dhikrDays, required Map<PrayerName, Duration> iqamaDelays, required int preAdhanReminderMinutes, required int delayMinutes, required bool morning, required bool evening, required Set<String> completed}) async {
+    this.prayerDays = prayerDays.length;
+    this.dhikrDays = dhikrDays.length;
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test('failure fetching the optional dhikr day still reschedules the full prayer horizon', () async {
+    SharedPreferences.setMockInitialValues({'prayer_alerts_enabled': true, 'azkar_reminder_morning': true});
+    final notifications = _Notifications();
+    final provider = PrayerTimesProvider(prayerTimesService: _Times(), notificationsService: notifications);
+    await provider.load();
+    await provider.refreshPrayerTimes();
+    expect(notifications.prayerDays, provider.scheduledDaysCount);
+    expect(notifications.dhikrDays, provider.scheduledDaysCount);
+    expect(provider.error, isNull);
+    provider.dispose();
+  });
+}

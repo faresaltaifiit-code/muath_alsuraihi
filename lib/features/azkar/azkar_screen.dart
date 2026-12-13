@@ -6,6 +6,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/services/prayer_notifications_service.dart';
 import '../../core/constants/app_colors.dart';
+import 'azkar_progress_store.dart';
+import '../../providers/prayer_times_provider.dart';
+import 'package:provider/provider.dart';
 
 class Dhikr {
   const Dhikr(this.id, this.text, this.source, this.categories, {this.repetitions});
@@ -90,14 +93,15 @@ List<Dhikr> dailyQuranAdhkar(String quran) {
     final text = List.generate(length, (i) => rows[i + 1]!).join('\n');
     for (final period in ['الصباح', 'المساء']) {
       final key = period == 'الصباح' ? 'morning' : 'evening';
-      result.add(Dhikr('quran:$key:${entry.key}', text, 'سورة ${entry.value} · سنن أبي داود ٥٠٨٢ · نص تنزِيل (tanzil.net)', [period], repetitions: 3));
+      result.add(Dhikr('quran:$key:${entry.key}', text, 'سورة ${entry.value} · سنن أبي داود ٥٠٨٢', [period], repetitions: 3));
     }
   }
   return result;
 }
 
 class AzkarScreen extends StatefulWidget {
-  const AzkarScreen({super.key});
+  const AzkarScreen({super.key, this.initialCategory});
+  final String? initialCategory;
   @override State<AzkarScreen> createState() => _AzkarScreenState();
 }
 
@@ -105,6 +109,10 @@ class _AzkarScreenState extends State<AzkarScreen> {
   SharedPreferences? _prefs;
   Set<String> _favorites = {};
   Map<String, int> _counts = {};
+  AzkarProgressStore? _progressStore;
+  String? _sessionKey;
+  String? _prayer;
+  Future<void> _pendingSave = Future.value();
   List<Dhikr> _items = dhikrItems;
   String _category = 'الكل', _query = '';
   bool _reading = false;
@@ -120,47 +128,88 @@ class _AzkarScreenState extends State<AzkarScreen> {
       if (parts.length != 3) continue;
       final key = '${parts[0]}|${parts[1]}';
       final reference = quranPrayerReferences[key];
-      if (reference != null) verses.add(Dhikr('quran:$key', parts[2], '$reference · نص تنزِيل (tanzil.net)', const ['أدعية القرآن']));
+      if (reference != null) verses.add(Dhikr('quran:$key', parts[2], reference, const ['أدعية القرآن']));
     }
-    Map<String, int> counts = {};
-    try { final raw = jsonDecode(prefs.getString('azkar_counts_v1') ?? '{}') as Map; counts = raw.map((k,v) => MapEntry(k.toString(), (v as num).toInt())); } catch (_) { /* Ignore corrupt stored progress. */ }
-    for (final item in dhikrItems) {
-      if (!counts.containsKey(item.id)) {
-        final previous = counts.entries.where((entry) => entry.key.startsWith('${item.id}:')).map((entry) => entry.value);
-        if (previous.isNotEmpty) counts[item.id] = previous.reduce((a, b) => a > b ? a : b);
-      }
+    final progress = await AzkarProgressStore.load();
+    if (mounted) {
+      setState(() { _prefs = prefs; _progressStore = progress; _favorites = favorites.toSet(); _items = [...dhikrItems, ...dailyQuranAdhkar(quran), ...verses]; });
+      if (widget.initialCategory == 'الصباح' || widget.initialCategory == 'المساء') _openCategory(widget.initialCategory!);
     }
-    if (mounted) setState(() { _prefs = prefs; _favorites = favorites.toSet(); _counts = counts; _items = [...dhikrItems, ...dailyQuranAdhkar(quran), ...verses]; });
   }
   Future<void> _favorite(Dhikr item) async {
     setState(() { if (!_favorites.add(item.id)) _favorites.remove(item.id); });
     await _prefs?.setStringList('azkar_favorites_v1', _favorites.toList());
   }
   Future<void> _advance(Dhikr item) async {
+    _rollSessionDay();
     final key = item.id;
     setState(() => _counts[key] = ((_counts[key] ?? 0) + 1).clamp(0, item.repetitions ?? 1));
-    await _prefs?.setString('azkar_counts_v1', jsonEncode(_counts));
+    await _saveSession();
+    await _syncCompletion();
   }
   Future<void> _resetCount(Dhikr item) async {
+    _rollSessionDay();
     setState(() => _counts[item.id] = 0);
-    await _prefs?.setString('azkar_counts_v1', jsonEncode(_counts));
+    await _saveSession();
+    await _syncCompletion();
+  }
+  void _rollSessionDay() {
+    if (_sessionKey == null) return;
+    final todayKey = AzkarProgressStore.sessionKey(DateTime.now(), _category, prayer: _prayer);
+    if (_sessionKey != todayKey) { _sessionKey = todayKey; _counts = _progressStore?.counts(todayKey) ?? {}; _index = _progressStore?.index(todayKey) ?? 0; }
+  }
+  Future<void> _syncCompletion() async {
+    if ((_category != 'الصباح' && _category != 'المساء') || _sessionKey == null || _prefs == null) return;
+    final completed = _progressStore!.completed(_sessionKey!, {for (final entry in _forCategory(_category)) entry.id: entry.repetitions ?? 1});
+    final key = '${AzkarProgressStore.dayKey(DateTime.now())}|$_category';
+    final values = (_prefs!.getStringList('azkar_completed_v1') ?? []).toSet();
+    final wasCompleted = values.contains(key);
+    if (completed) { values.add(key); } else { values.remove(key); }
+    await _prefs!.setStringList('azkar_completed_v1', values.toList());
+    if (completed) await prayerNotificationsService.cancelDhikrForDate(morning: _category == 'الصباح', date: DateTime.now());
+    if (!completed && wasCompleted && mounted) {
+      try { await context.read<PrayerTimesProvider>().rescheduleDhikrReminders(); } catch (_) { /* Retry on the next prayer refresh. */ }
+    }
   }
   List<Dhikr> _forCategory(String category) => _items.where((item) => category == 'الكل' || (category == 'المفضلة' ? _favorites.contains(item.id) : item.categories.contains(category))).toList();
-  void _openCategory(String category) => setState(() { _category = category; _index = 0; _reading = true; _query = ''; });
+  Future<void> _saveSession() {
+    final key = _sessionKey, store = _progressStore;
+    if (key == null || store == null) return Future.value();
+    final counts = Map<String, int>.from(_counts), index = _index;
+    final result = _pendingSave.then((_) => store.save(key, counts, index));
+    _pendingSave = result.catchError((Object _) {});
+    return result;
+  }
+  Future<bool> _openCategory(String category) async {
+    String? prayer;
+    if (category == 'بعد الصلاة') {
+      prayer = await showModalBottomSheet<String>(context: context, showDragHandle: true, builder: (context) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const ListTile(title: Text('اختر الصلاة')),
+        for (final name in ['الفجر', 'الظهر', 'العصر', 'المغرب', 'العشاء']) ListTile(title: Text(name), onTap: () => Navigator.pop(context, name)),
+      ])));
+      if (prayer == null || !mounted) return false;
+    }
+    await _pendingSave;
+    if (!mounted) return false;
+    final key = AzkarProgressStore.sessionKey(DateTime.now(), category, prayer: prayer);
+    setState(() { _category = category; _prayer = prayer; _sessionKey = key; _counts = _progressStore?.counts(key) ?? {}; _index = _progressStore?.index(key) ?? 0; _reading = true; _query = ''; });
+    return true;
+  }
   Future<void> _reminder(bool morning) async {
     final action = await showModalBottomSheet<String>(context: context, builder: (context) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
-      ListTile(title: const Text('تحديد وقت التذكير'), onTap: () => Navigator.pop(context, 'set')),
+      for (final delay in [5, 10, 15, 30]) ListTile(title: Text('بعد الإقامة بـ $delay دقائق${delay == 10 ? ' (الافتراضي)' : ''}'), onTap: () => Navigator.pop(context, '$delay')),
       ListTile(title: const Text('إيقاف التذكير'), onTap: () => Navigator.pop(context, 'cancel')),
     ])));
     if (!mounted || action == null) return;
     try {
-      if (action == 'cancel') { await prayerNotificationsService.setDhikrReminder(morning: morning); }
-      else {
-        final time = await showTimePicker(context: context, initialTime: TimeOfDay(hour: morning ? 7 : 17, minute: 0));
-        if (time == null) return;
-        if (!await prayerNotificationsService.requestPermission()) throw StateError('فعّل الإشعارات من إعدادات الجهاز');
-        await prayerNotificationsService.setDhikrReminder(morning: morning, hour: time.hour, minute: time.minute);
-      }
+      if (action != 'cancel' && !await prayerNotificationsService.requestPermission()) throw StateError('فعّل الإشعارات من إعدادات الجهاز');
+      if (!mounted) return;
+      final provider = context.read<PrayerTimesProvider>();
+      final prefs = _prefs!;
+      await prefs.setBool(morning ? 'azkar_reminder_morning' : 'azkar_reminder_evening', action != 'cancel');
+      await prefs.setBool('azkar_reminder_ever_enabled', true);
+      if (action != 'cancel') await prefs.setInt('azkar_reminder_delay', int.parse(action));
+      await provider.rescheduleDhikrReminders();
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم تحديث التذكير')));
     } catch (_) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر ضبط التذكير؛ تحقق من الإذن ومساحة الإشعارات'))); }
   }
@@ -179,7 +228,8 @@ class _AzkarScreenState extends State<AzkarScreen> {
     final matches = _items.where((item) => normalizeDhikrSearch(item.text).contains(query) || normalizeDhikrSearch(item.source).contains(query)).toList();
     final daily = DateTime.now().hour < 12 ? 'الصباح' : 'المساء';
     final dailyItems = _forCategory(daily);
-    final complete = dailyItems.where((item) => (_counts[item.id] ?? 0) >= (item.repetitions ?? 1)).length;
+    final dailyCounts = _progressStore?.counts(AzkarProgressStore.sessionKey(DateTime.now(), daily)) ?? {};
+    final complete = dailyItems.where((item) => (dailyCounts[item.id] ?? 0) >= (item.repetitions ?? 1)).length;
     final progress = dailyItems.isEmpty ? 0.0 : complete / dailyItems.length;
     return ListView(padding: const EdgeInsets.all(16), children: [
       TextField(onChanged: (v) => setState(() => _query = v.trim()), decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'ابحث في الأذكار والأدعية')),
@@ -187,7 +237,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
       if (query.isNotEmpty) ...[
         if (matches.isEmpty) const Center(child: Text('لا توجد نتائج')),
         for (final item in matches) Card(child: ListTile(title: Text(item.text, maxLines: 2, overflow: TextOverflow.ellipsis), subtitle: Text(item.source),
-          onTap: () => setState(() { _category = 'الكل'; _index = _items.indexOf(item); _reading = true; _query = ''; }))),
+          onTap: () async { final category = item.categories.first; final opened = await _openCategory(category); if (mounted && opened) { setState(() => _index = _forCategory(category).indexOf(item)); await _saveSession(); } })),
       ] else ...[
         Container(padding: const EdgeInsets.all(20), decoration: BoxDecoration(color: AppColors.forestGreen, borderRadius: BorderRadius.circular(28)), child: Column(children: [
           Row(children: [Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -230,8 +280,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text('الذكر ${index + 1}'), if (item.repetitions != null) Text('${item.repetitions} مرات')]),
         const SizedBox(height: 24), Text(item.text, textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineSmall?.copyWith(height: 1.9, fontFamily: 'Amiri')),
         const SizedBox(height: 12),
-        if (item.id.startsWith('quran:')) TextButton(onPressed: () => launchUrl(Uri.parse('https://tanzil.net/'), mode: LaunchMode.externalApplication), child: Text(item.source, textAlign: TextAlign.center))
-        else Text(item.source, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
+        Text(item.source, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: 20), InkWell(onTap: count < target ? () => _advance(item) : null, customBorder: const CircleBorder(), child: SizedBox(width: 150, height: 150, child: Stack(alignment: Alignment.center, children: [
           SizedBox.expand(child: CircularProgressIndicator(value: (count / target).clamp(0, 1), strokeWidth: 6, backgroundColor: dark ? AppColors.darkSecondarySurface : AppColors.lightSecondarySurface, color: AppColors.emerald)),
           Column(mainAxisSize: MainAxisSize.min, children: [Text(item.repetitions == null ? (count > 0 ? 'تم' : 'قرأت') : '$count / $target', style: Theme.of(context).textTheme.headlineSmall), Text(item.repetitions == null ? 'تسجيل القراءة' : count >= target ? 'تم الإكمال' : 'اضغط للعد')]),
@@ -241,13 +290,13 @@ class _AzkarScreenState extends State<AzkarScreen> {
           TextButton.icon(onPressed: () => _resetCount(item), icon: const Icon(Icons.refresh), label: const Text('إعادة العد')),
           TextButton.icon(onPressed: () => _favorite(item), icon: Icon(_favorites.contains(item.id) ? Icons.favorite : Icons.favorite_border), label: const Text('المفضلة')),
           TextButton.icon(onPressed: () => Clipboard.setData(ClipboardData(text: item.text)), icon: const Icon(Icons.copy), label: const Text('نسخ')),
-          TextButton.icon(onPressed: () => Share.share('${item.text}\n${item.source}'), icon: const Icon(Icons.share_outlined), label: const Text('مشاركة')),
+          TextButton.icon(onPressed: () => Share.share('${item.text}\n${item.source}${item.id.startsWith('quran:') ? '\nالنص القرآني: Tanzil.net' : ''}'), icon: const Icon(Icons.share_outlined), label: const Text('مشاركة')),
         ]),
       ]))),
       const SizedBox(height: 12), Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        OutlinedButton(onPressed: index > 0 ? () => setState(() => _index = index - 1) : null, child: const Text('السابق')),
+        OutlinedButton(onPressed: index > 0 ? () { setState(() => _index = index - 1); _saveSession(); } : null, child: const Text('السابق')),
         Text('${index + 1} من ${items.length}'),
-        FilledButton(onPressed: index + 1 < items.length ? () => setState(() => _index = index + 1) : null, child: const Text('التالي')),
+        FilledButton(onPressed: index + 1 < items.length ? () { setState(() => _index = index + 1); _saveSession(); } : null, child: const Text('التالي')),
       ]),
     ]);
   }
@@ -256,8 +305,11 @@ class _AzkarScreenState extends State<AzkarScreen> {
     canPop: !_reading,
     onPopInvokedWithResult: (didPop, _) { if (!didPop && _reading) setState(() { _reading = false; _query = ''; }); },
     child: Scaffold(
-    appBar: AppBar(title: Text(_reading ? (_category == 'الكل' ? 'الأذكار والأدعية' : _category == 'المفضلة' || _category.startsWith('أدعية') ? _category : 'أذكار $_category') : 'زاد المسلم'),
+    appBar: AppBar(title: Text(_reading ? (_category == 'بعد الصلاة' && _prayer != null ? 'أذكار بعد $_prayer' : _category == 'الكل' ? 'الأذكار والأدعية' : _category == 'المفضلة' || _category.startsWith('أدعية') ? _category : 'أذكار $_category') : 'زاد المسلم'),
       leading: _reading ? IconButton(icon: const Icon(Icons.arrow_back), tooltip: 'رجوع', onPressed: () => setState(() { _reading = false; _query = ''; })) : null,
-      actions: [PopupMenuButton<bool>(tooltip: 'التذكيرات', onSelected: _reminder, itemBuilder: (_) => const [PopupMenuItem(value: true, child: Text('تذكير الصباح')), PopupMenuItem(value: false, child: Text('تذكير المساء'))])]),
+      actions: [PopupMenuButton<String>(tooltip: 'المزيد', onSelected: (value) {
+        if (value == 'sources') { showDialog<void>(context: context, builder: (context) => AlertDialog(title: const Text('الحقوق والمصادر'), content: Column(mainAxisSize: MainAxisSize.min, children: [const Text('النص القرآني من مشروع Tanzil، الإصدار 1.1، برخصة المشاع الإبداعي: نسب المصنف 3.0. يُعرض النص دون تعديل.'), TextButton(onPressed: () => launchUrl(Uri.parse('https://tanzil.net/'), mode: LaunchMode.externalApplication), child: const Text('tanzil.net')), TextButton(onPressed: () => launchUrl(Uri.parse('https://creativecommons.org/licenses/by/3.0/'), mode: LaunchMode.externalApplication), child: const Text('تفاصيل الترخيص'))]))); }
+        else { _reminder(value == 'morning'); }
+      }, itemBuilder: (_) => const [PopupMenuItem(value: 'morning', child: Text('تذكير الصباح')), PopupMenuItem(value: 'evening', child: Text('تذكير المساء')), PopupMenuItem(value: 'sources', child: Text('الحقوق والمصادر'))])]),
     body: _prefs == null ? const Center(child: CircularProgressIndicator()) : _reading ? _reader() : _overview()));
 }

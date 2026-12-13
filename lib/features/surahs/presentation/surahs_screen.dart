@@ -31,6 +31,7 @@ class _SurahsScreenState extends State<SurahsScreen> {
   String _query = '';
   _SurahFilter _filter = _SurahFilter.all;
   _SurahSort _sort = _SurahSort.mushaf;
+  double _toolsVisibility = 1;
 
   @override
   void initState() {
@@ -76,6 +77,7 @@ class _SurahsScreenState extends State<SurahsScreen> {
           padding: const EdgeInsetsDirectional.fromSTEB(20, 16, 20, 12),
           child: Column(
             children: [
+              ClipRect(child: Align(heightFactor: _toolsVisibility, child: Column(children: [
               _SurahsHeader(
                 total: results.length,
                 downloaded: downloadedCount,
@@ -100,14 +102,22 @@ class _SurahsScreenState extends State<SurahsScreen> {
                 onSelected: (filter) => setState(() => _filter = filter),
               ),
               const SizedBox(height: 16),
+              ]))),
               Expanded(
+                child: NotificationListener<ScrollUpdateNotification>(
+                  onNotification: (notification) {
+                    final delta = notification.scrollDelta ?? 0;
+                    final next = (notification.metrics.pixels <= 0 ? 1.0 : (_toolsVisibility - delta / 120).clamp(0.0, 1.0));
+                    if ((next - _toolsVisibility).abs() > .01) setState(() => _toolsVisibility = next);
+                    return false;
+                  },
                 child: _SurahResults(
                   state: recitations,
                   results: results,
                   downloads: downloads,
                   favorites: favorites,
                   player: player,
-                ),
+                )),
               ),
             ],
           ),
