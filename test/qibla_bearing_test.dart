@@ -8,8 +8,8 @@ void main() {
     final gate = QiblaAlignmentGate(() => count++);
     gate.update(2, 5); await tester.pump(const Duration(milliseconds: 500));
     gate.update(4, 5); await tester.pump(const Duration(seconds: 2)); expect(count, 0);
-    gate.update(2, 12); await tester.pump(const Duration(seconds: 2)); expect(count, 0);
-    gate.update(2, 5); await tester.pump(const Duration(seconds: 1)); expect(count, 1);
+    gate.update(2, 25); await tester.pump(const Duration(seconds: 2)); expect(count, 0);
+    gate.update(0, 15); await tester.pump(const Duration(seconds: 1)); expect(count, 1);
     gate.update(4, 5); gate.update(2, 5); await tester.pump(const Duration(seconds: 1)); expect(count, 1);
     gate.update(5.1, 5); gate.update(2, 5); await tester.pump(const Duration(seconds: 1)); expect(count, 2);
     gate.dispose();

@@ -19,16 +19,14 @@ class OpeningSplash extends StatefulWidget {
 }
 
 class _OpeningSplashState extends State<OpeningSplash>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+    with SingleTickerProviderStateMixin {
   late final AnimationController controller;
   bool visible = true;
-  bool wasBackgrounded = false;
   bool skipping = false;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 4500))
       ..addStatusListener((status) {
         if (status == AnimationStatus.completed && mounted) setState(() => visible = false);
@@ -36,19 +34,7 @@ class _OpeningSplashState extends State<OpeningSplash>
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
-      wasBackgrounded = true;
-    } else if (state == AppLifecycleState.resumed && wasBackgrounded) {
-      wasBackgrounded = false;
-      setState(() { visible = true; skipping = false; });
-      controller.forward(from: 0);
-    }
-  }
-
-  @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     controller.dispose();
     super.dispose();
   }

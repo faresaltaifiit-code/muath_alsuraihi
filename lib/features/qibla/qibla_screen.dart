@@ -31,7 +31,7 @@ class QiblaAlignmentGate {
   bool _armed = true;
   bool get confirmed => !_armed;
   void update(double? delta, double? accuracy) {
-    if (delta == null || accuracy == null || !delta.isFinite || !accuracy.isFinite || accuracy < 0 || accuracy > 10) {
+    if (delta == null || accuracy == null || !delta.isFinite || !accuracy.isFinite || accuracy < 0 || accuracy > 20) {
       _timer?.cancel(); _timer = null; return;
     }
     if (delta.abs() > 5) { _armed = true; _timer?.cancel(); _timer = null; return; }
@@ -98,7 +98,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
         }
         final delta = qiblaRelativeAngle(bearing, heading.toDouble()).abs();
         _alignment.update(delta, accuracy.toDouble());
-        setState(() { _heading = heading.toDouble(); _accuracy = accuracy.toDouble(); _aligned = delta <= 3 && accuracy <= 10 && _alignment.confirmed; });
+        setState(() { _heading = heading.toDouble(); _accuracy = accuracy.toDouble(); _aligned = delta <= 3 && accuracy <= 20 && _alignment.confirmed; });
       }, onError: (Object _) { unawaited(_subscription?.cancel()); _subscription = null; if (mounted) setState(() => _error = 'تعذرت قراءة البوصلة؛ تحقق من إذن الموقع والمستشعر.'); });
     } catch (error) {
       if (mounted) setState(() { _loading = false; _error = error is StateError ? error.message : 'تعذر تحديد الموقع. حاول مجددًا.'; });
@@ -110,7 +110,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
     final dark = theme.brightness == Brightness.dark;
     final ready = _bearing != null && _heading != null && _accuracy != null && _accuracy! <= 20;
     final angle = ready ? qiblaRelativeAngle(_bearing!, _heading!) : 0.0;
-    final status = !ready ? 'حرّك الهاتف لمعايرة البوصلة' : _aligned ? 'أنت باتجاه القبلة' : 'اتجه ${angle > 0 ? 'يمينًا' : 'يسارًا'} ${angle.abs().round()}°';
+    final status = !ready ? 'حرّك الهاتف لمعايرة البوصلة' : _aligned ? 'أنت باتجاه القبلة' : angle.abs() <= 3 ? 'ثبّت الهاتف للتأكد من الاتجاه' : 'اتجه ${angle > 0 ? 'يمينًا' : 'يسارًا'} ${angle.abs().round()}°';
     return Scaffold(appBar: AppBar(title: const Text('اتجاه القبلة')), body: SafeArea(child:
       _loading ? const Center(child: CircularProgressIndicator()) :
       _error != null ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [Text(_error!, textAlign: TextAlign.center), TextButton(onPressed: _start, child: const Text('إعادة المحاولة'))])) :

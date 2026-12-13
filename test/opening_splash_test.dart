@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:muath_alsuraihi/features/welcome/presentation/opening_splash.dart';
 
 void main() {
-  testWidgets('shows on opening and background return without rebuilding child', (tester) async {
+  testWidgets('shows on cold start only without rebuilding child', (tester) async {
     await tester.pumpWidget(MaterialApp(
       builder: (context, child) => OpeningSplash(child: child!),
       home: const Scaffold(body: Text('reader'))));
@@ -22,11 +22,8 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
-    expect(find.text('تلاوات القارئ معاذ السريحي'), findsOneWidget);
-    expect(find.text('reader'), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 4500));
-    await tester.pump();
     expect(find.text('تلاوات القارئ معاذ السريحي'), findsNothing);
+    expect(find.text('reader'), findsOneWidget);
   });
   testWidgets('skip dismisses splash without rebuilding its child', (tester) async {
     await tester.pumpWidget(MaterialApp(builder: (context, child) => OpeningSplash(child: child!),

@@ -236,7 +236,8 @@ class PrayerNotificationsService {
     for (var id = 44000; id < 44014; id++) { await _plugin.cancel(id: id); }
     final pending = await _plugin.pendingNotificationRequests();
     var available = prayerNotificationBudget(pending.map((item) => item.id));
-    var exhausted = false;
+    final requiredPeriods = <bool>{};
+    final scheduledPeriods = <bool>{};
     final now = DateTime.now();
     const details = NotificationDetails(iOS: DarwinNotificationDetails(presentAlert: true, presentSound: true));
     for (var i = 0; i < days.length && i < 7; i++) {
@@ -246,12 +247,14 @@ class PrayerNotificationsService {
         if (!(isMorning ? morning : evening) || completed.contains('$key|${isMorning ? 'الصباح' : 'المساء'}')) continue;
         final time = dhikrReminderTime(day, morning: isMorning, iqama: isMorning ? fajrIqama : asrIqama, delayMinutes: delayMinutes);
         if (!time.isAfter(now)) continue;
-        if (available <= 0) { exhausted = true; continue; }
+        requiredPeriods.add(isMorning);
+        if (available <= 0) continue;
         await _schedule(id: 44000 + i * 2 + (isMorning ? 0 : 1), title: isMorning ? 'أذكار الصباح' : 'أذكار المساء', body: 'حان وقت أذكارك', time: time, details: details, payload: 'open_azkar_${isMorning ? 'morning' : 'evening'}|$key');
+        scheduledPeriods.add(isMorning);
         available--;
       }
     }
-    if (exhausted) throw StateError('لا توجد مساحة كافية لكل تذكيرات الأذكار');
+    if (!scheduledPeriods.containsAll(requiredPeriods)) throw StateError('لا توجد مساحة كافية لتذكيرات الأذكار');
   }
 
   Future<bool> notificationsAreEnabled() async {
