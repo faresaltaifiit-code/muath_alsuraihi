@@ -196,7 +196,10 @@ class _AzkarScreenState extends State<AzkarScreen> {
   }
   Future<void> _reminder(bool morning) async {
     final action = await showModalBottomSheet<String>(context: context, builder: (context) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
-      for (final delay in [5, 10, 15, 30]) ListTile(title: Text('بعد الإقامة بـ $delay دقائق${delay == 10 ? ' (الافتراضي)' : ''}'), onTap: () => Navigator.pop(context, '$delay')),
+      if (morning) ...[
+        for (final delay in [5, 10, 15, 30]) ListTile(title: Text('بعد الإقامة بـ $delay دقائق${delay == 10 ? ' (الافتراضي)' : ''}'), onTap: () => Navigator.pop(context, '$delay')),
+      ] else
+        ListTile(title: const Text('قبل المغرب بـ60 دقيقة'), onTap: () => Navigator.pop(context, 'enable_evening')),
       ListTile(title: const Text('إيقاف التذكير'), onTap: () => Navigator.pop(context, 'cancel')),
     ])));
     if (!mounted || action == null) return;
@@ -207,7 +210,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
       final prefs = _prefs!;
       await prefs.setBool(morning ? 'azkar_reminder_morning' : 'azkar_reminder_evening', action != 'cancel');
       await prefs.setBool('azkar_reminder_ever_enabled', true);
-      if (action != 'cancel') await prefs.setInt('azkar_reminder_delay', int.parse(action));
+      if (morning && action != 'cancel') await prefs.setInt('azkar_reminder_delay', int.parse(action));
       await provider.rescheduleDhikrReminders();
       final scheduled = action != 'cancel' && await prayerNotificationsService.pendingDhikrReminder(morning);
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(action == 'cancel' ? 'أُلغي التذكير' : scheduled ? 'تم تحديث التذكير' : 'حُفظ اختيارك، لا يوجد موعد مجدول حاليًا')));

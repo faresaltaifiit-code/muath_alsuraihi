@@ -278,14 +278,14 @@ void main() {
     expect(device.pending[99000], before[99000]);
   });
 
-  test('adhkar reminders follow the fajr and asr iqama delays', () {
+  test('morning follows fajr iqama and evening is one hour before maghrib', () {
     final days = _days();
     final d = days.first;
-    expect(dhikrReminderTime(d, morning: false, iqama: const Duration(minutes: 20), delayMinutes: 10), d.timeFor(PrayerName.asr).add(const Duration(minutes: 30)));
+    expect(dhikrReminderTime(d, morning: false, iqama: const Duration(minutes: 20), delayMinutes: 10), d.timeFor(PrayerName.maghrib).subtract(const Duration(minutes: 60)));
     expect(dhikrReminderTime(d, morning: true, iqama: const Duration(minutes: 25), delayMinutes: 10), d.timeFor(PrayerName.fajr).add(const Duration(minutes: 35)));
     final plan = buildDhikrCandidates(days: days, fajrIqama: const Duration(minutes: 25), asrIqama: const Duration(minutes: 20), delayMinutes: 15, morning: false, evening: true, completed: const {}, now: DateTime.now());
     expect(plan['dhikrMorning'], isEmpty);
     expect(plan['dhikrEvening']!.length, 7);
-    for (var i = 0; i < 7; i++) { expect(plan['dhikrEvening']![i].time, days[i].timeFor(PrayerName.asr).add(const Duration(minutes: 35))); }
+    for (var i = 0; i < 7; i++) { expect(plan['dhikrEvening']![i].time, days[i].timeFor(PrayerName.maghrib).subtract(const Duration(minutes: 60))); }
   });
 }

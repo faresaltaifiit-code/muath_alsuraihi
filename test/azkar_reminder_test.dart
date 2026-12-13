@@ -52,11 +52,11 @@ void main() {
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
     debugDefaultTargetPlatformOverride = null;
   });
-  test('reminder follows fajr and asr iqama with chosen delay', () {
+  test('morning follows fajr iqama; evening is 60 minutes before maghrib', () {
     final date = DateTime(2026, 12, 13);
-    final day = PrayerDay(date: date, times: {for (final prayer in PrayerName.values) prayer: DateTime(2026, 12, 13, prayer == PrayerName.fajr ? 5 : prayer == PrayerName.asr ? 15 : 12)});
+    final day = PrayerDay(date: date, times: {for (final prayer in PrayerName.values) prayer: DateTime(2026, 12, 13, prayer == PrayerName.fajr ? 5 : prayer == PrayerName.asr ? 15 : prayer == PrayerName.maghrib ? 18 : 12)});
     expect(dhikrReminderTime(day, morning: true, iqama: const Duration(minutes: 25), delayMinutes: 10), DateTime(2026, 12, 13, 5, 35));
-    expect(dhikrReminderTime(day, morning: false, iqama: const Duration(minutes: 20), delayMinutes: 15), DateTime(2026, 12, 13, 15, 35));
+    expect(dhikrReminderTime(day, morning: false, iqama: const Duration(minutes: 20), delayMinutes: 15), DateTime(2026, 12, 13, 17));
   });
   test('notification payload opens the matching period', () async {
     final actions = <PrayerNotificationAction>[];

@@ -19,7 +19,9 @@ import '../../features/prayer_times/data/nafila_times.dart';
 enum PrayerNotificationAction { openAdhan, openIqama, openMorningAzkar, openEveningAzkar, openKahf }
 
 DateTime dhikrReminderTime(PrayerDay day, {required bool morning, required Duration iqama, required int delayMinutes}) =>
-    day.timeFor(morning ? PrayerName.fajr : PrayerName.asr).add(iqama).add(Duration(minutes: delayMinutes));
+    morning
+        ? day.timeFor(PrayerName.fajr).add(iqama).add(Duration(minutes: delayMinutes))
+        : day.timeFor(PrayerName.maghrib).subtract(const Duration(minutes: 60));
 
 /// Capacity remaining after counting actual pending IDs. No fixed reserve.
 int prayerNotificationBudget(Iterable<int> pendingIds) {
