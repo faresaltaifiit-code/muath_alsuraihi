@@ -12,6 +12,9 @@ String? notificationScope(int id) {
   if (id >= 43000 && id <= 43002) return 'nafila${id - 43000}';
   if (id >= 43200 && id < 43260) return 'nafila${(id - 43200) ~/ 20}';
   if (id >= 44000 && id < 44014) return id.isEven ? 'dhikrMorning' : 'dhikrEvening';
+  if (id == 45200) return 'bedtime';
+  if (id >= 45201 && id <= 45205) return 'salawat$id';
+  if (id == 45206) return 'renewal';
   if (id == 45000) return 'kahf';
   if (id == 45001 || id == 45101) return 'fridayEvening';
   if (id == 45100) return 'firstAdhan';

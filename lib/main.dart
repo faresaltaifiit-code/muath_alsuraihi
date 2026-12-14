@@ -12,22 +12,24 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   _prayerNotificationsChannel.setMethodCallHandler((call) async {
     if (call.method == 'notificationTapped') {
-      PrayerNotificationEvents.handlePayload(call.arguments as String?);
+      PrayerNotificationEvents.handleNativeEvent(call.arguments);
     }
   });
+  // A short bounded native handshake allows a cold-launch notification to
+  // bypass the animated opening. A late response still reaches the app.
+  await _restoreNativeNotificationTap().timeout(
+    const Duration(milliseconds: 600), onTimeout: () {},
+  );
   runApp(const MuathAlsuraihiApp());
-  // Never delay the first screen for a platform response. The callback stores
-  // its action locally, so it is safe to recover it after the app is visible.
-  _restoreNativeNotificationTap();
 }
 
 Future<void> _restoreNativeNotificationTap() async {
   try {
-    final payload = await _prayerNotificationsChannel
-        .invokeMethod<String>('takePendingNotificationPayload');
-    PrayerNotificationEvents.handlePayload(payload);
+    final event = await _prayerNotificationsChannel
+        .invokeMethod<Object?>('takePendingNotificationPayload');
+    PrayerNotificationEvents.handleNativeEvent(event);
   } catch (_) {
-    // The normal Flutter notification callback remains available as fallback.
+    // The app remains usable if the native channel is unavailable.
   }
 }
 

@@ -7,10 +7,11 @@ void main() {
 
   for (final saved in [true, false]) {
     test('restores prayer alert preference $saved', () async {
-      SharedPreferences.setMockInitialValues({'prayer_alerts_enabled': saved});
+      SharedPreferences.setMockInitialValues({'prayer_alerts_enabled': saved, 'azkar_reminder_evening': true});
       final provider = PrayerTimesProvider();
       await provider.load();
       expect(provider.isLoaded, isTrue);
+      expect((await SharedPreferences.getInstance()).getBool('unified_notifications_v255'), saved);
       expect(provider.alertsEnabled, saved);
       await provider.enableAlertsIfNotConfigured();
       expect(provider.alertsEnabled, saved);

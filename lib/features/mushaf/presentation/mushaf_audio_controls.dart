@@ -36,7 +36,7 @@ class MushafAudioControls extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
           onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => PlayerScreen(surah: surah))),
+            MaterialPageRoute<void>(builder: (_) => PlayerScreen(surah: surah, viewOnly: true))),
           child: Row(children: [
         Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(surah.number > 0 ? 'سورة ${surah.displayName}' : surah.displayName,

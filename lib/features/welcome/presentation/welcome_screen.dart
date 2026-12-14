@@ -7,9 +7,9 @@ import '../../../core/constants/app_colors.dart';
 import '../../../providers/settings_provider.dart';
 import '../../../providers/prayer_times_provider.dart';
 import '../../../core/services/prayer_notifications_service.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../../../widgets/app_design_widgets.dart';
 import '../../navigation/presentation/root_navigation_screen.dart';
+import '../../prayer_times/presentation/prayer_times_screen.dart';
 
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
@@ -22,9 +22,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   final _controller = PageController();
   var _page = 0;
 
-  bool _location = false, _prayers = false, _azkar = false, _finishing = false;
-  bool _notificationsGranted = false;
-  Future<bool>? _notificationPermissionRequest;
+  bool _location = false, _finishing = false;
+  bool? _prayers;
+  bool _notificationsGranted = false, _choosingNotifications = false;
+  bool _notificationChoiceMade = false;
   Future<void> _chooseLocation(bool enabled) async {
     if (!enabled) { setState(() => _location = false); return; }
     try {
@@ -33,28 +34,41 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       if (mounted) setState(() => _location = permission == LocationPermission.always || permission == LocationPermission.whileInUse);
     } catch (_) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر طلب إذن الموقع'))); }
   }
-  Future<void> _chooseNotification(bool prayer, bool enabled) async {
-    try {
-      if (enabled && !_notificationsGranted) {
-        final request = _notificationPermissionRequest ??= prayerNotificationsService.requestPermission();
-        _notificationsGranted = await request;
-        if (identical(_notificationPermissionRequest, request)) _notificationPermissionRequest = null;
-      }
+  Future<void> _chooseNotification(bool enabled) async {
+    if (_choosingNotifications) return;
+    if (!enabled) {
+      setState(() { _prayers = false; _notificationChoiceMade = true; });
+      return;
     }
-    catch (_) { _notificationPermissionRequest = null; if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر طلب إذن الإشعارات'))); }
-    if (mounted) setState(() { if (prayer) { _prayers = enabled && _notificationsGranted; } else { _azkar = enabled && _notificationsGranted; } });
+    setState(() => _choosingNotifications = true);
+    try {
+      _notificationsGranted = await prayerNotificationsService.notificationsAreEnabled() ||
+          await prayerNotificationsService.requestPermission();
+      if (!mounted) return;
+      if (_notificationsGranted) {
+        setState(() { _prayers = true; _notificationChoiceMade = true; });
+      } else {
+        await showPrayerNotificationPermissionHelp(context, context.read<PrayerTimesProvider>());
+      }
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر طلب إذن الإشعارات')),
+      );
+    } finally {
+      if (mounted) setState(() => _choosingNotifications = false);
+    }
   }
   static const _pages = <_WelcomePageData>[
-    _WelcomePageData(icon: Icons.headphones_rounded, line: 'بسم الله الرحمن الرحيم', title: 'التلاوات والاستماع', body: 'استمع لتلاوات القارئ وحمّلها للاستماع دون إنترنت. التطبيق مجاني بلا إعلانات أو اشتراكات.'),
+    _WelcomePageData(icon: Icons.headphones_rounded, line: 'بسم الله الرحمن الرحيم', title: 'التلاوات والاستماع', body: 'استمع لتلاوات القارئ معاذ السريحي وحمّلها للاستماع دون إنترنت. التطبيق مجاني بلا إعلانات أو اشتراكات.'),
     _WelcomePageData(icon: Icons.menu_book_rounded, title: 'المصحف الشريف', body: 'اقرأ المصحف وابحث عن الآيات وحدد مواضع المراجعة.'),
     _WelcomePageData(icon: Icons.auto_stories_rounded, title: 'ختمتي', body: 'تابع وردك اليومي وخطة ختمتك.'),
-    _WelcomePageData(icon: Icons.favorite_outline, title: 'زاد المسلم', body: 'أذكار وأدعية من القرآن والسنة ترافقك يوميًا.'),
-    _WelcomePageData(icon: Icons.explore_outlined, title: 'الصلاة والقبلة', body: 'تعرف على مواقيت الصلاة واتجاه القبلة بحسب موقعك.'),
-    _WelcomePageData(icon: Icons.tune, title: 'خصّص تجربتك', body: 'اختر الخدمات الاختيارية التي تناسبك.'),
+    _WelcomePageData(icon: Icons.favorite_rounded, title: 'زاد المسلم', body: 'أذكار وأدعية من القرآن والسنة ترافقك يوميًا.'),
+    _WelcomePageData(icon: Icons.explore_rounded, title: 'الصلاة والقبلة', body: 'تعرف على مواقيت الصلاة واتجاه القبلة بحسب موقعك. اختر الأذان بصوت معاذ السريحي أو أحمد النفيس، والإقامة بصوت معاذ السريحي.'),
+    _WelcomePageData(icon: Icons.tune_rounded, title: 'خصّص تجربتك', body: 'اختر الخدمات الاختيارية التي تناسبك.'),
   ];
 
   Future<void> _finish({bool applyChoices = true}) async {
-    if (_finishing) return;
+    if (_finishing || _choosingNotifications) return;
     setState(() => _finishing = true);
     final settings = context.read<SettingsProvider>();
     final prayers = context.read<PrayerTimesProvider>();
@@ -66,17 +80,14 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
   Future<void> _applyChoices(PrayerTimesProvider prayers) async {
     if (_location) { try { await prayers.useCurrentLocation(); } catch (_) {} }
-    final granted = _notificationsGranted;
-    if (granted && _prayers) { try { await prayers.setAlertsEnabled(true, requestLocation: false, permissionGranted: true); } catch (_) {} }
-    if (granted && _azkar) {
-      try {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setBool('azkar_reminder_morning', true);
-        await prefs.setBool('azkar_reminder_evening', true);
-        await prefs.setBool('azkar_reminder_ever_enabled', true);
-        await prayers.rescheduleDhikrReminders();
-      } catch (_) { /* Settings remain available for later changes. */ }
+    // Leaving the welcome pages unchanged must preserve the saved choice.
+    if (!_notificationChoiceMade) return;
+    if (_prayers == false) {
+      try { await prayers.setAlertsEnabled(false, requestLocation: false); } catch (_) {}
+    } else if (_notificationsGranted && _prayers == true) {
+      try { await prayers.setAlertsEnabled(true, requestLocation: false, permissionGranted: true); } catch (_) {}
     }
+
   }
 
   @override
@@ -106,7 +117,24 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   controller: _controller,
                   itemCount: _pages.length,
                   onPageChanged: (value) => setState(() => _page = value),
-                  itemBuilder: (context, index) => index == _pages.length - 1 ? ListView(shrinkWrap: true, children: [Text('خصّص تجربتك', textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineMedium), const SizedBox(height: 12), const Text('يمكنك تغيير اختياراتك لاحقًا.', textAlign: TextAlign.center), SwitchListTile(title: const Text('الموقع'), subtitle: const Text('لمواقيت الصلاة واتجاه القبلة'), value: _location, onChanged: _chooseLocation), SwitchListTile(title: const Text('تنبيهات الصلاة'), subtitle: const Text('للتذكير بالأذان والإقامة'), value: _prayers, onChanged: (v) => _chooseNotification(true, v)), SwitchListTile(title: const Text('تذكيرات الأذكار'), subtitle: const Text('للتذكير بأذكار الصباح والمساء'), value: _azkar, onChanged: (v) => _chooseNotification(false, v))]) : _WelcomePage(
+                  itemBuilder: (context, index) => index == _pages.length - 1 ?
+                    SingleChildScrollView(child: Column(children: [
+                      _WelcomeHero(
+                        icon: _pages[index].icon,
+                        animate: !reduceMotion && index == _page,
+                        animationsAllowed: !reduceMotion,
+                      ),
+                      const SizedBox(height: 22),
+                      Text(_pages[index].title, textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.displaySmall),
+                      const SizedBox(height: 12),
+                      const Text('يمكنك تغيير اختياراتك لاحقًا.', textAlign: TextAlign.center),
+                      SwitchListTile(title: const Text('الموقع'), subtitle: const Text('لمواقيت الصلاة واتجاه القبلة'), value: _location, onChanged: _chooseLocation),
+                      SwitchListTile(title: const Text('إشعارات الصلاة والأذكار'),
+                        subtitle: const Text('تذكيرات يومية بمواعيد الصلاة والأذكار والعبادات'),
+                        value: _prayers ?? context.watch<PrayerTimesProvider>().alertsEnabled,
+                        onChanged: _choosingNotifications ? null : _chooseNotification),
+                    ])) : _WelcomePage(
                     data: _pages[index],
                     animate: !reduceMotion && index == _page,
                     animationsAllowed: !reduceMotion,
@@ -131,7 +159,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 width: double.infinity,
                 height: 56,
                 child: FilledButton.icon(
-                  onPressed: isLast
+                  onPressed: _choosingNotifications || _finishing ? null : isLast
                       ? () => _finish()
                       : () => _controller.nextPage(
                             duration: const Duration(milliseconds: 300),

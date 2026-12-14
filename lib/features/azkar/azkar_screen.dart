@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/services/prayer_notifications_service.dart';
+import '../prayer_times/presentation/prayer_times_screen.dart';
 import '../../core/constants/app_colors.dart';
 import 'azkar_progress_store.dart';
 import '../../providers/prayer_times_provider.dart';
@@ -132,7 +133,12 @@ class _AzkarScreenState extends State<AzkarScreen> {
     final progress = await AzkarProgressStore.load();
     if (mounted) {
       setState(() { _prefs = prefs; _progressStore = progress; _favorites = favorites.toSet(); _items = [...dhikrItems, ...dailyQuranAdhkar(quran), ...verses]; });
-      if (widget.initialCategory == 'الصباح' || widget.initialCategory == 'المساء') _openCategory(widget.initialCategory!);
+      if (widget.initialCategory == 'الصباح' || widget.initialCategory == 'المساء' || widget.initialCategory == 'النوم') {
+        await _openCategory(widget.initialCategory!);
+      } else if (prefs.getBool('azkar_info_seen_v255') != true) {
+        await prefs.setBool('azkar_info_seen_v255', true);
+        if (mounted) await _showReminderInfo();
+      }
     }
   }
   Future<void> _favorite(Dhikr item) async {
@@ -194,28 +200,26 @@ class _AzkarScreenState extends State<AzkarScreen> {
     setState(() { _category = category; _prayer = prayer; _sessionKey = key; _counts = _progressStore?.counts(key) ?? {}; _index = _progressStore?.index(key) ?? 0; _reading = true; _query = ''; });
     return true;
   }
-  Future<void> _reminder(bool morning) async {
-    final action = await showModalBottomSheet<String>(context: context, builder: (context) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
-      if (morning) ...[
-        for (final delay in [5, 10, 15, 30]) ListTile(title: Text('بعد الإقامة بـ $delay دقائق${delay == 10 ? ' (الافتراضي)' : ''}'), onTap: () => Navigator.pop(context, '$delay')),
-      ] else
-        ListTile(title: const Text('قبل المغرب بـ60 دقيقة'), onTap: () => Navigator.pop(context, 'enable_evening')),
-      ListTile(title: const Text('إيقاف التذكير'), onTap: () => Navigator.pop(context, 'cancel')),
-    ])));
-    if (!mounted || action == null) return;
-    try {
-      if (action != 'cancel' && !await prayerNotificationsService.requestPermission()) throw StateError('فعّل الإشعارات من إعدادات الجهاز');
-      if (!mounted) return;
-      final provider = context.read<PrayerTimesProvider>();
-      final prefs = _prefs!;
-      await prefs.setBool(morning ? 'azkar_reminder_morning' : 'azkar_reminder_evening', action != 'cancel');
-      await prefs.setBool('azkar_reminder_ever_enabled', true);
-      if (morning && action != 'cancel') await prefs.setInt('azkar_reminder_delay', int.parse(action));
-      await provider.rescheduleDhikrReminders();
-      final scheduled = action != 'cancel' && await prayerNotificationsService.pendingDhikrReminder(morning);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(action == 'cancel' ? 'أُلغي التذكير' : scheduled ? 'تم تحديث التذكير' : 'حُفظ اختيارك، لا يوجد موعد مجدول حاليًا')));
-    } catch (_) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر ضبط التذكير؛ تحقق من الإذن ومساحة الإشعارات'))); }
-  }
+  Future<void> _showReminderInfo() => showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('رفيقك في ذكر الله'),
+      content: const SingleChildScrollView(child: Text('تذكيرات يومية تعينك على المداومة على ذكر الله.\n\nأذكار الصباح: بعد إقامة الفجر بساعة.\nأذكار المساء: قبل المغرب بساعة.\nأذكار النوم: الساعة 9:30 مساءً.\n\nالذكر في كل حين\nيمكنك قراءة الأذكار والأدعية في أي وقت من خلال زاد المسلم، دون انتظار التذكيرات، وحتى دون اتصال بالإنترنت.\n\nتصلك التذكيرات تلقائيًا عند تفعيل إشعارات الصلاة والأذكار.')),
+      actions: [
+        if (context.read<PrayerTimesProvider?>() != null)
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              if (mounted) Navigator.of(this.context).push(MaterialPageRoute<void>(
+                builder: (_) => const PrayerTimesScreen(),
+              ));
+            },
+            child: const Text('إشعارات الصلاة والأذكار'),
+          ),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('حسنًا')),
+      ],
+    ),
+  );
   Widget _tile(String title, String category, IconData icon, {bool gold = false}) {
     final color = gold ? AppColors.goldAccent : AppColors.emerald;
     return Card(margin: EdgeInsets.zero, child: InkWell(borderRadius: BorderRadius.circular(22), onTap: () => _openCategory(category),
@@ -310,8 +314,6 @@ class _AzkarScreenState extends State<AzkarScreen> {
     child: Scaffold(
     appBar: AppBar(title: Text(_reading ? (_category == 'بعد الصلاة' && _prayer != null ? 'أذكار بعد $_prayer' : _category == 'الكل' ? 'الأذكار والأدعية' : _category == 'المفضلة' || _category.startsWith('أدعية') ? _category : 'أذكار $_category') : 'زاد المسلم'),
       leading: _reading ? IconButton(icon: const Icon(Icons.arrow_back), tooltip: 'رجوع', onPressed: () => setState(() { _reading = false; _query = ''; })) : null,
-      actions: [PopupMenuButton<String>(tooltip: 'التذكيرات', child: const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.notifications_outlined), SizedBox(width: 4), Text('التذكيرات')])), onSelected: (value) {
-        _reminder(value == 'morning');
-      }, itemBuilder: (_) => const [PopupMenuItem(value: 'morning', child: Text('تذكير الصباح')), PopupMenuItem(value: 'evening', child: Text('تذكير المساء'))])]),
+      actions: [IconButton(tooltip: 'معلومات التذكيرات', icon: const Icon(Icons.info_outline), onPressed: _showReminderInfo)]),
     body: _prefs == null ? const Center(child: CircularProgressIndicator()) : _reading ? _reader() : _overview()));
 }

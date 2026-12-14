@@ -23,7 +23,7 @@ void main() {
     expect(find.text('الضحى'), findsOneWidget);
     expect(find.text('قيام الليل'), findsOneWidget);
     expect(find.text('الوتر'), findsNothing);
-    expect(find.byIcon(Icons.notifications_none_outlined), findsNWidgets(2));
+    expect(find.byIcon(Icons.notifications_none_outlined), findsNothing);
     await tester.tap(find.text('الضحى'));
     await tester.pumpAndSettle();
     expect(find.textContaining('رواه مسلم'), findsOneWidget);

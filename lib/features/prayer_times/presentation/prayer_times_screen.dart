@@ -476,15 +476,18 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                     if (prayers.isLoaded) SwitchListTile(
                       secondary:
                           const Icon(Icons.notifications_active_outlined),
-                      title: const Text('تنبيهات الأذان والإقامة'),
-                      subtitle: Text(prayers.alertsEnabled
-                          ? 'التنبيهات مفعّلة'
-                          : 'فعّلها لتصلك تنبيهات الصلاة.'),
+                      title: const Text('إشعارات الصلاة والأذكار'),
+                      subtitle: const Text('تذكيرات يومية بمواعيد الصلاة والأذكار والعبادات'),
                       value: prayers.alertsEnabled,
-                      onChanged: prayers.setAlertsEnabled,
+                      onChanged: (enabled) async {
+                        await prayers.setAlertsEnabled(enabled);
+                        if (!enabled || !context.mounted || prayers.alertsEnabled ||
+                            prayers.error != 'يلزم السماح بالإشعارات لتفعيل تنبيهات الصلاة.') return;
+                        await showPrayerNotificationPermissionHelp(context, prayers);
+                      },
                     ) else const ListTile(
                       leading: Icon(Icons.notifications_active_outlined),
-                      title: Text('تنبيهات الأذان والإقامة'),
+                      title: Text('إشعارات الصلاة والأذكار'),
                       subtitle: Text('جارٍ تحميل إعدادات التنبيهات...'),
                     ),
                     const Divider(height: 1),
@@ -831,4 +834,19 @@ class _PrayerIcon extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// Uses the same permission guidance wherever the unified switch is offered.
+Future<void> showPrayerNotificationPermissionHelp(
+  BuildContext context, PrayerTimesProvider prayers,
+) async {
+  final open = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+    title: const Text('لا تفوّت تذكيراتك اليومية'),
+    content: const Text('فعّل الإشعارات لتصلك تذكيرات الصلاة والأذكار في أوقاتها تلقائيًا.'),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('لاحقًا')),
+      TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('فتح الإعدادات')),
+    ],
+  ));
+  if (open == true) await prayers.openNotificationSettings();
 }

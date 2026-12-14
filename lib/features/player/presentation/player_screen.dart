@@ -17,8 +17,15 @@ import '../../../providers/player_provider.dart';
 import '../../../widgets/app_design_widgets.dart';
 
 class PlayerScreen extends StatefulWidget {
-  const PlayerScreen({super.key, required this.surah});
+  const PlayerScreen({
+    super.key,
+    required this.surah,
+    this.fromPrayerNotification = false,
+    this.viewOnly = false,
+  });
   final SurahModel surah;
+  final bool fromPrayerNotification;
+  final bool viewOnly;
 
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
@@ -36,10 +43,13 @@ class _PlayerScreenState extends State<PlayerScreen>
       duration: const Duration(seconds: 3),
       vsync: this,
     );
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || widget.viewOnly) return;
       final player = context.read<PlayerProvider>();
-      if (player.currentSurah?.audioPath != widget.surah.audioPath) {
-        player.prepareSurah(widget.surah, autoplay: true);
+      if (widget.fromPrayerNotification && _isPrayerAudio(widget.surah)) {
+        await player.playPrayerNotification(widget.surah, stillCurrent: () => mounted && (ModalRoute.of(context)?.isCurrent ?? false));
+      } else if (player.currentSurah?.audioPath != widget.surah.audioPath) {
+        await player.prepareSurah(widget.surah, autoplay: true);
       }
     });
   }
@@ -1172,4 +1182,6 @@ String _format(Duration duration) {
 }
 
 bool _isPrayerAudio(SurahModel surah) =>
-    surah.id == 'prayer_adhan' || surah.id == 'prayer_iqama';
+    surah.id == 'prayer_adhan' ||
+    surah.id == 'prayer_adhan_nafis' ||
+    surah.id == 'prayer_iqama';

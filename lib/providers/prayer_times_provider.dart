@@ -81,7 +81,16 @@ class PrayerTimesProvider extends ChangeNotifier {
         await preferences.setBool('azkar_reminder_migrated_v2', true);
       } catch (_) { /* Retry migration after notification initialization. */ }
     }
-    _alertsEnabled = preferences.getBool(_alertsKey) ?? false;
+    final oldChoice = preferences.getBool(_alertsKey);
+    final legacyReminder = preferences.getBool('azkar_reminder_morning') == true ||
+        preferences.getBool('azkar_reminder_evening') == true ||
+        preferences.containsKey('friday_kahf_minutes') ||
+        preferences.containsKey('friday_salawat_minutes') ||
+        preferences.containsKey('nafila_daily_bank_0') || preferences.containsKey('nafila_daily_bank_1');
+    final migrated = preferences.getBool('unified_notifications_v255') ?? oldChoice ?? legacyReminder;
+    await preferences.setBool('unified_notifications_v255', migrated);
+    if (oldChoice == null && migrated) await preferences.setBool(_alertsKey, true);
+    _alertsEnabled = migrated;
     _latitude = preferences.getDouble(_latitudeKey) ?? _latitude;
     _longitude = preferences.getDouble(_longitudeKey) ?? _longitude;
     _locationLabel = preferences.getString(_locationLabelKey) ?? _locationLabel;
@@ -198,10 +207,12 @@ class PrayerTimesProvider extends ChangeNotifier {
   }
 
   Future<void> setAlertsEnabled(bool enabled, {bool requestLocation = true, bool permissionGranted = false}) async {
+    _error = null;
     if (!enabled) {
       _alertsEnabled = false;
       final preferences = await SharedPreferences.getInstance();
       await preferences.setBool(_alertsKey, false);
+      await preferences.setBool('unified_notifications_v255', false);
       await _notificationsService.cancelPrayerNotifications();
       notifyListeners();
       // Freeing prayer slots must not disable independent reminders.
@@ -212,8 +223,7 @@ class PrayerTimesProvider extends ChangeNotifier {
     // Turning on prayer alerts is the clear user action that asks to use GPS.
     // If location is declined, the saved city (Jeddah on first use) remains a
     // usable fallback instead of blocking the notification permission prompt.
-    if (requestLocation) await useCurrentLocation();
-    final granted = permissionGranted || await _notificationsService.requestPermission();
+    final granted = permissionGranted || await _notificationsService.notificationsAreEnabled() || await _notificationsService.requestPermission();
     if (!granted) {
       _error = 'يلزم السماح بالإشعارات لتفعيل تنبيهات الصلاة.';
       notifyListeners();
@@ -222,6 +232,8 @@ class PrayerTimesProvider extends ChangeNotifier {
     _alertsEnabled = true;
     final preferences = await SharedPreferences.getInstance();
     await preferences.setBool(_alertsKey, true);
+    await preferences.setBool('unified_notifications_v255', true);
+    if (requestLocation) await useCurrentLocation();
     if (_today == null) await refreshPrayerTimes();
     await _scheduleUpcomingAlerts();
     notifyListeners();
@@ -233,6 +245,7 @@ class PrayerTimesProvider extends ChangeNotifier {
     if (preferences.containsKey(_alertsKey)) return;
     _alertsEnabled = true;
     await preferences.setBool(_alertsKey, true);
+    await preferences.setBool('unified_notifications_v255', true);
     notifyListeners();
     try {
       if (_today == null) {
@@ -343,8 +356,12 @@ class PrayerTimesProvider extends ChangeNotifier {
   Future<void> refreshNotifications() => _scheduleUpcomingAlerts();
 
   Future<void> _performScheduleUpcomingAlerts() async {
-    if (!_alertsEnabled && !await _notificationsService.notificationsAreEnabled()) return;
     final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool('unified_notifications_v255') == false) {
+      await _notificationsService.cancelPrayerNotifications();
+      return;
+    }
+    if (!_alertsEnabled && !await _notificationsService.notificationsAreEnabled()) return;
     final morning = prefs.getBool('azkar_reminder_morning') ?? false;
     final evening = prefs.getBool('azkar_reminder_evening') ?? false;
     final now = DateTime.now();

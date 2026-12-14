@@ -14,6 +14,9 @@ void main() {
       await tester.pumpWidget(MaterialApp(theme: brightness == Brightness.light ? AppTheme.light : AppTheme.dark, home: const Directionality(textDirection: TextDirection.rtl, child: AzkarScreen())));
       await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
       await tester.pumpAndSettle();
+      expect(find.text('رفيقك في ذكر الله'), findsOneWidget);
+      await tester.tap(find.text('حسنًا'));
+      await tester.pumpAndSettle();
       expect(find.text('الأذكار اليومية'), findsOneWidget);
       await tester.tap(find.text('أذكار الصباح').last);
       await tester.pumpAndSettle();
@@ -55,7 +58,7 @@ void main() {
     expect(dhikrItems.map((item) => item.id).toSet().length, dhikrItems.length);
   });
   testWidgets('saves favorites and counts and searches offline', (tester) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'azkar_info_seen_v255': true});
     Future<void> open() async {
       await tester.pumpWidget(const MaterialApp(home: Directionality(textDirection: TextDirection.rtl, child: AzkarScreen())));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));

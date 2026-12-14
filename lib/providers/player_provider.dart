@@ -100,10 +100,34 @@ class PlayerProvider extends ChangeNotifier {
       prepareSurah(surah, autoplay: true, keepCurrentPlaylist: true);
 
   /// Plays the complete adhan after a person opens a prayer notification.
-  Future<void> playAdhan() => prepareSurah(kAdhanAudio, autoplay: true);
+  Future<void> playAdhan() async {
+    final prefs = await SharedPreferences.getInstance();
+    final voice = AdhanVoice.fromStored(prefs.getString(adhanVoicePreferenceKey));
+    await prepareSurah(voice.audio, autoplay: true);
+  }
 
   /// Plays the complete iqama after a person opens an iqama notification.
   Future<void> playIqama() => prepareSurah(kIqamaAudio, autoplay: true);
+
+  /// Explicit notification taps start the exact bundled audio from the payload.
+  /// Opening the existing player is not a new playback request.
+  Future<void> playPrayerNotification(SurahModel audio, {
+    required bool Function() stillCurrent,
+  }) async {
+    try {
+      await initialize();
+      if (!stillCurrent()) return;
+      final session = await AudioSession.instance;
+      final active = await session.setActive(true);
+      if (!stillCurrent()) return;
+      if (!active) throw StateError('Audio session not available');
+      await prepareSurah(audio, autoplay: true);
+    } catch (_) {
+      if (!stillCurrent()) return;
+      _error = 'تعذر تشغيل صوت الصلاة الآن. حاول مرة أخرى.';
+      notifyListeners();
+    }
+  }
 
   Future<void> initialize() => _initialization ??= _initialize();
 

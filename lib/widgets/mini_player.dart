@@ -37,7 +37,7 @@ class MiniPlayer extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(22),
           onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => PlayerScreen(surah: surah)),
+            MaterialPageRoute<void>(builder: (_) => PlayerScreen(surah: surah, viewOnly: true)),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,

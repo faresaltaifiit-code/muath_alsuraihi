@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:muath_alsuraihi/core/services/notification_catalog.dart';
+import 'package:muath_alsuraihi/core/constants/adhan_content.dart';
 import 'package:muath_alsuraihi/core/services/notification_plan.dart';
 import 'package:muath_alsuraihi/core/services/prayer_notifications_service.dart';
 import 'package:muath_alsuraihi/core/services/prayer_times_service.dart';
@@ -153,6 +154,46 @@ void main() {
       'friday_evening_enabled': false, 'friday_last_hour_enabled': false,
     });
     device = _Device();
+  });
+
+  test('voice changes preserve pending non-adhan requests and roll back on failure', () async {
+    device.install();
+    service = PrayerNotificationsService(useNativeTransactions: true);
+    device.addExternal(1);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('unified_notifications_v255', true);
+    await service.scheduleKhatmaReminder(hour: 20, minute: 0);
+    await _refresh(service, _days());
+    final before = device.snapshot();
+    final oldCatalog = prefs.getString(_catalogKey);
+    final adhanIds = before.entries.where((e) => e.value['payload'] == 'open_adhan')
+        .map((e) => e.key).toSet();
+    expect(adhanIds.length, greaterThan(2));
+    expect(before.keys, containsAll([42000, 45000, 45100, 45200]));
+    device.failAt = device.attempts + 2;
+    await expectLater(service.setAdhanVoice(AdhanVoice.nafis), throwsA(isA<PlatformException>()));
+    expect(device.pending, equals(before));
+    expect(prefs.getString(_catalogKey), oldCatalog);
+    expect(await service.readAdhanVoice(), AdhanVoice.muath);
+    await service.setAdhanVoice(AdhanVoice.nafis);
+    expect(await service.readAdhanVoice(), AdhanVoice.nafis);
+    expect(device.pending.keys.toSet(), before.keys.toSet());
+    for (final entry in before.entries) {
+      if (adhanIds.contains(entry.key)) {
+        expect(device.row(entry.key, device.pending[entry.key]!), {
+          ...device.row(entry.key, entry.value), 'payload': 'open_adhan_nafis',
+        });
+      } else {
+        expect(device.pending[entry.key], equals(entry.value));
+      }
+    }
+    await service.setAdhanVoice(AdhanVoice.muath);
+    expect(await service.readAdhanVoice(), AdhanVoice.muath);
+    expect(device.pending.keys.toSet(), before.keys.toSet());
+    for (final id in adhanIds) {
+      expect(device.row(id, device.pending[id]!), equals(device.row(id, before[id]!)));
+    }
+    expect(device.peak, lessThanOrEqualTo(64));
   });
 
   test('full queue protects nearest 40 prayer events and all external requests', () async {

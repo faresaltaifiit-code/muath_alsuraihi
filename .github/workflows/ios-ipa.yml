@@ -25,6 +25,11 @@ on:
         required: true
         default: false
         type: boolean
+      expected_build_number:
+        description: Expected workflow build number (optional; mismatch stops before build)
+        required: false
+        default: ''
+        type: string
       external_testflight:
         description: Allow this build to be added to external TestFlight groups
         required: true
@@ -46,6 +51,14 @@ jobs:
       EXTERNAL_TESTFLIGHT: ${{ github.event_name == 'workflow_dispatch' && inputs.external_testflight == true }}
 
     steps:
+      - name: Check requested build number
+        env:
+          EXPECTED_BUILD_NUMBER: ${{ inputs.expected_build_number || '' }}
+        run: |
+          if [ -n "$EXPECTED_BUILD_NUMBER" ]; then
+            test "$GITHUB_RUN_NUMBER" = "$EXPECTED_BUILD_NUMBER" || { echo 'Unexpected build number; stopping before build'; exit 1; }
+          fi
+
       - name: Checkout source
         uses: actions/checkout@v4
         with:
@@ -134,6 +147,7 @@ jobs:
             SOURCE_DIR="$PROJECT_DIR/../assets/audio"
             DESTINATION_DIR="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
             cp "$SOURCE_DIR/adhan_notification.caf" "$DESTINATION_DIR/adhan_notification.caf"
+            cp "$SOURCE_DIR/adhan_nafis_notification.caf" "$DESTINATION_DIR/adhan_nafis_notification.caf"
             cp "$SOURCE_DIR/iqama_notification.caf" "$DESTINATION_DIR/iqama_notification.caf"
           SCRIPT
           project.save
@@ -172,8 +186,10 @@ jobs:
       - name: Add prayer notification sounds to iOS bundle
         run: |
           cp assets/audio/adhan_notification.caf build/ios/iphoneos/Runner.app/adhan_notification.caf
+          cp assets/audio/adhan_nafis_notification.caf build/ios/iphoneos/Runner.app/adhan_nafis_notification.caf
           cp assets/audio/iqama_notification.caf build/ios/iphoneos/Runner.app/iqama_notification.caf
           test -s build/ios/iphoneos/Runner.app/adhan_notification.caf
+          test -s build/ios/iphoneos/Runner.app/adhan_nafis_notification.caf
           test -s build/ios/iphoneos/Runner.app/iqama_notification.caf
 
       - name: Package IPA for AltStore or Sideloadly
@@ -187,6 +203,7 @@ jobs:
         run: |
           test -s build/ios/iphoneos/Runner.app/Runner
           test -s build/ios/iphoneos/Runner.app/adhan_notification.caf
+          test -s build/ios/iphoneos/Runner.app/adhan_nafis_notification.caf
           test -s build/ios/iphoneos/Runner.app/iqama_notification.caf
           plutil -lint build/ios/iphoneos/Runner.app/Info.plist
           xcrun lipo build/ios/iphoneos/Runner.app/Runner -verify_arch arm64
@@ -331,7 +348,7 @@ jobs:
           </dict>
           </plist>
           EOF
-          if [ "$EXPERIMENTAL_WORD_MARKS" = "true" ] && [ "$EXTERNAL_TESTFLIGHT" != "true" ]; then
+          if [ "$EXTERNAL_TESTFLIGHT" != "true" ]; then
             xcodebuild -help > "$RUNNER_TEMP/xcode-help.txt" 2>&1
             grep -q 'testFlightInternalTestingOnly' "$RUNNER_TEMP/xcode-help.txt"
             /usr/libexec/PlistBuddy -c 'Add :testFlightInternalTestingOnly bool true' "$RUNNER_TEMP/ExportOptions.plist"
@@ -367,6 +384,30 @@ jobs:
           test -n "$WIDGET_EXECUTABLE"
           test -x "$WIDGET/$WIDGET_EXECUTABLE"
           xcrun otool -l "$WIDGET/$WIDGET_EXECUTABLE" | grep -q '__swift5_entry'
+          # The signed IPA is already extracted above. Verify the signature
+          # and compare the packaged audio with the approved local SHA-256s.
+          codesign --verify --deep --strict "$APP"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$WIDGET/Info.plist")" = "$GITHUB_RUN_NUMBER"
+          python3 - "$APP" <<'PYTHON'
+          import hashlib
+          import sys
+          from pathlib import Path
+          app = Path(sys.argv[1])
+          assets = app / 'Frameworks/App.framework/flutter_assets/assets/audio'
+          expected = {'adhan_full.m4a': (3359260, 'e843e056987d28b41b251eeb9298568d3b8e2dee05758cdb69229df4cce382e0'), 'adhan_notification.caf': (2557946, 'f327d9e3fc6663a9d5a7f859c4a01cf345253df3cb5e1ecf1a6079198aa6fda0'), 'iqama_full.m4a': (595829, '76b37979281d36f446fb8c87acdf0d363a5b3e5e30e769fce269ccdd7d73bfcf'), 'iqama_notification.caf': (1964467, 'beafc11eeb7a50efa472dcb3b06e641b5142f29432fc3e0e8da03b3db161421c'), 'adhan_nafis_full.mp3': (3080925, 'fbd4ce2e8de02a7b18ec253fc3dbb9e81736aae319640f877a87d505b1200e7f'), 'adhan_nafis_notification.caf': (2557929, '81c9ec9909421b9307b484822139954f5ffbff57dd63143c2530dde58542e33e')}
+          for name, (size, digest) in expected.items():
+              targets = [assets / name]
+              if name.endswith('_notification.caf'):
+                  targets.append(app / name)
+              for path in targets:
+                  if not path.is_file():
+                      raise SystemExit(f'Missing signed audio: {path}')
+                  data = path.read_bytes()
+                  if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
+                      raise SystemExit(f'Signed audio integrity mismatch: {path}')
+                  print(f'PASS signed audio: {path.relative_to(app)}')
+          print('SIGNED IPA: 6 audio assets and 3 root CAF resources verified')
+          PYTHON
           echo "TESTFLIGHT_IPA=$TESTFLIGHT_IPA" >> "$GITHUB_ENV"
 
       - name: Upload signed build to TestFlight

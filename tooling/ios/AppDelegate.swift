@@ -253,16 +253,21 @@ import CoreLocation
           result(FlutterMethodNotImplemented)
           return
         }
-        let payload = UserDefaults.standard.string(forKey: self?.pendingPrayerNotificationKey ?? "")
-        if let key = self?.pendingPrayerNotificationKey {
-          UserDefaults.standard.removeObject(forKey: key)
-        }
-        result(payload)
+        // Discard pre-v255 persisted taps: they must not replay on next launch.
+        guard let self = self else { result(nil); return }
+        UserDefaults.standard.removeObject(forKey: self.pendingPrayerNotificationKey)
+        self.nativePrayerDartReady = true
+        let event = self.pendingNativePrayerEvent
+        self.pendingNativePrayerEvent = nil
+        result(event)
       }
       self.prayerNotificationsChannel = prayerNotificationsChannel
     }
 
   }
+
+  private var nativePrayerDartReady = false
+  private var pendingNativePrayerEvent: [String: Any]?
 
   override func userNotificationCenter(
     _ center: UNUserNotificationCenter,
@@ -270,9 +275,22 @@ import CoreLocation
     withCompletionHandler completionHandler: @escaping () -> Void
   ) {
     let payload = response.notification.request.content.userInfo["payload"] as? String
-    if payload == "open_adhan" || payload == "open_iqama" || payload == "open_kahf" || payload?.hasPrefix("open_azkar_morning|") == true || payload?.hasPrefix("open_azkar_evening|") == true {
-      UserDefaults.standard.set(payload, forKey: pendingPrayerNotificationKey)
-      prayerNotificationsChannel?.invokeMethod("notificationTapped", arguments: payload)
+    if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+       let payload = payload,
+       (payload == "open_adhan" || payload == "open_adhan_nafis" || payload == "open_iqama" || payload == "open_kahf" || payload == "open_azkar_sleep" || payload.hasPrefix("open_azkar_morning|") || payload.hasPrefix("open_azkar_evening|")) {
+      let identifier = response.notification.request.identifier
+      let delivered = response.notification.date.timeIntervalSince1970
+      let event: [String: Any] = ["payload": payload, "eventId": "\(identifier)|\(delivered)"]
+      // Store only in this process, never in UserDefaults. The startup pull
+      // consumes the event once; subsequent taps use the live bridge.
+      DispatchQueue.main.async { [weak self] in
+        guard let self = self else { return }
+        if self.nativePrayerDartReady, let channel = self.prayerNotificationsChannel {
+          channel.invokeMethod("notificationTapped", arguments: event)
+        } else {
+          self.pendingNativePrayerEvent = event
+        }
+      }
     }
     super.userNotificationCenter(
       center,

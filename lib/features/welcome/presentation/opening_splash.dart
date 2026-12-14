@@ -12,8 +12,13 @@ const logoPath = 'assets/images/app-icon.png';
 const names = ['تلاوات القارئ معاذ السريحي', 'تلاوات معاذ السريحي', ''];
 
 class OpeningSplash extends StatefulWidget {
-  const OpeningSplash({super.key, required this.child});
+  const OpeningSplash({
+    super.key,
+    required this.child,
+    this.skip = false,
+  });
   final Widget child;
+  final bool skip;
   @override
   State<OpeningSplash> createState() => _OpeningSplashState();
 }
@@ -42,7 +47,7 @@ class _OpeningSplashState extends State<OpeningSplash>
   @override
   Widget build(BuildContext context) => Stack(fit: StackFit.expand, children: [
     widget.child,
-    if (visible) Positioned.fill(child: Material(
+    if (visible && !widget.skip) Positioned.fill(child: Material(
       type: MaterialType.transparency,
       child: Stack(fit: StackFit.expand, children: [
         _SplashArt(animation: controller, name: 'تلاوات القارئ معاذ السريحي'),

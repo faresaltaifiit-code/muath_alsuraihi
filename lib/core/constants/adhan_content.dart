@@ -7,14 +7,48 @@ const kAdhanAudio = SurahModel(
   number: 0,
   name: 'الأذان',
   reciterName: 'مواقيت الصلاة',
-  durationSeconds: 234,
-  durationText: '3:54',
+  durationSeconds: 207,
+  durationText: '3:27',
   audioPath: 'assets/audio/adhan_full.m4a',
   available: true,
-  fileSizeBytes: 2937524,
-  fileSizeText: '2.8 MB',
+  fileSizeBytes: 3359260,
+  fileSizeText: '3.2 MB',
   isBundled: true,
 );
+
+const kNafisAdhanAudio = SurahModel(
+  id: 'prayer_adhan_nafis',
+  number: 0,
+  name: 'الأذان',
+  reciterName: 'أحمد النفيس',
+  durationSeconds: 212,
+  durationText: '3:32',
+  audioPath: 'assets/audio/adhan_nafis_full.mp3',
+  available: true,
+  fileSizeBytes: 3080925,
+  fileSizeText: '2.9 MB',
+  isBundled: true,
+);
+
+const adhanVoicePreferenceKey = 'prayer_adhan_voice_v255';
+
+enum AdhanVoice {
+  muath,
+  nafis;
+
+  static AdhanVoice fromStored(String? value) =>
+      value == 'nafis' ? AdhanVoice.nafis : AdhanVoice.muath;
+
+  SurahModel get audio =>
+      this == AdhanVoice.nafis ? kNafisAdhanAudio : kAdhanAudio;
+
+  String get notificationSound => this == AdhanVoice.nafis
+      ? 'adhan_nafis_notification.caf'
+      : 'adhan_notification.caf';
+
+  String get payload =>
+      this == AdhanVoice.nafis ? 'open_adhan_nafis' : 'open_adhan';
+}
 
 const kIqamaAudio = SurahModel(
   id: 'prayer_iqama',

@@ -1,3 +1,4 @@
+import 'devotional_messages.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -8,6 +9,7 @@ import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../constants/adhan_content.dart';
 import 'prayer_times_service.dart';
 import 'adhan_messages.dart';
 import 'friday_messages.dart';
@@ -16,7 +18,22 @@ import 'notification_catalog.dart';
 import 'pending_notification_snapshot.dart';
 import '../../features/prayer_times/data/nafila_times.dart';
 
-enum PrayerNotificationAction { openAdhan, openIqama, openMorningAzkar, openEveningAzkar, openKahf }
+enum PrayerNotificationAction { openAdhan, openNafisAdhan, openIqama, openMorningAzkar, openEveningAzkar, openSleepAzkar, openKahf }
+
+/// Changes only audible adhan requests; keeps IDs, timing and recurrence.
+NotificationCandidate applyAdhanVoice(NotificationCandidate candidate, AdhanVoice voice) {
+  if (candidate.payload != 'open_adhan' &&
+      candidate.payload != 'open_adhan_nafis') {
+    return candidate;
+  }
+  return NotificationCandidate(
+    id: candidate.id, time: candidate.time, family: candidate.family,
+    title: candidate.title, body: candidate.body,
+    payload: voice.payload, sound: voice.notificationSound,
+    repeats: candidate.repeats, recurrence: candidate.recurrence,
+    prayerKind: candidate.prayerKind,
+  );
+}
 
 DateTime dhikrReminderTime(PrayerDay day, {required bool morning, required Duration iqama, required int delayMinutes}) =>
     morning
@@ -71,6 +88,7 @@ class PrayerNotificationEvents {
   // widget tree. Keep the last action as well as broadcasting it, so a cold
   // launch cannot lose the tap before the app shell starts listening.
   static PrayerNotificationAction? _pendingAction;
+  static final _nativeEventIds = <String>{};
   static String? _lastPayload;
   static DateTime? _lastHandledAt;
 
@@ -86,26 +104,46 @@ class PrayerNotificationEvents {
     handlePayload(response.payload);
   }
 
-  static void handlePayload(String? payload) {
+  // The iOS bridge identifies an actual delivered notification, not just its
+  // payload. Distinct notifications may legitimately share the same payload.
+  static void handleNativeEvent(Object? raw) {
+    if (raw is! Map<Object?, Object?>) return;
+    final id = raw['eventId'];
+    final payload = raw['payload'];
+    if (id is! String || id.isEmpty || payload is! String) return;
+    if (!_nativeEventIds.add(id)) return;
+    if (_nativeEventIds.length > 128) _nativeEventIds.remove(_nativeEventIds.first);
+    _dispatch(payload, deduplicateByPayload: false);
+  }
+
+  static void handlePayload(String? payload) =>
+      _dispatch(payload, deduplicateByPayload: true);
+
+  static void _dispatch(String? payload, {required bool deduplicateByPayload}) {
     final now = DateTime.now();
-    if (payload == _lastPayload &&
+    if (deduplicateByPayload && payload == _lastPayload &&
         _lastHandledAt != null &&
         now.difference(_lastHandledAt!) < const Duration(seconds: 2)) {
       return;
     }
     final action = switch (payload) {
       'open_adhan' => PrayerNotificationAction.openAdhan,
+      'open_adhan_nafis' => PrayerNotificationAction.openNafisAdhan,
       'open_iqama' => PrayerNotificationAction.openIqama,
       'open_kahf' => PrayerNotificationAction.openKahf,
       _ when payload?.startsWith('open_azkar_morning|') == true => PrayerNotificationAction.openMorningAzkar,
+      'open_azkar_sleep' => PrayerNotificationAction.openSleepAzkar,
       _ when payload?.startsWith('open_azkar_evening|') == true => PrayerNotificationAction.openEveningAzkar,
       _ => null,
     };
     if (action != null) {
       _lastPayload = payload;
       _lastHandledAt = now;
-      _pendingAction = action;
-      _controller.add(action);
+      if (_controller.hasListener) {
+        _controller.add(action);
+      } else {
+        _pendingAction = action;
+      }
     }
   }
 }
@@ -182,10 +220,11 @@ Map<String, List<NotificationCandidate>> buildDhikrCandidates({
       if (!(isMorning ? morning : evening) || completed.contains('$key|${isMorning ? 'الصباح' : 'المساء'}')) continue;
       final time = dhikrReminderTime(day, morning: isMorning, iqama: isMorning ? fajrIqama : asrIqama, delayMinutes: delayMinutes);
       if (!time.isAfter(now)) continue;
+      final message = devotionalMessage(isMorning ? Devotion.morning : Devotion.evening, day.date);
       result[isMorning ? 'dhikrMorning' : 'dhikrEvening']!.add(NotificationCandidate(
         id: 44000 + (stableCalendarIds ? day.date.weekday - 1 : i) * 2 + (isMorning ? 0 : 1),
         time: time, family: NotificationFamily.dhikr,
-        title: isMorning ? 'أذكار الصباح' : 'أذكار المساء', body: 'حان وقت أذكارك',
+        title: message.title, body: message.body,
         payload: 'open_azkar_${isMorning ? 'morning' : 'evening'}|$key',
       ));
     }
@@ -213,13 +252,14 @@ Map<String, List<NotificationCandidate>> buildFridayCandidates({
       }
       if (lastHourEnabled && last.isAfter(now) && result['fridayLast']!.isEmpty) {
         result['fridayLast']!.add(NotificationCandidate(id: 45102, time: last, family: NotificationFamily.friday,
-          title: 'آخر ساعة من الجمعة', body: fridayMessage(FridayMessageKind.lastHour, date)));
+          title: 'ساعة الإجابة يوم الجمعة', body: 'أقبلت آخر ساعة من يوم الجمعة، فأكثروا من الدعاء، واسألوا الله من فضله، ولا تنسوا والديكم وأحبتكم من صالح دعائكم.'));
       }
     } else if (date.weekday == DateTime.thursday) {
       final time = day.timeFor(PrayerName.maghrib).add(const Duration(minutes: 30));
       if (eveningEnabled && time.isAfter(now) && result['fridayEvening']!.isEmpty) {
+        final message = devotionalMessage(Devotion.salawat, date);
         result['fridayEvening']!.add(NotificationCandidate(id: 45101, time: time, family: NotificationFamily.friday,
-          title: 'ليلة الجمعة', body: fridayMessage(FridayMessageKind.thursdayEvening, date.add(const Duration(days: 1)))));
+          title: message.title, body: message.body));
       }
     }
   }
@@ -227,10 +267,10 @@ Map<String, List<NotificationCandidate>> buildFridayCandidates({
 }
 
 NotificationCandidate _nafilaCandidate(int index, int id, DateTime time, {bool daily = false}) {
-  const labels = ['الضحى', 'قيام الليل', 'الوتر'];
+  final message = devotionalMessage(index == 0 ? Devotion.duha : Devotion.qiyam, time);
   return NotificationCandidate(id: id, time: time, family: NotificationFamily.nafila,
-    title: index == 1 ? 'قيام الليل' : 'تذكير ${labels[index]}',
-    body: index == 1 ? 'حان وقت الثلث الأخير من الليل، اغتنم هذه الساعات المباركة بالصلاة والدعاء والاستغفار.' : index == 0 ? 'حان وقت صلاة الضحى' : 'حان وقت الصلاة',
+    title: index == 2 ? 'تذكير الوتر' : message.title,
+    body: index == 2 ? 'حان وقت الصلاة' : message.body,
     repeats: daily, recurrence: daily ? 'daily' : null);
 }
 
@@ -301,11 +341,14 @@ class PrayerNotificationsService {
     );
     await _plugin.initialize(
       settings: settings,
-      onDidReceiveNotificationResponse: PrayerNotificationEvents.handle,
+      onDidReceiveNotificationResponse: (response) {
+        // Recognized iOS taps have one owner: AppDelegate's native bridge.
+        if (!Platform.isIOS) PrayerNotificationEvents.handle(response);
+      },
     );
     final launchDetails = await _plugin.getNotificationAppLaunchDetails();
     final response = launchDetails?.notificationResponse;
-    if (launchDetails?.didNotificationLaunchApp == true && response != null) {
+    if (!Platform.isIOS && launchDetails?.didNotificationLaunchApp == true && response != null) {
       // Allow the widget tree to subscribe before sending the launch action.
       scheduleMicrotask(() => PrayerNotificationEvents.handle(response));
     }
@@ -315,9 +358,9 @@ class PrayerNotificationsService {
     await initialize();
     final ios = _plugin.resolvePlatformSpecificImplementation<
         IOSFlutterLocalNotificationsPlugin>();
-    final granted = await ios?.requestPermissions(
-            alert: true, badge: false, sound: true) ??
-        false;
+    final existing = await ios?.checkPermissions();
+    final granted = (existing?.isEnabled == true && existing?.isAlertEnabled == true) || (await ios?.requestPermissions(
+            alert: true, badge: false, sound: true) ?? false);
     if (granted) {
       final prefs = await SharedPreferences.getInstance();
       // Build 251 did not retain an explicit off choice. Do not overwrite an
@@ -336,6 +379,105 @@ class PrayerNotificationsService {
 
   static const _catalogKey = 'notification_desired_catalog_v1';
   final _pendingBridge = const PendingNotificationBridge();
+
+  Future<AdhanVoice> readAdhanVoice() async {
+    final prefs = await SharedPreferences.getInstance();
+    return AdhanVoice.fromStored(prefs.getString(adhanVoicePreferenceKey));
+  }
+
+  Future<void> setAdhanVoice(AdhanVoice voice) => _serialize(() async {
+    await initialize();
+    final prefs = await SharedPreferences.getInstance();
+    final previous = prefs.getString(adhanVoicePreferenceKey);
+    if (AdhanVoice.fromStored(previous) == voice) return;
+    final oldRaw = prefs.getString(_catalogKey);
+    final catalog = NotificationCatalog.decode(oldRaw);
+    final now = DateTime.now();
+    final oldById = {for (final c in catalog.future(now)) c.id: c};
+    final changed = <NotificationCandidate>[];
+    bool isAdhan(String? payload) =>
+        payload == 'open_adhan' || payload == 'open_adhan_nafis';
+    if (_useNativeTransactions) {
+      // Use actual pending times, not fresh calculations or a new allocation.
+      for (final row in await _pendingBridge.read()) {
+        if (!isAdhan(row.payload) || row.payload == voice.payload) continue;
+        final id = int.tryParse(row.identifier);
+        final next = row.next;
+        if (id == null || next == null || row.triggerType != 'calendar') {
+          throw StateError('Unrecognized pending adhan request');
+        }
+        if (!next.isAfter(now)) continue;
+        final old = oldById[id];
+        final candidate = NotificationCandidate(
+          id: id, time: next,
+          family: old?.family ?? (notificationScope(id) == 'firstAdhan'
+              ? NotificationFamily.firstAdhan : NotificationFamily.prayer),
+          title: row.title, body: row.body, payload: row.payload,
+          sound: row.payload == 'open_adhan_nafis'
+              ? 'adhan_nafis_notification.caf' : 'adhan_notification.caf',
+          repeats: row.repeats,
+          recurrence: row.repeats
+              ? (row.components.containsKey('weekday') ? 'weekly' : 'daily')
+              : null,
+          prayerKind: old?.prayerKind,
+        );
+        changed.add(applyAdhanVoice(candidate, voice));
+      }
+    } else {
+      // This application targets iOS. Keep the non-native test path explicit:
+      // unknown legacy times cannot be safely reconstructed by the plugin.
+      for (final row in await _plugin.pendingNotificationRequests()) {
+        if (!isAdhan(row.payload) || row.payload == voice.payload) continue;
+        final candidate = oldById[row.id];
+        if (candidate == null) throw StateError('Unknown pending adhan time');
+        changed.add(applyAdhanVoice(candidate, voice));
+      }
+    }
+    catalog.replace({
+      for (final entry in catalog.scopes.entries)
+        entry.key: entry.value.map((c) => applyAdhanVoice(c, voice)).toList(),
+    });
+    Future<void> update() async {
+      for (final candidate in changed) {
+        if (candidate.time.isAfter(DateTime.now())) {
+          await _scheduleCandidate(candidate);
+        }
+      }
+      if (_useNativeTransactions && changed.isNotEmpty) {
+        final rows = {for (final row in await _pendingBridge.read()) row.identifier: row};
+        for (final candidate in changed) {
+          if (!candidate.time.isAfter(DateTime.now())) continue;
+          final row = rows[candidate.id.toString()];
+          if (row == null || !_matches(candidate, row)) {
+            throw StateError('Adhan replacement verification failed');
+          }
+        }
+      }
+      if (!await prefs.setString(_catalogKey, catalog.encode()) ||
+          !await prefs.setString(adhanVoicePreferenceKey, voice.name)) {
+        throw StateError('Could not save adhan voice');
+      }
+    }
+    try {
+      if (changed.isEmpty) {
+        await update();
+      } else {
+        await _withRollback(update, ids: changed.map((c) => c.id).toSet());
+      }
+    } catch (_) {
+      if (oldRaw == null) {
+        await prefs.remove(_catalogKey);
+      } else {
+        await prefs.setString(_catalogKey, oldRaw);
+      }
+      if (previous == null) {
+        await prefs.remove(adhanVoicePreferenceKey);
+      } else {
+        await prefs.setString(adhanVoicePreferenceKey, previous);
+      }
+      rethrow;
+    }
+  });
 
   /// Every normal scheduling operation enters here (or the calendar wrapper).
   /// The persisted catalog retains enabled but temporarily unallocated events.
@@ -365,7 +507,15 @@ class PrayerNotificationsService {
     final oldCandidates = {
       for (final c in catalog.future(DateTime.now())) c.id: c,
     };
+    final previousRenewal = catalog.scopes['renewal']?.firstOrNull;
     catalog.replace(changes);
+    final voice = AdhanVoice.fromStored(prefs.getString(adhanVoicePreferenceKey));
+    catalog.replace({
+      for (final entry in catalog.scopes.entries)
+        entry.key: entry.value.map((c) => applyAdhanVoice(c, voice)).toList(),
+    });
+    final unifiedOn = prefs.getBool('unified_notifications_v255') == true;
+    if (unifiedOn) catalog.replace({'renewal': []});
     final nativeBefore = _useNativeTransactions ? await _pendingBridge.read() : null;
     final actualIds = nativeBefore == null
         ? (await _plugin.pendingNotificationRequests()).map((r) => r.id.toString()).toSet()
@@ -376,10 +526,28 @@ class PrayerNotificationsService {
     }).map(int.parse).toSet();
     final external = actualIds.length - managed.length;
     final now = DateTime.now();
-    final plan = allocateNotificationPlan(
-      candidates: catalog.future(now), externalPending: external, now: now,
+    final desired = catalog.future(now).toList();
+    final khatma = unifiedOn ? desired.where((c) => c.family == NotificationFamily.khatma).take(64 - external).toList() : <NotificationCandidate>[];
+    final reserved = external + khatma.length;
+    final reserveRenewal = unifiedOn && reserved < 63 &&
+        desired.any((c) => c.family == NotificationFamily.prayer);
+    final plan = [...khatma, ...allocateNotificationPlan(
+      candidates: desired.where((c) => !khatma.contains(c)), externalPending: reserved + (reserveRenewal ? 1 : 0), now: now,
       protectedPrayerCount: 40,
-    );
+    )];
+    if (reserveRenewal) {
+      final last = plan.where((c) => c.family == NotificationFamily.prayer).last.time;
+      final reminder = last.subtract(const Duration(hours: 24));
+      final coverage = 'renewal:${last.millisecondsSinceEpoch}';
+      final sameCoverage = previousRenewal?.payload == coverage;
+      final renewal = NotificationCandidate(id: 45206,
+        time: sameCoverage ? previousRenewal!.time : reminder.isAfter(now) ? reminder : now.add(const Duration(seconds: 5)),
+        payload: coverage,
+        family: NotificationFamily.prayer, title: 'كن على موعدٍ مع الطاعات',
+        body: 'افتح التطبيق لتجديد إشعارات الصلاة والأذكار، حتى لا تفوتك مواقيت العبادات والتذكيرات اليومية.');
+      if (renewal.time.isAfter(now)) plan.add(renewal);
+      catalog.replace({'renewal': [renewal]});
+    }
     final target = {for (final c in plan) c.id: c};
     final oldRows = {for (final row in nativeBefore ?? <PendingNotificationSnapshot>[]) row.identifier: row};
     final obsolete = managed.difference(target.keys.toSet());
@@ -548,7 +716,7 @@ class PrayerNotificationsService {
       if (prefs.getBool('azkar_reminder_morning') != true) 'dhikrMorning',
       if (prefs.getBool('azkar_reminder_evening') != true) 'dhikrEvening',
     };
-    if (scopes.isNotEmpty) await _disableScopes(scopes);
+    if (!prefs.containsKey('unified_notifications_v255') && scopes.isNotEmpty) await _disableScopes(scopes);
   });
 
   Future<Set<int>> legacyDhikrReminders() async {
@@ -603,12 +771,13 @@ class PrayerNotificationsService {
     final prefs = await SharedPreferences.getInstance();
     final now = DateTime.now();
     final catalog = NotificationCatalog.decode(prefs.getString(_catalogKey));
-    final enabled = prefs.getBool('prayer_alerts_enabled') ?? alertsEnabled;
+    final unified = prefs.getBool('unified_notifications_v255');
+    final enabled = unified ?? prefs.getBool('prayer_alerts_enabled') ?? alertsEnabled;
     final offset = prefs.getInt('friday_first_adhan_minutes') ?? 60;
     final firstMinutes = [15, 30, 45, 60].contains(offset) ? offset : 60;
-    final firstEnabled = enabled && (prefs.getBool('friday_first_enabled') ?? true);
-    final eveningEnabled = prefs.getBool('friday_evening_enabled') ?? prefs.containsKey('friday_salawat_minutes');
-    final lastEnabled = prefs.getBool('friday_last_hour_enabled') ?? true;
+    final firstEnabled = enabled && (unified ?? prefs.getBool('friday_first_enabled') ?? true);
+    final eveningEnabled = unified ?? prefs.getBool('friday_evening_enabled') ?? prefs.containsKey('friday_salawat_minutes');
+    final lastEnabled = unified ?? prefs.getBool('friday_last_hour_enabled') ?? true;
     final days = calendarDays.where((d) => !DateTime(d.date.year, d.date.month, d.date.day).isBefore(DateTime(now.year, now.month, now.day))).toList();
     final friday = buildFridayCandidates(days: days, firstAdhanMinutes: firstMinutes,
       firstEnabled: firstEnabled, eveningEnabled: eveningEnabled, lastHourEnabled: lastEnabled, now: now);
@@ -620,7 +789,7 @@ class PrayerNotificationsService {
     final prayer = enabled ? buildPrayerCandidates(days: prayerDays, iqamaDelays: iqamaDelays,
       preAdhanReminderMinutes: preAdhanReminderMinutes, firstOffset: firstMinutes,
       firstEnabled: false, firstId: 41100, limit: 41205, now: now, stableCalendarIds: true)
-      .where((c) => c.family != NotificationFamily.preAdhan || !firstTimes.contains(c.time)).toList()
+      .where((c) => c.family != NotificationFamily.preAdhan || !firstTimes.contains(c.time) || !c.title.contains('الجمعة')).toList()
       : <NotificationCandidate>[];
     final native = _useNativeTransactions ? await _pendingBridge.read() : <PendingNotificationSnapshot>[];
     final changes = <String, List<NotificationCandidate>>{'prayer': prayer};
@@ -639,7 +808,8 @@ class PrayerNotificationsService {
       final recurrence = row.repeats ? (row.components.containsKey('weekday') ? 'weekly' : 'daily') : null;
       (changes[scope] ??= []).add(NotificationCandidate(id: id, time: time, family: family,
         title: row.title, body: row.body, payload: row.payload,
-        sound: row.payload == 'open_adhan' ? 'adhan_notification.caf' : null,
+        sound: row.payload == 'open_adhan_nafis' ? 'adhan_nafis_notification.caf'
+            : row.payload == 'open_adhan' ? 'adhan_notification.caf' : null,
         repeats: row.repeats, recurrence: recurrence));
     }
     final pending = await _plugin.pendingNotificationRequests();
@@ -651,13 +821,13 @@ class PrayerNotificationsService {
       final on = switch (entry.key) {'firstAdhan' => firstEnabled, 'fridayEvening' => eveningEnabled, _ => lastEnabled};
       if (!on || completeCalendar || entry.value.isNotEmpty || !hasOldScope(entry.key)) changes[entry.key] = entry.value;
     }
-    final kahf = prefs.getInt('friday_kahf_minutes');
+    final kahf = unified == null ? prefs.getInt('friday_kahf_minutes') : enabled ? 540 : null;
     changes['kahf'] = kahf == null ? [] : [_kahf(kahf)];
-    final morning = prefs.getBool('azkar_reminder_morning') ?? false;
-    final evening = prefs.getBool('azkar_reminder_evening') ?? false;
+    final morning = unified ?? prefs.getBool('azkar_reminder_morning') ?? false;
+    final evening = unified ?? prefs.getBool('azkar_reminder_evening') ?? false;
     final dhikr = buildDhikrCandidates(days: days, fajrIqama: iqamaDelays[PrayerName.fajr] ?? PrayerName.fajr.defaultIqamaDelay,
       asrIqama: iqamaDelays[PrayerName.asr] ?? PrayerName.asr.defaultIqamaDelay,
-      delayMinutes: (prefs.getInt('azkar_reminder_delay') ?? 10).clamp(0, 120).toInt(),
+      delayMinutes: unified != null ? 60 : (prefs.getInt('azkar_reminder_delay') ?? 10).clamp(0, 120).toInt(),
       morning: morning, evening: evening, completed: (prefs.getStringList('azkar_completed_v1') ?? []).toSet(),
       now: now, stableCalendarIds: true);
     for (final entry in dhikr.entries) {
@@ -670,7 +840,8 @@ class PrayerNotificationsService {
       final scope = 'nafila$index';
       final rows = native.where((r) => r.identifier == (43000 + index).toString()).toList();
       final oldDaily = rows.any((r) => r.repeats) && !catalog.scopes.containsKey(scope);
-      final daily = prefs.containsKey('nafila_daily_bank_$index') || oldDaily;
+      if (unified == false) { changes[scope] = []; continue; }
+      final daily = unified == true || prefs.containsKey('nafila_daily_bank_$index') || oldDaily;
       if (daily) {
         final requests = buildNafilaCandidates(index: index, days: calendarDays, now: now, stableCalendarIds: true);
         if (completeCalendar || !hasOldScope(scope) || oldDaily) {
@@ -681,6 +852,35 @@ class PrayerNotificationsService {
         final oneShot = rows.where((r) => !r.repeats && r.next != null && r.next!.isAfter(now)).toList();
         if (oneShot.isNotEmpty) changes[scope] = [_nafilaCandidate(index, 43000 + index, oneShot.first.next!)];
         else if (!hasOldScope(scope)) changes[scope] = [];
+      }
+    }
+    if (unified != null) {
+      changes['nafila2'] = [];
+      final bedtime = _nextFixed(21 * 60 + 30);
+      final sleepMessage = devotionalMessage(Devotion.sleep, bedtime);
+      changes['bedtime'] = enabled ? [NotificationCandidate(id: 45200,
+        time: bedtime, family: NotificationFamily.dhikr,
+        title: sleepMessage.title, body: sleepMessage.body, repeats: true,
+        recurrence: 'daily', payload: 'open_azkar_sleep')] : [];
+      for (var slot = 1; slot <= 5; slot++) {
+        final scope = 'salawat${45200 + slot}';
+        if (!enabled) { changes[scope] = []; continue; }
+        final weekday = slot == 1 ? DateTime.thursday : DateTime.friday;
+        for (final day in days.where((d) => d.date.weekday == weekday)) {
+          final time = switch (slot) {
+            1 || 3 => tz.TZDateTime(tz.local, day.date.year, day.date.month, day.date.day, slot == 1 ? 22 : 10),
+            2 => day.timeFor(PrayerName.fajr).add(iqamaDelays[PrayerName.fajr] ?? PrayerName.fajr.defaultIqamaDelay).add(const Duration(minutes: 30)),
+            4 => day.timeFor(PrayerName.dhuhr).add(iqamaDelays[PrayerName.dhuhr] ?? PrayerName.dhuhr.defaultIqamaDelay).add(const Duration(hours: 1)),
+            _ => day.timeFor(PrayerName.maghrib).subtract(const Duration(minutes: 30)),
+          };
+          if (!time.isAfter(now)) continue;
+          final fixed = slot == 1 || slot == 3;
+          final message = devotionalMessage(Devotion.salawat, day.date, fridaySlot: slot);
+          changes[scope] = [NotificationCandidate(id: 45200 + slot, time: time,
+            family: NotificationFamily.friday, title: message.title,
+            body: message.body, repeats: fixed, recurrence: fixed ? 'weekly' : null)];
+          break;
+        }
       }
     }
     // Migrate the actual active khatma plan once. Explicit cancellations in
@@ -802,7 +1002,15 @@ class PrayerNotificationsService {
     await _reconcile(buildFridayCandidates(days: days, firstAdhanMinutes: firstAdhanMinutes, firstEnabled: firstEnabled && !firstCoveredByPreAlert, eveningEnabled: eveningEnabled, lastHourEnabled: lastHourEnabled, now: DateTime.now()));
   });
 
-  Future<void> cancelPrayerNotifications() => _serialize(() => _disableScopes({'prayer', 'firstAdhan'}));
+  Future<void> cancelPrayerNotifications() => _serialize(() async {
+    final prefs = await SharedPreferences.getInstance();
+    await _disableScopes({'prayer', 'firstAdhan',
+      if (prefs.containsKey('unified_notifications_v255')) ...{
+        'fridayEvening','fridayLast','kahf','dhikrMorning','dhikrEvening','bedtime',
+        'nafila0','nafila1','nafila2','renewal',for(var i=45201;i<=45205;i++) 'salawat$i',
+      },
+    });
+  });
 
   Future<DateTime> scheduleTestNotification() => _serialize(() async {
     await initialize();
@@ -816,14 +1024,15 @@ class PrayerNotificationsService {
     }
     final scheduledAt =
         tz.TZDateTime.now(tz.local).add(const Duration(seconds: 10));
-    const details = NotificationDetails(
+    final voice = await readAdhanVoice();
+    final details = NotificationDetails(
       iOS: DarwinNotificationDetails(
         presentAlert: true,
         presentSound: true,
         presentBanner: true,
         presentList: true,
         threadIdentifier: 'prayer-times',
-        sound: 'adhan_notification.caf',
+        sound: voice.notificationSound,
       ),
     );
     await _plugin.zonedSchedule(
@@ -832,7 +1041,7 @@ class PrayerNotificationsService {
       body: 'التنبيهات مفعّلة وستصلك عند الأذان والإقامة.',
       scheduledDate: scheduledAt,
       notificationDetails: details,
-      payload: 'open_adhan',
+      payload: voice.payload,
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
     );
     return scheduledAt;

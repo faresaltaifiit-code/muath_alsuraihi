@@ -129,6 +129,42 @@ void main() {
         expect(await service.pendingDhikrReminder(false), isTrue);
       }
     }
+    final dates = calendar();
+    SharedPreferences.setMockInitialValues({
+      'unified_notifications_v255': true,
+      'azkar_reminder_morning': false,
+      'friday_last_hour_enabled': false,
+      'khatma_plan_v1': jsonEncode({'start': dates.first.date.toIso8601String(), 'read': [], 'reminderMinutes': 1200}),
+    });
+    pending.clear();
+    pending[99000] = {'id': 99000, 'title': 'external'};
+    final unified = PrayerNotificationsService(useNativeTransactions: false);
+    final active = await unified.reconcileCalendar(prayerDays: dates.take(6).toList(), calendarDays: dates,
+      completeCalendar: true, alertsEnabled: true, iqamaDelays: const {}, preAdhanReminderMinutes: 15);
+    final byId = {for (final c in active) c.id: c};
+    expect(byId.keys, containsAll([42000, 45000, 45100, 45101, 45102, for (var i = 45200; i <= 45206; i++) i]));
+    final lastPrayer = active.where((c) => c.prayerKind == PrayerNotificationKind.adhan || c.prayerKind == PrayerNotificationKind.iqama)
+        .map((c) => c.time).reduce((a,b) => a.isAfter(b) ? a : b);
+    expect(byId[45206]!.time, lastPrayer.subtract(const Duration(hours: 24)));
+    expect(byId[45200]!.payload, 'open_azkar_sleep');
+    expect(byId[45200]!.time.hour, 21);
+    expect(byId[45200]!.time.minute, 30);
+    final fri = dates.firstWhere((d) => d.date.weekday == DateTime.friday);
+    final thu = dates.firstWhere((d) => d.date.weekday == DateTime.thursday);
+    expect(byId[45101]!.time, thu.timeFor(PrayerName.maghrib).add(const Duration(minutes: 30)));
+    expect(byId[45201]!.time.hour, 22);
+    expect(byId[45202]!.time, fri.timeFor(PrayerName.fajr).add(PrayerName.fajr.defaultIqamaDelay).add(const Duration(minutes: 30)));
+    expect(byId[45203]!.time.hour, 10);
+    expect(byId[45204]!.time, fri.timeFor(PrayerName.dhuhr).add(PrayerName.dhuhr.defaultIqamaDelay).add(const Duration(hours: 1)));
+    expect(byId[45205]!.time, fri.timeFor(PrayerName.maghrib).subtract(const Duration(minutes: 30)));
+    expect(byId[45102]!.time, fri.timeFor(PrayerName.maghrib).subtract(const Duration(hours: 1)));
+    expect(active.any((c) => c.time == dates.first.timeFor(PrayerName.fajr).add(PrayerName.fajr.defaultIqamaDelay).add(const Duration(hours: 1)) && c.payload?.startsWith('open_azkar_morning') == true), isTrue);
+    expect(active.any((c) => c.time == dates.first.timeFor(PrayerName.maghrib).subtract(const Duration(hours: 1)) && c.payload?.startsWith('open_azkar_evening') == true), isTrue);
+    expect(peak, lessThanOrEqualTo(64));
+    await (await SharedPreferences.getInstance()).setBool('unified_notifications_v255', false);
+    await unified.cancelPrayerNotifications();
+    expect(pending.keys.toSet(), {42000, 99000});
+
     // A full device queue retains a desired reminder without claiming it
     // was scheduled. It is retried when an actual slot becomes available.
     SharedPreferences.setMockInitialValues({});

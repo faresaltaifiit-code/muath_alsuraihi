@@ -71,8 +71,8 @@ void main() {
       final maghribRow = find.ancestor(of: maghrib, matching: find.byType(Row)).first;
       expect(tester.getTopLeft(find.descendant(of: maghribRow, matching: find.text('م'))).dx,
           lessThan(tester.getTopLeft(maghrib).dx));
-      await tester.scrollUntilVisible(find.text('تنبيهات الأذان والإقامة'), 300);
-      expect(find.text('تنبيهات الأذان والإقامة'), findsWidgets);
+      await tester.scrollUntilVisible(find.text('إشعارات الصلاة والأذكار'), 300);
+      expect(find.text('إشعارات الصلاة والأذكار'), findsWidgets);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     });

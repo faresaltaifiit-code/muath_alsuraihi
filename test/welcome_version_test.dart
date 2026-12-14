@@ -29,13 +29,18 @@ void main() {
     await settings.load();
     await prayers.load();
     await tester.pumpWidget(MultiProvider(providers: [ChangeNotifierProvider.value(value: settings), ChangeNotifierProvider.value(value: prayers)], child: const MaterialApp(home: MediaQuery(data: MediaQueryData(disableAnimations: true), child: WelcomeScreen()))));
+    expect(find.textContaining('معاذ السريحي'), findsOneWidget);
     for (var i = 0; i < 5; i++) {
+      if (i == 4) {
+        expect(find.textContaining('أحمد النفيس'), findsOneWidget);
+      }
       await tester.tap(find.text('التالي'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
     }
     expect(find.text('خصّص تجربتك'), findsOneWidget);
-    expect(find.byType(SwitchListTile), findsNWidgets(3));
+    expect(find.byType(SwitchListTile), findsNWidgets(2));
+    expect(find.text('إشعارات الصلاة والأذكار'), findsOneWidget);
     expect(find.text('ابدأ الآن'), findsOneWidget);
     for (final tile in tester.widgetList<SwitchListTile>(find.byType(SwitchListTile))) { expect(tile.value, isFalse); }
     await tester.pumpWidget(const SizedBox());

@@ -34,6 +34,7 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
   StreamSubscription<PrayerNotificationAction>? _notificationSubscription;
   PrayerNotificationAction? _pendingPrayerNotification;
   bool _isOpeningPrayerNotification = false;
+  bool _skipOpeningSplash = false;
 
   @override
   void initState() {
@@ -55,6 +56,12 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(_refreshPrayersOnOpen());
+      if (_pendingPrayerNotification != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          unawaited(_openPendingPrayerNotification());
+        });
+        WidgetsBinding.instance.ensureVisualUpdate();
+      }
     }
   }
 
@@ -72,14 +79,23 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
   }
 
   void _queuePrayerNotification(PrayerNotificationAction action) {
+    if (!mounted) return;
+
+    if (!_skipOpeningSplash) {
+      setState(() => _skipOpeningSplash = true);
+    }
+
     _pendingPrayerNotification = action;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_openPendingPrayerNotification());
     });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   Future<void> _openPendingPrayerNotification() async {
-    if (_isOpeningPrayerNotification) return;
+    if (_isOpeningPrayerNotification || !mounted) return;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
     _isOpeningPrayerNotification = true;
     try {
       // A notification can cold-launch the app before its navigator and player
@@ -90,6 +106,8 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
         final navigator = _navigatorKey.currentState;
         final context = navigator?.context;
         if (!mounted || action == null) return;
+        final lifecycle = WidgetsBinding.instance.lifecycleState;
+        if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
         if (navigator != null && context != null) {
           _pendingPrayerNotification = null;
           await _handlePrayerNotification(action, navigator, context);
@@ -99,10 +117,13 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
       }
     } finally {
       _isOpeningPrayerNotification = false;
-      if (_pendingPrayerNotification != null && mounted) {
+      final lifecycle = WidgetsBinding.instance.lifecycleState;
+      if (_pendingPrayerNotification != null && mounted &&
+          (lifecycle == null || lifecycle == AppLifecycleState.resumed)) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           unawaited(_openPendingPrayerNotification());
         });
+        WidgetsBinding.instance.ensureVisualUpdate();
       }
     }
   }
@@ -116,34 +137,26 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
       unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => const RootNavigationScreen(initialMushafPage: 293))).then<void>((_) {}));
       return;
     }
-    if (action == PrayerNotificationAction.openMorningAzkar || action == PrayerNotificationAction.openEveningAzkar) {
-      unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => AzkarScreen(initialCategory: action == PrayerNotificationAction.openMorningAzkar ? 'الصباح' : 'المساء'))).then<void>((_) {}));
+    if (action == PrayerNotificationAction.openMorningAzkar || action == PrayerNotificationAction.openEveningAzkar || action == PrayerNotificationAction.openSleepAzkar) {
+      unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => AzkarScreen(initialCategory: action == PrayerNotificationAction.openMorningAzkar ? 'الصباح' : action == PrayerNotificationAction.openSleepAzkar ? 'النوم' : 'المساء'))).then<void>((_) {}));
       return;
     }
     final audio = switch (action) {
       PrayerNotificationAction.openAdhan => kAdhanAudio,
+      PrayerNotificationAction.openNafisAdhan => kNafisAdhanAudio,
       PrayerNotificationAction.openIqama => kIqamaAudio,
-      PrayerNotificationAction.openMorningAzkar || PrayerNotificationAction.openEveningAzkar => throw StateError('Handled above'),
+      PrayerNotificationAction.openMorningAzkar || PrayerNotificationAction.openEveningAzkar || PrayerNotificationAction.openSleepAzkar => throw StateError('Handled above'),
       PrayerNotificationAction.openKahf => throw StateError('Handled above'),
     };
-    final player = context.read<PlayerProvider>();
-    // Show the destination before requesting playback. On a notification tap
-    // iOS is still returning the app to the foreground; waiting briefly after
-    // the route transition makes the audio session reliable on cold launches.
+    // PlayerScreen owns the playback request.
+    // Do not issue a second request from the notification route.
     unawaited(
       navigator.push(
         MaterialPageRoute<void>(
-          builder: (_) => PlayerScreen(surah: audio),
+          builder: (_) => PlayerScreen(surah: audio, fromPrayerNotification: true),
         ),
       ).then<void>((_) {}),
     );
-    await Future<void>.delayed(const Duration(milliseconds: 350));
-    await player.initialize();
-    if (action == PrayerNotificationAction.openAdhan) {
-      await player.playAdhan();
-    } else {
-      await player.playIqama();
-    }
   }
 
   @override
@@ -182,7 +195,10 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
           themeMode: settings.themeMode,
           builder: (context, child) => Directionality(
             textDirection: TextDirection.rtl,
-            child: OpeningSplash(child: child ?? const SizedBox.shrink()),
+            child: OpeningSplash(
+              skip: _skipOpeningSplash,
+              child: child ?? const SizedBox.shrink(),
+            ),
           ),
           home: !settings.isLoaded
               ? const Scaffold(body: Center(child: CircularProgressIndicator()))
