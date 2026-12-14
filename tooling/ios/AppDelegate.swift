@@ -8,6 +8,9 @@ import CoreLocation
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let pendingPrayerNotificationKey = "pending_prayer_notification_payload"
   private var prayerNotificationsChannel: FlutterMethodChannel?
+  private var carPlayChannel: FlutterMethodChannel?
+  private var channelsConfigured = false
+  private(set) var sharedFlutterEngine: FlutterEngine?
   private var notificationSnapshot: [UNNotificationRequest]?
   private var notificationTransactionIDs = Set<String>()
   private var notificationSnapshotDates: [String: Date] = [:]
@@ -44,12 +47,59 @@ import CoreLocation
     // Required by flutter_local_notifications on iOS so notification taps are
     // delivered to the app delegate (and can open the complete prayer audio).
     UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate
+    // A single headless engine also serves the phone scene once it connects.
+    let engine = FlutterEngine(name: "muath.shared", project: nil, allowHeadlessExecution: true)
+    guard engine.run() else { return false }
+    sharedFlutterEngine = engine
+    GeneratedPluginRegistrant.register(with: engine)
+    configureChannels(messenger: engine.binaryMessenger)
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
-    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
-    let messenger = engineBridge.applicationRegistrar.messenger()
+    // The launch engine already owns the registered plugins and channels.
+    // Keep a fallback for environments that initialize a Flutter engine first.
+    if !channelsConfigured {
+      GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+      configureChannels(messenger: engineBridge.applicationRegistrar.messenger())
+    }
+  }
+
+  private func configureChannels(messenger: FlutterBinaryMessenger) {
+    guard !channelsConfigured else { return }
+    channelsConfigured = true
+
+    let carPlayChannel = FlutterMethodChannel(
+      name: "com.faresaltaifi.muath_alsuraihi/carplay", binaryMessenger: messenger)
+    self.carPlayChannel = carPlayChannel
+    carPlayChannel.setMethodCallHandler { call, result in
+      guard call.method == "publishSnapshot", let json = call.arguments,
+            JSONSerialization.isValidJSONObject(json),
+            let data = try? JSONSerialization.data(withJSONObject: json),
+            let snapshot = try? JSONDecoder().decode(CarPlaySnapshot.self, from: data) else {
+        result(FlutterError(code: "invalid_carplay_snapshot", message: nil, details: nil))
+        return
+      }
+      result(CarPlayPlaybackBridge.shared.accept(snapshot))
+    }
+    CarPlayPlaybackBridge.shared.sender = { command, completion in
+      guard let data = try? JSONEncoder().encode(command),
+            let arguments = try? JSONSerialization.jsonObject(with: data) else {
+        completion(false)
+        return
+      }
+      carPlayChannel.invokeMethod("command", arguments: arguments) { response in
+        completion(response as? Bool == true)
+      }
+    }
+    CarPlayPlaybackBridge.shared.requestRefresh = {
+      carPlayChannel.invokeMethod("refresh", arguments: nil)
+    }
+    CarPlayPlaybackBridge.shared.cancelPending = {
+      carPlayChannel.invokeMethod("cancelPending", arguments: nil)
+    }
+    CarPlayPlaybackBridge.shared.requestRefresh?()
+
     let headingHandler = QiblaHeadingHandler()
     let headingChannel = FlutterEventChannel(name: "com.faresaltaifi.muath_alsuraihi/qibla_heading", binaryMessenger: messenger)
     headingChannel.setStreamHandler(headingHandler)

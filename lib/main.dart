@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 
@@ -20,7 +22,20 @@ Future<void> main() async {
   await _restoreNativeNotificationTap().timeout(
     const Duration(milliseconds: 600), onTimeout: () {},
   );
-  runApp(const MuathAlsuraihiApp());
+  final runtime = AppRuntime()..start();
+  // A CarPlay-only launch has no FlutterView until the phone scene connects.
+  // Keep the audio and channel running headlessly, then attach the UI once.
+  Timer? attachTimer;
+  void attachPhoneView() {
+    if (WidgetsBinding.instance.platformDispatcher.implicitView == null) return;
+    attachTimer?.cancel();
+    runApp(MuathAlsuraihiApp(runtime: runtime));
+  }
+  if (WidgetsBinding.instance.platformDispatcher.implicitView != null) {
+    attachPhoneView();
+  } else {
+    attachTimer = Timer.periodic(const Duration(milliseconds: 200), (_) => attachPhoneView());
+  }
 }
 
 Future<void> _restoreNativeNotificationTap() async {

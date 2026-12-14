@@ -1,0 +1,175 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../data/models/surah_model.dart';
+import '../../providers/downloads_provider.dart';
+import '../../providers/favorites_provider.dart';
+import '../../providers/player_provider.dart';
+import '../../providers/recitations_provider.dart';
+
+/// Builds the native catalog from the same models the phone uses.
+@visibleForTesting
+Map<String, Object?> buildCarPlaySnapshot({
+  required List<SurahModel> surahs,
+  required List<SurahModel> special,
+  required List<SurahModel> favorites,
+  required List<SurahModel> recent,
+  required bool Function(SurahModel) isDownloaded,
+  SurahModel? last,
+  SurahModel? current,
+  Duration lastPosition = Duration.zero,
+  bool playing = false,
+}) {
+  final byId = <String, SurahModel>{};
+  for (final item in [...surahs, ...special, ...favorites, ...recent, if (last != null) last, if (current != null) current]) {
+    if (item.available && item.id.isNotEmpty && item.displayName.isNotEmpty) {
+      byId.putIfAbsent(item.id, () => item);
+    }
+  }
+  List<String> ids(Iterable<SurahModel> items) =>
+      items.map((e) => e.id).where(byId.containsKey).toSet().toList();
+  final all = byId.values.toList();
+  final kahf = surahs.where((s) => s.number == 18 && byId.containsKey(s.id));
+  return {
+    'version': 1,
+    'tracks': [for (final item in all) {'id': item.id, 'title': item.displayName, 'durationSeconds': item.durationSeconds < 0 ? 0 : item.durationSeconds}],
+    'surahs': ids(surahs),
+    'special': ids(special),
+    'downloads': ids(all.where((item) => item.isBundled || isDownloaded(item))),
+    'favorites': ids(favorites),
+    'recent': ids(recent),
+    'resumeId': byId.containsKey(last?.id) ? last?.id : null,
+    'resumePositionSeconds': lastPosition.inSeconds < 0 ? 0 : lastPosition.inSeconds,
+    'currentId': byId.containsKey(current?.id) ? current?.id : null,
+    'kahfId': kahf.isEmpty ? null : kahf.first.id,
+    'playing': playing,
+  };
+}
+
+class CarPlayController {
+  CarPlayController({
+    required RecitationsProvider catalog,
+    required DownloadsProvider downloads,
+    required FavoritesProvider favorites,
+    required PlayerProvider player,
+    bool? enabledForTesting,
+  }) : _catalog = catalog, _downloads = downloads, _favorites = favorites,
+       _player = player, _enabled = enabledForTesting ?? Platform.isIOS;
+
+  static const _channel = MethodChannel('com.faresaltaifi.muath_alsuraihi/carplay');
+  final RecitationsProvider _catalog;
+  final DownloadsProvider _downloads;
+  final FavoritesProvider _favorites;
+  final PlayerProvider _player;
+  final bool _enabled;
+  Timer? _publishTimer;
+  bool _busy = false;
+  bool _disposed = false;
+  int _generation = 0;
+
+  void start() {
+    if (!_enabled) return;
+    for (final source in [_catalog, _downloads, _favorites, _player]) {
+      source.addListener(_changed);
+    }
+    _channel.setMethodCallHandler(_handle);
+    _changed();
+  }
+
+  void _changed() {
+    if (_publishTimer?.isActive == true) return;
+    _publishTimer = Timer(const Duration(milliseconds: 250), _publish);
+  }
+
+  Future<void> _publish() async {
+    if (_disposed) return;
+    final snapshot = buildCarPlaySnapshot(
+      surahs: _catalog.surahs,
+      special: _catalog.specialRecitations,
+      favorites: _favorites.favorites,
+      recent: _player.recentSurahs,
+      isDownloaded: _downloads.isDownloaded,
+      last: _player.lastSurah,
+      current: _player.currentSurah,
+      lastPosition: _player.currentSurah == null ? _player.lastPosition : _player.position,
+      playing: _player.isPlaying,
+    );
+    try {
+      await _channel.invokeMethod<bool>('publishSnapshot', snapshot);
+    } on MissingPluginException {
+      // CarPlay is unavailable in non-iOS test environments.
+    } on PlatformException {
+      // A later provider change or native reconnect can retry the snapshot.
+    }
+  }
+
+  Future<Object?> _handle(MethodCall call) async {
+    if (call.method == 'cancelPending') {
+      _generation++;
+      return true;
+    }
+    if (call.method == 'refresh') {
+      await _publish();
+      return true;
+    }
+    if (call.method != 'command' || call.arguments is! Map || _busy) return false;
+    final args = Map<String, dynamic>.from(call.arguments as Map);
+    _busy = true;
+    final generation = ++_generation;
+    final deadline = DateTime.now().add(const Duration(seconds: 10));
+    bool active() => !_disposed && generation == _generation && DateTime.now().isBefore(deadline);
+    try {
+      await _player.initialize();
+      if (!active()) return false;
+      final action = args['action'];
+      if (action == 'resume') {
+        if (_player.currentSurah != null) {
+          if (!_player.isPlaying) await _player.togglePlayPause();
+        } else {
+          if (_player.lastSurah == null) return false;
+          await _player.resumeLast(shouldAutoplay: active);
+        }
+      } else if (action == 'play') {
+        final all = [..._catalog.surahs, ..._catalog.specialRecitations, ..._favorites.favorites, ..._player.recentSurahs];
+        final id = args['id'];
+        final matches = all.where((item) => item.id == id && item.available);
+        if (matches.isEmpty) return false;
+        final item = matches.first;
+        final rawList = switch (args['collection']) {
+          'surahs' => _catalog.surahs,
+          'special' => _catalog.specialRecitations,
+          'favorites' => _favorites.favorites,
+          'recent' => _player.recentSurahs,
+          'downloads' => all.where((item) => item.isBundled || _downloads.isDownloaded(item)).toList(),
+          _ => <SurahModel>[],
+        };
+        final list = <String, SurahModel>{for (final candidate in rawList) candidate.id: candidate}.values.toList();
+        if (!list.any((candidate) => candidate.id == item.id)) return false;
+        await _player.playPlaylist(list, initialSurah: item, shouldAutoplay: active);
+      } else {
+        return false;
+      }
+      _changed();
+      return active() && _player.error == null;
+    } catch (_) {
+      return false;
+    } finally {
+      _busy = false;
+    }
+  }
+
+  void dispose() {
+    _disposed = true;
+    _generation++;
+    _publishTimer?.cancel();
+    if (_enabled) {
+      _channel.setMethodCallHandler(null);
+      for (final source in [_catalog, _downloads, _favorites, _player]) {
+        source.removeListener(_changed);
+      }
+    }
+  }
+}

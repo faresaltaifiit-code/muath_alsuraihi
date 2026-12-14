@@ -20,7 +20,7 @@ class _Player extends PlayerProvider {
   int notificationStarts = 0;
   @override
   Future<void> prepareSurah(SurahModel surah, {bool autoplay = false,
-    Duration? initialPosition, bool keepCurrentPlaylist = false}) async {
+    Duration? initialPosition, bool keepCurrentPlaylist = false, bool Function()? shouldAutoplay}) async {
     prepares++;
   }
   @override

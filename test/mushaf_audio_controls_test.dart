@@ -30,7 +30,7 @@ class FakePlayer extends PlayerProvider {
   @override
   Future<void> closePlayback() async { active = false; playing = false; closeCount++; notifyListeners(); }
   @override
-  Future<void> prepareSurah(SurahModel surah, {bool autoplay = false, Duration? initialPosition, bool keepCurrentPlaylist = false}) async { prepareCount++; }
+  Future<void> prepareSurah(SurahModel surah, {bool autoplay = false, Duration? initialPosition, bool keepCurrentPlaylist = false, bool Function()? shouldAutoplay}) async { prepareCount++; }
 }
 
 class FakeHandler extends BaseAudioHandler {

@@ -39,6 +39,7 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
     required bool shuffleEnabled,
     bool autoplay = false,
     Duration? initialPosition,
+    bool Function()? shouldAutoplay,
   }) async {
     final hasLocalDownload =
         await AudioDownloadService.localFileFor(surah.id) != null;
@@ -64,7 +65,7 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
     );
     _publishCurrentItem(_activePlaylistIndex);
     if (duration != null && mediaItem.value != null) mediaItem.add(mediaItem.value!.copyWith(duration: duration));
-    if (autoplay) unawaited(play());
+    if (autoplay && (shouldAutoplay?.call() ?? true)) unawaited(play());
   }
 
   bool _hasRemoteSource(SurahModel item) =>

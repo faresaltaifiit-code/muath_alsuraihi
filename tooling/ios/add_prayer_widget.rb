@@ -10,6 +10,15 @@ FileUtils.mkdir_p(destination)
 FileUtils.cp(File.join(source, 'Runner.entitlements'), File.join(ios, 'Runner', 'PrayerWidget.entitlements'))
 project = Xcodeproj::Project.open(File.join(ios, 'Runner.xcodeproj'))
 runner = project.targets.find { |target| target.name == 'Runner' } or abort 'Runner target missing'
+carplay_source = File.join(root, 'tooling/ios/CarPlay')
+runner_group = project.main_group.find_subpath('Runner', false) or abort 'Runner group missing'
+%w[CarPlayCatalog.swift CarPlaySceneDelegate.swift].each do |name|
+  FileUtils.cp(File.join(carplay_source, name), File.join(ios, 'Runner', name))
+  reference = runner_group.new_file(name)
+  runner.source_build_phase.add_file_reference(reference)
+end
+FileUtils.cp(File.join(root, 'tooling/ios/MuathSceneDelegate.swift'), File.join(ios, 'Runner', 'MuathSceneDelegate.swift'))
+runner.source_build_phase.add_file_reference(runner_group.new_file('MuathSceneDelegate.swift'))
 abort 'PrayerWidget target already exists' if project.targets.any? { |target| target.name == 'PrayerWidget' }
 widget = project.new_target(:app_extension, 'PrayerWidget', :ios, '16.0')
 group = project.main_group.new_group('PrayerWidget', 'PrayerWidget')

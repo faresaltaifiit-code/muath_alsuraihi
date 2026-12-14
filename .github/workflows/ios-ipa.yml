@@ -109,6 +109,7 @@ jobs:
           flutter create --platforms=ios --org com.faresaltaifi --project-name muathalsuraihi .
           cp tooling/ios/AppDelegate.swift ios/Runner/AppDelegate.swift
           ruby tooling/ios/add_prayer_widget.rb
+          python3 tooling/ios/configure_carplay.py
           rm -rf ios/Runner/Assets.xcassets/AppIcon.appiconset
           cp -R tooling/ios/AppIcon.appiconset ios/Runner/Assets.xcassets/AppIcon.appiconset
           /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName تلاوات معاذ السريحي" ios/Runner/Info.plist

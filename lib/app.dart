@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'core/constants/app_strings.dart';
 import 'core/constants/adhan_content.dart';
 import 'core/services/prayer_notifications_service.dart';
+import 'core/services/carplay_bridge.dart';
 import 'core/theme/app_theme.dart';
 import 'features/player/presentation/player_screen.dart';
 import 'features/azkar/azkar_screen.dart';
@@ -20,8 +21,28 @@ import 'providers/downloads_provider.dart';
 import 'providers/settings_provider.dart';
 import 'providers/prayer_times_provider.dart';
 
+/// Owns the single audio engine and its catalog, including without a phone view.
+class AppRuntime {
+  final catalog = RecitationsProvider();
+  final player = PlayerProvider();
+  final favorites = FavoritesProvider();
+  final downloads = DownloadsProvider();
+  late final carPlay = CarPlayController(
+    catalog: catalog, downloads: downloads, favorites: favorites, player: player,
+  );
+
+  void start() {
+    carPlay.start();
+    unawaited(catalog.loadSurahs());
+    unawaited(player.initialize());
+    unawaited(favorites.load());
+    unawaited(downloads.load());
+  }
+}
+
 class MuathAlsuraihiApp extends StatefulWidget {
-  const MuathAlsuraihiApp({super.key});
+  const MuathAlsuraihiApp({super.key, required this.runtime});
+  final AppRuntime runtime;
 
   @override
   State<MuathAlsuraihiApp> createState() => _MuathAlsuraihiAppState();
@@ -170,11 +191,11 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        ChangeNotifierProvider(
-            create: (_) => RecitationsProvider()..loadSurahs()),
-        ChangeNotifierProvider(create: (_) => PlayerProvider()..initialize()),
-        ChangeNotifierProvider(create: (_) => FavoritesProvider()..load()),
-        ChangeNotifierProvider(create: (_) => DownloadsProvider()..load()),
+        ChangeNotifierProvider.value(
+            value: widget.runtime.catalog),
+        ChangeNotifierProvider.value(value: widget.runtime.player),
+        ChangeNotifierProvider.value(value: widget.runtime.favorites),
+        ChangeNotifierProvider.value(value: widget.runtime.downloads),
         ChangeNotifierProvider(create: (_) => SettingsProvider()..load()),
         ChangeNotifierProvider(
           create: (_) => PrayerTimesProvider(

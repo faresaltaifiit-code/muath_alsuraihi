@@ -26,6 +26,7 @@ jobs:
           flutter create --platforms=ios --org com.faresaltaifi --project-name muathalsuraihi .
           cp tooling/ios/AppDelegate.swift ios/Runner/AppDelegate.swift
           ruby tooling/ios/add_prayer_widget.rb
+          python3 tooling/ios/configure_carplay.py
       - name: Build unsigned iOS app and extension
         run: flutter build ios --release --no-codesign --build-number "$GITHUB_RUN_NUMBER"
       - name: Verify widget is embedded

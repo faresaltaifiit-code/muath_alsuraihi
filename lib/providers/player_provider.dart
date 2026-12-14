@@ -197,6 +197,7 @@ class PlayerProvider extends ChangeNotifier {
     List<SurahModel> items, {
     SurahModel? initialSurah,
     bool shuffled = false,
+    bool Function()? shouldAutoplay,
   }) async {
     final available = items.where((item) => item.available).toList();
     if (available.isEmpty) return;
@@ -213,6 +214,7 @@ class PlayerProvider extends ChangeNotifier {
       selected,
       autoplay: true,
       keepCurrentPlaylist: true,
+      shouldAutoplay: shouldAutoplay,
     );
   }
 
@@ -221,6 +223,7 @@ class PlayerProvider extends ChangeNotifier {
     bool autoplay = false,
     Duration? initialPosition,
     bool keepCurrentPlaylist = false,
+    bool Function()? shouldAutoplay,
   }) async {
     await initialize();
     if (!keepCurrentPlaylist) {
@@ -260,7 +263,9 @@ class PlayerProvider extends ChangeNotifier {
         shuffleEnabled: _shuffleEnabled,
         autoplay: autoplay,
         initialPosition: initialPosition,
+        shouldAutoplay: shouldAutoplay,
       );
+      if (shouldAutoplay != null && !shouldAutoplay()) return;
       _hasPlaybackInSession = true;
       _lastSurah = surah;
       _lastPosition = initialPosition ?? Duration.zero;
@@ -280,10 +285,10 @@ class PlayerProvider extends ChangeNotifier {
     await prepareSurah(surah, autoplay: true, keepCurrentPlaylist: true);
   }
 
-  Future<void> resumeLast() async {
+  Future<void> resumeLast({bool Function()? shouldAutoplay}) async {
     final surah = _lastSurah;
     if (surah == null) return;
-    await prepareSurah(surah, autoplay: true, initialPosition: _lastPosition);
+    await prepareSurah(surah, autoplay: true, initialPosition: _lastPosition, shouldAutoplay: shouldAutoplay);
   }
 
   Future<void> togglePlayPause() async {
