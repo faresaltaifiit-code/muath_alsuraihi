@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../../core/utils/arabic_clock.dart';
 import 'nafila_card.dart';
+import 'prayer_adhan_settings.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_colors.dart';
@@ -491,6 +492,8 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                       subtitle: Text('جارٍ تحميل إعدادات التنبيهات...'),
                     ),
                     const Divider(height: 1),
+                    const AdhanVoiceTile(),
+                    const Divider(height: 1),
                     ListTile(
                       leading: const Icon(Icons.notifications_none_rounded),
                       title: const Text('تنبيه إضافي'),
@@ -521,13 +524,16 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                     ),
                     const Divider(height: 1),
                     ],
+                    const FridayFirstAdhanTile(),
+                    const Divider(height: 1),
                     ListTile(
-                      leading: const Icon(Icons.settings_outlined),
-                      title: const Text('فتح إعدادات إشعارات iPhone'),
-                      subtitle:
-                          const Text('راجع إعدادات الإشعارات إذا لم تصلك التنبيهات.'),
-                      trailing: const Icon(Icons.open_in_new_rounded),
-                      onTap: prayers.openNotificationSettings,
+                      leading: const Icon(Icons.tune_rounded),
+                      title: const Text('تخصيص أوقات الإقامة'),
+                      subtitle: const Text(
+                        'القيم الحالية تقريبية، ويمكن ضبطها حسب مسجدك.',
+                      ),
+                      trailing: const Icon(Icons.chevron_left_rounded),
+                      onTap: () => _showIqamaDelaysSheet(context, prayers),
                     ),
                     const Divider(height: 1),
                     ListTile(
@@ -546,13 +552,12 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                     ),
                     const Divider(height: 1),
                     ListTile(
-                      leading: const Icon(Icons.tune_rounded),
-                      title: const Text('تخصيص أوقات الإقامة'),
-                      subtitle: const Text(
-                        'القيم الحالية تقريبية، ويمكن ضبطها حسب مسجدك.',
-                      ),
-                      trailing: const Icon(Icons.chevron_left_rounded),
-                      onTap: () => _showIqamaDelaysSheet(context, prayers),
+                      leading: const Icon(Icons.settings_outlined),
+                      title: const Text('فتح إعدادات إشعارات iPhone'),
+                      subtitle:
+                          const Text('راجع إعدادات الإشعارات إذا لم تصلك التنبيهات.'),
+                      trailing: const Icon(Icons.open_in_new_rounded),
+                      onTap: prayers.openNotificationSettings,
                     ),
                   ]),
                 ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:muath_alsuraihi/core/utils/arabic_clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:muath_alsuraihi/core/services/prayer_times_service.dart';
 import 'package:muath_alsuraihi/features/prayer_times/presentation/prayer_times_screen.dart';
 import 'package:muath_alsuraihi/providers/prayer_times_provider.dart';
@@ -26,6 +27,10 @@ class _PrayerFixture extends PrayerTimesProvider {
 void main() {
   for (final brightness in [Brightness.light, Brightness.dark]) {
     testWidgets('prayer layout keeps time and controls visible in $brightness', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'prayer_adhan_voice_v255': 'nafis',
+        'friday_first_adhan_minutes': 45,
+      });
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(320, 700);
       addTearDown(tester.view.resetPhysicalSize);
@@ -73,6 +78,17 @@ void main() {
           lessThan(tester.getTopLeft(maghrib).dx));
       await tester.scrollUntilVisible(find.text('إشعارات الصلاة والأذكار'), 300);
       expect(find.text('إشعارات الصلاة والأذكار'), findsWidgets);
+      await tester.scrollUntilVisible(find.text('صوت الأذان'), 150);
+      // The settings card is lazily mounted by the ListView. Let the
+      // asynchronous SharedPreferences load and its scheduled rebuild finish.
+      await tester.pumpAndSettle();
+      expect(find.text('أحمد النفيس'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('الأذان الأول للجمعة'), 150);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('45 دقيقة'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('تخصيص أوقات الإقامة'), 150);
+      await tester.scrollUntilVisible(find.text('فتح إعدادات إشعارات iPhone'), 150);
+      expect(find.text('معاينة صوت الأذان'), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     });
