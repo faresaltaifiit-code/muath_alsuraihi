@@ -303,6 +303,9 @@ jobs:
           widget_config.build_settings['CODE_SIGN_STYLE'] = 'Manual'
           widget_config.build_settings['CODE_SIGN_IDENTITY'] = 'Apple Distribution'
           widget_config.build_settings['PROVISIONING_PROFILE_SPECIFIER'] = ENV.fetch('WIDGET_PROFILE_NAME')
+          phase = target.new_shell_script_build_phase('Validate ONNX minimum iOS version')
+          phase.shell_script = 'python3 "${SRCROOT}/../tooling/ios/verify_onnx.py" fix "${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}" "${IPHONEOS_DEPLOYMENT_TARGET}"'
+          phase.always_out_of_date = '1'
           project.save
           RUBY
 
@@ -389,6 +392,7 @@ jobs:
           # The signed IPA is already extracted above. Verify the signature
           # and compare the packaged audio with the approved local SHA-256s.
           codesign --verify --deep --strict "$APP"
+          python3 tooling/ios/verify_onnx.py verify "$APP/Frameworks" "$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist")"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$WIDGET/Info.plist")" = "$GITHUB_RUN_NUMBER"
           python3 - "$APP" <<'PYTHON'
           import hashlib
