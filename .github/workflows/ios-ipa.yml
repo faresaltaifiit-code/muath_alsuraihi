@@ -208,6 +208,8 @@ jobs:
           test -s build/ios/iphoneos/Runner.app/adhan_nafis_notification.caf
           test -s build/ios/iphoneos/Runner.app/iqama_notification.caf
           plutil -lint build/ios/iphoneos/Runner.app/Info.plist
+          plutil -lint build/ios/iphoneos/Runner.app/PrivacyInfo.xcprivacy
+          plutil -lint build/ios/iphoneos/Runner.app/PlugIns/PrayerWidget.appex/PrivacyInfo.xcprivacy
           xcrun lipo build/ios/iphoneos/Runner.app/Runner -verify_arch arm64
           unzip -tq build/ios/ipa/MuathAlsuraihi-unsigned.ipa
           /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' build/ios/iphoneos/Runner.app/Info.plist

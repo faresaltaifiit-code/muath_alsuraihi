@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../data/models/surah_model.dart';
 import '../constants/app_strings.dart';
 import 'audio_download_service.dart';
+import 'shuffle_order.dart';
 
 /// طبقة الصوت الأصلية: قائمة تشغيل محلية تعمل مع شاشة القفل والخلفية.
 class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
@@ -29,6 +29,7 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
   List<SurahModel> _playlist = const [];
   bool _autoPlayNext = true;
   bool _shuffleEnabled = false;
+  final _shuffleOrder = RecitationShuffle();
   bool _stopAtEnd = false;
   int _activePlaylistIndex = 0;
   bool _isAutoAdvancing = false;
@@ -38,7 +39,6 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
     SurahModel surah, {
     required List<SurahModel> playlist,
     required bool autoPlayNext,
-    required bool shuffleEnabled,
     bool autoplay = false,
     Duration? initialPosition,
     bool Function()? shouldAutoplay,
@@ -57,7 +57,6 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
     final startIndex = _playlist.indexWhere((item) => item.audioPath == surah.audioPath);
     _activePlaylistIndex = startIndex < 0 ? 0 : startIndex;
     _autoPlayNext = autoPlayNext;
-    _shuffleEnabled = shuffleEnabled;
     await _ensureArtworkUri();
     queue.add(_playlist.map(_mediaItem).toList());
     final source = await _audioSourceFor(surah);
@@ -65,6 +64,7 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
       source,
       initialPosition: initialPosition,
     );
+    _followShuffleOrder(surah.audioPath);
     _publishCurrentItem(_activePlaylistIndex);
     if (duration != null && mediaItem.value != null) mediaItem.add(mediaItem.value!.copyWith(duration: duration));
     if (autoplay && (shouldAutoplay?.call() ?? true)) unawaited(play());
@@ -102,14 +102,47 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
     if (autoplay) await play();
   }
 
-  int _randomIndex() {
-    if (_playlist.length < 2) return _activePlaylistIndex;
-    var index = Random().nextInt(_playlist.length);
-    while (index == _activePlaylistIndex) {
-      index = Random().nextInt(_playlist.length);
+  int _indexOf(String path) =>
+      _playlist.indexWhere((item) => item.audioPath == path);
+
+  void _followShuffleOrder(String path) {
+    if (!_shuffleEnabled) return;
+    final paths = _playlist.map((item) => item.audioPath).toList();
+    if (_shuffleOrder.covers(paths)) {
+      _shuffleOrder.moveTo(path);
+    } else {
+      _shuffleOrder.start(paths, path);
     }
-    return index;
   }
+
+  /// The real upcoming order while shuffling, so the phone shows what will
+  /// actually play next.
+  List<SurahModel> get shuffledUpcoming {
+    if (!_shuffleEnabled) return const [];
+    final byPath = {for (final item in _playlist) item.audioPath: item};
+    return _shuffleOrder.upcoming
+        .map((path) => byPath[path])
+        .whereType<SurahModel>()
+        .toList();
+  }
+
+  /// Changes only what plays next. The current recitation is never reloaded.
+  @override
+  Future<void> setShuffleMode(AudioServiceShuffleMode shuffleMode) async {
+    final enabled = shuffleMode != AudioServiceShuffleMode.none;
+    if (enabled && !_shuffleEnabled && _playlist.isNotEmpty) {
+      _shuffleOrder.start(
+        _playlist.map((item) => item.audioPath).toList(),
+        _playlist[_activePlaylistIndex].audioPath,
+      );
+    }
+    _shuffleEnabled = enabled;
+    _broadcastState(_player.playbackEvent);
+  }
+
+  Future<bool> _isOnDevice(SurahModel item) async =>
+      item.isBundled ||
+      await AudioDownloadService.localFileFor(item.id) != null;
 
   void _handleProcessingState(ProcessingState state) {
     if (state != ProcessingState.completed || _isAutoAdvancing) {
@@ -131,10 +164,12 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
 
   List<int> _automaticCandidates() {
     if (_shuffleEnabled) {
-      final candidates = List<int>.generate(_playlist.length, (index) => index)
-        ..remove(_activePlaylistIndex)
-        ..shuffle();
-      return candidates;
+      // At most one complete round, so a fully unreachable list still stops.
+      return _shuffleOrder.upcoming
+          .map(_indexOf)
+          .where((index) => index >= 0 && index != _activePlaylistIndex)
+          .toSet()
+          .toList();
     }
 
     return List<int>.generate(
@@ -146,16 +181,9 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
   Future<void> _advanceAutomatically(List<int> candidates) async {
     _isAutoAdvancing = true;
     try {
-      for (final index in candidates) {
-        try {
-          await _selectSingleSurah(index, autoplay: true);
-          return;
-        } catch (_) {
-          // A stream can fail temporarily in the background. Try the next
-          // available item instead of leaving automatic playback stuck.
-        }
+      if (!await _playFirstAvailable(candidates, autoplay: true)) {
+        await _player.pause();
       }
-      await _player.pause();
     } catch (_) {
       // A failed replacement must leave playback stopped rather than retrying
       // forever in the background.
@@ -163,6 +191,33 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
     } finally {
       _isAutoAdvancing = false;
     }
+  }
+
+  /// A stream can fail temporarily in the background, so try the next
+  /// available item instead of leaving playback stuck. While shuffling, a
+  /// failed stream moves recitations saved on the device to the front.
+  Future<bool> _playFirstAvailable(
+    List<int> candidates, {
+    required bool autoplay,
+  }) async {
+    var pending = [...candidates];
+    while (pending.isNotEmpty) {
+      final index = pending.removeAt(0);
+      final item = _playlist[index];
+      try {
+        await _selectSingleSurah(index, autoplay: autoplay);
+        _followShuffleOrder(item.audioPath);
+        return true;
+      } catch (_) {
+        if (!_shuffleEnabled || await _isOnDevice(item)) continue;
+        final local = <int>[], remote = <int>[];
+        for (final other in pending) {
+          (await _isOnDevice(_playlist[other]) ? local : remote).add(other);
+        }
+        pending = [...local, ...remote];
+      }
+    }
+    return false;
   }
 
   Future<void> _ensureArtworkUri() async {
@@ -193,7 +248,9 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
   @override
   Future<void> play() async {
     await finishTasmeeBeforePlayback?.call();
-    await _player.play();
+    // just_audio completes this future only when playback pauses or ends.
+    // Waiting for it made a successful resume in the car look like a failure.
+    unawaited(_player.play().catchError((Object _) {}));
   }
   @override Future<void> pause() => _player.pause();
   @override Future<void> seek(Duration position) => _player.seek(position);
@@ -207,7 +264,7 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
   @override Future<void> setRepeatMode(AudioServiceRepeatMode repeatMode) async { await _player.setLoopMode(repeatMode == AudioServiceRepeatMode.one ? LoopMode.one : LoopMode.off); }
   @override Future<void> skipToNext() async {
     if (_shuffleEnabled) {
-      await _selectSingleSurah(_randomIndex(), autoplay: _player.playing);
+      await _playFirstAvailable(_automaticCandidates(), autoplay: _player.playing);
       return;
     }
     if (_activePlaylistIndex + 1 < _playlist.length) {
@@ -219,7 +276,11 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
   }
   @override Future<void> skipToPrevious() async {
     if (_shuffleEnabled) {
-      await _selectSingleSurah(_randomIndex(), autoplay: _player.playing);
+      final previous = _shuffleOrder.previous;
+      final index = previous == null ? -1 : _indexOf(previous);
+      if (index < 0) return;
+      await _selectSingleSurah(index, autoplay: _player.playing);
+      _shuffleOrder.stepBack();
       return;
     }
     if (_activePlaylistIndex > 0) {
@@ -232,6 +293,6 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
   @override Future<void> rewind() => seek(_safeOffset(const Duration(seconds: -10)));
   @override Future<void> fastForward() => seek(_safeOffset(const Duration(seconds: 10)));
   Duration _safeOffset(Duration amount) { final value = _player.position + amount; if (value < Duration.zero) return Duration.zero; final duration = _player.duration; return duration != null && value > duration ? duration : value; }
-  void _broadcastState(PlaybackEvent event) { final playing = _player.playing; playbackState.add(PlaybackState(controls: [MediaControl.skipToPrevious, if (playing) MediaControl.pause else MediaControl.play, MediaControl.skipToNext, MediaControl.stop], systemActions: const {MediaAction.seek, MediaAction.setSpeed}, androidCompactActionIndices: const [0, 1, 2], processingState: switch (_player.processingState) { ProcessingState.idle => AudioProcessingState.idle, ProcessingState.loading => AudioProcessingState.loading, ProcessingState.buffering => AudioProcessingState.buffering, ProcessingState.ready => AudioProcessingState.ready, ProcessingState.completed => AudioProcessingState.completed, }, playing: playing, updatePosition: _player.position, bufferedPosition: _player.bufferedPosition, speed: _player.speed, repeatMode: _player.loopMode == LoopMode.one ? AudioServiceRepeatMode.one : AudioServiceRepeatMode.none, queueIndex: _activePlaylistIndex)); }
+  void _broadcastState(PlaybackEvent event) { final playing = _player.playing; playbackState.add(PlaybackState(controls: [MediaControl.skipToPrevious, if (playing) MediaControl.pause else MediaControl.play, MediaControl.skipToNext, MediaControl.stop], systemActions: const {MediaAction.seek, MediaAction.setSpeed, MediaAction.setShuffleMode}, androidCompactActionIndices: const [0, 1, 2], processingState: switch (_player.processingState) { ProcessingState.idle => AudioProcessingState.idle, ProcessingState.loading => AudioProcessingState.loading, ProcessingState.buffering => AudioProcessingState.buffering, ProcessingState.ready => AudioProcessingState.ready, ProcessingState.completed => AudioProcessingState.completed, }, playing: playing, updatePosition: _player.position, bufferedPosition: _player.bufferedPosition, speed: _player.speed, repeatMode: _player.loopMode == LoopMode.one ? AudioServiceRepeatMode.one : AudioServiceRepeatMode.none, shuffleMode: _shuffleEnabled ? AudioServiceShuffleMode.all : AudioServiceShuffleMode.none, queueIndex: _activePlaylistIndex)); }
   @override Future<void> stop() async { await _player.stop(); mediaItem.add(null); queue.add([]); return super.stop(); }
 }

@@ -9,24 +9,27 @@ import 'package:muath_alsuraihi/providers/favorites_provider.dart';
 import 'package:muath_alsuraihi/providers/player_provider.dart';
 import 'package:muath_alsuraihi/providers/recitations_provider.dart';
 
+final _remote = SurahModel.fromJson({'id': 'baqarah', 'number': 2, 'name': 'البقرة', 'audio_path': 'baqarah', 'bundled': false, 'available': true, 'remote_audio_url': 'https://example.com/2.mp3'});
 final _surah = SurahModel.fromJson({'id': 'kahf', 'number': 18, 'name': 'الكهف', 'audio_path': 'kahf', 'bundled': true});
 
 class _Catalog extends RecitationsProvider {
   @override
-  List<SurahModel> get surahs => [_surah];
+  List<SurahModel> get surahs => [_surah, _remote];
   @override
   List<SurahModel> get specialRecitations => [];
 }
 
 class _Player extends PlayerProvider {
   int plays = 0;
+  bool? requestedShuffle;
   List<SurahModel>? selectedQueue;
   Completer<void>? waiting;
   @override
   Future<void> initialize() async {}
   @override
-  Future<void> playPlaylist(List<SurahModel> items, {SurahModel? initialSurah, bool shuffled = false, bool Function()? shouldAutoplay}) async {
+  Future<void> playPlaylist(List<SurahModel> items, {SurahModel? initialSurah, bool? shuffled, bool Function()? shouldAutoplay}) async {
     plays++;
+    requestedShuffle = shuffled;
     selectedQueue = items;
     await waiting?.future;
   }
@@ -75,6 +78,25 @@ void main() {
     await tester.pump();
     expect(await invalid, isFalse);
     expect(player.plays, 1);
+    expect(player.requestedShuffle, isNull, reason: 'choosing a surah keeps the shuffle choice');
+
+    player.waiting = null;
+    Future<Object?> run(Map<String, dynamic> command) async {
+      final result = send(command);
+      await tester.pump();
+      return result;
+    }
+    expect(await run({'action': 'shufflePlay', 'collection': 'surahs', 'offline': false}), isTrue);
+    expect(player.requestedShuffle, isTrue);
+    expect(player.selectedQueue!.map((item) => item.id), ['kahf', 'baqarah']);
+    expect(await run({'action': 'shufflePlay', 'collection': 'surahs', 'offline': true}), isTrue);
+    expect(player.selectedQueue!.map((item) => item.id), ['kahf'], reason: 'offline plays only what is on the device');
+    expect(await run({'action': 'shufflePlay', 'collection': 'favorites', 'offline': false}), isFalse);
+    expect(await run({'action': 'shuffle', 'enabled': true}), isTrue);
+    expect(player.shuffleEnabled, isTrue);
+    expect(await run({'action': 'shuffle'}), isFalse);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(snapshots.last['shuffle'], isTrue);
     controller.dispose();
     catalog.dispose();
     downloads.dispose();

@@ -12,7 +12,7 @@ struct CarPlayCatalogTests {
         let fatiha = CarPlayTrack(id: "fatiha", title: "الفاتحة", durationSeconds: 45)
         let kahf = CarPlayTrack(id: "kahf", title: "الكهف", durationSeconds: 1600)
         func sample(tracks: [CarPlayTrack] = [fatiha, kahf], downloads: [String] = ["fatiha"], recent: [String] = ["kahf"], version: Int = 1, position: Int = 50, resume: String? = "kahf") -> CarPlaySnapshot {
-            CarPlaySnapshot(version: version, tracks: tracks, surahs: ["fatiha", "kahf"], special: [], downloads: downloads, favorites: ["kahf"], recent: recent, resumeId: resume, resumePositionSeconds: position, currentId: nil, kahfId: "kahf", playing: false)
+            CarPlaySnapshot(version: version, tracks: tracks, surahs: ["fatiha", "kahf"], special: [], downloads: downloads, favorites: ["kahf"], recent: recent, resumeId: resume, resumePositionSeconds: position, currentId: nil, kahfId: "kahf", playing: false, shuffle: true)
         }
         let valid = sample()
         check(valid.valid, "valid snapshot")
@@ -40,6 +40,10 @@ struct CarPlayCatalogTests {
         let decodedCommand = try JSONDecoder().decode(CarPlayCommand.self, from: encodedCommand)
         check(decodedCommand == command && command.collection == .favorites, "play command preserves collection")
         check(CarPlayCommand.resume.action == "resume", "resume command")
+        let shufflePlay = CarPlayCommand.shufflePlay(in: .downloads, offline: true)
+        let shufflePlayJSON = try JSONSerialization.jsonObject(with: JSONEncoder().encode(shufflePlay)) as? [String: Any]
+        check(shufflePlayJSON?["action"] as? String == "shufflePlay" && shufflePlayJSON?["collection"] as? String == "downloads" && shufflePlayJSON?["offline"] as? Bool == true, "shuffle play command")
+        check(CarPlayCommand.shuffle(false).enabled == false && CarPlayCommand.shuffle(true).enabled == true, "shuffle state command")
         func verifyPages(_ size: Int, _ limit: Int) -> Bool {
             if size <= limit { return true }
             let ranges = CarPlayPagination.ranges(count: size, limit: limit)

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../mushaf/data/mushaf_verse_search.dart';
@@ -13,6 +14,8 @@ const kRecitationsRightsText =
 class AboutPrivacyScreen extends StatelessWidget {
   const AboutPrivacyScreen({super.key});
 
+  static final Future<PackageInfo> _packageInfo = PackageInfo.fromPlatform();
+
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('عن التطبيق والخصوصية')),
@@ -25,9 +28,16 @@ class AboutPrivacyScreen extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.headlineSmall),
             const SizedBox(height: 4),
-            Text('تلاوات $kReciterName · الإصدار 1.1.1',
+            FutureBuilder<PackageInfo>(
+              future: _packageInfo,
+              builder: (context, snapshot) => Text(
+                snapshot.hasData
+                    ? 'تلاوات $kReciterName · الإصدار ${snapshot.data!.version}'
+                    : 'تلاوات $kReciterName',
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium),
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ),
             const SizedBox(height: 24),
             _SectionCard(
               title: 'خصوصيتك',
@@ -36,7 +46,24 @@ class AboutPrivacyScreen extends StatelessWidget {
                   _CheckRow('بدون إعلانات'),
                   _CheckRow('بدون تتبع أو تحليلات'),
                   _CheckRow('بدون حسابات أو اشتراكات'),
-                  _CheckRow('لا نجمع أي بيانات عنك'),
+                  _CheckRow('المفضلة والختمات وموضع الاستماع وسجل التسميع تبقى على جهازك'),
+                  _CheckRow('صوتك في التسميع يُعالج على جهازك ولا يُرسل'),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            _SectionCard(
+              title: 'ما الذي يُرسل عبر الإنترنت؟',
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('مواقيت الصلاة: يُرسل موقعك التقريبي (بدقة نحو كيلومتر)، أو موقع المدينة التي تختارها، إلى خدمة AlAdhan لحساب المواقيت. لا يُرسل معه اسمك أو أي معرّف.'),
+                  SizedBox(height: 10),
+                  Text('اسم مدينتك: عند استخدام موقعك الحالي يُعرف اسم المدينة عبر خدمة الخرائط في جهازك.'),
+                  SizedBox(height: 10),
+                  Text('الملاحظات: يُرسل النص الذي تكتبه إلى فريق التطبيق عند ضغط «إرسال» فقط.'),
+                  SizedBox(height: 10),
+                  Text('التنزيل والبث: يتصل التطبيق بمصادر التلاوات والمصحف ونموذج التسميع لتحميلها.'),
                 ],
               ),
             ),

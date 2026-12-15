@@ -425,12 +425,14 @@ class _Header extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('رفيقك في ذكر الله',
+                Text('رفيقك في الطاعة',
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: AppColors.goldAccent,
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
                         )),
+                // Room for the damma above the name.
+                const SizedBox(height: 6),
                 Text(
                   AppStrings.appName,
                   style: Theme.of(context)

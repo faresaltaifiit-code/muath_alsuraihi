@@ -7,11 +7,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class _Times extends PrayerTimesService {
   @override
-  Future<PrayerDay> fetchDay({required DateTime date, required double latitude, required double longitude}) async {
+  Future<List<PrayerDay>> fetchMonth({required int year, required int month, required double latitude, required double longitude}) async {
     final now = DateTime.now();
-    final offset = DateTime(date.year, date.month, date.day).difference(DateTime(now.year, now.month, now.day)).inDays;
-    if (offset >= 6) throw StateError('extra dhikr day unavailable');
-    return PrayerDay(date: date, times: {for (final prayer in PrayerName.values) prayer: DateTime(date.year, date.month, date.day, 12)});
+    if (month != now.month) return const [];
+    return [
+      for (var offset = 0; offset < 6; offset++)
+        for (final date in [DateTime(now.year, now.month, now.day + offset)])
+          PrayerDay(date: date, times: {for (final prayer in PrayerName.values) prayer: DateTime(date.year, date.month, date.day, 12)}),
+    ];
   }
 }
 
@@ -31,7 +34,7 @@ class _Notifications extends PrayerNotificationsService {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test('failure fetching the optional dhikr day still reschedules the full prayer horizon', () async {
-    SharedPreferences.setMockInitialValues({'prayer_alerts_enabled': true, 'azkar_reminder_morning': true});
+    SharedPreferences.setMockInitialValues({'prayer_alerts_enabled': true, 'azkar_reminder_morning': true, 'prayer_latitude': 24.71, 'prayer_longitude': 46.68});
     final notifications = _Notifications();
     final provider = PrayerTimesProvider(prayerTimesService: _Times(), notificationsService: notifications);
     await provider.load();

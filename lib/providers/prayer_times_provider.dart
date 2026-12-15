@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -7,6 +8,7 @@ import 'package:geocoding/geocoding.dart' as geocoding;
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/constants/saudi_cities.dart';
 import '../core/services/prayer_notifications_service.dart';
 import '../core/services/prayer_times_service.dart';
 
@@ -14,30 +16,38 @@ class PrayerTimesProvider extends ChangeNotifier {
   PrayerTimesProvider({
     PrayerTimesService? prayerTimesService,
     PrayerNotificationsService? notificationsService,
+    @visibleForTesting DateTime Function()? clock,
   })  : _prayerTimesService = prayerTimesService ?? PrayerTimesService(),
         _notificationsService =
-            notificationsService ?? prayerNotificationsService;
+            notificationsService ?? prayerNotificationsService,
+        _clock = clock ?? DateTime.now;
 
   static const _alertsKey = 'prayer_alerts_enabled';
   static const _latitudeKey = 'prayer_latitude';
   static const _longitudeKey = 'prayer_longitude';
   static const _locationLabelKey = 'prayer_location_label';
+  static const _manualLocationKey = 'prayer_location_manual';
+  static const _cacheKey = 'prayer_times_cache_v1';
+  /// Saved times are used within this distance: the difference is under a minute.
+  static const _cacheRangeMeters = 15000.0;
+  static const _minimumSavedDays = 25;
+  static const noLocationMessage = 'اختر مدينتك أو اسمح بالموقع لعرض المواقيت.';
   static const _iqamaDelayKeyPrefix = 'prayer_iqama_delay_minutes_';
   static const _preAdhanReminderKey = 'prayer_pre_adhan_reminder_minutes';
   static const _widgetChannel = MethodChannel('com.faresaltaifi.muath_alsuraihi/prayer_widget');
 
   final PrayerTimesService _prayerTimesService;
   final PrayerNotificationsService _notificationsService;
-  PrayerDay? _today;
-  PrayerDay? _tomorrow;
-  PrayerDay? _yesterday;
+  final DateTime Function() _clock;
+  /// Downloaded days by date. The app, notifications and widget all read these.
+  Map<DateTime, PrayerDay> _days = const {};
   double? _cachedLatitude, _cachedLongitude;
   bool _isLoaded = false;
   bool _isRefreshing = false;
   bool _alertsEnabled = false;
-  String _locationLabel = 'جدة';
-  double _latitude = PrayerTimesService.jeddahLatitude;
-  double _longitude = PrayerTimesService.jeddahLongitude;
+  String? _locationLabel;
+  double? _latitude, _longitude;
+  bool _manualLocation = false;
   String? _error;
   DateTime? _testNotificationScheduledAt;
   Future<void> _alertScheduleQueue = Future<void>.value();
@@ -47,13 +57,16 @@ class PrayerTimesProvider extends ChangeNotifier {
       prayer: prayer.defaultIqamaDelay.inMinutes,
   };
 
-  PrayerDay? get today => _today;
-  PrayerDay? get tomorrow => _tomorrow;
-  PrayerDay? get yesterday => _yesterday;
+  /// Looked up by date, so an earlier day can never be shown as today.
+  PrayerDay? get today => _dayAt(0);
+  PrayerDay? get tomorrow => _dayAt(1);
+  PrayerDay? get yesterday => _dayAt(-1);
+  bool get hasLocation => _latitude != null && _longitude != null;
+  bool get usesManualCity => _manualLocation;
   bool get isLoaded => _isLoaded;
   bool get isRefreshing => _isRefreshing;
   bool get alertsEnabled => _alertsEnabled;
-  String get locationLabel => _locationLabel;
+  String get locationLabel => _locationLabel ?? (hasLocation ? 'موقعك الحالي' : 'لم تُحدَّد المدينة');
   String? get error => _error;
   DateTime? get testNotificationScheduledAt => _testNotificationScheduledAt;
   int get preAdhanReminderMinutes => _preAdhanReminderMinutes;
@@ -91,9 +104,11 @@ class PrayerTimesProvider extends ChangeNotifier {
     await preferences.setBool('unified_notifications_v255', migrated);
     if (oldChoice == null && migrated) await preferences.setBool(_alertsKey, true);
     _alertsEnabled = migrated;
-    _latitude = preferences.getDouble(_latitudeKey) ?? _latitude;
-    _longitude = preferences.getDouble(_longitudeKey) ?? _longitude;
-    _locationLabel = preferences.getString(_locationLabelKey) ?? _locationLabel;
+    _latitude = preferences.getDouble(_latitudeKey);
+    _longitude = preferences.getDouble(_longitudeKey);
+    _locationLabel = preferences.getString(_locationLabelKey);
+    _manualLocation = preferences.getBool(_manualLocationKey) ?? false;
+    await _restoreSavedTimes(preferences);
     _preAdhanReminderMinutes =
         preferences.getInt(_preAdhanReminderKey) ?? _preAdhanReminderMinutes;
     for (final prayer in PrayerName.values) {
@@ -106,44 +121,135 @@ class PrayerTimesProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> refreshPrayerTimes() async {
-    _isRefreshing = true;
+  DateTime _dateAt(int offset) {
+    final now = _clock();
+    return DateTime(now.year, now.month, now.day + offset);
+  }
+
+  PrayerDay? _dayAt(int offset) => _savedTimesApply ? _days[_dateAt(offset)] : null;
+
+  double get _distanceFromSaved =>
+      !hasLocation || _cachedLatitude == null || _cachedLongitude == null
+          ? double.infinity
+          : Geolocator.distanceBetween(_latitude!, _longitude!, _cachedLatitude!, _cachedLongitude!);
+
+  bool get _savedTimesApply => _distanceFromSaved <= _cacheRangeMeters;
+
+  bool _hasSavedDays(int count) {
+    for (var offset = 0; offset < count; offset++) {
+      if (_dayAt(offset) == null) return false;
+    }
+    return true;
+  }
+
+  Future<void> _restoreSavedTimes(SharedPreferences preferences) async {
+    final value = preferences.getString(_cacheKey);
+    if (value == null) return;
+    try {
+      final json = jsonDecode(value) as Map<String, dynamic>;
+      final days = [
+        for (final day in json['days'] as List)
+          PrayerDay.fromJson(day as Map<String, dynamic>),
+      ];
+      _cachedLatitude = (json['latitude'] as num).toDouble();
+      _cachedLongitude = (json['longitude'] as num).toDouble();
+      _days = {for (final day in days) day.date: day};
+    } catch (_) {
+      await preferences.remove(_cacheKey);
+    }
+  }
+
+  /// Downloads this month and the next one for [latitude] and [longitude].
+  Future<void> _downloadTimes(double latitude, double longitude) async {
+    final yesterday = _dateAt(-1);
+    final keepSaved = _savedTimesApply;
+    final downloaded = <PrayerDay>[];
+    for (final offset in [0, 1]) {
+      final month = DateTime(_clock().year, _clock().month + offset);
+      try {
+        downloaded.addAll(await _prayerTimesService.fetchMonth(
+          year: month.year, month: month.month,
+          latitude: latitude, longitude: longitude,
+        ));
+      } catch (_) {
+        // This month is still useful when only the next one is unavailable.
+        if (offset == 0) rethrow;
+      }
+    }
+    // The listener changed the city while this request was in flight.
+    if (_latitude != latitude || _longitude != longitude) return;
+    _days = {
+      if (keepSaved)
+        for (final entry in _days.entries)
+          if (!entry.key.isBefore(yesterday)) entry.key: entry.value,
+      for (final day in downloaded)
+        if (!day.date.isBefore(yesterday)) day.date: day,
+    };
+    _cachedLatitude = latitude;
+    _cachedLongitude = longitude;
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString(_cacheKey, jsonEncode({
+      'latitude': latitude,
+      'longitude': longitude,
+      'days': [for (final day in _days.values) day.toJson()],
+    }));
+  }
+
+  /// Shows the saved times at once and downloads only when they run low.
+  /// [force] is the listener's own refresh request.
+  Future<void> refreshPrayerTimes({bool force = false}) async {
     _error = null;
+    if (!hasLocation) {
+      if (_isLoaded) _error = noLocationMessage;
+      notifyListeners();
+      return;
+    }
+    _isRefreshing = true;
     notifyListeners();
     try {
-      final latitude = _latitude, longitude = _longitude;
-      _cachedLatitude = null;
-      _cachedLongitude = null;
-      _today = await _prayerTimesService.fetchDay(
-        date: DateTime.now(),
-        latitude: latitude,
-        longitude: longitude,
-      );
-      // Publish today's fresh times even if tomorrow's request later fails.
-      _tomorrow = null;
       await _updatePrayerWidget();
-      _tomorrow = await _prayerTimesService.fetchDay(
-        date: DateTime.now().add(const Duration(days: 1)),
-        latitude: latitude,
-        longitude: longitude,
-      );
-      try {
-        _yesterday = await _prayerTimesService.fetchDay(
-          date: DateTime.now().subtract(const Duration(days: 1)),
-          latitude: latitude, longitude: longitude,
-        );
-      } catch (_) {
-        _yesterday = null;
+      if (force || !_hasSavedDays(_minimumSavedDays) || _distanceFromSaved > 2000) {
+        try {
+          await _downloadTimes(_latitude!, _longitude!);
+        } catch (_) {
+          if (today == null) {
+            _error = 'تعذر تحديث المواقيت الآن. تحقق من اتصال الإنترنت.';
+          } else if (force) {
+            _error = 'تعذر التحديث الآن. تُعرض مواقيت اليوم المحفوظة على جهازك.';
+          }
+        }
+        await _updatePrayerWidget();
       }
-      if (_latitude == latitude && _longitude == longitude) { _cachedLatitude = latitude; _cachedLongitude = longitude; }
-      await _updatePrayerWidget();
-      await _scheduleUpcomingAlerts();
-    } catch (_) {
-      _error = 'تعذر تحديث المواقيت الآن. تحقق من اتصال الإنترنت.';
+      if (today != null) {
+        try {
+          await _scheduleUpcomingAlerts();
+        } catch (_) {
+          _error ??= 'تعذر تحديث التنبيهات الآن. حاول مرة أخرى.';
+        }
+      }
     } finally {
       _isRefreshing = false;
       notifyListeners();
     }
+  }
+
+  /// Uses a city the listener picked, without any location permission.
+  Future<void> useCity(PrayerCity city) async {
+    await _saveLocation(city.latitude, city.longitude, city.name, manual: true);
+    await refreshPrayerTimes();
+  }
+
+  Future<void> _saveLocation(double latitude, double longitude, String label, {required bool manual}) async {
+    _latitude = latitude;
+    _longitude = longitude;
+    _locationLabel = label;
+    _manualLocation = manual;
+    notifyListeners();
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setDouble(_latitudeKey, latitude);
+    await preferences.setDouble(_longitudeKey, longitude);
+    await preferences.setString(_locationLabelKey, label);
+    await preferences.setBool(_manualLocationKey, manual);
   }
 
   Future<void> useCurrentLocation() async {
@@ -166,13 +272,8 @@ class PrayerTimesProvider extends ChangeNotifier {
           locationSettings: const LocationSettings(
               accuracy: LocationAccuracy.medium,
               timeLimit: Duration(seconds: 15)));
-      _latitude = position.latitude;
-      _longitude = position.longitude;
-      _locationLabel = await _cityNameFor(position) ?? 'موقعك الحالي';
-      final preferences = await SharedPreferences.getInstance();
-      await preferences.setDouble(_latitudeKey, _latitude);
-      await preferences.setDouble(_longitudeKey, _longitude);
-      await preferences.setString(_locationLabelKey, _locationLabel);
+      await _saveLocation(position.latitude, position.longitude,
+          await _cityNameFor(position) ?? 'موقعك الحالي', manual: false);
       await refreshPrayerTimes();
     } on TimeoutException {
       _error = 'تعذر تحديد موقعك الآن. حاول مرة أخرى.';
@@ -188,21 +289,18 @@ class PrayerTimesProvider extends ChangeNotifier {
 
   /// Refresh only an already-authorized location; never prompt on resume.
   Future<void> refreshAuthorizedLocation() async {
+    // A city the listener picked stays until they change it themselves.
+    if (_manualLocation) return;
     try {
       if (!await Geolocator.isLocationServiceEnabled()) return;
       final permission = await Geolocator.checkPermission();
       if (permission != LocationPermission.always && permission != LocationPermission.whileInUse) return;
       final position = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium, timeLimit: Duration(seconds: 5)));
       if (!position.accuracy.isFinite || position.accuracy < 0 || position.accuracy > 10000) return;
-      if (Geolocator.distanceBetween(_latitude, _longitude, position.latitude, position.longitude) < 1000) return;
-      _latitude = position.latitude;
-      _longitude = position.longitude;
-      _locationLabel = await _cityNameFor(position) ?? 'موقعك الحالي';
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setDouble(_latitudeKey, _latitude);
-      await prefs.setDouble(_longitudeKey, _longitude);
-      await prefs.setString(_locationLabelKey, _locationLabel);
-      notifyListeners();
+      if (hasLocation && Geolocator.distanceBetween(_latitude!, _longitude!, position.latitude, position.longitude) < 1000) return;
+      final label = await _cityNameFor(position) ?? 'موقعك الحالي';
+      if (_manualLocation) return;
+      await _saveLocation(position.latitude, position.longitude, label, manual: false);
     } catch (_) { /* Retain the saved location if the update fails. */ }
   }
 
@@ -221,8 +319,8 @@ class PrayerTimesProvider extends ChangeNotifier {
     }
 
     // Turning on prayer alerts is the clear user action that asks to use GPS.
-    // If location is declined, the saved city (Jeddah on first use) remains a
-    // usable fallback instead of blocking the notification permission prompt.
+    // If location is declined, the saved city stays in use. Without any city
+    // the listener is asked to choose one instead of assuming it.
     final granted = permissionGranted || await _notificationsService.notificationsAreEnabled() || await _notificationsService.requestPermission();
     if (!granted) {
       _error = 'يلزم السماح بالإشعارات لتفعيل تنبيهات الصلاة.';
@@ -233,9 +331,12 @@ class PrayerTimesProvider extends ChangeNotifier {
     final preferences = await SharedPreferences.getInstance();
     await preferences.setBool(_alertsKey, true);
     await preferences.setBool('unified_notifications_v255', true);
-    if (requestLocation) await useCurrentLocation();
-    if (_today == null) await refreshPrayerTimes();
-    await _scheduleUpcomingAlerts();
+    if (requestLocation && !_manualLocation) await useCurrentLocation();
+    if (today == null) {
+      await refreshPrayerTimes();
+    } else {
+      await _scheduleUpcomingAlerts();
+    }
     notifyListeners();
   }
 
@@ -248,7 +349,7 @@ class PrayerTimesProvider extends ChangeNotifier {
     await preferences.setBool('unified_notifications_v255', true);
     notifyListeners();
     try {
-      if (_today == null) {
+      if (today == null) {
         await refreshPrayerTimes();
       } else {
         await _scheduleUpcomingAlerts();
@@ -282,8 +383,10 @@ class PrayerTimesProvider extends ChangeNotifier {
   }
 
   Future<void> _updatePrayerWidget() async {
-    if (!Platform.isIOS || _today == null) return;
-    final days = <PrayerDay>[_today!, if (_tomorrow != null) _tomorrow!];
+    if (!Platform.isIOS) return;
+    // A week keeps the widget correct without opening the app. An empty list
+    // clears times that belong to another city.
+    final days = [for (var offset = 0; offset < 7; offset++) _dayAt(offset)].nonNulls;
     final prayers = <Map<String, Object>>[];
     for (final day in days) {
       for (final prayer in PrayerName.values) {
@@ -364,29 +467,32 @@ class PrayerTimesProvider extends ChangeNotifier {
     if (!_alertsEnabled && !await _notificationsService.notificationsAreEnabled()) return;
     final morning = prefs.getBool('azkar_reminder_morning') ?? false;
     final evening = prefs.getBool('azkar_reminder_evening') ?? false;
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+    final today = _dateAt(0);
+    // Notifications wait until the listener has chosen where they are.
+    if (!hasLocation) return;
     final latitude = _latitude, longitude = _longitude;
+    if (!_hasSavedDays(8)) {
+      try {
+        await _downloadTimes(latitude!, longitude!);
+      } catch (_) { /* Continue with the days already saved. */ }
+    }
     final days = <PrayerDay>[];
-    Future<PrayerDay> fetch(DateTime date) async {
-      if (_cachedLatitude == latitude && _cachedLongitude == longitude) {
-        for (final cached in [_yesterday, _today, _tomorrow]) {
-          if (cached != null && cached.date.year == date.year && cached.date.month == date.month && cached.date.day == date.day) return cached;
-        }
-      }
-      return _prayerTimesService.fetchDay(date: date, latitude: latitude, longitude: longitude);
+    PrayerDay savedDay(DateTime date) {
+      final day = _savedTimesApply ? _days[date] : null;
+      if (day == null) throw StateError('المواقيت غير متاحة');
+      return day;
     }
     // Yesterday is needed for the last third of the night before today's Fajr.
     // A failure here must not prevent today's valid prayer alerts.
     try {
-      days.add(await fetch(today.subtract(const Duration(days: 1))));
+      days.add(savedDay(_dateAt(-1)));
     } catch (_) { /* Optional preceding night. */ }
     var complete = true;
     final futureDays = <PrayerDay>[];
     for (var offset = 0; offset < 8; offset++) {
-      final date = today.add(Duration(days: offset));
+      final date = DateTime(today.year, today.month, today.day + offset);
       try {
-        final day = await fetch(date);
+        final day = savedDay(date);
         futureDays.add(day);
         days.add(day);
       } catch (_) {
@@ -398,9 +504,7 @@ class PrayerTimesProvider extends ChangeNotifier {
       }
     }
     // Never apply calculations for a location/date which changed in flight.
-    final current = DateTime.now();
-    if (_latitude != latitude || _longitude != longitude ||
-        DateTime(current.year, current.month, current.day) != today) {
+    if (_latitude != latitude || _longitude != longitude || _dateAt(0) != today) {
       throw StateError('تغير الموقع أو اليوم أثناء حساب المواقيت');
     }
     if (futureDays.isEmpty) throw StateError('المواقيت غير متاحة');
@@ -428,39 +532,39 @@ class PrayerTimesProvider extends ChangeNotifier {
   }
 
   PrayerName? get nextPrayer {
-    final day = _today;
+    final day = today;
     if (day == null) return null;
-    final now = DateTime.now();
+    final now = _clock();
     for (final prayer in PrayerName.values) {
       if (day.timeFor(prayer).isAfter(now)) return prayer;
     }
-    return _tomorrow == null ? null : PrayerName.fajr;
+    return tomorrow == null ? null : PrayerName.fajr;
   }
 
   DateTime? get nextPrayerAt {
-    final now = DateTime.now();
-    final day = _today;
+    final now = _clock();
+    final day = today;
     if (day == null) return null;
     for (final prayer in PrayerName.values) {
       final time = day.timeFor(prayer);
       if (time.isAfter(now)) return time;
     }
-    return _tomorrow?.timeFor(PrayerName.fajr);
+    return tomorrow?.timeFor(PrayerName.fajr);
   }
 
   Duration? get timeUntilNextPrayer {
     final prayer = nextPrayer;
-    if (prayer == null || _today == null) return null;
+    if (prayer == null || today == null) return null;
     final todayHasUpcomingPrayer = PrayerName.values
-        .any((item) => _today!.timeFor(item).isAfter(DateTime.now()));
-    final day = todayHasUpcomingPrayer ? _today : _tomorrow;
-    return day?.timeFor(prayer).difference(DateTime.now());
+        .any((item) => today!.timeFor(item).isAfter(_clock()));
+    final day = todayHasUpcomingPrayer ? today : tomorrow;
+    return day?.timeFor(prayer).difference(_clock());
   }
 
   PrayerName? get currentIqamaPrayer {
-    final day = _today;
+    final day = today;
     if (day == null) return null;
-    final now = DateTime.now();
+    final now = _clock();
     for (final prayer in PrayerName.values) {
       final adhan = day.timeFor(prayer);
       final iqama = adhan.add(iqamaDelayFor(prayer));
@@ -471,11 +575,11 @@ class PrayerTimesProvider extends ChangeNotifier {
 
   Duration? get timeUntilIqama {
     final prayer = currentIqamaPrayer;
-    if (prayer == null || _today == null) return null;
-    return _today!
+    if (prayer == null || today == null) return null;
+    return today!
         .timeFor(prayer)
         .add(iqamaDelayFor(prayer))
-        .difference(DateTime.now());
+        .difference(_clock());
   }
 
   Future<String?> _cityNameFor(Position position) async {

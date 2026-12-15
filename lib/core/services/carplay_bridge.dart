@@ -22,6 +22,7 @@ Map<String, Object?> buildCarPlaySnapshot({
   SurahModel? current,
   Duration lastPosition = Duration.zero,
   bool playing = false,
+  bool shuffle = false,
 }) {
   final byId = <String, SurahModel>{};
   for (final item in [...surahs, ...special, ...favorites, ...recent, if (last != null) last, if (current != null) current]) {
@@ -46,6 +47,7 @@ Map<String, Object?> buildCarPlaySnapshot({
     'currentId': byId.containsKey(current?.id) ? current?.id : null,
     'kahfId': kahf.isEmpty ? null : kahf.first.id,
     'playing': playing,
+    'shuffle': shuffle,
   };
 }
 
@@ -96,6 +98,7 @@ class CarPlayController {
       current: _player.currentSurah,
       lastPosition: _player.currentSurah == null ? _player.lastPosition : _player.position,
       playing: _player.isPlaying,
+      shuffle: _player.shuffleEnabled,
     );
     try {
       await _channel.invokeMethod<bool>('publishSnapshot', snapshot);
@@ -105,6 +108,25 @@ class CarPlayController {
       // A later provider change or native reconnect can retry the snapshot.
     }
   }
+
+  List<SurahModel> get _allItems => [
+        ..._catalog.surahs, ..._catalog.specialRecitations,
+        ..._favorites.favorites, ..._player.recentSurahs,
+      ];
+
+  List<SurahModel> _collection(Object? name) {
+    final items = switch (name) {
+      'surahs' => _catalog.surahs,
+      'special' => _catalog.specialRecitations,
+      'favorites' => _favorites.favorites,
+      'recent' => _player.recentSurahs,
+      'downloads' => _allItems.where(_isOnDevice).toList(),
+      _ => <SurahModel>[],
+    };
+    return <String, SurahModel>{for (final item in items) item.id: item}.values.toList();
+  }
+
+  bool _isOnDevice(SurahModel item) => item.isBundled || _downloads.isDownloaded(item);
 
   Future<Object?> _handle(MethodCall call) async {
     if (call.method == 'cancelPending') {
@@ -133,22 +155,26 @@ class CarPlayController {
           await _player.resumeLast(shouldAutoplay: active);
         }
       } else if (action == 'play') {
-        final all = [..._catalog.surahs, ..._catalog.specialRecitations, ..._favorites.favorites, ..._player.recentSurahs];
         final id = args['id'];
-        final matches = all.where((item) => item.id == id && item.available);
+        final matches = _allItems.where((item) => item.id == id && item.available);
         if (matches.isEmpty) return false;
         final item = matches.first;
-        final rawList = switch (args['collection']) {
-          'surahs' => _catalog.surahs,
-          'special' => _catalog.specialRecitations,
-          'favorites' => _favorites.favorites,
-          'recent' => _player.recentSurahs,
-          'downloads' => all.where((item) => item.isBundled || _downloads.isDownloaded(item)).toList(),
-          _ => <SurahModel>[],
-        };
-        final list = <String, SurahModel>{for (final candidate in rawList) candidate.id: candidate}.values.toList();
+        final list = _collection(args['collection']);
         if (!list.any((candidate) => candidate.id == item.id)) return false;
+        // Choosing a recitation keeps the listener's current shuffle choice.
         await _player.playPlaylist(list, initialSurah: item, shouldAutoplay: active);
+      } else if (action == 'shufflePlay') {
+        final offline = args['offline'] == true;
+        final list = _collection(args['collection'])
+            .where((item) => item.available && (!offline || _isOnDevice(item)))
+            .toList();
+        if (list.isEmpty) return false;
+        await _player.playPlaylist(list, shuffled: true, shouldAutoplay: active);
+      } else if (action == 'shuffle') {
+        if (args['enabled'] is! bool) return false;
+        await _player.setShuffle(args['enabled'] as bool);
+        _changed();
+        return true;
       } else {
         return false;
       }

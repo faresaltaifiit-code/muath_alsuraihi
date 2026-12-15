@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 const emerald = Color(0xff2f8f78);
 const deep = Color(0xff14503f);
@@ -46,7 +47,9 @@ class _OpeningSplashState extends State<OpeningSplash>
   @override
   Widget build(BuildContext context) => Stack(fit: StackFit.expand, children: [
     widget.child,
-    if (visible && !widget.skip) Positioned.fill(child: Material(
+    // White clock and battery: the splash is dark green in both themes.
+    if (visible && !widget.skip) Positioned.fill(child: AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light, child: Material(
       type: MaterialType.transparency,
       child: Stack(fit: StackFit.expand, children: [
         _SplashArt(animation: controller, name: 'مُعين المسلم'),
@@ -55,7 +58,7 @@ class _OpeningSplashState extends State<OpeningSplash>
             setState(() => skipping = true);
             controller.forward(from: .9);
           }, child: const Text('تخطي', style: TextStyle(color: softGold))))),
-      ]))),
+      ])))),
   ]);
 }
 
@@ -70,18 +73,12 @@ class _SplashArt extends StatelessWidget {
   Widget reveal(double p, Widget child, {double travel = 10}) => Opacity(
     opacity: p, child: Transform.translate(offset: Offset(0, (1-p)*travel), child: child));
 
-  Widget word(String value, double time, int index) => reveal(
-    ease(time, .65 + index * .28, 1.15 + index * .28),
-    Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Text(value,
-      textDirection: TextDirection.rtl, style: const TextStyle(fontFamily: 'Amiri',
-      fontWeight: FontWeight.w700, fontSize: 28, height: 1.8, color: ivory))));
-
   @override
   Widget build(BuildContext context) => AnimatedBuilder(animation: animation, builder: (context, child) {
     final t = animation.value * 3.6;
     final fade = 1 - ease(t, 3.0, 3.6);
     final logo = ease(t, .08, .65);
-    final line = ease(t, 2.35, 2.8);
+    final line = ease(t, 1.15, 1.65);
     return FittedBox(fit: BoxFit.fill,
       child: SizedBox(width: 390, height: 844, child: Stack(fit: StackFit.expand, children: [
         if (fade > 0) Opacity(opacity: fade, child: DecoratedBox(
@@ -93,16 +90,14 @@ class _SplashArt extends StatelessWidget {
             Positioned(top: 177, left: 155, width: 80, height: 80,
               child: Opacity(opacity: logo, child: Transform.scale(scale: .85+.15*logo,
                 child: ClipRRect(borderRadius: BorderRadius.circular(22), child: Image.asset(logoPath, fit: BoxFit.contain))))),
-            Positioned(top: 346, left: 10, right: 10, child: Column(children: [
-              FittedBox(fit: BoxFit.scaleDown, child: Row(mainAxisAlignment: MainAxisAlignment.center, textDirection: TextDirection.rtl, children: [
-                word('﴿إِيَّاكَ', t, 0), word('نَعْبُدُ', t, 1), word('وَإِيَّاكَ', t, 2), word('نَسْتَعِينُ﴾', t, 3)])),
-              const SizedBox(height: 10), reveal(ease(t, 2.0, 2.45), const Text(
-                'سورة الفاتحة · \u2066٥\u2069', textDirection: TextDirection.rtl,
-                style: TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w500, color: softGold, fontSize: 18))),
-              const SizedBox(height: 22), SizedBox(width: 84*line, height: 1, child: const ColoredBox(color: gold)),
-              const SizedBox(height: 14), reveal(ease(t, 2.5, 2.92), Text(name,
-                textDirection: TextDirection.rtl, style: const TextStyle(fontFamily: 'Amiri', fontWeight: FontWeight.w700,
-                  color: softGold, fontSize: 18))),
+            Positioned(top: 300, left: 24, right: 24, child: Column(children: [
+              reveal(ease(t, .65, 1.35), FittedBox(fit: BoxFit.scaleDown, child: Text(name,
+                textDirection: TextDirection.rtl, style: const TextStyle(fontFamily: 'Amiri',
+                  fontWeight: FontWeight.w700, fontSize: 54, height: 1.5, color: ivory)))),
+              const SizedBox(height: 14), SizedBox(width: 84*line, height: 1, child: const ColoredBox(color: gold)),
+              const SizedBox(height: 18), reveal(ease(t, 1.45, 2.0), const Text('رفيقك في الطاعة',
+                textDirection: TextDirection.rtl, style: TextStyle(fontFamily: 'Tajawal',
+                  fontWeight: FontWeight.w500, color: softGold, fontSize: 22))),
             ])),
           ]),
         )),

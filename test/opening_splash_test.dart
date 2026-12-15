@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muath_alsuraihi/features/welcome/presentation/opening_splash.dart';
 
@@ -9,11 +10,16 @@ void main() {
       home: const Scaffold(body: Text('reader'))));
     expect(find.text('reader'), findsOneWidget);
     expect(find.text('مُعين المسلم'), findsOneWidget);
-    expect(find.text('﴿إِيَّاكَ'), findsOneWidget);
-    expect(find.text('نَسْتَعِينُ﴾'), findsOneWidget);
-    expect(find.textContaining('سورة الفاتحة'), findsOneWidget);
+    expect(find.text('رفيقك في الطاعة'), findsOneWidget);
+    expect(find.textContaining('سورة الفاتحة'), findsNothing);
+    expect(find.textContaining('﴿'), findsNothing);
+    expect(
+      tester.widget<Text>(find.text('مُعين المسلم')).style!.fontSize,
+      greaterThan(tester.widget<Text>(find.text('رفيقك في الطاعة')).style!.fontSize! * 2));
+    expect(find.byWidgetPredicate((w) => w is AnnotatedRegion<SystemUiOverlayStyle> &&
+      w.value == SystemUiOverlayStyle.light), findsOneWidget);
     expect(find.text('تخطي'), findsOneWidget);
-    final wordContext = tester.element(find.text('﴿إِيَّاكَ'));
+    final wordContext = tester.element(find.text('رفيقك في الطاعة'));
     final nameContext = tester.element(find.text('مُعين المسلم'));
     expect(DefaultTextStyle.of(wordContext).style.decoration, isNot(TextDecoration.underline));
     expect(DefaultTextStyle.of(nameContext).style.decoration, isNot(TextDecoration.underline));

@@ -1,4 +1,5 @@
 import CarPlay
+import MediaPlayer
 import UIKit
 import Network
 
@@ -51,6 +52,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     private var connection = UUID()
     private var networkMonitor: NWPathMonitor?
     private var networkAvailable = false
+    private var shownShuffle: Bool?
 
     func templateApplicationScene(_ templateApplicationScene: CPTemplateApplicationScene,
                                   didConnect interfaceController: CPInterfaceController) {
@@ -68,6 +70,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         monitor.start(queue: DispatchQueue(label: "muath.carplay.network"))
         tabs = [tab("الرئيسية", "house"), tab("التلاوات", "book"),
                 tab("التنزيلات", "arrow.down.circle"), tab("المفضلة", "heart")]
+        installShuffleButton()
         bridge.onChange = { [weak self] in self?.refresh() }
         refresh()
         bridge.requestRefresh?()
@@ -94,8 +97,24 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         networkAvailable = false
         bridge.cancelPending?()
         controller = nil
+        shownShuffle = nil
         tabs = []
         // Do not stop audio on disconnect. The phone owns the player.
+    }
+
+    /// Apple's own shuffle button. It shows on/off from the current shuffle type.
+    private func installShuffleButton() {
+        let button = CPNowPlayingShuffleButton { [weak self] _ in
+            guard let self = self, let snapshot = self.bridge.snapshot else { return }
+            self.bridge.send(.shuffle(!snapshot.shuffle)) { _ in }
+        }
+        CPNowPlayingTemplate.shared.updateNowPlayingButtons([button])
+    }
+
+    private func showShuffleState(_ enabled: Bool) {
+        guard shownShuffle != enabled else { return }
+        shownShuffle = enabled
+        MPRemoteCommandCenter.shared().changeShuffleModeCommand.currentShuffleType = enabled ? .items : .off
     }
 
     private func tab(_ title: String, _ symbol: String) -> CPListTemplate {
@@ -128,11 +147,15 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     }
 
     private func playbackRow(_ title: String, detail: String?, command: CarPlayCommand) -> CPListItem {
+        playbackRow(title, detail: detail, makeCommand: { command })
+    }
+
+    private func playbackRow(_ title: String, detail: String?, makeCommand: @escaping () -> CarPlayCommand) -> CPListItem {
         let row = CPListItem(text: title, detailText: detail)
         row.handler = { [weak self, weak row] _, done in
             guard let self = self else { done(); return }
             let token = self.connection
-            self.bridge.send(command) { [weak self, weak row] success in
+            self.bridge.send(makeCommand()) { [weak self, weak row] success in
                 done()
                 guard let self = self, self.connection == token else { return }
                 if success {
@@ -149,9 +172,25 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         playbackRow(track.title, detail: duration(track.durationSeconds), command: .play(track.id, in: collection))
     }
 
-    private func catalogRows(_ items: [CarPlayTrack], collection: CarPlayCollection, title: String) -> [CPListItem] {
+    private func shuffleRow(_ collection: CarPlayCollection) -> CPListItem {
+        let row = playbackRow("تشغيل عشوائي", detail: nil, makeCommand: { [weak self] in
+            .shufflePlay(in: collection, offline: self?.networkAvailable != true)
+        })
+        row.setImage(UIImage(systemName: "shuffle"))
+        return row
+    }
+
+    /// A complete collection, starting with one-tap shuffle.
+    private func collectionRows(_ items: [CarPlayTrack], collection: CarPlayCollection, title: String) -> [CPListItem] {
+        guard collection != .recent, items.count > 1, CPListTemplate.maximumItemCount > 2 else {
+            return catalogRows(items, collection: collection, title: title)
+        }
+        return [shuffleRow(collection)] + catalogRows(items, collection: collection, title: title, reserved: 1)
+    }
+
+    private func catalogRows(_ items: [CarPlayTrack], collection: CarPlayCollection, title: String, reserved: Int = 0) -> [CPListItem] {
         guard !items.isEmpty else { return [status("لا توجد تلاوات هنا حاليًا")] }
-        let limit = CPListTemplate.maximumItemCount
+        let limit = CPListTemplate.maximumItemCount - reserved
         guard limit > 1 || items.count <= limit else { return [status("الشاشة لا تدعم عرض هذه القائمة")] }
         if items.count <= limit { return items.map { trackRow($0, collection: collection) } }
         return CarPlayPagination.ranges(count: items.count, limit: limit).map { range in
@@ -167,7 +206,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         navigationRow(title, detail: nil) { [weak self] in
             guard let self = self, let snapshot = self.bridge.snapshot else { return }
             let items = snapshot.ids(for: collection).compactMap { snapshot.track($0) }
-            self.controller?.pushTemplate(self.list(title, self.catalogRows(items, collection: collection, title: title)), animated: true, completion: nil)
+            self.controller?.pushTemplate(self.list(title, self.collectionRows(items, collection: collection, title: title)), animated: true, completion: nil)
         }
     }
 
@@ -211,6 +250,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
     private func refresh() {
         guard tabs.count == 4, let snapshot = bridge.snapshot else { return }
+        showShuffleState(snapshot.shuffle)
         var home: [CPListItem] = []
         if let track = snapshot.track(snapshot.currentId ?? snapshot.resumeId) {
             home.append(playbackRow("تابع الاستماع", detail: track.title, command: .resume))
@@ -228,7 +268,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         let favorites = snapshot.favorites.compactMap { snapshot.track($0) }
         tabs[0].updateSections([CPListSection(items: pagedRows(home, title: "الرئيسية"))])
         tabs[1].updateSections([CPListSection(items: library)])
-        tabs[2].updateSections([CPListSection(items: catalogRows(downloads, collection: .downloads, title: "التنزيلات"))])
-        tabs[3].updateSections([CPListSection(items: catalogRows(favorites, collection: .favorites, title: "المفضلة"))])
+        tabs[2].updateSections([CPListSection(items: collectionRows(downloads, collection: .downloads, title: "التنزيلات"))])
+        tabs[3].updateSections([CPListSection(items: collectionRows(favorites, collection: .favorites, title: "المفضلة"))])
     }
 }

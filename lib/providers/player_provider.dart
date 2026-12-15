@@ -17,13 +17,19 @@ class PlayerProvider extends ChangeNotifier {
   static const _retiredStatsKey = 'local_listening_stats_v1';
   static const _retiredStatsEnabledKey = 'local_listening_stats_enabled';
   static const _recentLimit = 10;
+  /// At most this much listening is lost if iOS closes the app suddenly.
+  static const _savePeriod = Duration(seconds: 10);
+  static final _prayerAudioIds = {kAdhanAudio.id, kNafisAdhanAudio.id, kIqamaAudio.id};
   PlayerProvider();
   @visibleForTesting
-  PlayerProvider.forTesting({required AudioHandler handler, required SurahModel surah, required Duration position}) {
+  PlayerProvider.forTesting({required AudioHandler handler, required SurahModel surah, required Duration position, List<SurahModel> playlist = const [], bool listen = false}) {
     _handler = handler;
     _currentSurah = surah;
     _position = position;
     _hasPlaybackInSession = true;
+    _sourceReady = true;
+    _playlist = playlist;
+    if (listen) _listenToHandler();
   }
   AudioHandler? _handler;
   Future<void>? _initialization;
@@ -42,6 +48,11 @@ class PlayerProvider extends ChangeNotifier {
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
   Duration _lastPosition = Duration.zero;
+  Duration? _savedPosition;
+  /// False while a recitation is being replaced, when the reported position
+  /// does not belong to [_currentSurah] yet.
+  bool _sourceReady = false;
+  bool _replacingSource = false;
   bool _isPlaying = false;
   bool _hasPlaybackInSession = false;
   String? _hiddenMiniPlayerPath;
@@ -89,6 +100,8 @@ class PlayerProvider extends ChangeNotifier {
         _playlist.indexWhere((item) => item.audioPath == current.audioPath);
     if (index < 0) return const [];
     if (_shuffleEnabled) {
+      final handler = _handler;
+      if (handler is MuathAudioHandler) return handler.shuffledUpcoming;
       return _playlist
           .where((item) => item.audioPath != current.audioPath)
           .toList();
@@ -143,14 +156,25 @@ class PlayerProvider extends ChangeNotifier {
         androidStopForegroundOnPause: true,
       ),
     );
+    _listenToHandler();
+    _isReady = true;
+    await _removeRetiredListeningStats();
+    await _restoreLastPlayback();
+    await _restoreRecentPlayback();
+    notifyListeners();
+  }
+
+  void _listenToHandler() {
     _playbackSubscription = _handler!.playbackState.listen((state) {
       if (_closingPlayback || _currentSurah == null) return;
-      _position = state.updatePosition;
+      final paused = _isPlaying && !state.playing;
+      if (_sourceReady) _position = state.updatePosition;
       _isPlaying = state.playing;
       _speed = state.speed;
       _repeatMode = state.repeatMode;
+      _shuffleEnabled = state.shuffleMode != AudioServiceShuffleMode.none;
       _beginEndSleepFadeIfNeeded();
-      _scheduleSave();
+      paused ? unawaited(savePosition()) : _scheduleSave();
       notifyListeners();
     });
     _mediaItemSubscription = _handler!.mediaItem.listen((item) {
@@ -158,14 +182,15 @@ class PlayerProvider extends ChangeNotifier {
       if (item == null) return;
       _duration = item.duration ?? _duration;
       final active = _playlist.where((surah) => surah.audioPath == item.id);
-      if (active.isNotEmpty) _currentSurah = active.first;
+      if (!_replacingSource && active.isNotEmpty && active.first.audioPath != _currentSurah?.audioPath) {
+        // The handler moved on by itself: a new recitation starts at zero.
+        _currentSurah = active.first;
+        _position = Duration.zero;
+        _sourceReady = true;
+        unawaited(savePosition());
+      }
       notifyListeners();
     });
-    _isReady = true;
-    await _removeRetiredListeningStats();
-    await _restoreLastPlayback();
-    await _restoreRecentPlayback();
-    notifyListeners();
   }
 
   Future<void> _removeRetiredListeningStats() async {
@@ -193,21 +218,24 @@ class PlayerProvider extends ChangeNotifier {
 
   /// Starts an explicit user playlist, such as the Favorites collection.
   /// The audio handler receives this queue, so next/previous stay inside it.
+  /// Leave [shuffled] out to keep the listener's current shuffle choice.
   Future<void> playPlaylist(
     List<SurahModel> items, {
     SurahModel? initialSurah,
-    bool shuffled = false,
+    bool? shuffled,
     bool Function()? shouldAutoplay,
   }) async {
     final available = items.where((item) => item.available).toList();
     if (available.isEmpty) return;
+    await initialize();
+    if (shouldAutoplay != null && !shouldAutoplay()) return;
+    if (shuffled != null) await setShuffle(shuffled);
     _usesCustomPlaylist = true;
     _playlist = available;
-    _shuffleEnabled = shuffled;
     final selected = initialSurah != null &&
             available.any((item) => item.audioPath == initialSurah.audioPath)
         ? initialSurah
-        : (shuffled
+        : (shuffled == true
             ? available[Random().nextInt(available.length)]
             : available.first);
     await prepareSurah(
@@ -236,8 +264,11 @@ class PlayerProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    await savePosition();
+    _sourceReady = false;
+    _replacingSource = true;
     _currentSurah = surah;
-    _position = Duration.zero;
+    _position = initialPosition ?? Duration.zero;
     _duration = surah.durationSeconds > 0
         ? Duration(seconds: surah.durationSeconds)
         : Duration.zero;
@@ -260,15 +291,13 @@ class PlayerProvider extends ChangeNotifier {
         surah,
         playlist: sourceList,
         autoPlayNext: _autoPlayNext,
-        shuffleEnabled: _shuffleEnabled,
         autoplay: autoplay,
         initialPosition: initialPosition,
         shouldAutoplay: shouldAutoplay,
       );
+      _sourceReady = true;
       if (shouldAutoplay != null && !shouldAutoplay()) return;
       _hasPlaybackInSession = true;
-      _lastSurah = surah;
-      _lastPosition = initialPosition ?? Duration.zero;
       await _savePlayback();
       notifyListeners();
     } catch (_) {
@@ -276,6 +305,8 @@ class PlayerProvider extends ChangeNotifier {
           ? 'تعذر تشغيل البث. تأكد من اتصال الإنترنت ثم أعد المحاولة.'
           : 'تعذر تشغيل ملف التلاوة المحلي.';
       notifyListeners();
+    } finally {
+      _replacingSource = false;
     }
   }
 
@@ -288,7 +319,10 @@ class PlayerProvider extends ChangeNotifier {
   Future<void> resumeLast({bool Function()? shouldAutoplay}) async {
     final surah = _lastSurah;
     if (surah == null) return;
-    await prepareSurah(surah, autoplay: true, initialPosition: _lastPosition, shouldAutoplay: shouldAutoplay);
+    // A recitation that had already finished starts again from its beginning.
+    final finished = surah.durationSeconds > 0 &&
+        _lastPosition.inSeconds >= surah.durationSeconds - 2;
+    await prepareSurah(surah, autoplay: true, initialPosition: finished ? Duration.zero : _lastPosition, shouldAutoplay: shouldAutoplay);
   }
 
   Future<void> beginTasmeeAudio(Future<void> Function() finishTasmee) async {
@@ -356,10 +390,14 @@ class PlayerProvider extends ChangeNotifier {
   }
 
   Future<void> next() async {
+    await savePosition();
     await (_handler?.skipToNext() ?? Future.value());
   }
 
-  Future<void> previous() => _handler?.skipToPrevious() ?? Future.value();
+  Future<void> previous() async {
+    await savePosition();
+    await (_handler?.skipToPrevious() ?? Future.value());
+  }
 
   Future<void> setAutoPlayNext(bool value) async {
     if (_autoPlayNext == value) return;
@@ -376,18 +414,16 @@ class PlayerProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> toggleShuffle() async {
-    _shuffleEnabled = !_shuffleEnabled;
+  Future<void> toggleShuffle() => setShuffle(!_shuffleEnabled);
+
+  /// One choice for the phone and the car. It changes what plays next without
+  /// reloading, so the current recitation is not interrupted.
+  Future<void> setShuffle(bool enabled) async {
+    _shuffleEnabled = enabled;
     notifyListeners();
-    final current = _currentSurah;
-    if (current != null) {
-      await prepareSurah(
-        current,
-        autoplay: _isPlaying,
-        initialPosition: _position,
-        keepCurrentPlaylist: true,
-      );
-    }
+    await _handler?.setShuffleMode(
+      enabled ? AudioServiceShuffleMode.all : AudioServiceShuffleMode.none,
+    );
   }
 
   void setSleepTimer(Duration duration, {bool fadeOut = true}) {
@@ -464,16 +500,32 @@ class PlayerProvider extends ChangeNotifier {
     unawaited(_fadeAndPause());
   }
 
+  /// Position updates arrive several times a second. The running timer is left
+  /// alone, so playback is saved periodically instead of never or constantly.
   void _scheduleSave() {
+    if (_saveTimer?.isActive == true || _position == _savedPosition) return;
+    _saveTimer = Timer(
+      _isPlaying ? _savePeriod : const Duration(seconds: 1),
+      _savePlayback,
+    );
+  }
+
+  /// Saves now, for example on pause or when the app leaves the screen.
+  Future<void> savePosition() async {
     _saveTimer?.cancel();
-    _saveTimer = Timer(const Duration(seconds: 1), _savePlayback);
+    if (_position != _savedPosition || _currentSurah?.audioPath != _lastSurah?.audioPath) {
+      await _savePlayback();
+    }
   }
 
   Future<void> _savePlayback() async {
     final surah = _currentSurah;
-    if (surah == null) return;
+    if (surah == null || !_sourceReady) return;
+    // The adhan and iqama must not replace the recitation to resume.
+    if (_prayerAudioIds.contains(surah.id)) return;
     _lastSurah = surah;
     _lastPosition = _position;
+    _savedPosition = _position;
     final preferences = await SharedPreferences.getInstance();
     await preferences.setString(
       _lastPlaybackKey,

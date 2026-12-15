@@ -24,7 +24,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('رفيقك في ذكر الله'), findsOneWidget);
+    expect(find.text('رفيقك في الطاعة'), findsOneWidget);
     expect(find.text('مُعين المسلم'), findsOneWidget);
     expect(find.text('القارئ'), findsNothing);
     await tester.pumpWidget(const SizedBox());

@@ -85,6 +85,10 @@ class TasmeeProgress {
   /// Possible omissions by event id. An evidence span can run across a word
   /// the reader skipped, so these stay hidden until the engine clears them.
   final _omitted = <String, ({int ayah, int token})>{};
+
+  /// Omissions the reader has read past but the engine has not confirmed yet.
+  final _owed = <String, ({int ayah, int token})>{};
+  Set<({int ayah, int token})> get owed => _owed.values.toSet();
   Set<({int ayah, int token})> _revealed = const {};
   Set<({int ayah, int token})> get revealed => _revealed;
 
@@ -147,6 +151,13 @@ class TasmeeProgress {
         } else if (token != null &&
             (event.state == 'suspected' || event.state == 'confirmed')) {
           _omitted[event.id] = (ayah: event.location.ayah, token: token);
+        }
+        if (token != null && event.state == 'suspected' && event.due) {
+          final ref = (ayah: event.location.ayah, token: token);
+          if (_owed[event.id] != ref) revision++;
+          _owed[event.id] = ref;
+        } else if (_owed.remove(event.id) != null) {
+          revision++;
         }
         _syncRevealed();
       }

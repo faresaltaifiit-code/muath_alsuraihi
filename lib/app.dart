@@ -83,6 +83,8 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
         });
         WidgetsBinding.instance.ensureVisualUpdate();
       }
+    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
+      unawaited(widget.runtime.player.savePosition());
     }
   }
 

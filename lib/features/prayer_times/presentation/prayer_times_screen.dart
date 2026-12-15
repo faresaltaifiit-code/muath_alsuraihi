@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../core/utils/arabic_clock.dart';
 import 'nafila_card.dart';
 import 'prayer_adhan_settings.dart';
+import 'prayer_city_sheet.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_colors.dart';
@@ -72,7 +73,8 @@ class _PrayerTimesHomeStripState extends State<PrayerTimesHomeStrip> {
             prayer == PrayerName.dhuhr && adhanAt.weekday == DateTime.friday
         ? 'الجمعة'
         : prayer?.arabicName ??
-        (prayers.isRefreshing ? 'جاري تحديث المواقيت' : 'مواقيت الصلاة');
+        (prayers.isRefreshing ? 'جاري تحديث المواقيت'
+            : prayers.isLoaded && !prayers.hasLocation ? 'اختر مدينتك' : 'مواقيت الصلاة');
 
     const ink = Color(0xFF0F3A2E);
 
@@ -326,8 +328,10 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                             const Icon(Icons.location_on_outlined,
                                 color: AppColors.emerald, size: 18),
                             const SizedBox(width: 6),
-                            Text(prayers.locationLabel,
-                                style: theme.textTheme.bodyMedium),
+                            Flexible(
+                              child: Text(prayers.locationLabel,
+                                  style: theme.textTheme.bodyMedium),
+                            ),
                           ],
                         ),
                         const SizedBox(height: 6),
@@ -365,7 +369,8 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                             const SizedBox(width: 8),
                           ],
                           Text(highlightedPrayer == PrayerName.dhuhr && adhanAt?.weekday == DateTime.friday
-                              ? 'الجمعة' : highlightedPrayer?.arabicName ?? 'مواقيت الغد قريبًا',
+                              ? 'الجمعة' : highlightedPrayer?.arabicName ??
+                                  (today != null ? 'مواقيت الغد قريبًا' : prayers.hasLocation ? 'المواقيت غير متاحة' : 'اختر مدينتك'),
                           style: theme.textTheme.headlineMedium?.copyWith(
                               color: theme.brightness == Brightness.light
                                   ? AppColors.forestGreen
@@ -427,7 +432,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                     TextButton.icon(
                       onPressed: prayers.isRefreshing
                           ? null
-                          : () => prayers.refreshPrayerTimes(),
+                          : () => prayers.refreshPrayerTimes(force: true),
                       icon: prayers.isRefreshing
                           ? const SizedBox.square(
                               dimension: 16,
@@ -438,6 +443,8 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                   ],
                 ),
                 const SizedBox(height: 8),
+                if (today == null && !prayers.hasLocation)
+                  Card(child: PrayerCityTile(prayers: prayers)),
                 if (prayers.today != null)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
@@ -551,6 +558,8 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                           : prayers.useCurrentLocation,
                     ),
                     const Divider(height: 1),
+                    PrayerCityTile(prayers: prayers),
+                    const Divider(height: 1),
                     ListTile(
                       leading: const Icon(Icons.settings_outlined),
                       title: const Text('فتح إعدادات إشعارات iPhone'),
@@ -563,7 +572,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'الموقع والمواقيت محفوظة على جهازك لتشغيل هذه الميزة فقط، ولا تُرسل إلى خادم التطبيق.',
+                  'تُحفظ المواقيت على جهازك لتعمل دون إنترنت. ولحسابها يُرسل موقعك التقريبي فقط إلى خدمة المواقيت AlAdhan.',
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodySmall,
                 ),

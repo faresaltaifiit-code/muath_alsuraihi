@@ -42,52 +42,76 @@ class PrayerDay {
   final Map<PrayerName, DateTime> times;
 
   DateTime timeFor(PrayerName prayer) => times[prayer]!;
+
+  Map<String, Object?> toJson() => {
+        'date': [date.year, date.month, date.day],
+        'hijri': hijriDate,
+        'sunrise': sunrise?.millisecondsSinceEpoch,
+        for (final entry in times.entries)
+          entry.key.name: entry.value.millisecondsSinceEpoch,
+      };
+
+  factory PrayerDay.fromJson(Map<String, dynamic> json) {
+    DateTime at(Object? value) => DateTime.fromMillisecondsSinceEpoch(value as int);
+    final date = (json['date'] as List).cast<int>();
+    return PrayerDay(
+      date: DateTime(date[0], date[1], date[2]),
+      hijriDate: json['hijri'] as String?,
+      sunrise: json['sunrise'] == null ? null : at(json['sunrise']),
+      times: {for (final prayer in PrayerName.values) prayer: at(json[prayer.name])},
+    );
+  }
 }
 
 class PrayerTimesService {
   PrayerTimesService({http.Client? client}) : _client = client ?? http.Client();
 
-  static const jeddahLatitude = 21.4858;
-  static const jeddahLongitude = 39.1925;
   final http.Client _client;
 
-  Future<PrayerDay> fetchDay({
-    required DateTime date,
+  /// Fetches a whole month in one request so it can be used without internet.
+  ///
+  /// Two decimals (about one kilometre) are enough for prayer times, so the
+  /// exact location never leaves the device.
+  Future<List<PrayerDay>> fetchMonth({
+    required int year,
+    required int month,
     required double latitude,
     required double longitude,
   }) async {
-    final timestamp =
-        DateTime(date.year, date.month, date.day).millisecondsSinceEpoch ~/
-            1000;
-    final uri = Uri.https('api.aladhan.com', '/v1/timings/$timestamp', {
-      'latitude': latitude.toStringAsFixed(5),
-      'longitude': longitude.toStringAsFixed(5),
+    final uri = Uri.https('api.aladhan.com', '/v1/calendar/$year/$month', {
+      'latitude': latitude.toStringAsFixed(2),
+      'longitude': longitude.toStringAsFixed(2),
       'method': '4',
       'school': '0',
       'calendarMethod': 'UAQ',
+      'iso8601': 'true',
     });
     final response =
         await _client.get(uri).timeout(const Duration(seconds: 12));
     if (response.statusCode != 200) {
       throw StateError('تعذر جلب مواقيت الصلاة الآن.');
     }
-    final body = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-    final data = body['data'] as Map<String, dynamic>?;
-    final rawTimes = data?['timings'] as Map<String, dynamic>?;
-    if (rawTimes == null) throw StateError('بيانات المواقيت غير مكتملة.');
-
-    DateTime parse(String key) {
-      final value = rawTimes[key]?.toString() ?? '';
-      final match = RegExp(r'^(\d{1,2}):(\d{2})').firstMatch(value);
-      if (match == null) throw StateError('تعذر قراءة وقت $key.');
-      return DateTime(date.year, date.month, date.day,
-          int.parse(match.group(1)!), int.parse(match.group(2)!));
+    final body = jsonDecode(utf8.decode(response.bodyBytes));
+    final data = body is Map ? body['data'] : null;
+    if (data is! List || data.isEmpty) {
+      throw StateError('بيانات المواقيت غير مكتملة.');
     }
+    return [for (final day in data) _parseDay(day as Map<String, dynamic>)];
+  }
 
-    final dateInfo = data?['date'];
-    final hijri = dateInfo is Map ? dateInfo['hijri'] : null;
+  PrayerDay _parseDay(Map<String, dynamic> data) {
+    final timings = data['timings'] as Map<String, dynamic>;
+    final dateInfo = data['date'] as Map<String, dynamic>;
+    final gregorian = RegExp(r'^(\d{2})-(\d{2})-(\d{4})$')
+        .firstMatch('${(dateInfo['gregorian'] as Map)['date']}');
+    if (gregorian == null) throw StateError('تعذر قراءة تاريخ المواقيت.');
+
+    // Each value carries the city's own UTC offset. Keeping the exact instant
+    // stays correct when the phone changes its time zone.
+    DateTime parse(String key) => DateTime.parse('${timings[key]}').toLocal();
+
+    final hijri = dateInfo['hijri'];
     String? hijriDate;
-
     if (hijri is Map) {
       final month = hijri['month'];
       final day = int.tryParse('${hijri['day']}');
@@ -101,16 +125,20 @@ class PrayerTimesService {
       }
     }
 
+    final maghrib = parse('Maghrib');
+    var isha = parse('Isha');
+    if (isha.isBefore(maghrib)) isha = isha.add(const Duration(days: 1));
     return PrayerDay(
-      date: DateTime(date.year, date.month, date.day),
+      date: DateTime(int.parse(gregorian.group(3)!), int.parse(gregorian.group(2)!), int.parse(gregorian.group(1)!)),
       hijriDate: hijriDate,
-      sunrise: rawTimes['Sunrise'] == null ? null : parse('Sunrise'),
+      sunrise: timings['Sunrise'] == null ? null : parse('Sunrise'),
       times: {
-      PrayerName.fajr: parse('Fajr'),
-      PrayerName.dhuhr: parse('Dhuhr'),
-      PrayerName.asr: parse('Asr'),
-      PrayerName.maghrib: parse('Maghrib'),
-      PrayerName.isha: parse('Isha'),
-    });
+        PrayerName.fajr: parse('Fajr'),
+        PrayerName.dhuhr: parse('Dhuhr'),
+        PrayerName.asr: parse('Asr'),
+        PrayerName.maghrib: maghrib,
+        PrayerName.isha: isha,
+      },
+    );
   }
 }

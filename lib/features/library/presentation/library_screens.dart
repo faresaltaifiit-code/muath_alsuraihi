@@ -30,7 +30,7 @@ class FavoritesScreen extends StatelessWidget {
                   children: [
                     Expanded(
                       child: FilledButton.icon(
-                        onPressed: () => _playPlaylist(context, favorites),
+                        onPressed: () => _playPlaylist(context, favorites, shuffled: false),
                         icon: const Icon(Icons.play_arrow_rounded),
                         label: const Text('تشغيل الكل'),
                       ),
@@ -70,7 +70,7 @@ class FavoritesScreen extends StatelessWidget {
     BuildContext context,
     List<SurahModel> favorites, {
     SurahModel? initialSurah,
-    bool shuffled = false,
+    bool? shuffled,
   }) async {
     final available = favorites.where((item) => item.available).toList();
     if (available.isEmpty) return;

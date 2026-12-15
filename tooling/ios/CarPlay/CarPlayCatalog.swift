@@ -24,6 +24,7 @@ struct CarPlaySnapshot: Codable, Equatable {
     let currentId: String?
     let kahfId: String?
     let playing: Bool
+    let shuffle: Bool
 
     func ids(for collection: CarPlayCollection) -> [String] {
         switch collection {
@@ -60,10 +61,20 @@ struct CarPlayCommand: Codable, Equatable {
     let action: String
     let id: String?
     let collection: CarPlayCollection?
+    var enabled: Bool? = nil
+    var offline: Bool? = nil
 
     static let resume = CarPlayCommand(action: "resume", id: nil, collection: nil)
     static func play(_ id: String, in collection: CarPlayCollection) -> CarPlayCommand {
         CarPlayCommand(action: "play", id: id, collection: collection)
+    }
+    /// Offline, the app picks only recitations that are saved on the device.
+    static func shufflePlay(in collection: CarPlayCollection, offline: Bool) -> CarPlayCommand {
+        CarPlayCommand(action: "shufflePlay", id: nil, collection: collection, offline: offline)
+    }
+    /// Sends the wanted state, not a toggle, so a repeated request is harmless.
+    static func shuffle(_ enabled: Bool) -> CarPlayCommand {
+        CarPlayCommand(action: "shuffle", id: nil, collection: nil, enabled: enabled)
     }
 }
 

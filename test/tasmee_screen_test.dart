@@ -256,6 +256,8 @@ void main() {
       expect(saved['first'], 2);
       expect(saved['last'], 2);
       expect(saved['revealed'], 1);
+      // Shown and missed, so it is not recited clean.
+      expect(saved['clean'], isEmpty);
       expect(saved['errors'], hasLength(1));
       expect(saved['notes'], isEmpty);
       expect(find.text('أخطاء الحفظ: 1'), findsOneWidget);
@@ -368,5 +370,69 @@ void main() {
       AppColors.goldAccent,
     );
     expect(find.byIcon(Icons.error_outline), findsOneWidget);
+  });
+
+  testWidgets('a weak ayah opens its practice range and the engine warms up', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'tasmee_model_ready': true,
+      'tasmee_sessions_v1': [
+        jsonEncode({
+          'date': '2026-12-14T10:00:00',
+          'seconds': 12,
+          'surah': 2,
+          'first': 1,
+          'last': 5,
+          'revealed': 9,
+          'errors': [
+            {'ayah': 5, 'token': 0, 'kind': 'wrong_word'},
+          ],
+        }),
+      ],
+    });
+    final log = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    const methods = MethodChannel('dev.tilawa/methods');
+    const events = EventChannel('dev.tilawa/events');
+    messenger.setMockStreamHandler(
+      events,
+      MockStreamHandler.inline(onListen: (_, sink) {}),
+    );
+    messenger.setMockMethodCallHandler(methods, (call) async {
+      log.add(call.method);
+      throw PlatformException(code: 'DownloadError');
+    });
+    final player = _Player(log);
+    final catalog = _Catalog();
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(methods, null);
+      messenger.setMockStreamHandler(events, null);
+      player.dispose();
+      catalog.dispose();
+    });
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<PlayerProvider>.value(value: player),
+          ChangeNotifierProvider<RecitationsProvider>.value(value: catalog),
+        ],
+        child: const MaterialApp(home: TasmeeScreen()),
+      ),
+    );
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
+    );
+    await tester.pumpAndSettle();
+    expect(log, isEmpty);
+    await tester.tap(find.text('مواضع تحتاج مراجعة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('البقرة · الآية 5'));
+    await tester.pumpAndSettle();
+    expect(find.text('الآيات 4 إلى 5'), findsOneWidget);
+    // Loading ahead never opens the microphone, and its failure stays quiet.
+    expect(log, ['create']);
+    expect(find.textContaining('تعذر'), findsNothing);
+    expect(find.text('ابدأ التسميع'), findsOneWidget);
   });
 }

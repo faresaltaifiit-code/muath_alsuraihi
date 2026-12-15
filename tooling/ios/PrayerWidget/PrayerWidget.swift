@@ -49,7 +49,8 @@ private struct PrayerProvider: TimelineProvider {
             if adhan > now { dates.append(adhan) }
             if iqama > now { dates.append(iqama) }
         }
-        let entries = dates.sorted().map { entry(at: $0, prayers: prayers) }
+        // The snapshot holds a week; the timeline reloads hourly, so two days suffice.
+        let entries = dates.sorted().prefix(24).map { entry(at: $0, prayers: prayers) }
         completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(3600))))
     }
 
