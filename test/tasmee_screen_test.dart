@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:muath_alsuraihi/core/constants/app_colors.dart';
 import 'package:muath_alsuraihi/data/models/surah_model.dart';
 import 'package:muath_alsuraihi/features/tasmee/tasmee_screen.dart';
 import 'package:muath_alsuraihi/providers/player_provider.dart';
@@ -52,11 +53,15 @@ class _Player extends PlayerProvider {
 }
 
 void main() {
+  // Cached asset futures belong to the test zone that first loaded them.
+  setUp(rootBundle.clear);
+
   testWidgets(
     'explicit start, range, download retry, hidden Quran and listening after microphone release',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       final log = <String>[];
+      late MockStreamHandlerEventSink engine;
       final player = _Player(log);
       final catalog = _Catalog();
       final messenger = tester.binding.defaultBinaryMessenger;
@@ -67,7 +72,11 @@ void main() {
       var attempts = 0;
       messenger.setMockStreamHandler(
         events,
-        MockStreamHandler.inline(onListen: (_, _) {}),
+        MockStreamHandler.inline(
+          onListen: (_, sink) {
+            engine = sink;
+          },
+        ),
       );
       messenger.setMockMethodCallHandler(methods, (call) async {
         log.add(call.method);
@@ -101,6 +110,29 @@ void main() {
             });
             return {'id': 'tasmee-test-session', 'mode': 'memorization'};
           case 'stop':
+            // Audio queued before the stop still reports its last word.
+            engine.success({
+              'session': 'tasmee-test-session',
+              'event': jsonEncode({
+                'type': 'position',
+                'timeMs': 20,
+                'state': 'locked',
+                'referenceVersion': 'ref-v3',
+                'observed': [
+                  {
+                    'word': {'surah': 2, 'ayah': 2, 'word': 2},
+                    'span': {
+                      'start': {'surah': 2, 'ayah': 2, 'word': 2},
+                      'end': {'surah': 2, 'ayah': 2, 'word': 2},
+                    },
+                    'confidence': .95,
+                    'cost': 0,
+                    'per': 0,
+                  },
+                ],
+              }),
+            });
+            await Future<void>.delayed(const Duration(milliseconds: 5));
             return <String>[];
           default:
             return null;
@@ -126,7 +158,7 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 300));
       });
       await tester.pumpAndSettle();
-      await tester.tap(find.text('اختر السورة'));
+      expect(find.byType(TextField), findsOneWidget);
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), '٢');
       await tester.pumpAndSettle();
@@ -161,6 +193,48 @@ void main() {
       await tester.pumpAndSettle();
       expect(log, ['create', 'create', 'pause-player', 'start', 'listen']);
       expect(find.text('إنهاء التسميع'), findsOneWidget);
+      // The choice made before starting is kept, and can be changed live.
+      expect(find.text('إخفاء الآيات'), findsOneWidget);
+      await tester.tap(find.text('إخفاء الآيات'));
+      await tester.pumpAndSettle();
+      expect(find.text('إظهار الآيات'), findsOneWidget);
+      TextSpan word(String text) {
+        TextSpan? found;
+        for (final rich in tester.widgetList<RichText>(find.byType(RichText))) {
+          rich.text.visitChildren((span) {
+            if (span is TextSpan && span.text == text) found = span;
+            return found == null;
+          });
+        }
+        return found!;
+      }
+
+      void checker(String id, String kind) => engine.success({
+        'session': 'tasmee-test-session',
+        'event': jsonEncode({
+          'type': 'checker',
+          'id': id,
+          'timeMs': 10,
+          'state': 'confirmed',
+          'confidence': .95,
+          'errorClass': kind,
+          'location': {'surah': 2, 'ayah': 2, 'word': 1},
+        }),
+      });
+      expect(word('ذَٰلِكَ').style?.color, Colors.transparent);
+      checker('t', 'madd_natural');
+      await tester.pumpAndSettle();
+      expect(word('ذَٰلِكَ').style?.backgroundColor, isNull);
+      checker('m', 'omitted_word');
+      await tester.pumpAndSettle();
+      // Marked red, yet the unread word itself stays hidden.
+      expect(word('ذَٰلِكَ').style?.color, Colors.transparent);
+      expect(
+        word('ذَٰلِكَ').style?.backgroundColor,
+        Theme.of(
+          tester.element(find.byType(PageView)),
+        ).colorScheme.errorContainer,
+      );
       await tester.ensureVisible(find.text('استماع'));
       await tester.tap(find.text('استماع'));
       await tester.runAsync(() async { await Future<void>.delayed(const Duration(milliseconds: 50)); });
@@ -181,7 +255,12 @@ void main() {
       expect(saved['surah'], 2);
       expect(saved['first'], 2);
       expect(saved['last'], 2);
-      await tester.tap(find.text('ابدأ التسميع'));
+      expect(saved['revealed'], 1);
+      expect(saved['errors'], hasLength(1));
+      expect(saved['notes'], isEmpty);
+      expect(find.text('أخطاء الحفظ: 1'), findsOneWidget);
+      expect(find.textContaining('ملاحظات التجويد'), findsNothing);
+      await tester.tap(find.text('إعادة التسميع'));
       await tester.pumpAndSettle();
       expect(attempts, 2);
       expect(log.where((event) => event == 'listen'), hasLength(2));
@@ -191,4 +270,103 @@ void main() {
       await tester.pumpAndSettle();
     },
   );
+
+  for (final stored in [null, true]) {
+    testWidgets('tajweed is off by default and remembers the choice: $stored', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({
+        if (stored != null) 'tasmee_tajweed': stored,
+      });
+      final player = _Player([]);
+      final catalog = _Catalog();
+      addTearDown(() {
+        player.dispose();
+        catalog.dispose();
+      });
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<PlayerProvider>.value(value: player),
+            ChangeNotifierProvider<RecitationsProvider>.value(value: catalog),
+          ],
+          child: const MaterialApp(home: TasmeeScreen()),
+        ),
+      );
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 300)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('البقرة'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('إعدادات التسميع'));
+      await tester.pumpAndSettle();
+      final toggle = find.widgetWithText(SwitchListTile, 'فحص التجويد');
+      expect(tester.widget<SwitchListTile>(toggle).value, stored ?? false);
+      await tester.ensureVisible(toggle);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('tasmee_tajweed'), !(stored ?? false));
+    });
+  }
+
+  testWidgets('saved sessions separate memorization errors from tajweed', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'tasmee_sessions_v1': [
+        jsonEncode({
+          'date': '2026-12-15T10:00:00',
+          'seconds': 30,
+          'surah': 2,
+          'first': 1,
+          'last': 2,
+          'revealed': 5,
+          'errors': [
+            {'ayah': 2, 'token': 0, 'kind': 'wrong_word'},
+          ],
+          'notes': [
+            {'ayah': 2, 'token': 1, 'kind': 'madd_natural'},
+          ],
+        }),
+        // Saved by Build 259, before notes and corrections existed.
+        jsonEncode({
+          'date': '2026-12-14T10:00:00',
+          'seconds': 12,
+          'surah': 2,
+          'first': 1,
+          'last': 1,
+          'revealed': 1,
+          'errors': <Object>[],
+        }),
+      ],
+    });
+    final player = _Player([]);
+    final catalog = _Catalog();
+    addTearDown(() {
+      player.dispose();
+      catalog.dispose();
+    });
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<PlayerProvider>.value(value: player),
+          ChangeNotifierProvider<RecitationsProvider>.value(value: catalog),
+        ],
+        child: const MaterialApp(home: TasmeeScreen()),
+      ),
+    );
+    await tester.tap(find.byTooltip('جلسات التسميع'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('أخطاء الحفظ 1 · التجويد 1'), findsOneWidget);
+    expect(find.textContaining('أخطاء الحفظ 0 · التجويد 0'), findsOneWidget);
+    await tester.tap(find.textContaining('أخطاء الحفظ 1'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Icon>(find.byIcon(Icons.graphic_eq)).color,
+      AppColors.goldAccent,
+    );
+    expect(find.byIcon(Icons.error_outline), findsOneWidget);
+  });
 }

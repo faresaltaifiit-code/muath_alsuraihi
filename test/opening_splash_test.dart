@@ -9,9 +9,11 @@ void main() {
       home: const Scaffold(body: Text('reader'))));
     expect(find.text('reader'), findsOneWidget);
     expect(find.text('مُعين المسلم'), findsOneWidget);
-    expect(find.text('﴿لِتَقْرَأَهُ'), findsOneWidget);
+    expect(find.text('﴿إِيَّاكَ'), findsOneWidget);
+    expect(find.text('نَسْتَعِينُ﴾'), findsOneWidget);
+    expect(find.textContaining('سورة الفاتحة'), findsOneWidget);
     expect(find.text('تخطي'), findsOneWidget);
-    final wordContext = tester.element(find.text('﴿لِتَقْرَأَهُ'));
+    final wordContext = tester.element(find.text('﴿إِيَّاكَ'));
     final nameContext = tester.element(find.text('مُعين المسلم'));
     expect(DefaultTextStyle.of(wordContext).style.decoration, isNot(TextDecoration.underline));
     expect(DefaultTextStyle.of(nameContext).style.decoration, isNot(TextDecoration.underline));

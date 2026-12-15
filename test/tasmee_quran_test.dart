@@ -117,4 +117,119 @@ void main() {
     progress.apply(position('lost', withdraw: true));
     expect(progress.revealed, isEmpty);
   });
+  test(
+    'aligned spans cross verses without revealing alternative locations',
+    () {
+      for (final surah in [1, 2, 112, 113, 114]) {
+        final p = TasmeeProgress(
+          quran,
+          Passage(surah: surah, fromAyah: 1, toAyah: 2),
+        );
+        final v = quran.verse(surah, 1);
+        final count = v.mapping?.length ?? v.tokens.length;
+        final start = {'surah': surah, 'ayah': 1, 'word': count};
+        final end = {'surah': surah, 'ayah': 2, 'word': 1};
+        final alternative = {'surah': surah, 'ayah': 2, 'word': 2};
+        final event = TilawaEvent.parse(
+          jsonEncode({
+            'type': 'position',
+            'state': 'locked',
+            'timeMs': 10,
+            'referenceVersion': 'ref-v3',
+            'observed': [
+              for (final w in [end, alternative])
+                {
+                  'word': w,
+                  'span': {'start': start, 'end': w},
+                  'confidence': .95,
+                  'cost': 0,
+                  'per': 0,
+                },
+            ],
+          }),
+        );
+        p.apply(event);
+        p.apply(event);
+        expect(p.revealed.length, 2);
+        expect(p.revealed.any((r) => r.ayah == 1), isTrue);
+      }
+    },
+  );
+  test('a span across an omitted word never reveals that word', () {
+    for (final kind in ['omitted_word', 'skipped_passage']) {
+      final p = TasmeeProgress(
+        quran,
+        const Passage(surah: 1, fromAyah: 2, toAyah: 3),
+      );
+      Map<String, int> at(int word) => {'surah': 1, 'ayah': 2, 'word': word};
+      final span = TilawaEvent.parse(
+        jsonEncode({
+          'type': 'position',
+          'state': 'locked',
+          'timeMs': 10,
+          'referenceVersion': 'ref-v3',
+          'observed': [
+            {
+              'word': at(3),
+              'span': {'start': at(1), 'end': at(3)},
+              'confidence': .95,
+              'cost': 0,
+              'per': 0,
+            },
+          ],
+        }),
+      );
+      TilawaEvent omission(String state) => TilawaEvent.parse(
+        jsonEncode({
+          'type': 'checker',
+          'state': state,
+          'id': 'o',
+          'timeMs': 20,
+          'confidence': .95,
+          'errorClass': kind,
+          'location': at(2),
+        }),
+      );
+      const first = (ayah: 2, token: 0);
+      const second = (ayah: 2, token: 1);
+      const third = (ayah: 2, token: 2);
+      p.apply(span);
+      expect(p.revealed, {first, second, third});
+      expect(p.currentToken, 2);
+      p.apply(omission('suspected'));
+      expect(p.revealed, {first, third});
+      expect(p.errors, isEmpty);
+      expect(p.apply(omission('confirmed')), isTrue);
+      p.apply(span);
+      expect(p.revealed, {first, third});
+      p.apply(omission('resolved'));
+      expect(p.revealed, {first, second, third});
+      expect(p.corrected, hasLength(1));
+    }
+  });
+  test('pronunciation requires opt-in and tracks confirmed corrections', () {
+    for (final enabled in [false, true]) {
+      final p = TasmeeProgress(
+        quran,
+        const Passage(surah: 1, fromAyah: 1, toAyah: 2),
+        tajweed: enabled,
+      );
+      TilawaEvent issue(String state) => TilawaEvent.parse(
+        jsonEncode({
+          'type': 'checker',
+          'state': state,
+          'id': 'p',
+          'timeMs': 50,
+          'confidence': .95,
+          'errorClass': 'madd_natural',
+          'location': {'surah': 1, 'ayah': 2, 'word': 1},
+        }),
+      );
+      expect(p.apply(issue('confirmed')), enabled);
+      expect(p.apply(issue('confirmed')), isFalse);
+      p.apply(issue('resolved'));
+      expect(p.errors, isEmpty);
+      expect(p.corrected.length, enabled ? 1 : 0);
+    }
+  });
 }

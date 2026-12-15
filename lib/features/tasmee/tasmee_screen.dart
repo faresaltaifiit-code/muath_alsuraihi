@@ -38,6 +38,12 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   LoadProgress? _download;
   String? _error;
   int _first = 1, _last = 1, _generation = 0;
+  final _pages = PageController();
+  bool _tajweed = false;
+  int _wordCount = 1;
+  int _seconds = 0;
+  int? _shownAyah;
+  ({int ayah, int token})? _hint;
   bool _assist = false, _vibrate = false, _ownsAudio = false;
   bool _finished = false,
       _left = false,
@@ -63,6 +69,13 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     super.initState();
     _player = context.read<PlayerProvider>();
     WidgetsBinding.instance.addObserver(this);
+    SharedPreferences.getInstance().then((p) {
+      if (mounted)
+        setState(() {
+          _tajweed = p.getBool('tasmee_tajweed') ?? false;
+          _vibrate = p.getBool('tasmee_haptic') ?? false;
+        });
+    });
   }
 
   @override
@@ -81,20 +94,10 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   }
 
   Future<void> _pickSurah(TasmeeQuran quran) async {
-    final recitations =
-        context
-            .read<RecitationsProvider>()
-            .surahs
-            .where((s) => quran.verseCount(s.number) > 0)
-            .toList()
-          ..sort((a, b) => a.number.compareTo(b.number));
-    final selected = await showModalBottomSheet<SurahModel>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => _SurahPicker(recitations),
-    );
-    if (!mounted || selected == null) return;
+    setState(() => _surah = null);
+  }
+
+  void _select(TasmeeQuran quran, SurahModel selected) {
     setState(() {
       _surah = selected;
       _first = 1;
@@ -114,7 +117,14 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       toAyah: _last,
     );
     _update(() {
-      _progress = TasmeeProgress(quran, passage);
+      _wordCount = 0;
+      for (var i = _first; i <= _last; i++) {
+        final v = quran.verse(passage.surah, i);
+        _wordCount += v.mapping?.length ?? v.tokens.length;
+      }
+      _hint = null;
+      _shownAyah = null;
+      _progress = TasmeeProgress(quran, passage, tajweed: _tajweed);
       _error = null;
       _finished = false;
       _download = null;
@@ -156,7 +166,10 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       );
       _session = await engine.startMemorization(
         passage,
-        policy: const SessionPolicy(
+        policy: SessionPolicy(
+          pronunciation: _tajweed
+              ? const Pronunciation.only(['short_vowel', 'madd_natural'])
+              : null,
           confirm: Confirm.nextWord,
           minConfidence: .8,
           countSelfCorrections: false,
@@ -164,9 +177,8 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       );
       if (!active()) return;
       _events = _session!.events.listen(
-        (event) {
-          if (active()) _apply(event);
-        },
+        // Also while stopping: queued audio can still yield the last words.
+        _apply,
         onError: (Object error) {
           if (active()) {
             _update(() => _error = 'توقّف التسميع. يمكنك البدء من جديد.');
@@ -203,14 +215,23 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   }
 
   void _apply(TilawaEvent event) {
-    _update(() {
-      if (_progress?.apply(event) == true &&
-          _vibrate &&
-          !_left &&
-          _stopping == null) {
-        unawaited(HapticFeedback.mediumImpact());
+    final progress = _progress;
+    if (progress == null) return;
+    final before = progress.revision;
+    final alert = progress.apply(event);
+    if (alert && _vibrate && !_left && _stopping == null)
+      unawaited(HapticFeedback.mediumImpact());
+    if (before != progress.revision && mounted && !_left) {
+      setState(() {});
+      // Follow the reader to a new ayah, but leave manual browsing alone.
+      final ayah = progress.currentAyah;
+      if (ayah != null && ayah != _shownAyah && _pages.hasClients) {
+        _shownAyah = ayah;
+        if (_pages.page?.round() != ayah - _first) {
+          _pages.jumpToPage(ayah - _first);
+        }
       }
-    });
+    }
   }
 
   Future<void> _finish() {
@@ -285,6 +306,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     const key = 'tasmee_sessions_v1';
     final history = prefs.getStringList(key) ?? [];
     final end = DateTime.now();
+    _seconds = end.difference(started).inSeconds;
     final passage = progress.passage;
     final entry = jsonEncode({
       'date': started.toIso8601String(),
@@ -293,8 +315,21 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       'first': passage.fromAyah,
       'last': passage.toAyah,
       'revealed': progress.revealed.length,
+      'corrected': [
+        for (final m in progress.corrected.values)
+          {'ayah': m.ayah, 'token': m.token, 'kind': m.kind},
+      ],
+      'notes': [
+        for (final m in progress.errors.values.where(
+          (m) => pronunciationLabels.containsKey(m.kind),
+        ))
+          {'ayah': m.ayah, 'token': m.token, 'kind': m.kind},
+      ],
       'errors': [
-        for (final mistake in progress.errors.values.toSet())
+        for (final mistake
+            in progress.errors.values
+                .where((m) => !pronunciationLabels.containsKey(m.kind))
+                .toSet())
           {'ayah': mistake.ayah, 'token': mistake.token, 'kind': mistake.kind},
       ],
     });
@@ -320,13 +355,14 @@ class _TasmeeScreenState extends State<TasmeeScreen>
 
   @override
   void dispose() {
+    _pages.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _left = true;
     unawaited(
       _finish().whenComplete(() async {
         try {
           await _engine?.dispose();
-        } on PlatformException {
+        } catch (_) {
           /* Engine already released. */
         }
       }),
@@ -335,9 +371,18 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => PopScope(
+    // Back returns to the surah list first; during a session it ends and leaves.
+    canPop: _surah == null || _listening || _busy,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) setState(() => _surah = null);
+    },
+    child: _scaffold(context),
+  );
+
+  Widget _scaffold(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('تسميع'),
+      title: Text(_surah?.displayName ?? 'تسميع'),
       actions: [
         IconButton(
           icon: const Icon(Icons.history),
@@ -366,6 +411,151 @@ class _TasmeeScreenState extends State<TasmeeScreen>
           return const Center(child: CircularProgressIndicator());
         final enabled = !_busy && !_listening;
         final surah = _surah;
+        if (surah == null) {
+          final rows =
+              context
+                  .watch<RecitationsProvider>()
+                  .surahs
+                  .where((s) => quran.verseCount(s.number) > 0)
+                  .toList()
+                ..sort((a, b) => a.number.compareTo(b.number));
+          return _SurahPicker(rows, (s) => _select(quran, s));
+        }
+        final progress = _progress;
+        if (_finished && progress != null) {
+          final issues = progress.errors.values.toSet();
+          final memorization = issues.where((m) => !_isTajweed(m.kind));
+          final tajweed = issues.where((m) => _isTajweed(m.kind));
+          final corrected = progress.corrected.values.toSet();
+          Widget row(({int ayah, int token, String kind}) m, String state) =>
+              ListTile(
+                leading: _MistakeMark(m.kind),
+                title: Text(
+                  quran.verse(surah.number, m.ayah).tokens[m.token].group(0)!,
+                  style: const TextStyle(fontFamily: 'Amiri', fontSize: 22),
+                ),
+                subtitle: Text(
+                  'الآية ${m.ayah} · ${_mistakeLabel(m.kind)} · $state',
+                ),
+              );
+          Widget heading(String text) => Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: Text(text, style: Theme.of(context).textTheme.titleMedium),
+          );
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Text(
+                'نتيجة التسميع',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              Text('الآيات $_first–$_last · $_seconds ثانية'),
+              Text('الكلمات المتابَعة: ${progress.revealed.length}'),
+              if (_error != null)
+                Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              heading('أخطاء الحفظ: ${memorization.length}'),
+              for (final m in memorization) row(m, 'للمراجعة'),
+              if (progress.tajweed) ...[
+                heading('ملاحظات التجويد: ${tajweed.length}'),
+                for (final m in tajweed) row(m, 'للمراجعة'),
+              ],
+              if (corrected.isNotEmpty) ...[
+                heading('صححتها أثناء التسميع: ${corrected.length}'),
+                for (final m in corrected) row(m, 'صُحح'),
+              ],
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: () => _start(quran),
+                child: const Text('إعادة التسميع'),
+              ),
+              TextButton(
+                onPressed: surah.available && !_busy ? _listen : null,
+                child: const Text('استماع'),
+              ),
+              TextButton(
+                onPressed: () => _pickSurah(quran),
+                child: const Text('اختيار سورة'),
+              ),
+            ],
+          );
+        }
+        if (_listening && progress != null) {
+          return Column(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.mic, color: AppColors.emerald),
+                title: const Text('الميكروفون يستمع'),
+                subtitle: Text(
+                  'الكلمات المتابَعة: ${progress.revealed.length}',
+                ),
+              ),
+              LinearProgressIndicator(
+                value: progress.revealed.length / _wordCount,
+              ),
+              Expanded(
+                child: PageView.builder(
+                  controller: _pages,
+                  itemCount: _last - _first + 1,
+                  itemBuilder: (_, i) => _FollowScroll(
+                    position: progress.currentAyah == _first + i
+                        ? (progress.currentToken ?? 0) /
+                              quran
+                                  .verse(surah.number, _first + i)
+                                  .tokens
+                                  .length
+                        : null,
+                    child: _verse(
+                      quran.verse(surah.number, _first + i),
+                      _first + i,
+                    ),
+                  ),
+                ),
+              ),
+              Wrap(
+                children: [
+                  TextButton(
+                    onPressed: () => setState(() => _assist = !_assist),
+                    child: Text(_assist ? 'إخفاء الآيات' : 'إظهار الآيات'),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() {
+                      final ayah = progress.currentAyah ?? _first;
+                      for (var a = ayah; a <= _last; a++) {
+                        final verse = quran.verse(surah.number, a);
+                        for (final token
+                            in verse.mapping ??
+                                List.generate(verse.tokens.length, (i) => i)) {
+                          final ref = (ayah: a, token: token);
+                          if (!progress.revealed.contains(ref)) {
+                            _hint = ref;
+                            _pages.jumpToPage(a - _first);
+                            return;
+                          }
+                        }
+                      }
+                    }),
+                    child: const Text('الكلمة التالية'),
+                  ),
+                  TextButton(
+                    onPressed: !_busy && surah.available ? _listen : null,
+                    child: const Text('استماع'),
+                  ),
+                ],
+              ),
+              SafeArea(
+                top: false,
+                child: FilledButton.icon(
+                  onPressed: _busy ? null : _finish,
+                  icon: const Icon(Icons.stop),
+                  label: const Text('إنهاء التسميع'),
+                ),
+              ),
+            ],
+          );
+        }
         final controls = <Widget>[
           Card(
             child: ListTile(
@@ -374,12 +564,12 @@ class _TasmeeScreenState extends State<TasmeeScreen>
                 color: AppColors.emerald,
                 size: 40,
               ),
-              title: Text(surah?.displayName ?? 'اختر السورة'),
+              title: Text(surah.displayName),
               subtitle: const Text('تسميع القرآن على جهازك'),
               onTap: enabled ? () => _pickSurah(quran) : null,
             ),
           ),
-          if (surah != null) ...[
+          ...[
             if (enabled)
               Wrap(
                 spacing: 8,
@@ -406,10 +596,35 @@ class _TasmeeScreenState extends State<TasmeeScreen>
               value: _assist,
               onChanged: (value) => setState(() => _assist = value),
             ),
-            SwitchListTile(
-              title: const Text('اهتزاز عند الخطأ المؤكد'),
-              value: _vibrate,
-              onChanged: (value) => setState(() => _vibrate = value),
+            ExpansionTile(
+              title: const Text('إعدادات التسميع'),
+              children: [
+                SwitchListTile(
+                  title: const Text('فحص التجويد'),
+                  subtitle: const Text(
+                    'ملاحظات الحركات والمد المتصل واللازم مساعدة ولا تغني عن المعلم.',
+                  ),
+                  value: _tajweed,
+                  onChanged: (v) async {
+                    setState(() => _tajweed = v);
+                    await (await SharedPreferences.getInstance()).setBool(
+                      'tasmee_tajweed',
+                      v,
+                    );
+                  },
+                ),
+                SwitchListTile(
+                  title: const Text('اهتزاز عند الخطأ المؤكد'),
+                  value: _vibrate,
+                  onChanged: (v) async {
+                    setState(() => _vibrate = v);
+                    await (await SharedPreferences.getInstance()).setBool(
+                      'tasmee_haptic',
+                      v,
+                    );
+                  },
+                ),
+              ],
             ),
             Wrap(
               spacing: 8,
@@ -469,14 +684,14 @@ class _TasmeeScreenState extends State<TasmeeScreen>
               ),
           ],
         ];
-        final ayahs = surah == null ? const <int>[] : _visibleAyahs;
+        final ayahs = _visibleAyahs;
         return ListView.builder(
           padding: const EdgeInsets.all(16),
           itemCount: controls.length + ayahs.length,
           itemBuilder: (context, index) {
             if (index < controls.length) return controls[index];
             final number = ayahs[index - controls.length];
-            return _verse(quran.verse(surah!.number, number), number);
+            return _verse(quran.verse(surah.number, number), number);
           },
         );
       },
@@ -506,28 +721,52 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     } else {
       var end = 0;
       for (final (index, token) in verse.tokens.indexed) {
-        final error = errors.any((word) => word.token == index);
+        final kinds = [
+          for (final m in errors)
+            if (m.token == index) m.kind,
+        ];
+        // Memorization red wins when a word also has a tajweed note.
+        final mark = kinds.isEmpty
+            ? null
+            : kinds.every(_isTajweed)
+            ? AppColors.goldAccent
+            : scheme.errorContainer;
+        // A mistake marks the place without showing a word not yet recited.
         final visible =
             _assist ||
-            error ||
+            _hint == (ayah: ayah, token: index) ||
             _progress?.revealed.contains((ayah: ayah, token: index)) == true;
-        if (_assist && token.start > end)
+        if (token.start > end)
           spans.add(TextSpan(text: verse.text.substring(end, token.start)));
         if (visible) {
           spans.add(
             TextSpan(
               text: token.group(0),
-              style: error
-                  ? TextStyle(
-                      backgroundColor: scheme.errorContainer,
-                      color: scheme.onErrorContainer,
-                    )
-                  : null,
+              style: mark == null
+                  ? null
+                  : TextStyle(
+                      backgroundColor: mark,
+                      color: mark == AppColors.goldAccent
+                          ? AppColors.lightText
+                          : scheme.onErrorContainer,
+                    ),
             ),
           );
-          if (!_assist) spans.add(const TextSpan(text: ' '));
         } else {
-          spans.add(const TextSpan(text: '••• '));
+          spans.add(
+            TextSpan(
+              text: token.group(0),
+              semanticsLabel: mark == null
+                  ? 'كلمة مخفية'
+                  : 'كلمة مخفية تحتاج مراجعة',
+              style: TextStyle(
+                color: Colors.transparent,
+                backgroundColor: mark,
+                decoration: TextDecoration.underline,
+                decorationColor: scheme.outlineVariant,
+              ),
+            ),
+          );
         }
         end = token.end;
       }
@@ -573,11 +812,81 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   }
 }
 
+bool _isTajweed(String kind) => pronunciationLabels.containsKey(kind);
+
+class _MistakeMark extends StatelessWidget {
+  const _MistakeMark(this.kind);
+  final String kind;
+  @override
+  Widget build(BuildContext context) => Icon(
+    _isTajweed(kind) ? Icons.graphic_eq : Icons.error_outline,
+    color: _isTajweed(kind)
+        ? AppColors.goldAccent
+        : Theme.of(context).colorScheme.error,
+    semanticLabel: _isTajweed(kind) ? 'ملاحظة تجويد' : 'خطأ حفظ',
+  );
+}
+
+/// Keeps the current word of a long ayah in view as [position] (0–1) advances.
+class _FollowScroll extends StatefulWidget {
+  const _FollowScroll({required this.position, required this.child});
+  final double? position;
+  final Widget child;
+  @override
+  State<_FollowScroll> createState() => _FollowScrollState();
+}
+
+class _FollowScrollState extends State<_FollowScroll> {
+  final _controller = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _follow();
+  }
+
+  @override
+  void didUpdateWidget(_FollowScroll old) {
+    super.didUpdateWidget(old);
+    if (old.position != widget.position) _follow();
+  }
+
+  void _follow() {
+    final position = widget.position;
+    if (position == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_controller.hasClients) return;
+      final view = _controller.position;
+      if (view.maxScrollExtent <= 0) return;
+      final content = view.maxScrollExtent + view.viewportDimension;
+      final target = (content * position - view.viewportDimension / 2).clamp(
+        0.0,
+        view.maxScrollExtent,
+      );
+      _controller.animateTo(
+        target,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      SingleChildScrollView(controller: _controller, child: widget.child);
+}
+
 String _mistakeLabel(String kind) => switch (kind) {
   'wrong_word' => 'كلمة تحتاج مراجعة',
   'omitted_word' => 'كلمة ناقصة',
   'added_word' => 'كلمة زائدة',
-  _ => 'موضع متجاوز',
+  _ => pronunciationLabels[kind] ?? 'موضع متجاوز',
 };
 
 class _RangeDialog extends StatefulWidget {
@@ -639,7 +948,8 @@ String _digits(String input) =>
     });
 
 class _SurahPicker extends StatefulWidget {
-  const _SurahPicker(this.surahs);
+  const _SurahPicker(this.surahs, this.select);
+  final ValueChanged<SurahModel> select;
   final List<SurahModel> surahs;
   @override
   State<_SurahPicker> createState() => _SurahPickerState();
@@ -666,7 +976,7 @@ class _SurahPickerState extends State<_SurahPicker> {
         16,
         24,
         16,
-        MediaQuery.viewInsetsOf(context).bottom,
+        MediaQuery.viewInsetsOf(context).bottom > 0 ? 0 : 8,
       ),
       child: Column(
         children: [
@@ -685,7 +995,7 @@ class _SurahPickerState extends State<_SurahPicker> {
                 return ListTile(
                   leading: StarNumberBadge(number: row.number, size: 38),
                   title: Text(row.displayName),
-                  onTap: () => Navigator.pop(context, row),
+                  onTap: () => widget.select(row),
                 );
               },
             ),
@@ -696,9 +1006,13 @@ class _SurahPickerState extends State<_SurahPicker> {
   }
 }
 
-class _TasmeeHistory extends StatelessWidget {
+class _TasmeeHistory extends StatefulWidget {
   const _TasmeeHistory();
+  @override
+  State<_TasmeeHistory> createState() => _HistoryState();
+}
 
+class _HistoryState extends State<_TasmeeHistory> {
   @override
   Widget build(BuildContext context) {
     final surahs = {
@@ -724,6 +1038,8 @@ class _TasmeeHistory extends StatelessWidget {
               final session =
                   jsonDecode(entries[index]) as Map<String, dynamic>;
               final errors = session['errors'] as List;
+              final notes = session['notes'] as List? ?? const [];
+              final corrected = session['corrected'] as List? ?? const [];
               final date = DateTime.parse(session['date'] as String).toLocal();
               final dateLabel = MaterialLocalizations.of(
                 context,
@@ -733,15 +1049,40 @@ class _TasmeeHistory extends StatelessWidget {
                   surahs[session['surah']] ?? 'سورة ${session['surah']}',
                 ),
                 subtitle: Text(
-                  '$dateLabel · الآيات ${session['first']}–${session['last']} · ${errors.length} للمراجعة',
+                  '$dateLabel · الآيات ${session['first']}–${session['last']} · أخطاء الحفظ ${errors.length} · التجويد ${notes.length}',
                 ),
                 children: [
-                  for (final error in errors)
-                    ListTile(
-                      title: Text(
-                        'الآية ${error['ayah']} · الموضع ${(error['token'] as int) + 1} · ${_mistakeLabel(error['kind'] as String)}',
+                  Text(
+                    '${session['seconds']} ثانية · ${session['revealed']} كلمات متابَعة',
+                  ),
+                  IconButton(
+                    tooltip: 'حذف الجلسة',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () async {
+                      final prefs = snapshot.data!;
+                      final remaining = [
+                        ...?prefs.getStringList('tasmee_sessions_v1'),
+                      ]..remove(entries[index]);
+                      if (await prefs.setStringList(
+                            'tasmee_sessions_v1',
+                            remaining,
+                          ) &&
+                          mounted)
+                        setState(() {});
+                    },
+                  ),
+                  for (final (list, state) in [
+                    (errors, ''),
+                    (notes, ''),
+                    (corrected, ' · صُحح'),
+                  ])
+                    for (final error in list)
+                      ListTile(
+                        leading: _MistakeMark(error['kind'] as String),
+                        title: Text(
+                          'الآية ${error['ayah']} · الموضع ${(error['token'] as int) + 1} · ${_mistakeLabel(error['kind'] as String)}$state',
+                        ),
                       ),
-                    ),
                 ],
               );
             },

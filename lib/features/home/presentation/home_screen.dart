@@ -425,14 +425,14 @@ class _Header extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('القارئ',
+                Text('رفيقك في ذكر الله',
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: AppColors.goldAccent,
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
                         )),
                 Text(
-                  AppStrings.reciterName.replaceFirst('القارئ ', ''),
+                  AppStrings.appName,
                   style: Theme.of(context)
                       .textTheme
                       .displaySmall

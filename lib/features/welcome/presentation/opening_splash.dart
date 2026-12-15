@@ -95,10 +95,9 @@ class _SplashArt extends StatelessWidget {
                 child: ClipRRect(borderRadius: BorderRadius.circular(22), child: Image.asset(logoPath, fit: BoxFit.contain))))),
             Positioned(top: 346, left: 10, right: 10, child: Column(children: [
               FittedBox(fit: BoxFit.scaleDown, child: Row(mainAxisAlignment: MainAxisAlignment.center, textDirection: TextDirection.rtl, children: [
-                word('﴿لِتَقْرَأَهُ', t, 0), word('عَلَى', t, 1), word('النَّاسِ', t, 2),
-                word('عَلَىٰ', t, 3), word('مُكْثٍ﴾', t, 4)])),
+                word('﴿إِيَّاكَ', t, 0), word('نَعْبُدُ', t, 1), word('وَإِيَّاكَ', t, 2), word('نَسْتَعِينُ﴾', t, 3)])),
               const SizedBox(height: 10), reveal(ease(t, 2.0, 2.45), const Text(
-                'سورة الإسراء · \u2066١٠٦\u2069', textDirection: TextDirection.rtl,
+                'سورة الفاتحة · \u2066٥\u2069', textDirection: TextDirection.rtl,
                 style: TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w500, color: softGold, fontSize: 18))),
               const SizedBox(height: 22), SizedBox(width: 84*line, height: 1, child: const ColoredBox(color: gold)),
               const SizedBox(height: 14), reveal(ease(t, 2.5, 2.92), Text(name,

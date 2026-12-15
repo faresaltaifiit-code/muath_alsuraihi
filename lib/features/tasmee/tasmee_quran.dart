@@ -71,10 +71,30 @@ class TasmeeVerse {
 }
 
 class TasmeeProgress {
-  TasmeeProgress(this.quran, this.passage);
+  TasmeeProgress(this.quran, this.passage, {this.tajweed = false});
+  final bool tajweed;
+  int revision = 0;
+  int? currentAyah, currentToken;
+  final corrected = <String, ({int ayah, int token, String kind})>{};
   final TasmeeQuran quran;
   final Passage passage;
-  final revealed = <({int ayah, int token})>{};
+
+  /// Words covered by the tracker's evidence, before omissions are taken out.
+  final _observed = <({int ayah, int token})>{};
+
+  /// Possible omissions by event id. An evidence span can run across a word
+  /// the reader skipped, so these stay hidden until the engine clears them.
+  final _omitted = <String, ({int ayah, int token})>{};
+  Set<({int ayah, int token})> _revealed = const {};
+  Set<({int ayah, int token})> get revealed => _revealed;
+
+  void _syncRevealed() {
+    final next = _observed.difference(_omitted.values.toSet());
+    if (next.length == _revealed.length && next.containsAll(_revealed)) return;
+    _revealed = next;
+    revision++;
+  }
+
   final errors = <String, ({int ayah, int token, String kind})>{};
   final _alerted = <({int ayah, int token, String kind})>{};
 
@@ -84,8 +104,9 @@ class TasmeeProgress {
       if (event.referenceVersion != TasmeeQuran.reference) return false;
       for (final word in event.withdrawn) {
         final token = quran.tokenFor(word, passage);
-        if (token != null) revealed.remove((ayah: word.ayah, token: token));
+        if (token != null) _observed.remove((ayah: word.ayah, token: token));
       }
+      _syncRevealed();
       if (event.state != 'locked' || event.hold != null || event.spanHold)
         return false;
       final candidate = event.observed.firstOrNull;
@@ -94,42 +115,76 @@ class TasmeeProgress {
       final word = candidate.word;
       final start = candidate.span.start;
       final end = candidate.span.end;
-      final first =
-          start.surah == word.surah &&
-              start.ayah == word.ayah &&
-              end.surah == word.surah &&
-              end.ayah == word.ayah &&
-              end.word == word.word
-          ? start.word
-          : word.word;
       if (quran.tokenFor(word, passage) == null) return false;
-      for (var index = first.clamp(1, word.word); index <= word.word; index++) {
-        final token = quran.tokenFor((
-          surah: word.surah,
-          ayah: word.ayah,
-          word: index,
-        ), passage);
-        if (token != null) revealed.add((ayah: word.ayah, token: token));
+      // Observations are ranked alternatives. Only the winner's aligned span is evidence.
+      final validSpan =
+          end == word &&
+          start.surah == word.surah &&
+          start.ayah <= end.ayah &&
+          quran.tokenFor(start, passage) != null &&
+          (start.ayah < end.ayah || start.word <= end.word);
+      final begin = validSpan ? start : word;
+      for (var ayah = begin.ayah; ayah <= word.ayah; ayah++) {
+        final verse = quran.verse(word.surah, ayah);
+        final last = ayah == word.ayah
+            ? word.word
+            : verse.mapping?.length ?? verse.tokens.length;
+        for (var i = ayah == begin.ayah ? begin.word : 1; i <= last; i++) {
+          final ref = (surah: word.surah, ayah: ayah, word: i);
+          final token = quran.tokenFor(ref, passage);
+          if (token != null && !event.withdrawn.contains(ref))
+            _observed.add((ayah: ayah, token: token));
+        }
       }
+      currentAyah = word.ayah;
+      currentToken = quran.tokenFor(word, passage);
+      _syncRevealed();
     } else if (event is CheckerEvent) {
-      if (event.state == 'resolved' || event.state == 'uncertain')
-        errors.remove(event.id);
+      if (omissionKinds.contains(event.errorClass)) {
+        final token = quran.tokenFor(event.location, passage);
+        if (event.state == 'resolved' || event.state == 'uncertain') {
+          _omitted.remove(event.id);
+        } else if (token != null &&
+            (event.state == 'suspected' || event.state == 'confirmed')) {
+          _omitted[event.id] = (ayah: event.location.ayah, token: token);
+        }
+        _syncRevealed();
+      }
+      if (event.state == 'resolved' || event.state == 'uncertain') {
+        final old = errors.remove(event.id);
+        if (old != null) {
+          revision++;
+          if (event.state == 'resolved') corrected[event.id] = old;
+        }
+      }
       if (event.state != 'confirmed' ||
           event.confidence < .8 ||
-          !const {
-            'wrong_word',
-            'omitted_word',
-            'added_word',
-            'skipped_passage',
-          }.contains(event.errorClass))
+          !(tajweed && pronunciationLabels.containsKey(event.errorClass)) &&
+              !const {
+                'wrong_word',
+                'omitted_word',
+                'added_word',
+                'skipped_passage',
+              }.contains(event.errorClass))
         return false;
       final word = event.location;
       final token = quran.tokenFor(word, passage);
       if (token == null) return false;
       final mistake = (ayah: word.ayah, token: token, kind: event.errorClass);
+      if (errors[event.id] != mistake) revision++;
+      corrected.remove(event.id);
       errors[event.id] = mistake;
       return _alerted.add(mistake);
     }
     return false;
   }
 }
+
+const omissionKinds = {'omitted_word', 'skipped_passage'};
+
+/// Tilawa's `madd_natural` is an obligatory long madd (muttasil or lazim) held
+/// no longer than the reader's natural madd. It does not judge the natural madd.
+const pronunciationLabels = {
+  'short_vowel': 'حركة تحتاج مراجعة',
+  'madd_natural': 'مد متصل أو لازم قُصِر',
+};
