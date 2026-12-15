@@ -232,4 +232,99 @@ void main() {
       expect(p.corrected.length, enabled ? 1 : 0);
     }
   });
+
+  TilawaEvent placed(int surah, (int, int) from, (int, int) to, {
+    double confidence = .3,
+    double cost = 0,
+  }) {
+    Map<String, int> at((int, int) w) => {
+      'surah': surah,
+      'ayah': w.$1,
+      'word': w.$2,
+    };
+    return TilawaEvent.parse(
+      jsonEncode({
+        'type': 'position',
+        'state': 'locked',
+        'timeMs': 10,
+        'referenceVersion': 'ref-v3',
+        'observed': [
+          {
+            'word': at(to),
+            'span': {'start': at(from), 'end': at(to)},
+            'confidence': confidence,
+            'cost': cost,
+            'per': 0,
+          },
+        ],
+      }),
+    );
+  }
+
+  test('a place is judged by its fit, so short surahs are followed', () {
+    // Al-Ikhlas as the engine reports it: an exact fit at low confidence.
+    final p = TasmeeProgress(
+      quran,
+      const Passage(surah: 112, fromAyah: 1, toAyah: 4),
+    );
+    p.apply(placed(112, (1, 1), (2, 2), confidence: .32));
+    expect(p.revealed, hasLength(6));
+    // A poor fit proves nothing, however confident.
+    p.apply(placed(112, (1, 1), (4, 5), confidence: .95, cost: .6));
+    expect(p.revealed, hasLength(6));
+  });
+
+  test('a confirmed skipped ayah stays hidden until it is recited', () {
+    final p = TasmeeProgress(
+      quran,
+      const Passage(surah: 67, fromAyah: 1, toAyah: 4),
+    );
+    TilawaEvent skip(String state) => TilawaEvent.parse(
+      jsonEncode({
+        'type': 'checker',
+        'state': state,
+        'id': 's',
+        'timeMs': 20,
+        'confidence': .9,
+        'errorClass': 'skipped_passage',
+        'location': {'surah': 67, 'ayah': 2, 'word': 1},
+      }),
+    );
+    bool shows(int ayah) => p.revealed.any((w) => w.ayah == ayah);
+    p.apply(placed(67, (1, 1), (3, 2)));
+    expect(shows(2), isTrue);
+    p.apply(skip('suspected'));
+    p.apply(placed(67, (1, 1), (3, 5)));
+    p.apply(skip('confirmed'));
+    expect(shows(1), isTrue);
+    expect(shows(2), isFalse);
+    expect(p.revealed.where((w) => w.ayah == 3), hasLength(5));
+    p.apply(skip('resolved'));
+    expect(shows(2), isTrue);
+  });
+
+  test('a mistake is reported from the measured confidence up', () {
+    for (final (confidence, reported) in [(.69, false), (.71, true)]) {
+      final p = TasmeeProgress(
+        quran,
+        const Passage(surah: 1, fromAyah: 1, toAyah: 2),
+      );
+      expect(
+        p.apply(
+          TilawaEvent.parse(
+            jsonEncode({
+              'type': 'checker',
+              'id': 'a',
+              'timeMs': 12,
+              'state': 'confirmed',
+              'confidence': confidence,
+              'errorClass': 'wrong_word',
+              'location': {'surah': 1, 'ayah': 1, 'word': 2},
+            }),
+          ),
+        ),
+        reported,
+      );
+    }
+  });
 }

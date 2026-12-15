@@ -69,6 +69,12 @@ void main() {
       const events = EventChannel('dev.tilawa/events');
       const audio = MethodChannel('com.ryanheise.audio_session');
       messenger.setMockMethodCallHandler(audio, (_) async => null);
+      const screen = MethodChannel('com.faresaltaifi.muath_alsuraihi/screen');
+      final awake = <Object?>[];
+      messenger.setMockMethodCallHandler(screen, (call) async {
+        awake.add(call.arguments);
+        return null;
+      });
       var attempts = 0;
       messenger.setMockStreamHandler(
         events,
@@ -141,6 +147,7 @@ void main() {
       addTearDown(() {
         messenger.setMockMethodCallHandler(methods, null);
         messenger.setMockMethodCallHandler(audio, null);
+        messenger.setMockMethodCallHandler(screen, null);
         messenger.setMockStreamHandler(events, null);
         player.dispose();
         catalog.dispose();
@@ -182,6 +189,7 @@ void main() {
         find.textContaining('ذَٰلِكَ', findRichText: true),
         findsOneWidget,
       );
+      expect(find.text('استماع'), findsNothing);
       await tester.scrollUntilVisible(find.text('ابدأ التسميع'), -150);
       await tester.tap(find.text('ابدأ التسميع'));
       await tester.pumpAndSettle();
@@ -192,6 +200,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pumpAndSettle();
       expect(log, ['create', 'create', 'pause-player', 'start', 'listen']);
+      expect(awake.last, isTrue, reason: 'A locked screen ends the session');
       expect(find.text('إنهاء التسميع'), findsOneWidget);
       // The choice made before starting is kept, and can be changed live.
       expect(find.text('إخفاء الآيات'), findsOneWidget);
@@ -249,6 +258,7 @@ void main() {
           'play-surah',
         ]),
       );
+      expect(awake.last, isFalse);
       final prefs = await SharedPreferences.getInstance();
       final saved =
           jsonDecode(prefs.getStringList('tasmee_sessions_v1')!.single) as Map;
@@ -261,13 +271,25 @@ void main() {
       expect(saved['errors'], hasLength(1));
       expect(saved['notes'], isEmpty);
       expect(find.text('أخطاء الحفظ: 1'), findsOneWidget);
+      // This surah's ayah times are not known yet.
+      expect(find.text('اسمع الآية'), findsNothing);
       expect(find.textContaining('ملاحظات التجويد'), findsNothing);
       await tester.tap(find.text('إعادة التسميع'));
       await tester.pumpAndSettle();
       expect(attempts, 2);
       expect(log.where((event) => event == 'listen'), hasLength(2));
-      await tester.tap(find.text('إنهاء التسميع'));
+      // An engine that ends by itself ends the session on screen too.
+      engine.success({'session': 'tasmee-test-session', 'ended': true});
+      for (var i = 0; i < 4; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
       await tester.pumpAndSettle();
+      expect(find.text('إنهاء التسميع'), findsNothing);
+      expect(find.text('إعادة التسميع'), findsOneWidget);
+      expect(awake.last, isFalse);
       await tester.pumpWidget(const SizedBox());
       await tester.pumpAndSettle();
     },

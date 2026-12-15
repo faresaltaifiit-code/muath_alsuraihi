@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/constants/app_strings.dart';
+import 'tasmee_quran.dart';
 import 'tasmee_review.dart';
 
 /// Full-width pill for the one main action of a Tasmee screen.
@@ -290,4 +292,199 @@ class TasmeeStat extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// A mistake in the result. Where the recitation's times are known, it plays
+/// the ayah and shows it whole with the mistaken word marked.
+class TasmeeMistakeCard extends StatelessWidget {
+  const TasmeeMistakeCard({
+    super.key,
+    required this.mark,
+    required this.verse,
+    required this.token,
+    required this.details,
+    required this.open,
+    required this.playing,
+    required this.repeat,
+    required this.canPlay,
+    required this.onPlay,
+    required this.onRepeat,
+    this.progress,
+  });
+
+  final Widget mark;
+  final TasmeeVerse verse;
+  final int token;
+  final String details;
+  final bool open, playing, repeat, canPlay;
+  final Stream<double>? progress;
+  final VoidCallback? onPlay;
+  final VoidCallback onRepeat;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final text = theme.textTheme;
+    final dark = theme.brightness == Brightness.dark;
+    final border = theme.dividerTheme.color ?? theme.dividerColor;
+    final word = verse.tokens[token];
+    final strong = dark ? AppColors.softGold : AppColors.forestGreen;
+    final label = playing ? 'إيقاف' : 'اسمع الآية';
+    return Card(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(color: open ? AppColors.emerald : border),
+      ),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Row(
+              children: [
+                mark,
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        word.group(0)!,
+                        style: text.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w400,
+                        ),
+                      ),
+                      Text(details, style: text.bodySmall),
+                    ],
+                  ),
+                ),
+                if (canPlay) ...[
+                  const SizedBox(width: 8),
+                  MergeSemantics(
+                    child: Column(
+                      children: [
+                        IconButton(
+                          tooltip: label,
+                          onPressed: onPlay,
+                          style: IconButton.styleFrom(
+                            fixedSize: const Size.square(44),
+                            backgroundColor: playing
+                                ? AppColors.emerald
+                                : AppColors.emerald.withValues(alpha: .14),
+                            foregroundColor: playing
+                                ? Colors.white
+                                : AppColors.emerald,
+                          ),
+                          icon: Icon(
+                            playing
+                                ? Icons.pause_rounded
+                                : Icons.play_arrow_rounded,
+                            size: 26,
+                          ),
+                        ),
+                        ExcludeSemantics(
+                          child: Text(
+                            label,
+                            style: text.bodySmall?.copyWith(
+                              color: strong,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (open && canPlay)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+              child: Column(
+                children: [
+                  const Divider(),
+                  const SizedBox(height: 8),
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(text: verse.text.substring(0, word.start)),
+                        TextSpan(
+                          text: word.group(0),
+                          style: TextStyle(
+                            color: theme.colorScheme.onErrorContainer,
+                            backgroundColor: theme.colorScheme.errorContainer,
+                          ),
+                        ),
+                        TextSpan(text: verse.text.substring(word.end)),
+                      ],
+                    ),
+                    textAlign: TextAlign.center,
+                    textDirection: TextDirection.rtl,
+                    style: text.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w400,
+                      fontSize: 23,
+                      height: 2,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(99),
+                    child: StreamBuilder<double>(
+                      stream: progress,
+                      builder: (context, snapshot) => LinearProgressIndicator(
+                        value: progress == null ? 0 : snapshot.data ?? 0,
+                        minHeight: 5,
+                        color: AppColors.emerald,
+                        backgroundColor: AppColors.emerald.withValues(
+                          alpha: .14,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'بصوت $kReciterName',
+                          style: text.bodySmall,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilterChip(
+                        avatar: Icon(
+                          Icons.repeat_rounded,
+                          size: 18,
+                          color: repeat ? AppColors.forestGreen : strong,
+                        ),
+                        label: const Text('تكرار الآية'),
+                        labelStyle: TextStyle(
+                          fontFamily: 'Tajawal',
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: repeat ? AppColors.forestGreen : strong,
+                        ),
+                        selected: repeat,
+                        showCheckmark: false,
+                        selectedColor: AppColors.softGold,
+                        backgroundColor: Colors.transparent,
+                        shape: StadiumBorder(
+                          side: BorderSide(
+                            color: repeat
+                                ? AppColors.softGold
+                                : border,
+                          ),
+                        ),
+                        onSelected: (_) => onRepeat(),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }

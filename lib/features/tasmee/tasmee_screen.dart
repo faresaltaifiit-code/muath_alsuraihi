@@ -13,12 +13,15 @@ import '../../data/models/surah_model.dart';
 import '../../providers/player_provider.dart';
 import '../../providers/recitations_provider.dart';
 import '../../widgets/app_design_widgets.dart';
+import 'ayah_audio.dart';
 import 'tasmee_quran.dart';
 import 'tasmee_review.dart';
 import 'tasmee_widgets.dart';
 
 class TasmeeScreen extends StatefulWidget {
-  const TasmeeScreen({super.key});
+  const TasmeeScreen({super.key, this.createAyahAudio = BundledAyahAudio.new});
+
+  final AyahAudio Function() createAyahAudio;
 
   @override
   State<TasmeeScreen> createState() => _TasmeeScreenState();
@@ -60,6 +63,13 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   bool _assisted = false;
   final _hinted = <int>{};
 
+  AyahTimes? _ayahTimes;
+  AyahAudio? _ayahAudio;
+  // The mistake whose ayah is open in the result, as its row names it.
+  Object? _openMistake;
+  bool _playingAyah = false, _repeatAyah = false;
+  int _ayahRequest = 0;
+
   bool get _busy => _starting != null || _stopping != null || _openingAudio;
 
   static Future<TasmeeQuran> _loadQuran() async {
@@ -78,6 +88,9 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     super.initState();
     _player = context.read<PlayerProvider>();
     WidgetsBinding.instance.addObserver(this);
+    AyahTimes.load().then((times) {
+      if (mounted) setState(() => _ayahTimes = times);
+    }, onError: (Object _) {}); // The result then shows no listen buttons.
     SharedPreferences.getInstance().then((p) {
       if (mounted)
         setState(() {
@@ -95,7 +108,24 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
+      unawaited(_stopAyah());
       unawaited(_finish());
+    }
+  }
+
+  static const _screen = MethodChannel(
+    'com.faresaltaifi.muath_alsuraihi/screen',
+  );
+
+  /// The reader does not touch the phone while reciting. Without this the
+  /// screen locks, and a locked screen ends the session.
+  static Future<void> _keepAwake(bool awake) async {
+    try {
+      await _screen.invokeMethod<void>('keepAwake', awake);
+    } on MissingPluginException {
+      // Only iOS has the channel.
+    } on PlatformException {
+      // The session still works; the screen follows the system setting.
     }
   }
 
@@ -104,10 +134,52 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     if (mounted && !_left) setState(() {});
   }
 
-  void _pickSurah() => setState(() => _surah = null);
+  void _pickSurah() {
+    unawaited(_stopAyah());
+    setState(() => _surah = null);
+  }
+
+  Future<void> _playAyah(Object mistake, AyahClip clip) async {
+    if (_busy || _listening) return;
+    final request = ++_ayahRequest;
+    bool current() => request == _ayahRequest && !_left;
+    _update(() {
+      _openMistake = mistake;
+      _playingAyah = true;
+      _error = null;
+    });
+    try {
+      // Pauses the recitation, which in turn stops the ayah when it resumes.
+      await _player.beginTasmeeAudio(_stopAyah);
+      if (!current()) {
+        // Stopped meanwhile: nothing is left for the recitation to stop.
+        if (!_playingAyah && !_ownsAudio) _player.endTasmeeAudio();
+        return;
+      }
+      final audio = _ayahAudio ??= widget.createAyahAudio();
+      await audio.play(clip, repeat: _repeatAyah);
+    } catch (_) {
+      if (current()) _update(() => _error = 'تعذر تشغيل الآية.');
+    } finally {
+      if (current()) await _stopAyah();
+    }
+  }
+
+  Future<void> _stopAyah() async {
+    if (!_playingAyah) return;
+    _ayahRequest++;
+    _update(() => _playingAyah = false);
+    _player.endTasmeeAudio();
+    try {
+      await _ayahAudio?.stop();
+    } catch (_) {
+      /* The screen may be closing at the same time. */
+    }
+  }
 
   void _select(TasmeeQuran quran, SurahModel selected, [int? ayah]) {
     final count = quran.verseCount(selected.number);
+    unawaited(_stopAyah());
     setState(() {
       _surah = selected;
       // A weak ayah is practised with the one before it, to fix the joining.
@@ -178,6 +250,8 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       }
       _hint = null;
       _hinted.clear();
+      _openMistake = null;
+      _repeatAyah = false;
       _assisted = _assist;
       _shownAyah = null;
       _progress = TasmeeProgress(quran, passage, tajweed: _tajweed);
@@ -191,6 +265,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   Future<void> _startSession(Passage passage, int generation) async {
     bool active() => generation == _generation && !_left;
     try {
+      await _stopAyah();
       final engine = await _prepareEngine();
       if (!active()) return;
       final audio = await AudioSession.instance;
@@ -211,7 +286,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
               ? const Pronunciation.only(['short_vowel', 'madd_natural'])
               : null,
           confirm: Confirm.nextWord,
-          minConfidence: .8,
+          minConfidence: minMistakeConfidence,
           countSelfCorrections: false,
         ),
       );
@@ -225,6 +300,10 @@ class _TasmeeScreenState extends State<TasmeeScreen>
             unawaited(_finish());
           }
         },
+        // An engine that ends by itself must not leave the screen listening.
+        onDone: () {
+          if (active()) unawaited(_finish());
+        },
       );
       _microphone = await _session!.listen();
       if (!active()) return;
@@ -232,6 +311,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
         _startedAt = DateTime.now();
         _listening = true;
       });
+      unawaited(_keepAwake(true));
     } catch (error) {
       if (active()) {
         _update(
@@ -305,6 +385,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   }
 
   Future<void> _releaseAudio() async {
+    unawaited(_keepAwake(false));
     await _interruptions?.cancel();
     _interruptions = null;
     await _routeChanges?.cancel();
@@ -390,6 +471,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     if (surah == null || !surah.available) return;
     _update(() => _openingAudio = true);
     try {
+      await _stopAyah();
       await _finish();
       if (!mounted || _left) return;
       await _player.prepareSurah(surah, autoplay: true);
@@ -405,6 +487,15 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     _pages.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _left = true;
+    unawaited(
+      _stopAyah().whenComplete(() async {
+        try {
+          await _ayahAudio?.dispose();
+        } catch (_) {
+          /* Audio already released. */
+        }
+      }),
+    );
     unawaited(
       _finish().whenComplete(() async {
         try {
@@ -503,19 +594,33 @@ class _TasmeeScreenState extends State<TasmeeScreen>
         : memorization.isEmpty
         ? ('ما شاء الله', 'لم يُرصد خطأ في الحفظ فيما تلوته.')
         : ('أحسنت، واصل', 'راجع المواضع التالية ثم أعد تسميعها.');
-    Widget row(({int ayah, int token, String kind}) m, String state) => Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Card(
-        child: ListTile(
-          leading: _MistakeMark(m.kind),
-          title: Text(
-            quran.verse(surah.number, m.ayah).tokens[m.token].group(0)!,
-            style: const TextStyle(fontFamily: 'Amiri', fontSize: 22),
-          ),
-          subtitle: Text('الآية ${m.ayah} · ${_mistakeLabel(m.kind)} · $state'),
+    Widget row(({int ayah, int token, String kind}) m, String state) {
+      final id = (m, state);
+      final clip = _ayahTimes?.clip(surah.number, m.ayah);
+      final playing = _playingAyah && _openMistake == id;
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: TasmeeMistakeCard(
+          mark: _MistakeMark(m.kind),
+          verse: quran.verse(surah.number, m.ayah),
+          token: m.token,
+          details: 'الآية ${m.ayah} · ${_mistakeLabel(m.kind)} · $state',
+          open: _openMistake == id,
+          playing: playing,
+          repeat: _repeatAyah,
+          progress: playing ? _ayahAudio?.progress : null,
+          onPlay: clip == null || _busy
+              ? null
+              : () => playing ? _stopAyah() : _playAyah(id, clip),
+          canPlay: clip != null,
+          onRepeat: () {
+            setState(() => _repeatAyah = !_repeatAyah);
+            if (_playingAyah) unawaited(_ayahAudio?.setRepeat(_repeatAyah));
+          },
         ),
-      ),
-    );
+      );
+    }
+
     Widget heading(String text) => Padding(
       padding: const EdgeInsets.only(top: 20),
       child: Text(text, style: Theme.of(context).textTheme.titleMedium),
@@ -582,7 +687,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
                   TextButton.icon(
                     icon: const Icon(Icons.headphones),
                     onPressed: surah.available && !busy ? _listen : null,
-                    label: const Text('استماع'),
+                    label: const Text('استماع للسورة'),
                   ),
                   TextButton.icon(
                     icon: const Icon(Icons.menu_book_outlined),
@@ -865,24 +970,11 @@ class _TasmeeScreenState extends State<TasmeeScreen>
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
                 ),
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.icon(
-                      style: tasmeePrimaryStyle,
-                      icon: const Icon(Icons.mic_none_rounded),
-                      label: const Text('ابدأ التسميع'),
-                      onPressed: _busy ? null : () => _start(quran),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  OutlinedButton.icon(
-                    style: tasmeeSecondaryStyle,
-                    icon: const Icon(Icons.headphones),
-                    label: const Text('استماع'),
-                    onPressed: surah.available && !_busy ? _listen : null,
-                  ),
-                ],
+              FilledButton.icon(
+                style: tasmeePrimaryStyle,
+                icon: const Icon(Icons.mic_none_rounded),
+                label: const Text('ابدأ التسميع'),
+                onPressed: _busy ? null : () => _start(quran),
               ),
             ],
           ],

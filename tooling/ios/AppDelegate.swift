@@ -69,6 +69,18 @@ import CoreLocation
     guard !channelsConfigured else { return }
     channelsConfigured = true
 
+    // A Tasmee session has no touches, so iOS would lock the phone and end it.
+    let screenChannel = FlutterMethodChannel(
+      name: "com.faresaltaifi.muath_alsuraihi/screen", binaryMessenger: messenger)
+    screenChannel.setMethodCallHandler { call, result in
+      guard call.method == "keepAwake", let awake = call.arguments as? Bool else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      UIApplication.shared.isIdleTimerDisabled = awake
+      result(nil)
+    }
+
     let carPlayChannel = FlutterMethodChannel(
       name: "com.faresaltaifi.muath_alsuraihi/carplay", binaryMessenger: messenger)
     self.carPlayChannel = carPlayChannel
