@@ -9,7 +9,6 @@ const softGold = Color(0xffe9d7b1);
 const ivory = Color(0xfff4efe3);
 const night = Color(0xff08150f);
 const logoPath = 'assets/images/app-icon.png';
-const names = ['تلاوات القارئ معاذ السريحي', 'تلاوات معاذ السريحي', ''];
 
 class OpeningSplash extends StatefulWidget {
   const OpeningSplash({
@@ -50,7 +49,7 @@ class _OpeningSplashState extends State<OpeningSplash>
     if (visible && !widget.skip) Positioned.fill(child: Material(
       type: MaterialType.transparency,
       child: Stack(fit: StackFit.expand, children: [
-        _SplashArt(animation: controller, name: 'تلاوات القارئ معاذ السريحي'),
+        _SplashArt(animation: controller, name: 'مُعين المسلم'),
         if (!skipping) SafeArea(child: Align(alignment: Alignment.topLeft,
           child: TextButton(onPressed: () {
             setState(() => skipping = true);

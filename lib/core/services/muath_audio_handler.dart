@@ -23,6 +23,8 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
     _player.processingStateStream.listen(_handleProcessingState);
   }
 
+  Future<void> Function()? finishTasmeeBeforePlayback;
+
   final AudioPlayer _player = AudioPlayer();
   List<SurahModel> _playlist = const [];
   bool _autoPlayNext = true;
@@ -188,7 +190,11 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
       );
   void _publishCurrentItem(int? index) { if (index != null && index >= 0 && index < _playlist.length) mediaItem.add(_mediaItem(_playlist[index])); }
   void _publishMeasuredDuration(Duration? duration) { final current = mediaItem.value; if (duration != null && current != null) mediaItem.add(current.copyWith(duration: duration)); }
-  @override Future<void> play() => _player.play();
+  @override
+  Future<void> play() async {
+    await finishTasmeeBeforePlayback?.call();
+    await _player.play();
+  }
   @override Future<void> pause() => _player.pause();
   @override Future<void> seek(Duration position) => _player.seek(position);
   @override Future<void> setSpeed(double speed) => _player.setSpeed(speed);

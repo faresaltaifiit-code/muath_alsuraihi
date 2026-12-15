@@ -59,7 +59,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     }
   }
   static const _pages = <_WelcomePageData>[
-    _WelcomePageData(icon: Icons.headphones_rounded, line: 'بسم الله الرحمن الرحيم', title: 'التلاوات والاستماع', body: 'استمع لتلاوات القارئ معاذ السريحي وحمّلها للاستماع دون إنترنت. التطبيق مجاني بلا إعلانات أو اشتراكات.'),
+    _WelcomePageData(icon: Icons.headphones_rounded, line: 'بسم الله الرحمن الرحيم', title: 'التلاوات والاستماع', body: 'استمع لتلاوات القارئ معاذ السريحي وحمّلها للاستماع دون إنترنت. مُعين المسلم مجاني بلا إعلانات أو اشتراكات.'),
     _WelcomePageData(icon: Icons.menu_book_rounded, title: 'المصحف الشريف', body: 'اقرأ المصحف وابحث عن الآيات وحدد مواضع المراجعة.'),
     _WelcomePageData(icon: Icons.auto_stories_rounded, title: 'ختمتي', body: 'تابع وردك اليومي وخطة ختمتك.'),
     _WelcomePageData(icon: Icons.favorite_rounded, title: 'زاد المسلم', body: 'أذكار وأدعية من القرآن والسنة ترافقك يوميًا.'),

@@ -46,7 +46,7 @@ void main() {
 
     await checkSection('ساهم في نشر الخير');
     await checkSection('التطبيق والدعم');
-    await checkSection('معاذ السريحي · الإصدار 1.2.3');
+    await checkSection('مُعين المسلم · الإصدار 1.2.3');
 
     await tester.tap(find.byKey(const ValueKey('more_audio_downloads')));
     await tester.pumpAndSettle();

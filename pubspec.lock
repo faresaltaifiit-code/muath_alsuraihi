@@ -840,6 +840,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.7.12"
+  tilawa_sdk:
+    dependency: "direct main"
+    description:
+      name: tilawa_sdk
+      sha256: "67ebab826b222b088d77fd95136f57eb52a902863cdf8fd1dc9a23bd87ae0e64"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.4.0"
   timezone:
     dependency: "direct main"
     description:

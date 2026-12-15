@@ -46,6 +46,7 @@ widget.build_configurations.each do |config|
   )
 end
 runner.build_configurations.each do |config|
+  config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '16.0'
   config.build_settings['CODE_SIGN_ENTITLEMENTS'] = 'Runner/PrayerWidget.entitlements'
 end
 runner.add_dependency(widget)

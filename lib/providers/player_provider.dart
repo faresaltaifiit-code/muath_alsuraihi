@@ -139,7 +139,7 @@ class PlayerProvider extends ChangeNotifier {
       builder: MuathAudioHandler.new,
       config: const AudioServiceConfig(
         androidNotificationChannelId: 'muath_alsuraihi_audio',
-        androidNotificationChannelName: 'تلاوات معاذ السريحي',
+        androidNotificationChannelName: 'مُعين المسلم',
         androidStopForegroundOnPause: true,
       ),
     );
@@ -289,6 +289,18 @@ class PlayerProvider extends ChangeNotifier {
     final surah = _lastSurah;
     if (surah == null) return;
     await prepareSurah(surah, autoplay: true, initialPosition: _lastPosition, shouldAutoplay: shouldAutoplay);
+  }
+
+  Future<void> beginTasmeeAudio(Future<void> Function() finishTasmee) async {
+    await initialize();
+    final handler = _handler! as MuathAudioHandler;
+    handler.finishTasmeeBeforePlayback = finishTasmee;
+    await handler.pause();
+  }
+
+  void endTasmeeAudio() {
+    final handler = _handler;
+    if (handler is MuathAudioHandler) handler.finishTasmeeBeforePlayback = null;
   }
 
   Future<void> togglePlayPause() async {

@@ -279,7 +279,7 @@ class MoreScreen extends StatelessWidget {
             future: _packageInfo,
             builder: (context, snapshot) => Center(
               child: Text(
-                snapshot.hasData ? 'معاذ السريحي · الإصدار ${snapshot.data!.version}' : 'معاذ السريحي',
+                snapshot.hasData ? 'مُعين المسلم · الإصدار ${snapshot.data!.version}' : 'مُعين المسلم',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
             ),

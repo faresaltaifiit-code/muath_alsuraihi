@@ -5,9 +5,10 @@ publish_to: "none"
 version: 1.1.1+201
 
 environment:
-  sdk: ">=3.3.0 <4.0.0"
+  sdk: ">=3.10.0 <4.0.0"
 
 dependencies:
+  tilawa_sdk: 2.4.0
   flutter:
     sdk: flutter
   flutter_localizations:

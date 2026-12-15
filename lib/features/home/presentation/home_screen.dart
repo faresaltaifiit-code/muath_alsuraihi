@@ -1,3 +1,4 @@
+import '../../tasmee/tasmee_screen.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -262,6 +263,9 @@ class HomeScreen extends StatelessWidget {
                     title: 'زاد المسلم', subtitle: 'الأذكار والأدعية', onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AzkarScreen()))),
                   _ExploreTile(icon: Icons.explore_outlined, color: AppColors.goldAccent,
                     title: 'اتجاه القبلة', subtitle: 'تحديد اتجاه القبلة', onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const QiblaScreen()))),
+                  _ExploreTile(icon: Icons.mic_none_rounded, color: AppColors.emerald,
+                    title: 'تسميع', subtitle: 'جديد',
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const TasmeeScreen()))),
                 ]),
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 3,

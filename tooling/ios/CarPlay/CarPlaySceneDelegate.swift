@@ -80,7 +80,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
                     self?.controller?.pushTemplate(template, animated: true, completion: nil)
                 }
             }
-            interfaceController.setRootTemplate(list("معاذ السريحي", menu), animated: false, completion: nil)
+            interfaceController.setRootTemplate(list("مُعين المسلم", menu), animated: false, completion: nil)
         }
     }
 

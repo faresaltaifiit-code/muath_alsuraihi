@@ -55,7 +55,7 @@ class AboutPrivacyScreen extends StatelessWidget {
                   TextButton(onPressed: () => launchUrl(Uri.parse('https://qurancomplex.gov.sa/mushaf-printing/'), mode: LaunchMode.externalApplication), child: const Text('مصدر المصحف وحقوق استخدامه')),
                   const SizedBox(height: 8),
                   const Text(
-                    'النص القرآني المستخدم في البحث والأذكار: Tanzil Project — الإصدار 1.1',
+                    'النص القرآني المستخدم في البحث والأذكار والتسميع: Tanzil Project — الإصدار 1.1',
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 8),
@@ -65,6 +65,9 @@ class AboutPrivacyScreen extends StatelessWidget {
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 12),
                   ),
+                  const Text('محرك التسميع Tilawa SDK بترخيص MIT. نموذج Tilawa V3 Lite من Tilawa بترخيص CC BY 4.0. الصوت يُعالج على الجهاز، ويُستخدم الاتصال لتنزيل النموذج ومرجعه عند الحاجة.'),
+                  TextButton(onPressed: () => launchUrl(Uri.parse('https://github.com/yazinsai/tilawa/blob/main/docs/model-card.md'), mode: LaunchMode.externalApplication), child: const Text('حقوق نموذج التسميع ومصادره')),
+                  TextButton(onPressed: () => launchUrl(Uri.parse('https://creativecommons.org/licenses/by/4.0/'), mode: LaunchMode.externalApplication), child: const Text('ترخيص نموذج التسميع')),
                   TextButton(onPressed: () => launchUrl(Uri.parse('https://creativecommons.org/licenses/by/3.0/'), mode: LaunchMode.externalApplication), child: const Text('ترخيص النص القرآني')),
                   TextButton(
                     onPressed: () async {

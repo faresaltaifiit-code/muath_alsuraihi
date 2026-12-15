@@ -23,10 +23,13 @@ jobs:
       - name: Generate iOS project and widget extension
         run: |
           rm -rf ios
+          flutter config --enable-swift-package-manager
           flutter create --platforms=ios --org com.faresaltaifi --project-name muathalsuraihi .
           cp tooling/ios/AppDelegate.swift ios/Runner/AppDelegate.swift
           ruby tooling/ios/add_prayer_widget.rb
           python3 tooling/ios/configure_carplay.py
+          /usr/libexec/PlistBuddy -c 'Set :CFBundleDisplayName مُعين المسلم' ios/Runner/Info.plist
+          /usr/libexec/PlistBuddy -c 'Add :NSMicrophoneUsageDescription string يستخدم مُعين المسلم الميكروفون لمتابعة تسميع القرآن على جهازك.' ios/Runner/Info.plist
       - name: Build unsigned iOS app and extension
         run: flutter build ios --release --no-codesign --build-number "$GITHUB_RUN_NUMBER"
       - name: Verify widget is embedded
