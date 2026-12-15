@@ -244,7 +244,9 @@ class TasmeeActionBar extends StatelessWidget {
     decoration: BoxDecoration(
       color: Theme.of(context).colorScheme.surface,
       border: Border(
-        top: BorderSide(color: DividerTheme.of(context).color ?? Colors.transparent),
+        top: BorderSide(
+          color: DividerTheme.of(context).color ?? Colors.transparent,
+        ),
       ),
       borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
     ),
@@ -294,19 +296,22 @@ class TasmeeStat extends StatelessWidget {
   );
 }
 
-/// A mistake in the result. Where the recitation's times are known, it plays
-/// the ayah and shows it whole with the mistaken word marked.
+/// A mistake in the result. It opens to show the ayah whole with the mistaken
+/// word marked, and plays it where the recitation's times are known.
 class TasmeeMistakeCard extends StatelessWidget {
   const TasmeeMistakeCard({
     super.key,
     required this.mark,
     required this.verse,
     required this.token,
+    this.start = 0,
     required this.details,
     required this.open,
     required this.playing,
+    required this.loading,
     required this.repeat,
     required this.canPlay,
+    required this.onOpen,
     required this.onPlay,
     required this.onRepeat,
     this.progress,
@@ -315,11 +320,14 @@ class TasmeeMistakeCard extends StatelessWidget {
   final Widget mark;
   final TasmeeVerse verse;
   final int token;
+
+  /// Where the ayah itself begins in the text, after a basmala.
+  final int start;
   final String details;
-  final bool open, playing, repeat, canPlay;
+  final bool open, playing, loading, repeat, canPlay;
   final Stream<double>? progress;
   final VoidCallback? onPlay;
-  final VoidCallback onRepeat;
+  final VoidCallback onOpen, onRepeat;
 
   @override
   Widget build(BuildContext context) {
@@ -329,76 +337,84 @@ class TasmeeMistakeCard extends StatelessWidget {
     final border = theme.dividerTheme.color ?? theme.dividerColor;
     final word = verse.tokens[token];
     final strong = dark ? AppColors.softGold : AppColors.forestGreen;
-    final label = playing ? 'إيقاف' : 'اسمع الآية';
+    final label = loading
+        ? 'تحميل…'
+        : playing
+        ? 'إيقاف'
+        : 'اسمع الآية';
     return Card(
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(22),
         side: BorderSide(color: open ? AppColors.emerald : border),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            child: Row(
-              children: [
-                mark,
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        word.group(0)!,
-                        style: text.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w400,
-                        ),
-                      ),
-                      Text(details, style: text.bodySmall),
-                    ],
-                  ),
-                ),
-                if (canPlay) ...[
-                  const SizedBox(width: 8),
-                  MergeSemantics(
+          InkWell(
+            onTap: onOpen,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Row(
+                children: [
+                  mark,
+                  const SizedBox(width: 14),
+                  Expanded(
                     child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        IconButton(
-                          tooltip: label,
-                          onPressed: onPlay,
-                          style: IconButton.styleFrom(
-                            fixedSize: const Size.square(44),
-                            backgroundColor: playing
-                                ? AppColors.emerald
-                                : AppColors.emerald.withValues(alpha: .14),
-                            foregroundColor: playing
-                                ? Colors.white
-                                : AppColors.emerald,
-                          ),
-                          icon: Icon(
-                            playing
-                                ? Icons.pause_rounded
-                                : Icons.play_arrow_rounded,
-                            size: 26,
+                        Text(
+                          word.group(0)!,
+                          style: text.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w400,
                           ),
                         ),
-                        ExcludeSemantics(
-                          child: Text(
-                            label,
-                            style: text.bodySmall?.copyWith(
-                              color: strong,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
+                        Text(details, style: text.bodySmall),
                       ],
                     ),
                   ),
+                  if (canPlay) ...[
+                    const SizedBox(width: 8),
+                    MergeSemantics(
+                      child: Column(
+                        children: [
+                          IconButton(
+                            tooltip: label,
+                            onPressed: onPlay,
+                            style: IconButton.styleFrom(
+                              fixedSize: const Size.square(44),
+                              backgroundColor: playing
+                                  ? AppColors.emerald
+                                  : AppColors.emerald.withValues(alpha: .14),
+                              foregroundColor: playing
+                                  ? Colors.white
+                                  : AppColors.emerald,
+                            ),
+                            icon: Icon(
+                              playing
+                                  ? Icons.pause_rounded
+                                  : Icons.play_arrow_rounded,
+                              size: 26,
+                            ),
+                          ),
+                          ExcludeSemantics(
+                            child: Text(
+                              label,
+                              style: text.bodySmall?.copyWith(
+                                color: strong,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
-          if (open && canPlay)
+          if (open)
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
               child: Column(
@@ -408,7 +424,7 @@ class TasmeeMistakeCard extends StatelessWidget {
                   Text.rich(
                     TextSpan(
                       children: [
-                        TextSpan(text: verse.text.substring(0, word.start)),
+                        TextSpan(text: verse.text.substring(start, word.start)),
                         TextSpan(
                           text: word.group(0),
                           style: TextStyle(
@@ -427,59 +443,63 @@ class TasmeeMistakeCard extends StatelessWidget {
                       height: 2,
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(99),
-                    child: StreamBuilder<double>(
-                      stream: progress,
-                      builder: (context, snapshot) => LinearProgressIndicator(
-                        value: progress == null ? 0 : snapshot.data ?? 0,
-                        minHeight: 5,
-                        color: AppColors.emerald,
-                        backgroundColor: AppColors.emerald.withValues(
-                          alpha: .14,
+                  if (canPlay) ...[
+                    const SizedBox(height: 10),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(99),
+                      child: StreamBuilder<double>(
+                        stream: progress,
+                        builder: (context, snapshot) => LinearProgressIndicator(
+                          value: loading
+                              ? null
+                              : progress == null
+                              ? 0
+                              : snapshot.data ?? 0,
+                          minHeight: 5,
+                          color: AppColors.emerald,
+                          backgroundColor: AppColors.emerald.withValues(
+                            alpha: .14,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'بصوت $kReciterName',
-                          style: text.bodySmall,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      FilterChip(
-                        avatar: Icon(
-                          Icons.repeat_rounded,
-                          size: 18,
-                          color: repeat ? AppColors.forestGreen : strong,
-                        ),
-                        label: const Text('تكرار الآية'),
-                        labelStyle: TextStyle(
-                          fontFamily: 'Tajawal',
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: repeat ? AppColors.forestGreen : strong,
-                        ),
-                        selected: repeat,
-                        showCheckmark: false,
-                        selectedColor: AppColors.softGold,
-                        backgroundColor: Colors.transparent,
-                        shape: StadiumBorder(
-                          side: BorderSide(
-                            color: repeat
-                                ? AppColors.softGold
-                                : border,
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'بصوت $kReciterName',
+                            style: text.bodySmall,
                           ),
                         ),
-                        onSelected: (_) => onRepeat(),
-                      ),
-                    ],
-                  ),
+                        const SizedBox(width: 8),
+                        FilterChip(
+                          avatar: Icon(
+                            Icons.repeat_rounded,
+                            size: 18,
+                            color: repeat ? AppColors.forestGreen : strong,
+                          ),
+                          label: const Text('تكرار الآية'),
+                          labelStyle: TextStyle(
+                            fontFamily: 'Tajawal',
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: repeat ? AppColors.forestGreen : strong,
+                          ),
+                          selected: repeat,
+                          showCheckmark: false,
+                          selectedColor: AppColors.softGold,
+                          backgroundColor: Colors.transparent,
+                          shape: StadiumBorder(
+                            side: BorderSide(
+                              color: repeat ? AppColors.softGold : border,
+                            ),
+                          ),
+                          onSelected: (_) => onRepeat(),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),

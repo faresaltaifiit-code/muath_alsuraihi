@@ -6,9 +6,12 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:muath_alsuraihi/core/theme/app_theme.dart';
 import 'package:muath_alsuraihi/data/models/surah_model.dart';
 import 'package:muath_alsuraihi/features/tasmee/ayah_audio.dart';
+import 'package:muath_alsuraihi/features/tasmee/tasmee_engine.dart';
 import 'package:muath_alsuraihi/features/tasmee/tasmee_screen.dart';
 import 'package:muath_alsuraihi/providers/player_provider.dart';
 import 'package:muath_alsuraihi/providers/recitations_provider.dart';
@@ -33,6 +36,8 @@ class _Player extends PlayerProvider {
 
 class _Audio implements AyahAudio {
   final log = <String>[];
+  bool slow = false, failNext = false;
+  VoidCallback? ready;
   final _progress = StreamController<double>.broadcast();
   Completer<void>? _playing;
 
@@ -43,9 +48,20 @@ class _Audio implements AyahAudio {
   }
 
   @override
-  Future<void> play(AyahClip clip, {required bool repeat}) {
+  Future<void> play(
+    AyahClip clip, {
+    required SurahModel surah,
+    required bool repeat,
+    required VoidCallback onReady,
+  }) {
     finish();
-    log.add('${clip.start.inMilliseconds} $repeat');
+    if (failNext) {
+      failNext = false;
+      return Future.error(const SocketException('offline'));
+    }
+    ready = onReady;
+    if (!slow) onReady();
+    log.add('${clip.start} $repeat');
     return (_playing = Completer<void>()).future;
   }
 
@@ -64,40 +80,144 @@ class _Audio implements AyahAudio {
 }
 
 void main() {
+  setUp(TasmeeEngine.reset);
   setUp(rootBundle.clear);
 
   test('ayah times belong to the shipped recitations, in order', () {
     final source = File('assets/data/ayah-times.json').readAsStringSync();
     final times = AyahTimes(source);
-    final counts = {1: 7, 67: 30, 112: 4, 113: 5, 114: 6};
     final json = jsonDecode(source) as Map<String, dynamic>;
-    expect(json.keys.map(int.parse), counts.keys);
-    for (final MapEntry(key: surah, value: count) in counts.entries) {
-      final entry = json['$surah'] as Map;
+    final quran = <int, int>{};
+    for (final line in File(
+      'assets/data/quran-uthmani.txt',
+    ).readAsLinesSync()) {
+      final surah = int.tryParse(line.split('|').first);
+      if (surah != null) quran[surah] = (quran[surah] ?? 0) + 1;
+    }
+    expect(json.keys.map(int.parse), [
+      for (var surah = 1; surah <= 114; surah++) surah,
+    ]);
+    // Places whose cut is not certain stay silent rather than play a wrong
+    // ayah; the first has no basmala in the recording.
+    const silent = {
+      (1, 1),
+      (7, 1),
+      (7, 2),
+      (22, 1),
+      (22, 2),
+      (24, 1),
+      (29, 1),
+      (30, 26),
+      (34, 52),
+      (34, 53),
+    };
+    for (final key in json.keys) {
+      final surah = int.parse(key);
+      final count = quran[surah]!;
+      final entry = json[key] as Map;
       // A replaced recording needs its times measured again.
-      expect(
-        sha256
-            .convert(File(entry['asset'] as String).readAsBytesSync())
-            .toString(),
-        entry['sha256'],
-      );
-      var previous = Duration.zero;
+      Uint8List? recording;
+      if (entry['asset'] case final String asset) {
+        recording = File(asset).readAsBytesSync();
+        expect(sha256.convert(recording).toString(), entry['sha256']);
+        expect(recording.length, entry['size']);
+      }
+      var previous = 0;
       for (var ayah = 1; ayah <= count; ayah++) {
         final clip = times.clip(surah, ayah);
-        if (surah == 1 && ayah == 1) {
-          expect(clip, isNull, reason: 'The recording has no basmala');
+        if (silent.contains((surah, ayah))) {
+          expect(clip, isNull, reason: '$surah:$ayah');
           continue;
         }
-        expect(clip!.end - clip.start, greaterThan(const Duration(seconds: 2)));
-        // Neighbours may share the breath between them, no more.
         expect(
-          clip.start,
-          greaterThanOrEqualTo(previous - const Duration(milliseconds: 400)),
+          clip!.duration,
+          greaterThan(const Duration(seconds: 1)),
+          reason: '$surah:$ayah',
         );
+        // Neighbours may share the breath between them, no more.
+        final length = clip.end - clip.start;
+        expect(clip.start, greaterThan(previous - length ~/ 2));
+        expect(clip.start, greaterThan(0));
+        expect(clip.end, lessThanOrEqualTo(entry['size'] as int));
+        if (recording != null) {
+          // Each ayah begins with a whole MP3 frame.
+          expect(recording[clip.start], 0xff, reason: '$surah:$ayah');
+          expect(recording[clip.start + 1] & 0xe0, 0xe0);
+        }
         previous = clip.end;
       }
       expect(times.clip(surah, count + 1), isNull);
     }
+  });
+
+  test('only the ayah is fetched, once, from the measured recording', () async {
+    final folder = Directory.systemTemp.createTempSync('ayah');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final recording = List.generate(1000, (i) => i % 251);
+    const digest = 'abc';
+    SurahModel surah(String? checksum) => SurahModel.fromJson({
+      'number': 78,
+      'remote_audio_url': 'https://example.com/078.mp3',
+      'checksum': checksum,
+    });
+    final times = AyahTimes(
+      jsonEncode({
+        '78': {
+          'sha256': digest,
+          'size': recording.length,
+          'ayahs': {
+            '1': [100, 300, 2000],
+          },
+        },
+      }),
+    );
+    final clip = times.clipFor(surah(digest), 1)!;
+    expect(clip.duration, const Duration(seconds: 2));
+    expect(times.clipFor(surah('other'), 1), isNull);
+    expect(times.clipFor(surah(null), 1), isNull);
+
+    final ranges = <String?>[];
+    var served = recording;
+    var whole = false;
+    File? download;
+    AyahRecordings recordings() => AyahRecordings(
+      client: () => MockClient((request) async {
+        ranges.add(request.headers['range']);
+        return whole
+            ? http.Response.bytes(served, 200)
+            : http.Response.bytes(
+                served.sublist(100, 300),
+                206,
+                headers: {'content-range': 'bytes 100-299/${served.length}'},
+              );
+      }),
+      downloaded: (_) async => download,
+      cache: () async => folder,
+    );
+    Future<void> refused() => expectLater(
+      recordings().find(clip, surah(digest)),
+      throwsA(isA<HttpException>()),
+    );
+    // Another recording, or a server that would send all of it.
+    served = [...recording, 1];
+    await refused();
+    served = recording;
+    whole = true;
+    await refused();
+    whole = false;
+    expect(folder.listSync(), isEmpty);
+
+    final kept = await recordings().find(clip, surah(digest));
+    expect(File.fromUri(kept).readAsBytesSync(), recording.sublist(100, 300));
+    expect(ranges.toSet(), {'bytes=100-299'});
+    expect(await recordings().find(clip, surah(digest)), kept);
+    expect(ranges, hasLength(3));
+    // The reader's own download needs no connection.
+    File.fromUri(kept).deleteSync();
+    download = File('${folder.path}/own.mp3')..writeAsBytesSync(recording);
+    final cut = await recordings().find(clip, surah(digest));
+    expect(File.fromUri(cut).readAsBytesSync(), recording.sublist(100, 300));
+    expect(ranges, hasLength(3));
   });
 
   testWidgets('the result plays the ayah of a mistake', (tester) async {
@@ -217,6 +337,15 @@ void main() {
     await tester.tap(find.text('إنهاء التسميع'));
     await settle();
     expect(find.text('أخطاء الحفظ: 2'), findsOneWidget);
+    // Accuracy and completion are told apart, and the rest can be recited.
+    expect(
+      tester
+          .widgetList<Text>(find.byType(Text))
+          .where((text) => RegExp(r'^\d+/\d{3}$').hasMatch(text.data ?? '')),
+      hasLength(1),
+    );
+    expect(find.textContaining('لا لإكمال المقطع'), findsOneWidget);
+    expect(find.text('أكمل من الآية 3'), findsOneWidget);
     expect(find.text('استماع للسورة'), findsOneWidget);
     expect(find.text('اسمع الآية'), findsNWidgets(2));
     expect(player.stopBeforePlayback, isNull);
@@ -224,7 +353,7 @@ void main() {
     final times = AyahTimes(
       File('assets/data/ayah-times.json').readAsStringSync(),
     );
-    String start(int ayah) => '${times.clip(67, ayah)!.start.inMilliseconds}';
+    String start(int ayah) => '${times.clip(67, ayah)!.start}';
     await tester.tap(find.byIcon(Icons.play_arrow_rounded).first);
     await settle();
     expect(audio.log, ['${start(2)} false']);
@@ -267,6 +396,32 @@ void main() {
     await settle();
     expect(find.text('اسمع الآية'), findsNWidgets(2));
     expect(player.stopBeforePlayback, isNull);
+
+    // While a recording is fetched the button says so, and a failure explains.
+    audio.slow = true;
+    await tester.tap(find.byIcon(Icons.play_arrow_rounded).first);
+    await settle();
+    expect(find.text('تحميل…'), findsOneWidget);
+    audio.ready!();
+    await settle();
+    expect(find.text('إيقاف'), findsOneWidget);
+    audio
+      ..slow = false
+      ..failNext = true;
+    await tester.tap(find.byIcon(Icons.play_arrow_rounded).last);
+    await settle();
+    expect(find.textContaining('تعذر تشغيل الآية'), findsOneWidget);
+    expect(find.text('اسمع الآية'), findsNWidgets(2));
+
+    // A mistake opens and closes without playing.
+    final plays = audio.log.length;
+    await tester.tap(find.textContaining('الآية 3 ·'));
+    await settle();
+    expect(find.text('تكرار الآية'), findsNothing);
+    await tester.tap(find.textContaining('الآية 3 ·'));
+    await settle();
+    expect(find.text('تكرار الآية'), findsOneWidget);
+    expect(audio.log, hasLength(plays));
 
     // Reciting again silences it before the microphone opens.
     await tester.tap(find.byIcon(Icons.play_arrow_rounded).first);

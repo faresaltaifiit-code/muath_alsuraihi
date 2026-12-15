@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muath_alsuraihi/features/tasmee/tasmee_quran.dart';
+import 'package:muath_alsuraihi/features/tasmee/tasmee_review.dart';
 import 'package:tilawa_sdk/tilawa_sdk.dart';
 
 void main() {
@@ -233,7 +234,10 @@ void main() {
     }
   });
 
-  TilawaEvent placed(int surah, (int, int) from, (int, int) to, {
+  TilawaEvent placed(
+    int surah,
+    (int, int) from,
+    (int, int) to, {
     double confidence = .3,
     double cost = 0,
   }) {
@@ -326,5 +330,206 @@ void main() {
         reported,
       );
     }
+  });
+
+  test('every surah opens with the same basmala, except At-Tawbah', () {
+    for (var surah = 1; surah <= 114; surah++) {
+      final count = quran.basmalaTokens(surah, 1);
+      expect(count, surah == 1 || surah == 9 ? 0 : 4, reason: '$surah');
+      expect(quran.basmalaTokens(surah, 2), 0);
+      if (count == 0) continue;
+      final verse = quran.verse(surah, 1);
+      expect(
+        verse.text
+            .substring(0, verse.tokens[3].end)
+            .replaceFirst(RegExp('^ب[\u0650\u0651]+'), 'ب\u0650'),
+        quran.verse(1, 1).text,
+      );
+    }
+  });
+
+  test('the basmala is free: said or left, it is no mistake', () {
+    TilawaEvent mistake(int surah, int ayah, String kind, {String? heard}) =>
+        TilawaEvent.parse(
+          jsonEncode({
+            'type': 'checker',
+            'id': '$surah:$ayah $kind',
+            'timeMs': 12,
+            'state': 'confirmed',
+            'confidence': .9,
+            'errorClass': kind,
+            if (heard != null) 'observed': heard,
+            'location': {'surah': surah, 'ayah': ayah, 'word': 1},
+          }),
+        );
+    TasmeeProgress reciting(int surah, int from, int to) => TasmeeProgress(
+      quran,
+      Passage(surah: surah, fromAyah: from, toAyah: to),
+    );
+    // As the engine reported correct recitations of these surahs.
+    for (final (surah, heard) in [
+      (94, 'بiسم'),
+      (101, 'ءaعUذuبiلAه'),
+      (103, 'بiلAهi'),
+    ]) {
+      final p = reciting(surah, 1, 3);
+      expect(p.apply(mistake(surah, 1, 'wrong_word', heard: heard)), isFalse);
+      expect(p.errors, isEmpty);
+    }
+    // Another first word is a mistake, and so is anything once followed.
+    expect(
+      reciting(
+        103,
+        1,
+        3,
+      ).apply(mistake(103, 1, 'wrong_word', heard: 'وaلفaجر')),
+      isTrue,
+    );
+    final p = reciting(103, 1, 3)..apply(placed(103, (1, 1), (1, 1)));
+    expect(p.apply(mistake(103, 2, 'wrong_word', heard: 'بiسم')), isTrue);
+
+    // In Al-Fatihah it may be left, unless it is all that is recited.
+    expect(reciting(1, 1, 7).apply(mistake(1, 1, 'skipped_passage')), isFalse);
+    expect(reciting(1, 1, 7).apply(mistake(1, 2, 'skipped_passage')), isTrue);
+    expect(reciting(1, 1, 1).apply(mistake(1, 1, 'omitted_word')), isTrue);
+  });
+
+  test('accuracy and completion are told apart', () {
+    TilawaEvent skip(String state) => TilawaEvent.parse(
+      jsonEncode({
+        'type': 'checker',
+        'state': state,
+        'id': 's',
+        'timeMs': 20,
+        'confidence': .9,
+        'errorClass': 'skipped_passage',
+        'location': {'surah': 67, 'ayah': 2, 'word': 1},
+      }),
+    );
+    final p = TasmeeProgress(
+      quran,
+      const Passage(surah: 67, fromAyah: 1, toAyah: 4),
+    );
+    final words = [for (var a = 1; a <= 4; a++) quran.wordCount(67, a)];
+    expect(p.score, isNull);
+    p.apply(placed(67, (1, 1), (1, words[0])));
+    expect(p.score, 100);
+    expect(p.followed, words[0]);
+    expect(p.total, words.reduce((a, b) => a + b));
+    expect(p.isComplete || p.reachedEnd, isFalse);
+
+    // Leaving out an ayah costs its words, not a single one.
+    p.apply(placed(67, (1, 1), (3, 2)));
+    p.apply(skip('suspected'));
+    p.apply(placed(67, (1, 1), (4, words[3])));
+    p.apply(skip('confirmed'));
+    final recited = words[0] + words[2] + words[3];
+    expect(p.followed, recited);
+    expect(p.score, recited * 100 ~/ (recited + words[1]));
+    expect(p.reachedEnd, isTrue);
+    expect(p.isComplete, isFalse);
+    expect(p.cleanAyahs, [1, 3, 4]);
+    p.apply(skip('resolved'));
+    expect(p.score, 100);
+    expect(p.isComplete, isTrue);
+
+    // Al-Fatihah is complete with or without its basmala.
+    final f = TasmeeProgress(
+      quran,
+      const Passage(surah: 1, fromAyah: 1, toAyah: 7),
+    );
+    f.apply(placed(1, (2, 1), (7, quran.wordCount(1, 7))));
+    expect(f.total, 25);
+    expect(f.isComplete, isTrue);
+  });
+
+  test('every ayah counts the words the engine can place', () {
+    for (var surah = 1; surah <= 114; surah++) {
+      for (var ayah = 1; ayah <= quran.verseCount(surah); ayah++) {
+        final passage = Passage(surah: surah, fromAyah: ayah, toAyah: ayah);
+        final tokens = {
+          for (var word = 1; word <= quran.wordCount(surah, ayah); word++)
+            quran.tokenFor((surah: surah, ayah: ayah, word: word), passage),
+        };
+        expect(tokens, hasLength(quran.wordCount(surah, ayah)));
+        expect(tokens, isNot(contains(null)));
+      }
+    }
+  });
+
+  test('ayahs to review outlive the sessions', () {
+    expect(mistakeRanges([9, 3, 4, 3, 12]), [(3, 4), (9, 9), (12, 12)]);
+    final weak = decodeWeak(['2:5', 'x', '67:1', '2:']);
+    expect(weak, [(surah: 2, ayah: 5), (surah: 67, ayah: 1)]);
+    final next = reviewedWeak(weak, 67, mistaken: [4, 4], clean: [1, 2]);
+    expect(encodeWeak(next), ['67:4', '2:5']);
+    final old = jsonEncode({
+      'date': '2026-12-14T10:00:00',
+      'seconds': 12,
+      'surah': 2,
+      'first': 1,
+      'last': 1,
+      'revealed': 1,
+      'errors': [
+        {'ayah': 1, 'token': 4, 'kind': 'wrong_word'},
+      ],
+    });
+    expect(weakAyahs(['{', old, '{"surah": 1}']), [(surah: 2, ayah: 1)]);
+    expect(lastSessions(['{', old]).keys, [2]);
+  });
+
+  test('unconfirmed mistakes are shown apart and never counted', () {
+    final p = TasmeeProgress(
+      quran,
+      const Passage(surah: 67, fromAyah: 1, toAyah: 2),
+    );
+    TilawaEvent check(
+      String id,
+      String state,
+      int word, {
+      String kind = 'wrong_word',
+      double confidence = .8,
+      String expected = 'kitab',
+      String observed = 'qalam',
+    }) => TilawaEvent.parse(
+      jsonEncode({
+        'type': 'checker',
+        'state': state,
+        'id': id,
+        'timeMs': 20,
+        'confidence': confidence,
+        'errorClass': kind,
+        'location': {'surah': 67, 'ayah': 1, 'word': word},
+        'expected': expected,
+        'observed': observed,
+      }),
+    );
+    p.apply(placed(67, (1, 1), (1, quran.wordCount(67, 1))));
+    expect(p.apply(check('a', 'suspected', 2)), isFalse);
+    expect(p.doubts, isEmpty);
+    expect(p.apply(check('a', 'uncertain', 2)), isFalse);
+    expect(p.doubts, hasLength(1));
+    expect(p.errors, isEmpty);
+    expect(p.score, 100);
+    // Not proof of a mistake, nor of an ayah known by heart.
+    expect(p.mistakenAyahs, isEmpty);
+    expect(p.cleanAyahs, isEmpty);
+    p.apply(check('a', 'resolved', 2));
+    expect(p.doubts, isEmpty);
+    expect(p.cleanAyahs, [1]);
+
+    // A word joined to the next instead of paused on is no mistake.
+    p.apply(
+      check('b', 'uncertain', 3, expected: 'رAفiعaه', observed: 'رAفiعaتuن'),
+    );
+    p.apply(check('c', 'uncertain', 3, kind: 'madd_natural'));
+    expect(p.doubts, isEmpty);
+
+    // A confirmed mistake at the place, or next to it, says it all.
+    p.apply(check('d', 'uncertain', 5));
+    expect(p.doubts, hasLength(1));
+    p.apply(check('e', 'confirmed', 6, confidence: .95));
+    expect(p.errors, hasLength(1));
+    expect(p.doubts, isEmpty);
   });
 }

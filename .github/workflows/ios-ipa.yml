@@ -106,6 +106,18 @@ jobs:
       - name: Create iOS project and set local-audio mode
         run: |
           flutter config --enable-swift-package-manager
+          # The Tasmee plugin accepts any later engine. Build with the one the app was measured on.
+          PLUGIN="${PUB_CACHE:-$HOME/.pub-cache}/hosted/pub.dev/tilawa_sdk-2.4.0/darwin/tilawa_sdk/Package.swift"
+          python3 - "$PLUGIN" <<'PY'
+          import sys
+          from pathlib import Path
+          p = Path(sys.argv[1])
+          s = p.read_text(encoding='utf-8')
+          floating = 'url: "https://github.com/yazinsai/tilawa", from: "2.3.0"'
+          pinned = 'url: "https://github.com/yazinsai/tilawa", exact: "2.4.0"'
+          assert s.count(floating) + s.count(pinned) == 1, 'Unexpected Tilawa package manifest'
+          p.write_text(s.replace(floating, pinned), encoding='utf-8')
+          PY
           rm -rf ios
           flutter create --platforms=ios --org com.faresaltaifi --project-name muathalsuraihi .
           cp tooling/ios/AppDelegate.swift ios/Runner/AppDelegate.swift

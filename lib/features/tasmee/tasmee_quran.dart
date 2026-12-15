@@ -51,6 +51,16 @@ class TasmeeQuran {
     return verse.mapping?.length ?? verse.tokens.length;
   }
 
+  /// Words of the basmala written before the first ayah. Al-Fatihah counts it
+  /// as that ayah, and At-Tawbah has none.
+  int basmalaTokens(int surah, int ayah) =>
+      ayah == 1 && surah != 1 ? verse(surah, 1).mapping?.firstOrNull ?? 0 : 0;
+
+  /// Whether the passage opens with Al-Fatihah's basmala and goes on past it:
+  /// saying it is then left to the reader, as before every other surah.
+  static bool basmalaIsOptional(Passage passage) =>
+      passage.surah == 1 && passage.fromAyah == 1 && passage.toAyah > 1;
+
   int? tokenFor(WordRef word, Passage passage) {
     if (word.surah != passage.surah ||
         word.ayah < passage.fromAyah ||
@@ -65,6 +75,15 @@ class TasmeeQuran {
       return null;
     return mapping?[word.word - 1] ?? word.word - 1;
   }
+}
+
+/// The text of [verse] without the basmala that stands above it.
+String ayahText(TasmeeQuran quran, int surah, int ayah) {
+  final verse = quran.verse(surah, ayah);
+  final basmala = quran.basmalaTokens(surah, ayah);
+  return basmala == 0
+      ? verse.text
+      : verse.text.substring(verse.tokens[basmala].start);
 }
 
 class TasmeeVerse {
@@ -105,6 +124,10 @@ class TasmeeProgress {
   final _skipped = <String, Set<({int ayah, int token})>>{};
   WordRef? _word;
 
+  /// The words a confirmed skipped passage left out.
+  Set<({int ayah, int token})> skippedWords(String id) =>
+      _skipped[id] ?? const {};
+
   void _syncRevealed() {
     final next = _observed.difference({
       ..._omitted.values,
@@ -141,6 +164,66 @@ class TasmeeProgress {
 
   final errors = <String, ({int ayah, int token, String kind})>{};
   final _alerted = <({int ayah, int token, String kind})>{};
+
+  /// Mistakes the engine noticed but would not confirm. On 264 minutes with
+  /// known mistakes they hold most of those it misses: with them 90% of the
+  /// wrong words are shown, not 47%. Correct recitation has one in 11 minutes,
+  /// so they are shown for the reader to judge and never counted.
+  final _doubts = <String, ({int ayah, int token, String kind})>{};
+  List<({int ayah, int token, String kind})> get doubts => [
+    for (final doubt in _doubts.values.toSet())
+      if (!errors.values.any(
+        (error) =>
+            error.ayah == doubt.ayah && (error.token - doubt.token).abs() <= 1,
+      ))
+        doubt,
+  ];
+
+  void _judgeDoubt(CheckerEvent event) {
+    final token = quran.tokenFor(event.location, passage);
+    final unsure =
+        event.state == 'uncertain' ||
+        event.state == 'confirmed' && event.confidence < minMistakeConfidence;
+    if (unsure &&
+        token != null &&
+        memorizationKinds.contains(event.errorClass) &&
+        !_isOpening(event) &&
+        !_isOptional(event) &&
+        !_isJoined(event)) {
+      _doubts[event.id] = (
+        ayah: event.location.ayah,
+        token: token,
+        kind: event.errorClass,
+      );
+      revision++;
+    } else if (_doubts.remove(event.id) != null) {
+      revision++;
+    }
+  }
+
+  /// A word written for a pause but joined to the next: rahmah, rahmatun.
+  static bool _isJoined(CheckerEvent event) {
+    final written = event.expected?.replaceAll(_vowels, '') ?? '';
+    final heard = event.observed?.replaceAll(_vowels, '') ?? '';
+    return event.errorClass == 'wrong_word' &&
+        written.endsWith('ه') &&
+        heard.startsWith('${written.substring(0, written.length - 1)}ت') &&
+        heard.length <= written.length + 1;
+  }
+
+  /// Before the first place is followed, the engine can take the words said
+  /// to open a recitation for a wrong first word.
+  bool _isOpening(CheckerEvent event) {
+    if (_word != null) return false;
+    final heard = event.observed?.replaceAll(_vowels, '') ?? '';
+    return heard.length >= 3 && _opening.contains(heard);
+  }
+
+  bool _isOptional(CheckerEvent event) =>
+      TasmeeQuran.basmalaIsOptional(passage) &&
+      event.location.ayah == 1 &&
+      omissionKinds.contains(event.errorClass) &&
+      !(_skipped[event.id]?.any((word) => word.ayah > 1) ?? false);
 
   /// Returns true once for each confirmed, safely mapped mistake.
   bool apply(TilawaEvent event) {
@@ -207,6 +290,7 @@ class TasmeeProgress {
         }
         _syncRevealed();
       }
+      _judgeDoubt(event);
       if (event.state == 'resolved' || event.state == 'uncertain') {
         final old = errors.remove(event.id);
         if (old != null) {
@@ -217,12 +301,9 @@ class TasmeeProgress {
       if (event.state != 'confirmed' ||
           event.confidence < minMistakeConfidence ||
           !(tajweed && pronunciationLabels.containsKey(event.errorClass)) &&
-              !const {
-                'wrong_word',
-                'omitted_word',
-                'added_word',
-                'skipped_passage',
-              }.contains(event.errorClass))
+              !memorizationKinds.contains(event.errorClass) ||
+          _isOpening(event) ||
+          _isOptional(event))
         return false;
       final word = event.location;
       final token = quran.tokenFor(word, passage);
@@ -245,7 +326,12 @@ const minMistakeConfidence = .7;
 /// Weighted edits per phoneme between what was heard and the tracked place.
 const maxPositionCost = .25;
 
+/// The isti'adha and basmala as the engine writes them, without vowels.
+const _opening = 'ءعذبلهمنشيطنرجمبسملهرحمنرحم';
+final _vowels = RegExp('[aiuAUI|~]');
+
 const omissionKinds = {'omitted_word', 'skipped_passage'};
+const memorizationKinds = {'wrong_word', 'added_word', ...omissionKinds};
 
 /// Tilawa's `madd_natural` is an obligatory long madd (muttasil or lazim) held
 /// no longer than the reader's natural madd. It does not judge the natural madd.

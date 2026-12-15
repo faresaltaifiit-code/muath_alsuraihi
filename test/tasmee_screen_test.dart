@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muath_alsuraihi/core/constants/app_colors.dart';
 import 'package:muath_alsuraihi/data/models/surah_model.dart';
+import 'package:muath_alsuraihi/features/tasmee/tasmee_engine.dart';
 import 'package:muath_alsuraihi/features/tasmee/tasmee_screen.dart';
 import 'package:muath_alsuraihi/providers/player_provider.dart';
 import 'package:muath_alsuraihi/providers/recitations_provider.dart';
@@ -53,6 +55,7 @@ class _Player extends PlayerProvider {
 }
 
 void main() {
+  setUp(TasmeeEngine.reset);
   // Cached asset futures belong to the test zone that first loaded them.
   setUp(rootBundle.clear);
 
@@ -196,7 +199,9 @@ void main() {
       expect(log, ['create']);
       expect(find.textContaining('تعذر تجهيز نموذج'), findsOneWidget);
       await tester.tap(find.text('ابدأ التسميع'));
-      await tester.runAsync(() async { await Future<void>.delayed(const Duration(milliseconds: 50)); });
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pumpAndSettle();
       expect(log, ['create', 'create', 'pause-player', 'start', 'listen']);
@@ -231,11 +236,24 @@ void main() {
         }),
       });
       expect(word('ذَٰلِكَ').style?.color, Colors.transparent);
+      final vibrations = <Object?>[];
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'HapticFeedback.vibrate') {
+          vibrations.add(call.arguments);
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
       checker('t', 'madd_natural');
       await tester.pumpAndSettle();
+      expect(vibrations, isEmpty);
       expect(word('ذَٰلِكَ').style?.backgroundColor, isNull);
       checker('m', 'omitted_word');
       await tester.pumpAndSettle();
+      // Felt once, without having to turn anything on.
+      expect(vibrations, ['HapticFeedbackType.mediumImpact']);
       // Marked red, yet the unread word itself stays hidden.
       expect(word('ذَٰلِكَ').style?.color, Colors.transparent);
       expect(
@@ -246,7 +264,9 @@ void main() {
       );
       await tester.ensureVisible(find.text('استماع'));
       await tester.tap(find.text('استماع'));
-      await tester.runAsync(() async { await Future<void>.delayed(const Duration(milliseconds: 50)); });
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
       await tester.pumpAndSettle();
       expect(
         log,
@@ -271,9 +291,17 @@ void main() {
       expect(saved['errors'], hasLength(1));
       expect(saved['notes'], isEmpty);
       expect(find.text('أخطاء الحفظ: 1'), findsOneWidget);
-      // This surah's ayah times are not known yet.
+      // Without a verified recording the ayah can still be read.
       expect(find.text('اسمع الآية'), findsNothing);
+      await tester.tap(find.textContaining('الآية 2 ·'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('ذَٰلِكَ ٱلْكِتَـٰبُ', findRichText: true),
+        findsOneWidget,
+      );
       expect(find.textContaining('ملاحظات التجويد'), findsNothing);
+      expect(saved['total'], 7);
+      expect(prefs.getStringList('tasmee_weak_v1'), ['2:2']);
       await tester.tap(find.text('إعادة التسميع'));
       await tester.pumpAndSettle();
       expect(attempts, 2);
@@ -290,6 +318,58 @@ void main() {
       expect(find.text('إنهاء التسميع'), findsNothing);
       expect(find.text('إعادة التسميع'), findsOneWidget);
       expect(awake.last, isFalse);
+      // Nothing was recited, so nothing was saved.
+      expect(prefs.getStringList('tasmee_sessions_v1'), hasLength(1));
+
+      // A session whose last word was recited ends by itself after a silence.
+      await tester.tap(find.text('إعادة التسميع'));
+      await tester.pumpAndSettle();
+      Future<void> recite(int from) async {
+        engine.success({
+          'session': 'tasmee-test-session',
+          'event': jsonEncode({
+            'type': 'position',
+            'timeMs': 20,
+            'state': 'locked',
+            'referenceVersion': 'ref-v3',
+            'observed': [
+              {
+                'word': {'surah': 2, 'ayah': 2, 'word': 7},
+                'span': {
+                  'start': {'surah': 2, 'ayah': 2, 'word': from},
+                  'end': {'surah': 2, 'ayah': 2, 'word': 7},
+                },
+                'confidence': .95,
+                'cost': 0,
+                'per': 0,
+              },
+            ],
+          }),
+        });
+        await tester.pump();
+        await tester.pump();
+      }
+
+      await recite(2);
+      await tester.pump(const Duration(seconds: 6));
+      expect(find.text('إنهاء التسميع'), findsOneWidget);
+      await recite(1);
+      expect(find.text('أتممت المقطع'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.text('إنهاء التسميع'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      for (var i = 0; i < 4; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('إنهاء التسميع'), findsNothing);
+      expect(find.text('ما شاء الله'), findsOneWidget);
+      expect(find.text('100%'), findsOneWidget);
+      // Recited whole from memory: no longer to be reviewed.
+      expect(prefs.getStringList('tasmee_weak_v1'), isEmpty);
       await tester.pumpWidget(const SizedBox());
       await tester.pumpAndSettle();
     },
@@ -334,6 +414,298 @@ void main() {
       expect(prefs.getBool('tasmee_tajweed'), !(stored ?? false));
     });
   }
+
+  testWidgets('one engine serves every visit, and a lost microphone reconnects', (
+    tester,
+  ) async {
+    // The smallest iPhone, so that the extra notices must fit too.
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(320, 568);
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final messenger = tester.binding.defaultBinaryMessenger;
+    const methods = MethodChannel('dev.tilawa/methods');
+    const events = EventChannel('dev.tilawa/events');
+    const audio = MethodChannel('com.ryanheise.audio_session');
+    messenger.setMockMethodCallHandler(audio, (_) async => null);
+    messenger.setMockStreamHandler(
+      events,
+      MockStreamHandler.inline(onListen: (_, sink) {}),
+    );
+    final log = <String>[];
+    final passages = <Object?>[];
+    messenger.setMockMethodCallHandler(methods, (call) async {
+      log.add(call.method);
+      switch (call.method) {
+        case 'create':
+          return {
+            'model': jsonEncode({
+              'id': 'lite',
+              'sha256':
+                  '532f6195f75e4801ce4f99797de891debc5dc6bde27d9cfc4d9a8ab87409533a',
+              'backend': 'test',
+            }),
+            'capabilities': jsonEncode({
+              'type': 'capabilities',
+              'modelVersion': 'v3',
+              'referenceVersion': 'ref-v3',
+              'supported': [],
+              'unsupported': [],
+            }),
+          };
+        case 'start':
+          passages.add((call.arguments as Map)['passage']);
+          return {'id': 's${passages.length}', 'mode': 'memorization'};
+        case 'stop':
+          return <String>[];
+      }
+      return null;
+    });
+    final player = _Player([]);
+    final catalog = _Catalog();
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(methods, null);
+      messenger.setMockStreamHandler(events, null);
+      messenger.setMockMethodCallHandler(audio, null);
+      player.dispose();
+      catalog.dispose();
+    });
+    Widget app(Widget home) => MultiProvider(
+      providers: [
+        ChangeNotifierProvider<PlayerProvider>.value(value: player),
+        ChangeNotifierProvider<RecitationsProvider>.value(value: catalog),
+      ],
+      child: MaterialApp(home: home),
+    );
+    Future<void> settle() async {
+      for (var i = 0; i < 4; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 80)),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+    }
+
+    for (var visit = 1; visit <= 3; visit++) {
+      await tester.pumpWidget(app(TasmeeScreen(key: ValueKey(visit))));
+      await settle();
+      await tester.tap(find.text('البقرة'));
+      await settle();
+      await tester.tap(find.text('ابدأ التسميع'));
+      await settle();
+      expect(find.text('إنهاء التسميع'), findsOneWidget);
+      if (visit < 3) {
+        await tester.pumpWidget(app(const SizedBox()));
+        await settle();
+      }
+    }
+    expect(log.where((m) => m == 'create'), hasLength(1));
+    expect(log, isNot(contains('dispose')));
+
+    Future<void> recite(int ayah, int word) async {
+      // The plugin listens once for the whole run, so speak on its channel.
+      final event = const StandardMethodCodec().encodeSuccessEnvelope({
+        'session': 's${passages.length}',
+        'event': jsonEncode({
+          'type': 'position',
+          'timeMs': 20,
+          'state': 'locked',
+          'referenceVersion': 'ref-v3',
+          'observed': [
+            {
+              'word': {'surah': 2, 'ayah': ayah, 'word': word},
+              'span': {
+                'start': {'surah': 2, 'ayah': ayah, 'word': 1},
+                'end': {'surah': 2, 'ayah': ayah, 'word': word},
+              },
+              'confidence': .95,
+              'cost': 0,
+              'per': 0,
+            },
+          ],
+        }),
+      });
+      await messenger.handlePlatformMessage(events.name, event, (_) {});
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    int page() => tester
+        .widget<PageView>(find.byType(PageView))
+        .controller!
+        .page!
+        .round();
+    // The card follows the reader from ayah to ayah.
+    await recite(1, 1);
+    expect(page(), 0);
+    await recite(2, 7);
+    expect(page(), 1);
+    await recite(3, 2);
+    expect(page(), 2);
+    expect(find.text('لا يتابع قراءتك؟ أعد الاتصال'), findsNothing);
+    await tester.pump(const Duration(seconds: 13));
+    expect(find.text('لا أسمع قراءة الآن'), findsOneWidget);
+    await recite(3, 3);
+    expect(find.text('لا يتابع قراءتك؟ أعد الاتصال'), findsNothing);
+    await tester.pump(const Duration(seconds: 13));
+    log.clear();
+    await tester.tap(find.text('لا يتابع قراءتك؟ أعد الاتصال'));
+    await settle();
+    expect((passages.last as Map)['fromAyah'], 3);
+    // Audio waiting in a stalled engine is dropped with the old session.
+    expect(log, containsAllInOrder(['disposeSession', 'start', 'listen']));
+    expect(log, isNot(contains('stop')));
+    await recite(3, 4);
+    expect(find.text('لا أسمع قراءة الآن'), findsNothing);
+    final doubt = const StandardMethodCodec().encodeSuccessEnvelope({
+      'session': 's${passages.length}',
+      'event': jsonEncode({
+        'type': 'checker',
+        'id': 'doubt',
+        'timeMs': 30,
+        'state': 'uncertain',
+        'confidence': .8,
+        'errorClass': 'omitted_word',
+        'location': {'surah': 2, 'ayah': 3, 'word': 2},
+      }),
+    });
+    await messenger.handlePlatformMessage(events.name, doubt, (_) {});
+    await tester.pump();
+    expect(find.text('موضع غير مؤكد'), findsOneWidget);
+    await tester.tap(find.text('إنهاء التسميع'));
+    await settle();
+    expect(find.text('100%'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('مواضع غير مؤكدة: 1'),
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('سمّع المواضع غير المؤكدة'), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getStringList('tasmee_sessions_v1'), hasLength(2));
+    expect(prefs.getStringList('tasmee_weak_v1'), isEmpty);
+    await tester.pumpWidget(app(const SizedBox()));
+    await settle();
+    await TasmeeEngine.unload();
+    expect(log, contains('dispose'));
+  });
+
+  testWidgets('cancelling does not wait for the download', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final download = Completer<Object?>();
+    final messenger = tester.binding.defaultBinaryMessenger;
+    const methods = MethodChannel('dev.tilawa/methods');
+    const events = EventChannel('dev.tilawa/events');
+    messenger.setMockStreamHandler(
+      events,
+      MockStreamHandler.inline(onListen: (_, sink) {}),
+    );
+    var created = 0;
+    messenger.setMockMethodCallHandler(methods, (call) {
+      if (call.method == 'create') created++;
+      return download.future;
+    });
+    final player = _Player([]);
+    final catalog = _Catalog();
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(methods, null);
+      messenger.setMockStreamHandler(events, null);
+      player.dispose();
+      catalog.dispose();
+    });
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<PlayerProvider>.value(value: player),
+          ChangeNotifierProvider<RecitationsProvider>.value(value: catalog),
+        ],
+        child: const MaterialApp(home: TasmeeScreen()),
+      ),
+    );
+    Future<void> settle() async {
+      for (var i = 0; i < 4; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 80)),
+        );
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+    }
+
+    await settle();
+    await tester.tap(find.text('البقرة'));
+    await settle();
+    await tester.tap(find.text('ابدأ التسميع'));
+    await settle();
+    expect(created, 1);
+    await tester.tap(find.text('إلغاء البدء'));
+    await settle();
+    expect(find.text('ابدأ التسميع'), findsOneWidget);
+    // Starting again joins the same download.
+    await tester.tap(find.text('ابدأ التسميع'));
+    await settle();
+    expect(created, 1);
+    download.completeError(PlatformException(code: 'DownloadError'));
+    await settle();
+    expect(find.textContaining('تعذر تجهيز نموذج'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await settle();
+  });
+
+  testWidgets('damaged records do not close the screen', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'tasmee_weak_v1': ['2:5', 'x', '2:9999', '300:1'],
+      'tasmee_sessions_v1': ['{broken', '{"surah": "2"}', '[]'],
+    });
+    final player = _Player([]);
+    final catalog = _Catalog();
+    addTearDown(() {
+      player.dispose();
+      catalog.dispose();
+    });
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<PlayerProvider>.value(value: player),
+          ChangeNotifierProvider<RecitationsProvider>.value(value: catalog),
+        ],
+        child: const MaterialApp(home: TasmeeScreen()),
+      ),
+    );
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('آية واحدة من جلساتك السابقة'), findsOneWidget);
+    await tester.tap(find.byTooltip('جلسات التسميع'));
+    await tester.pumpAndSettle();
+    expect(find.text('لا توجد جلسات محفوظة.'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    // The basmala stands above the first ayah, apart from its words.
+    await tester.tap(find.text('البقرة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('إظهار الآيات للمساعدة'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.textContaining('الٓمٓ', findRichText: true),
+      150,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Text &&
+            (widget.data?.startsWith('بِسْمِ') ?? false) &&
+            widget.data!.split(' ').length == 4,
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('ٱلرَّحِيمِ الٓمٓ', findRichText: true),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('saved sessions separate memorization errors from tajweed', (
     tester,
@@ -380,6 +752,9 @@ void main() {
         ],
         child: const MaterialApp(home: TasmeeScreen()),
       ),
+    );
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
     );
     await tester.tap(find.byTooltip('جلسات التسميع'));
     await tester.pumpAndSettle();
