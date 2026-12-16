@@ -16,6 +16,8 @@ String normalizeVerseQuery(String value) {
       .trim();
 }
 
+final _stopSign = RegExp(' ([\u06d6-\u06dc])');
+
 class MushafVerseResult {
   const MushafVerseResult({
     required this.surah,
@@ -34,6 +36,63 @@ class MushafVerseResult {
   final String uthmani;
   final String searchText;
   final String uthmaniSearchText;
+
+  /// The words as shown in a result. A stop sign stands after a space in the
+  /// source; here it joins its word, so that it is never left alone on a line.
+  /// For display only: [uthmani] itself is never changed.
+  List<String> get displayWords => uthmani
+      .replaceAllMapped(_stopSign, (sign) => sign[1]!)
+      .split(' ');
+
+  /// The places in [displayWords] that [query] matched. Empty when the two
+  /// spellings cannot be told to agree word by word: then nothing is marked.
+  Set<int> matchedWords(String query) {
+    final wanted = normalizeVerseQuery(query);
+    if (wanted.isEmpty) return const {};
+    final shown = displayWords;
+    final words = <(int, String)>[
+      for (var i = 0; i < shown.length; i++)
+        if (normalizeVerseQuery(shown[i]) case final word when word.isNotEmpty)
+          (i, word),
+    ];
+    final matched = _matches([
+      for (final (i, word) in words) (word, i),
+    ], wanted);
+    if (matched.isNotEmpty) return matched;
+
+    // The everyday spelling splits some words that are written as one.
+    final plain = searchText.split(' ');
+    // The basmala above the first ayah is not part of the searched text.
+    var at = words.length - uthmaniSearchText.split(' ').length;
+    final aligned = <(String, int)>[];
+    for (var i = 0; i < plain.length; i++) {
+      if (at < 0 || at >= words.length) return const {};
+      aligned.add((plain[i], words[at].$1));
+      final joined =
+          const {'يا', 'ويا'}.contains(plain[i]) &&
+          words[at].$2 != plain[i];
+      if (!joined) at++;
+    }
+    return at == words.length ? _matches(aligned, wanted) : const {};
+  }
+
+  static Set<int> _matches(List<(String, int)> words, String wanted) {
+    final text = words.map((word) => word.$1).join(' ');
+    final matched = <int>{};
+    for (
+      var start = text.indexOf(wanted);
+      start >= 0;
+      start = text.indexOf(wanted, start + 1)
+    ) {
+      var from = 0;
+      for (final (word, place) in words) {
+        final to = from + word.length;
+        if (from < start + wanted.length && to > start) matched.add(place);
+        from = to + 1;
+      }
+    }
+    return matched;
+  }
 }
 
 class MushafVerseSearchIndex {

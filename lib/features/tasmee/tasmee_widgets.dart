@@ -41,8 +41,11 @@ class TasmeeHero extends StatelessWidget {
     this.trailing,
     this.progress,
     this.onTap,
+    this.dense = false,
   });
 
+  /// Lower, to leave the room to a Mushaf page below it.
+  final bool dense;
   final Widget leading;
   final String title, subtitle;
   final Widget? trailing;
@@ -67,7 +70,9 @@ class TasmeeHero extends StatelessWidget {
           borderRadius: BorderRadius.circular(22),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: dense
+                ? const EdgeInsets.symmetric(horizontal: 14, vertical: 7)
+                : const EdgeInsets.all(16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -125,7 +130,13 @@ class TasmeeHero extends StatelessWidget {
 /// The microphone badge. It beats once for each newly followed word, so the
 /// reader can see that they are being heard.
 class HeardBeat extends StatelessWidget {
-  const HeardBeat({super.key, required this.words, this.size = 46});
+  const HeardBeat({
+    super.key,
+    required this.words,
+    required this.color,
+    this.size = 46,
+  });
+  final Color color;
   final int words;
   final double size;
 
@@ -140,16 +151,22 @@ class HeardBeat extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: Colors.white.withValues(alpha: .18 + .22 * beat),
+        color: color.withValues(alpha: .12 + .2 * beat),
       ),
       child: Transform.scale(scale: 1 + .18 * beat, child: child),
     ),
-    child: Icon(Icons.mic, color: AppColors.softGold, size: size * .57),
+    child: Icon(Icons.mic, color: color, size: size * .62),
   );
 }
 
 class ElapsedTime extends StatefulWidget {
-  const ElapsedTime({super.key, required this.since, this.fontSize = 18});
+  const ElapsedTime({
+    super.key,
+    required this.since,
+    required this.color,
+    this.fontSize = 18,
+  });
+  final Color color;
   final DateTime since;
   final double fontSize;
   @override
@@ -179,12 +196,45 @@ class _ElapsedTimeState extends State<ElapsedTime> {
     durationLabel(DateTime.now().difference(widget.since).inSeconds),
     textDirection: TextDirection.ltr,
     style: TextStyle(
-      color: AppColors.softGold,
+      color: widget.color,
       fontSize: widget.fontSize,
       fontWeight: FontWeight.w700,
       fontFeatures: const [FontFeature.tabularFigures()],
     ),
   );
+}
+
+/// One of the live figures above the page.
+class TasmeeChip extends StatelessWidget {
+  const TasmeeChip({super.key, required this.children, this.onTap});
+  final List<Widget> children;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: theme.cardTheme.color ?? theme.colorScheme.surface,
+      shape: StadiumBorder(
+        side: BorderSide(color: theme.dividerTheme.color ?? theme.dividerColor),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: SizedBox(
+          height: 32,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 6,
+              children: children,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// An icon over its label; these share the session's control bar.

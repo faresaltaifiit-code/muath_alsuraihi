@@ -9,7 +9,7 @@ import 'package:muath_alsuraihi/features/welcome/presentation/welcome_screen.dar
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test('new welcome shows once to existing users without changing other settings', () async {
-    SharedPreferences.setMockInitialValues({'has_seen_welcome': true, 'welcome_version': 3, 'theme_mode': 'dark', 'prayer_alerts_enabled': true});
+    SharedPreferences.setMockInitialValues({'has_seen_welcome': true, 'welcome_version': 4, 'theme_mode': 'dark', 'prayer_alerts_enabled': true});
     final first = SettingsProvider();
     await first.load();
     expect(first.hasSeenWelcome, isFalse);
@@ -35,9 +35,13 @@ void main() {
         expect(find.textContaining('ابحث عن أي آية'), findsOneWidget);
         expect(find.textContaining('قلم التظليل'), findsOneWidget);
       }
-      if (i == 2) expect(find.text('تسميع الحفظ'), findsOneWidget);
+      if (i == 2) {
+        expect(find.text('تسميع الحفظ'), findsOneWidget);
+        expect(find.textContaining('تكمل أو تعيد الكلمة'), findsOneWidget);
+      }
+      if (i == 3) expect(find.textContaining('راشد الحليبة'), findsOneWidget);
       if (i == 4) {
-        expect(find.textContaining('أحمد النفيس'), findsOneWidget);
+        expect(find.textContaining('أول تكبيرتين'), findsOneWidget);
       }
       await tester.tap(find.text('التالي'));
       await tester.pump();

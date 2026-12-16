@@ -1307,6 +1307,276 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       ..scaleByDouble(bounded, bounded, 1, 1);
   }
 
+  /// The reading tools: the place and its own actions first, then listening,
+  /// marking, colours and size, then what is playing.
+  Widget _toolbar(Color paper, Color foreground, bool dark) {
+    final button = IconButton.styleFrom(
+      foregroundColor: foreground,
+      disabledForegroundColor: foreground.withValues(alpha: .35),
+      fixedSize: const Size.square(42),
+      minimumSize: const Size.square(42),
+      padding: EdgeInsets.zero,
+      iconSize: 23,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
+    final line = foreground.withValues(alpha: .14);
+    final listen = IconButton(
+      tooltip: 'استمع للسورة',
+      style: button,
+      icon: const MushafAudioIcon(),
+      onPressed: widget.onListen == null ? null : () async {
+        final ranges = _entry(_page).ranges;
+        final number = ranges.length == 1 ? ranges.first.surah :
+            await showModalBottomSheet<int>(
+              context: context,
+              showDragHandle: true,
+              builder: (context) => SafeArea(child: ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final range in ranges)
+                    ListTile(title: Text('سورة ${range.name}'),
+                      onTap: () => Navigator.pop(context, range.surah)),
+                ],
+              )),
+            );
+        if (!mounted || number == null) return;
+        final error = await widget.onListen!(number);
+        if (mounted && error != null) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+        }
+      },
+    );
+    final search = IconButton(
+      tooltip: 'البحث والفهرس', style: button, icon: const Icon(Icons.search_rounded),
+      onPressed: () async {
+        final target = await showMushafIndex(
+          context,
+          catalog: _catalog,
+          verseLoader: widget.verseLoader,
+          reviewMarks: _reviewMarksEnabled && _preferences != null
+              ? (_reviewStore ??= MushafReviewMarkStore(_preferences!)).read()
+              : const [],
+        );
+
+        if (target != null && mounted) {
+          _openIndexTarget(target);
+        }
+      },
+    );
+    final pen = !_reviewMarksEnabled ? null : IconButton(
+        tooltip: 'قلم التظليل',
+      style: button,
+        icon: Icon(Icons.edit_outlined, color: _reviewPen ? const Color(0xffb98a2e) : foreground),
+        onPressed: _preferences == null ? null : () => setState(() {
+          _reviewPen = !_reviewPen;
+          _reviewEraser = false;
+          if (_reviewPen) {
+            _reviewStore ??= MushafReviewMarkStore(_preferences!);
+            _reviewCurrent ??= {for (final mark in _reviewStore!.read()) mark.id: mark};
+            final savedColor = _preferences!.getString(_reviewColorKey);
+            _reviewColor = switch (savedColor) {
+              'green' => MushafReviewColor.green,
+              'pink' => MushafReviewColor.pink,
+              _ => MushafReviewColor.gold,
+            };
+          }
+        }),
+      );
+    final bookmark = PopupMenuButton<String>(
+      enabled: !_bookmarkBusy &&
+          !_confirmingRead &&
+          _preferences != null,
+      tooltip: 'العلامة المرجعية',
+      style: button,
+      icon: Icon(_bookmark == null ? Icons.bookmark_border : Icons.bookmark,
+          color: _bookmark == null ? foreground : AppColors.goldAccent),
+      onSelected: (action) {
+        if (action == 'save') {
+          _saveBookmark();
+        } else if (action == 'verse') {
+          _chooseBookmarkVerse();
+        } else if (action == 'open' && _bookmark != null) {
+          final page = _bookmark!;
+          final target = MushafIndexTarget(
+            page,
+            surah: _bookmarkSurah,
+            verse: _bookmarkVerse,
+          );
+
+          if (_validVerseTarget(target)) {
+            _openIndexTarget(target);
+          } else {
+            _openIndexTarget(
+              MushafIndexTarget(page),
+            );
+          }
+        } else if (action == 'delete') {
+          _deleteBookmark();
+        }
+      },
+      itemBuilder: (context) => [
+        if (_bookmark != null)
+          PopupMenuItem(enabled: false, child: Text('سورة ${_bookmarkName(_bookmark!)} · صفحة $_bookmark${_bookmarkVerse == null ? '' : ' · الآية $_bookmarkVerse'}')),
+        if (_bookmark != null)
+          const PopupMenuItem(value: 'open', child: Row(children: [Icon(Icons.bookmark_added_outlined), SizedBox(width: 8), Expanded(child: Text('الانتقال للعلامة'))])),
+        const PopupMenuItem(value: 'save', child: Row(children: [Icon(Icons.bookmark_add_outlined), SizedBox(width: 8), Expanded(child: Text('حفظ علامة الصفحة'))])),
+        const PopupMenuItem(value: 'verse', child: Row(children: [Icon(Icons.format_list_numbered), SizedBox(width: 8), Expanded(child: Text('حفظ عند آية محددة'))])),
+        if (_bookmark != null)
+          const PopupMenuItem(value: 'delete', child: Row(children: [Icon(Icons.delete_outline, color: Colors.red), SizedBox(width: 8), Expanded(child: Text('حذف العلامة المرجعية', style: TextStyle(color: Colors.red)))])),
+      ],
+    );
+    final look = IconButton(
+      tooltip: 'مظهر المصحف',
+      style: button,
+      onPressed: () async {
+        final selected = await showMushafAppearancePicker(context, _appearance);
+        if (selected == null || !mounted) return;
+        setState(() { _appearanceChanged = true; _appearance = selected; });
+        _prefetchReadingPage(_page);
+        await MushafAppearancePreferences().write(selected);
+      },
+      icon: const Icon(Icons.palette_outlined),
+    );
+    Widget capsule(Widget child) => Material(
+          color: dark ? const Color(0x12ffffff) : const Color(0xbfffffff),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: line),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: SizedBox(height: 44, child: child),
+        );
+    Widget label(String text) => FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(text, style: TextStyle(fontSize: 13, color: foreground)),
+        );
+    final target = _selectedVerseTarget;
+    final verse = target != null && target.page == _page && _validVerseTarget(target)
+        ? target.verse
+        : null;
+    final place = FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: AlignmentDirectional.centerStart,
+      child: Row(children: [
+        Text(_readingHeading.split(' · ').first,
+            style: TextStyle(fontFamily: 'Amiri', fontSize: 23, height: 1.3,
+                fontWeight: FontWeight.w700, color: foreground)),
+        const SizedBox(width: 10),
+        Container(
+          key: const ValueKey('mushaf-page-chip'),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+          decoration: BoxDecoration(
+            color: foreground.withValues(alpha: .08),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Text('صفحة $_page${verse == null ? '' : ' · الآية $verse'}',
+              style: TextStyle(fontSize: 12.5, color: foreground)),
+        ),
+      ]),
+    );
+    final size = capsule(Row(mainAxisSize: MainAxisSize.min, children: [
+      IconButton(tooltip: 'تصغير', style: button, onPressed: () => _adjustZoom(-0.25),
+          icon: const Icon(Icons.remove_rounded)),
+      Tooltip(
+        message: 'إعادة الحجم',
+        child: InkWell(
+          onTap: () { _applyZoom(1); _savePreferredZoom(); },
+          child: SizedBox(width: 40, height: 44, child: Center(
+            child: ValueListenableBuilder<double>(
+              valueListenable: _zoomScale,
+              builder: (context, scale, _) => label('${(scale * 100).round()}٪'),
+            ),
+          )),
+        ),
+      ),
+      IconButton(tooltip: 'تكبير', style: button, onPressed: () => _adjustZoom(0.25),
+          icon: const Icon(Icons.add_rounded)),
+    ]));
+    final fit = capsule(InkWell(
+      onTap: () => _setFitText(!_fitText),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Center(child: label(_fitText ? 'صفحة كاملة' : 'ملاءمة النص')),
+      ),
+    ));
+    return Material(
+      key: _toolbarKey,
+      color: paper,
+      elevation: 5,
+      shadowColor: dark ? Colors.black : const Color(0x8014503f),
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(24)),
+        // A shadow cannot be seen on a dark page.
+        side: dark ? BorderSide(color: line) : BorderSide.none,
+      ),
+      child: LayoutBuilder(builder: (context, box) {
+        final narrow = box.maxWidth < 370;
+        final wide = box.maxWidth >= 720;
+        final tools = capsule(Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 3),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            listen, if (pen != null) pen, if (!narrow) look,
+          ]),
+        ));
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 0),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            SizedBox(height: 50, child: Row(children: [
+              IconButton(
+                onPressed: widget.onExit == null ? null : _requestExit,
+                style: button,
+                icon: const Icon(Icons.arrow_back),
+                tooltip: 'رجوع',
+              ),
+              const SizedBox(width: 4),
+              Expanded(child: Align(alignment: AlignmentDirectional.centerStart, child: place)),
+              if (wide && !_reviewPen) ...[
+                tools, const SizedBox(width: 8), size, const SizedBox(width: 8),
+                SizedBox(width: 96, child: fit), const SizedBox(width: 4),
+              ],
+              if (narrow) look,
+              search,
+              bookmark,
+            ])),
+            if (_reviewPen) Wrap(alignment: WrapAlignment.center, children: [
+              for (final item in const [
+                (MushafReviewColor.gold, Color(0xffe8c34b), 'أصفر ذهبي'),
+                (MushafReviewColor.green, Color(0xffa8d5a2), 'أخضر'),
+                (MushafReviewColor.pink, Color(0xffe5a1a1), 'وردي'),
+              ])
+                IconButton(tooltip: item.$3, icon: Icon(
+                  _reviewColor == item.$1 && !_reviewEraser ? Icons.check_circle : Icons.circle,
+                  color: item.$2), onPressed: () {
+                  setState(() { _reviewColor = item.$1; _reviewEraser = false; });
+                  unawaited(_preferences!.setString(_reviewColorKey, item.$1.name));
+                }),
+              TextButton.icon(onPressed: () => setState(() => _reviewEraser = false),
+                icon: Icon(Icons.edit, color: !_reviewEraser ? const Color(0xffb98a2e) : foreground),
+                label: const Text('قلم')),
+              TextButton.icon(onPressed: () => setState(() => _reviewEraser = true),
+                icon: Icon(Icons.auto_fix_off, color: _reviewEraser ? const Color(0xffb98a2e) : foreground),
+                label: const Text('ممحاة')),
+              TextButton.icon(onPressed: _reviewUndo.isEmpty ? null : _undoReviewStroke,
+                icon: const Icon(Icons.undo), label: const Text('تراجع')),
+              TextButton(onPressed: () => setState(() { _reviewPen = false; _reviewEraser = false; }),
+                child: const Text('تم')),
+            ])
+            else ...[
+              if (!wide) Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(children: [
+                  tools, const SizedBox(width: 8), size, const SizedBox(width: 8),
+                  Expanded(child: fit),
+                ]),
+              ),
+              const MushafAudioControls(),
+            ],
+          ]),
+        );
+      }),
+    );
+  }
+
   void _measureToolbar() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_showControls) return;
@@ -1899,189 +2169,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                 child: NotificationListener<SizeChangedLayoutNotification>(
                   onNotification: (_) { _measureToolbar(); return false; },
                   child: SizeChangedLayoutNotifier(child:
-                  !_showControls ? const SizedBox.shrink() : Material(
-                  key: _toolbarKey,
-                  color: resolved == MushafAppearance.emerald ? const Color(0xff174a3a) : (palette?.background ?? const Color(0xffe9dfca)),
-                  child: IconTheme.merge(
-                    data: IconThemeData(color: foreground),
-                    child: DefaultTextStyle.merge(
-                      style: TextStyle(color: foreground),
-                      child: Column(mainAxisSize: MainAxisSize.min, children: [Row(children: [
-                    IconButton(
-                      onPressed: widget.onExit == null
-                          ? null
-                          : _requestExit,
-                      icon: const Icon(Icons.arrow_back),
-                      tooltip: 'رجوع',
-                    ),
-                    Expanded(
-                      child: Text(_readingHeading,
-                          textAlign: TextAlign.center),
-                    ),
-                    IconButton(
-                      tooltip: 'استمع للسورة',
-                      icon: const MushafAudioIcon(),
-                      onPressed: widget.onListen == null ? null : () async {
-                        final ranges = _entry(_page).ranges;
-                        final number = ranges.length == 1 ? ranges.first.surah :
-                            await showModalBottomSheet<int>(
-                              context: context,
-                              showDragHandle: true,
-                              builder: (context) => SafeArea(child: ListView(
-                                shrinkWrap: true,
-                                children: [
-                                  for (final range in ranges)
-                                    ListTile(title: Text('سورة ${range.name}'),
-                                      onTap: () => Navigator.pop(context, range.surah)),
-                                ],
-                              )),
-                            );
-                        if (!mounted || number == null) return;
-                        final error = await widget.onListen!(number);
-                        if (mounted && error != null) {
-                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
-                        }
-                      },
-                    ),
-                    IconButton(
-                      tooltip: 'البحث والفهرس', icon: const Icon(Icons.search_rounded),
-                      onPressed: () async {
-                        final target = await showMushafIndex(
-                          context,
-                          catalog: _catalog,
-                          verseLoader: widget.verseLoader,
-                          reviewMarks: _reviewMarksEnabled && _preferences != null
-                              ? (_reviewStore ??= MushafReviewMarkStore(_preferences!)).read()
-                              : const [],
-                        );
-
-                        if (target != null && mounted) {
-                          _openIndexTarget(target);
-                        }
-                      },
-                    ),
-                    if (_reviewMarksEnabled)
-                      IconButton(
-                        tooltip: 'قلم التظليل',
-                        icon: Icon(Icons.edit_outlined, color: _reviewPen ? const Color(0xffb98a2e) : foreground),
-                        onPressed: _preferences == null ? null : () => setState(() {
-                          _reviewPen = !_reviewPen;
-                          _reviewEraser = false;
-                          if (_reviewPen) {
-                            _reviewStore ??= MushafReviewMarkStore(_preferences!);
-                            _reviewCurrent ??= {for (final mark in _reviewStore!.read()) mark.id: mark};
-                            final savedColor = _preferences!.getString(_reviewColorKey);
-                            _reviewColor = switch (savedColor) {
-                              'green' => MushafReviewColor.green,
-                              'pink' => MushafReviewColor.pink,
-                              _ => MushafReviewColor.gold,
-                            };
-                          }
-                        }),
-                      ),
-                    PopupMenuButton<String>(
-                      enabled: !_bookmarkBusy &&
-                          !_confirmingRead &&
-                          _preferences != null,
-                      tooltip: 'العلامة المرجعية',
-                      icon: Icon(_bookmark == null ? Icons.bookmark_border : Icons.bookmark,
-                          color: _bookmark == null ? foreground : AppColors.goldAccent),
-                      onSelected: (action) {
-                        if (action == 'save') {
-                          _saveBookmark();
-                        } else if (action == 'verse') {
-                          _chooseBookmarkVerse();
-                        } else if (action == 'open' && _bookmark != null) {
-                          final page = _bookmark!;
-                          final target = MushafIndexTarget(
-                            page,
-                            surah: _bookmarkSurah,
-                            verse: _bookmarkVerse,
-                          );
-
-                          if (_validVerseTarget(target)) {
-                            _openIndexTarget(target);
-                          } else {
-                            _openIndexTarget(
-                              MushafIndexTarget(page),
-                            );
-                          }
-                        } else if (action == 'delete') {
-                          _deleteBookmark();
-                        }
-                      },
-                      itemBuilder: (context) => [
-                        if (_bookmark != null)
-                          PopupMenuItem(enabled: false, child: Text('سورة ${_bookmarkName(_bookmark!)} · صفحة $_bookmark${_bookmarkVerse == null ? '' : ' · الآية $_bookmarkVerse'}')),
-                        if (_bookmark != null)
-                          const PopupMenuItem(value: 'open', child: Row(children: [Icon(Icons.bookmark_added_outlined), SizedBox(width: 8), Expanded(child: Text('الانتقال للعلامة'))])),
-                        const PopupMenuItem(value: 'save', child: Row(children: [Icon(Icons.bookmark_add_outlined), SizedBox(width: 8), Expanded(child: Text('حفظ علامة الصفحة'))])),
-                        const PopupMenuItem(value: 'verse', child: Row(children: [Icon(Icons.format_list_numbered), SizedBox(width: 8), Expanded(child: Text('حفظ عند آية محددة'))])),
-                        if (_bookmark != null)
-                          const PopupMenuItem(value: 'delete', child: Row(children: [Icon(Icons.delete_outline, color: Colors.red), SizedBox(width: 8), Expanded(child: Text('حذف العلامة المرجعية', style: TextStyle(color: Colors.red)))])),
-                      ],
-                    ),
-                    IconButton(
-                      tooltip: 'مظهر المصحف',
-                      onPressed: () async {
-                        final selected = await showMushafAppearancePicker(context, _appearance);
-                        if (selected == null || !mounted) return;
-                        setState(() { _appearanceChanged = true; _appearance = selected; });
-                        _prefetchReadingPage(_page);
-                        await MushafAppearancePreferences().write(selected);
-                      },
-                      icon: const Icon(Icons.palette_outlined),
-                    ),
-                  ]),
-                    if (_reviewPen) Wrap(alignment: WrapAlignment.center, children: [
-                      for (final item in const [
-                        (MushafReviewColor.gold, Color(0xffe8c34b), 'أصفر ذهبي'),
-                        (MushafReviewColor.green, Color(0xffa8d5a2), 'أخضر'),
-                        (MushafReviewColor.pink, Color(0xffe5a1a1), 'وردي'),
-                      ])
-                        IconButton(tooltip: item.$3, icon: Icon(
-                          _reviewColor == item.$1 && !_reviewEraser ? Icons.check_circle : Icons.circle,
-                          color: item.$2), onPressed: () {
-                          setState(() { _reviewColor = item.$1; _reviewEraser = false; });
-                          unawaited(_preferences!.setString(_reviewColorKey, item.$1.name));
-                        }),
-                      TextButton.icon(onPressed: () => setState(() => _reviewEraser = false),
-                        icon: Icon(Icons.edit, color: !_reviewEraser ? const Color(0xffb98a2e) : foreground),
-                        label: const Text('قلم')),
-                      TextButton.icon(onPressed: () => setState(() => _reviewEraser = true),
-                        icon: Icon(Icons.auto_fix_off, color: _reviewEraser ? const Color(0xffb98a2e) : foreground),
-                        label: const Text('ممحاة')),
-                      TextButton.icon(onPressed: _reviewUndo.isEmpty ? null : _undoReviewStroke,
-                        icon: const Icon(Icons.undo), label: const Text('تراجع')),
-                      TextButton(onPressed: () => setState(() { _reviewPen = false; _reviewEraser = false; }),
-                        child: const Text('تم')),
-                    ]),
-                    if (!_reviewPen) ValueListenableBuilder<double>(
-                      valueListenable: _zoomScale,
-                      builder: (context, scale, _) => LayoutBuilder(
-                        builder: (context, constraints) {
-                          final zoom = Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                            IconButton(tooltip: 'تصغير', onPressed: () => _adjustZoom(-0.25), icon: const Icon(Icons.remove_circle_outline)),
-                            Text('${(scale * 100).round()}٪'),
-                            IconButton(tooltip: 'تكبير', onPressed: () => _adjustZoom(0.25), icon: const Icon(Icons.add_circle_outline)),
-                            TextButton(style: TextButton.styleFrom(foregroundColor: foreground), onPressed: () { _applyZoom(1); _savePreferredZoom(); }, child: const Text('إعادة الحجم')),
-                            TextButton(
-                              style: TextButton.styleFrom(foregroundColor: foreground),
-                              onPressed: () => _setFitText(!_fitText),
-                              child: Text(_fitText ? 'صفحة كاملة' : 'ملاءمة النص'),
-                            ),
-                          ]);
-                          if (constraints.maxWidth < 540) {
-                            return Column(mainAxisSize: MainAxisSize.min, children: [const MushafAudioControls(), zoom]);
-                          }
-                          return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                            const Flexible(child: MushafAudioControls()), zoom,
-                          ]);
-                        },
-                      ),
-                    ),
-                  ]))),
-                ),
+                  !_showControls ? const SizedBox.shrink() : _toolbar(paper, foreground, dark),
                 ),
                 ),
               ),

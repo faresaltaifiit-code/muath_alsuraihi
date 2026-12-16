@@ -108,7 +108,8 @@ void main() {
     expect(player.closeCount, 1);
     expect(find.byKey(const ValueKey('mushaf-mini-player')), findsNothing);
     expect(find.byIcon(Icons.headphones_outlined), findsOneWidget);
-    expect(tester.getTopLeft(find.text('page 1')), shown);
+    // The player has its own row, so closing it gives that space to the page.
+    expect(tester.getTopLeft(find.text('page 1')).dy, lessThan(shown.dy));
     await tester.pumpWidget(const SizedBox());
     player.dispose();
   });
@@ -142,7 +143,7 @@ void main() {
     expect(tester.getRect(find.text('page 1')).top, greaterThan(pageBefore.top));
     final readingTop = tester.getTopLeft(find.byType(InteractiveViewer).first).dy;
     for (final label in ['إعادة الحجم', 'ملاءمة النص']) {
-      final control = find.text(label);
+      final control = label == 'إعادة الحجم' ? find.byTooltip(label) : find.text(label);
       expect(control, findsOneWidget);
       final rect = tester.getRect(control);
       expect(rect.left, greaterThanOrEqualTo(0));

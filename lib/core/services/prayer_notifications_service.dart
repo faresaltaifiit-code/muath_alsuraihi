@@ -19,7 +19,9 @@ import 'phone_time_zone.dart';
 import 'pending_notification_snapshot.dart';
 import '../../features/prayer_times/data/nafila_times.dart';
 
-enum PrayerNotificationAction { openAdhan, openNafisAdhan, openIqama, openMorningAzkar, openEveningAzkar, openSleepAzkar, openKahf, openPrayerTimes, openKhatma }
+enum PrayerNotificationAction { openAdhan, openNafisAdhan, openMorningAzkar, openEveningAzkar, openSleepAzkar, openKahf, openPrayerTimes, openKhatma }
+
+const iqamaPayload = 'open_iqama_system';
 
 /// Changes only audible adhan requests; keeps IDs, timing and recurrence.
 NotificationCandidate applyAdhanVoice(NotificationCandidate candidate, AdhanVoice voice) {
@@ -129,7 +131,6 @@ class PrayerNotificationEvents {
     final action = switch (payload) {
       'open_adhan' => PrayerNotificationAction.openAdhan,
       'open_adhan_nafis' => PrayerNotificationAction.openNafisAdhan,
-      'open_iqama' => PrayerNotificationAction.openIqama,
       'open_kahf' => PrayerNotificationAction.openKahf,
       // Taps on the phone's own widgets arrive the same way.
       'open_prayer_times' => PrayerNotificationAction.openPrayerTimes,
@@ -199,7 +200,8 @@ List<NotificationCandidate> buildPrayerCandidates({
           prayerKind: PrayerNotificationKind.iqama,
           title: text?.title ?? 'إقامة صلاة ${prayer.arabicName}',
           body: text?.body ?? 'قد قامت الصلاة',
-          sound: 'iqama_notification.caf', payload: 'open_iqama'));
+          // The phone's own tone; a tap only opens the app.
+          payload: iqamaPayload));
       }
     }
   }
@@ -359,6 +361,8 @@ class PrayerNotificationsService {
         if (!Platform.isIOS) PrayerNotificationEvents.handle(response);
       },
     );
+    // The recorded iqama is gone; its channel would stay in the phone's settings.
+    await _android?.deleteNotificationChannel(channelId: 'iqama');
     final launchDetails = await _plugin.getNotificationAppLaunchDetails();
     final response = launchDetails?.notificationResponse;
     if (!Platform.isIOS && launchDetails?.didNotificationLaunchApp == true && response != null) {
@@ -374,7 +378,9 @@ class PrayerNotificationsService {
     final (id, title) = switch (name) {
       'adhan_notification' => ('adhan', 'الأذان'),
       'adhan_nafis_notification' => ('adhan_nafis', 'الأذان بصوت أحمد النفيس'),
-      'iqama_notification' => ('iqama', 'الإقامة'),
+      'adhan_takbeer_notification' => ('adhan_takbeer', 'الأذان · أول تكبيرتين'),
+      'adhan_nafis_takbeer_notification' => ('adhan_nafis_takbeer', 'أول تكبيرتين بصوت أحمد النفيس'),
+      _ when payload == iqamaPayload => ('iqama_system', 'الإقامة بنغمة الجوال'),
       _ when payload == AdhanVoice.system.payload => ('adhan_system', 'الأذان بنغمة الجوال'),
       _ => ('reminders', 'التذكيرات والأذكار'),
     };

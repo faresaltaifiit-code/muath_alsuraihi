@@ -552,4 +552,84 @@ void main() {
     expect(p.errors, hasLength(1));
     expect(p.doubts, isEmpty);
   });
+
+  group('stopping at a mistake', () {
+    TilawaEvent check(
+      String id,
+      String state,
+      int word, {
+      String kind = 'wrong_word',
+      double confidence = .95,
+    }) => TilawaEvent.parse(
+      jsonEncode({
+        'type': 'checker',
+        'state': state,
+        'id': id,
+        'timeMs': 20,
+        'confidence': confidence,
+        'errorClass': kind,
+        'location': {'surah': 67, 'ayah': 1, 'word': word},
+      }),
+    );
+    TasmeeProgress start({bool stop = true}) => TasmeeProgress(
+      quran,
+      const Passage(surah: 67, fromAyah: 1, toAyah: 2),
+      stopAtMistakes: stop,
+    )..apply(placed(67, (1, 1), (1, 4)));
+    ({int ayah, int token}) at(int word) => (
+      ayah: 1,
+      token: quran.tokenFor((
+        surah: 67,
+        ayah: 1,
+        word: word,
+      ), const Passage(surah: 67, fromAyah: 1, toAyah: 2))!,
+    );
+
+    test('is off unless chosen', () {
+      final p = start(stop: false);
+      expect(p.apply(check('a', 'confirmed', 3)), isTrue);
+      expect(p.held, isNull);
+      p.apply(placed(67, (1, 1), (1, 6)));
+      expect(p.shows(at(6)), isTrue);
+    });
+
+    test('hides what follows until the word is corrected', () {
+      final p = start();
+      expect(p.apply(check('a', 'confirmed', 3)), isTrue);
+      expect(p.held, at(3));
+      // Reading on shows nothing new, and hides nothing that showed.
+      p.apply(placed(67, (1, 1), (1, 7)));
+      expect(p.shows(at(4)), isTrue);
+      expect(p.shows(at(6)), isFalse);
+      p.apply(check('a', 'resolved', 3));
+      expect(p.held, isNull);
+      expect(p.shows(at(6)), isTrue);
+    });
+
+    test('goes on when the reader went back and read past it', () {
+      final p = start();
+      p.apply(check('a', 'confirmed', 3));
+      p.apply(placed(67, (1, 2), (1, 3)));
+      p.apply(check('b', 'confirmed', 3)); // Wrong again.
+      p.apply(placed(67, (1, 3), (1, 5)));
+      expect(p.held, at(3));
+      p.apply(placed(67, (1, 2), (1, 3)));
+      expect(p.held, at(3));
+      p.apply(placed(67, (1, 3), (1, 5)));
+      expect(p.held, isNull);
+    });
+
+    test('a doubt does not stop, and a stop can be skipped', () {
+      final p = start();
+      p.apply(check('d', 'uncertain', 2));
+      expect(p.held, isNull);
+      p.apply(check('a', 'confirmed', 4));
+      expect(p.held, at(4));
+      p.release();
+      expect(p.held, isNull);
+      expect(p.errors, hasLength(1));
+      p.apply(placed(67, (1, 1), (1, 7)));
+      expect(p.shows(at(7)), isTrue);
+    });
+  });
 }

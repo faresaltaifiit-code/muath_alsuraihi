@@ -63,6 +63,7 @@ void main() {
               onPressed: () async {
                 result = await showModalBottomSheet<AdhanVoice>(
                   context: context,
+                  isScrollControlled: true,
                   builder: (_) => AdhanVoicePicker(
                     selected: AdhanVoice.muath, preview: audio),
                 );
@@ -74,8 +75,9 @@ void main() {
       ));
       await tester.tap(find.text('صوت الأذان'));
       await tester.pumpAndSettle();
-      expect(find.text('معاذ السريحي'), findsOneWidget);
-      expect(find.text('أحمد النفيس'), findsOneWidget);
+      expect(find.text('معاذ السريحي'), findsNWidgets(2));
+      expect(find.text('أحمد النفيس'), findsNWidgets(2));
+      expect(find.text('أول تكبيرتين فقط'), findsNWidgets(2));
       expect(find.text('إشعار الجوال العادي'), findsOneWidget);
       expect(find.byKey(const ValueKey('adhan-preview-system')), findsNothing);
       expect(find.byIcon(Icons.radio_button_checked_rounded), findsOneWidget);
@@ -97,9 +99,9 @@ void main() {
       expect(find.byIcon(Icons.stop_circle_outlined), findsNothing);
       await tester.tap(nafis);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('أحمد النفيس'));
+      await tester.tap(find.byKey(const ValueKey('adhan-choice-nafisTakbeer')));
       await tester.pumpAndSettle();
-      expect(result, AdhanVoice.nafis);
+      expect(result, AdhanVoice.nafisTakbeer);
       expect(audio.disposed, isTrue);
       expect(tester.takeException(), isNull);
     });

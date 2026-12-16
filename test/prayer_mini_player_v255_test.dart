@@ -32,7 +32,7 @@ class _Player extends PlayerProvider {
 }
 
 void main() {
-  for (final audio in [kAdhanAudio, kNafisAdhanAudio, kIqamaAudio]) {
+  for (final audio in [kAdhanAudio, kNafisAdhanAudio]) {
     testWidgets('mini player preserves paused position: ${audio.id}', (tester) async {
       final player = _Player(audio);
       final downloads = DownloadsProvider();

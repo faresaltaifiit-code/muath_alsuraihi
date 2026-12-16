@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/material.dart';
@@ -13,9 +14,15 @@ import '../../../providers/player_provider.dart';
 import '../../../providers/prayer_times_provider.dart';
 
 String adhanVoiceLabel(AdhanVoice voice) => switch (voice) {
-      AdhanVoice.muath => 'معاذ السريحي',
-      AdhanVoice.nafis => 'أحمد النفيس',
+      AdhanVoice.muath || AdhanVoice.muathTakbeer => 'معاذ السريحي',
+      AdhanVoice.nafis || AdhanVoice.nafisTakbeer => 'أحمد النفيس',
       AdhanVoice.system => 'إشعار الجوال العادي',
+    };
+
+String adhanChoiceLabel(AdhanVoice voice) => switch (voice) {
+      AdhanVoice.muath || AdhanVoice.nafis => '${adhanVoiceLabel(voice)} · أذان كامل',
+      AdhanVoice.muathTakbeer || AdhanVoice.nafisTakbeer => '${adhanVoiceLabel(voice)} · أول تكبيرتين',
+      AdhanVoice.system => adhanVoiceLabel(voice),
     };
 
 /// Separate, short-lived audio; never enqueue a preview in the recitation player.
@@ -42,7 +49,14 @@ class BundledAdhanPreviewAudio implements AdhanPreviewAudio {
     );
     await player.stop();
     if (_disposed || request != _request) return;
-    await player.setAsset('assets/audio/${voice.notificationSound}');
+    if (Platform.isAndroid) {
+      // Android cannot decode .caf; play the same sound its notification uses.
+      final name = voice.notificationSound!.replaceFirst('.caf', '');
+      await player.setAudioSource(AudioSource.uri(Uri.parse(
+          'android.resource://com.faresaltaifi.muathalsuraihi/raw/$name')));
+    } else {
+      await player.setAsset('assets/audio/${voice.notificationSound}');
+    }
     if (_disposed || request != _request) return;
     final session = await AudioSession.instance;
     if (_disposed || request != _request) return;
@@ -127,6 +141,8 @@ class _AdhanVoiceTileState extends State<AdhanVoiceTile> {
       final selected = await showModalBottomSheet<AdhanVoice>(
         context: context,
         showDragHandle: true,
+        isScrollControlled: true,
+        useSafeArea: true,
         builder: (_) => AdhanVoicePicker(selected: _voice),
       );
       if (!mounted || selected == null || selected == _voice) return;
@@ -147,7 +163,7 @@ class _AdhanVoiceTileState extends State<AdhanVoiceTile> {
   Widget build(BuildContext context) => ListTile(
         leading: const Icon(Icons.volume_up_outlined),
         title: const Text('صوت الأذان'),
-        subtitle: Text(_loaded ? adhanVoiceLabel(_voice) : 'جارٍ تحميل الإعداد'),
+        subtitle: Text(_loaded ? adhanChoiceLabel(_voice) : 'جارٍ تحميل الإعداد'),
         trailing: const Icon(Icons.chevron_right_rounded),
         onTap: _busy ? null : _choose,
       );
@@ -259,7 +275,7 @@ class _AdhanVoicePickerState extends State<AdhanVoicePicker>
 
   @override
   Widget build(BuildContext context) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -279,13 +295,17 @@ class _AdhanVoicePickerState extends State<AdhanVoicePicker>
                     color: widget.selected == voice ? AppColors.goldAccent : null,
                   ),
                   title: Text(adhanVoiceLabel(voice)),
-                  subtitle: voice == AdhanVoice.system
-                      ? const Text('بنغمة الإشعارات في جوالك، دون صوت الأذان')
-                      : null,
+                  subtitle: Text(switch (voice) {
+                    AdhanVoice.muath || AdhanVoice.nafis =>
+                      'أذان كامل · افتح التنبيه ليكتمل',
+                    AdhanVoice.muathTakbeer || AdhanVoice.nafisTakbeer =>
+                      'أول تكبيرتين فقط',
+                    AdhanVoice.system => 'بنغمة الإشعارات في جوالك، دون صوت الأذان',
+                  }),
                   onTap: () => _select(voice),
                   trailing: voice == AdhanVoice.system ? null : IconButton(
                     key: ValueKey('adhan-preview-${voice.name}'),
-                    tooltip: '${_playing == voice ? 'إيقاف' : 'استماع إلى'} ${adhanVoiceLabel(voice)}',
+                    tooltip: '${_playing == voice ? 'إيقاف' : 'استماع إلى'} ${adhanChoiceLabel(voice)}',
                     icon: Icon(_playing == voice
                         ? Icons.stop_circle_outlined
                         : Icons.play_circle_outline_rounded),

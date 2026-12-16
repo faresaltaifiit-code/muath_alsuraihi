@@ -139,4 +139,30 @@ void main() {
       throwsFormatException,
     );
   });
+
+  test('a result marks the words searched for and keeps its stop signs', () async {
+    final index = await MushafVerseSearchIndex.load(fullMushafCatalog);
+    MushafVerseResult verse(int surah, int ayah) =>
+        index.verses.singleWhere((v) => v.surah == surah && v.verse == ayah);
+    List<String> marked(MushafVerseResult v, String query) => [
+      for (final i in v.matchedWords(query))
+        normalizeVerseQuery(v.displayWords[i]),
+    ];
+    expect(marked(verse(1, 4), 'يوم'), ['يوم']);
+    // Written otherwise in the Mushaf than it is typed.
+    expect(verse(1, 4).matchedWords('مالك'), {0});
+    expect(verse(2, 255).matchedWords('الحي القيوم'), hasLength(2));
+    expect(verse(2, 21).matchedWords('يا أيها الناس'), {0, 1});
+    // Words are shown joined to their sign, and none is lost.
+    for (final v in index.verses) {
+      expect(v.displayWords.any((w) => RegExp('^[\u06d6-\u06dc]').hasMatch(w)), isFalse);
+      expect(v.displayWords.join().length, v.uthmani.replaceAll(' ', '').length);
+    }
+    // Every ayah found by a common word shows it in all but a few places.
+    for (final query in ['يوم', 'الصلاة', 'الرحمن', 'الكتاب', 'السماوات', 'يا أيها الذين آمنوا', 'الله']) {
+      final found = index.search(query);
+      final bare = found.where((v) => v.matchedWords(query).isEmpty).length;
+      expect(bare, lessThanOrEqualTo(found.length ~/ 20), reason: query);
+    }
+  });
 }

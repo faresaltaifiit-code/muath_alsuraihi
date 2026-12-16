@@ -211,7 +211,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                     onDismiss: () => Navigator.of(context).maybePop(),
                   ),
                   SizedBox(height: math.max(20, constraints.maxHeight * .025)),
-                  _PrayerArtwork(isIqama: surah.id == 'prayer_iqama'),
+                  const _PrayerArtwork(),
                   const SizedBox(height: 34),
                   Text(
                     surah.displayName,
@@ -223,9 +223,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    surah.id == 'prayer_iqama'
-                        ? 'مواقيت الصلاة · الإقامة الكاملة'
-                        : 'مواقيت الصلاة · الأذان الكامل',
+                    'مواقيت الصلاة · الأذان الكامل',
                     style: Theme.of(context).textTheme.bodyLarge,
                   ),
                   const SizedBox(height: 14),
@@ -551,8 +549,7 @@ class _PrayerTopBar extends StatelessWidget {
 }
 
 class _PrayerArtwork extends StatelessWidget {
-  const _PrayerArtwork({required this.isIqama});
-  final bool isIqama;
+  const _PrayerArtwork();
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -593,8 +590,8 @@ class _PrayerArtwork extends StatelessWidget {
                 alignment: Alignment.center,
                 children: [
                   const Positioned.fill(child: _ArtworkPattern()),
-                  Icon(
-                    isIqama ? Icons.mosque_outlined : Icons.notifications_active_outlined,
+                  const Icon(
+                    Icons.notifications_active_outlined,
                     size: 66,
                     color: AppColors.softGold,
                   ),
@@ -1190,5 +1187,4 @@ String _format(Duration duration) {
 
 bool _isPrayerAudio(SurahModel surah) =>
     surah.id == 'prayer_adhan' ||
-    surah.id == 'prayer_adhan_nafis' ||
-    surah.id == 'prayer_iqama';
+    surah.id == 'prayer_adhan_nafis';

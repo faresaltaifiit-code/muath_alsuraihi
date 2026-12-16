@@ -83,7 +83,7 @@ void main() {
       // The settings card is lazily mounted by the ListView. Let the
       // asynchronous SharedPreferences load and its scheduled rebuild finish.
       await tester.pumpAndSettle();
-      expect(find.text('أحمد النفيس'), findsOneWidget);
+      expect(find.text('أحمد النفيس · أذان كامل'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('الأذان الأول للجمعة'), 150);
       await tester.pumpAndSettle();
       expect(find.textContaining('45 دقيقة'), findsOneWidget);

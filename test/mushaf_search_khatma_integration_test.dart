@@ -117,7 +117,7 @@ void main() {
         );
 
         expect(
-          find.text('البقرة · صفحة 42 · الآية 255'),
+          find.text('صفحة 42 · الآية 255'),
           findsOneWidget,
         );
         expect(tester.testTextInput.isVisible, isFalse);

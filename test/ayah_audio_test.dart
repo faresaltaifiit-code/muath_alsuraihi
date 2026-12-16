@@ -11,6 +11,7 @@ import 'package:http/testing.dart';
 import 'package:muath_alsuraihi/core/theme/app_theme.dart';
 import 'package:muath_alsuraihi/data/models/surah_model.dart';
 import 'package:muath_alsuraihi/features/tasmee/ayah_audio.dart';
+import 'package:muath_alsuraihi/features/tasmee/tasmee_page_view.dart';
 import 'package:muath_alsuraihi/features/tasmee/tasmee_engine.dart';
 import 'package:muath_alsuraihi/features/tasmee/tasmee_pages.dart';
 import 'package:muath_alsuraihi/features/tasmee/tasmee_screen.dart';
@@ -341,6 +342,41 @@ void main() {
     }
     await settle();
     await tester.tap(find.text('إنهاء'));
+    await settle();
+    // Touching a mistake on its page opens the ayah, and beside it closes.
+    expect(find.textContaining('خطآن · '), findsOneWidget);
+    expect(find.text('اسمع الآية'), findsNothing);
+    final view = find.byType(TasmeePageView);
+    final page = TasmeePages.instance.ready(
+      tester.widget<TasmeePageView>(view.first).number,
+    )!;
+    Future<void> touch(int ayah, int word) async {
+      final row = page.rowOf(67, ayah, word)!;
+      final bounds = (page.rows[row] as TasmeeLineRow).words
+          .firstWhere((w) => w.ayah == ayah && w.word == word)
+          .bounds;
+      final layout = TasmeePageLayout.of(page, tester.getSize(view.first));
+      await tester.tapAt(
+        tester.getTopLeft(view.first) +
+            Offset(layout.at(page, bounds.center.dx), layout.middle(row)),
+      );
+      await settle();
+    }
+
+    await touch(2, 3);
+    expect(find.text('اسمع الآية'), findsNothing);
+    await touch(2, 7);
+    expect(find.text('اسمع الآية'), findsOneWidget);
+    expect(find.textContaining('الآية 2 ·'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.play_arrow_rounded));
+    await settle();
+    expect(audio.log, hasLength(1));
+    await tester.tapAt(tester.getTopLeft(view.first) + const Offset(60, 4));
+    await settle();
+    expect(find.text('اسمع الآية'), findsNothing);
+    expect(audio.log.last, 'stop');
+    audio.log.clear();
+    await tester.tap(find.byIcon(Icons.expand_more));
     await settle();
     expect(find.text('أخطاء الحفظ: 2'), findsOneWidget);
     // Accuracy and completion are told apart, and the rest can be recited.

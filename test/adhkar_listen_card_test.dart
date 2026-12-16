@@ -62,14 +62,14 @@ void main() {
 
     final other = await show(kEveningAdhkarAudio, 60);
     expect(other.prepared, ['adhkar_morning']);
-    expect(find.textContaining('24:24'), findsNothing);
+    expect(find.textContaining('9:33'), findsNothing);
 
     final paused = await show(kMorningAdhkarAudio, 65);
     expect(paused.prepared, isEmpty);
     expect(paused.toggles, 1);
-    expect(find.text('1:05 / 24:24'), findsOneWidget);
+    expect(find.text('1:05 / 9:33'), findsOneWidget);
 
-    final ended = await show(kMorningAdhkarAudio, 1464);
+    final ended = await show(kMorningAdhkarAudio, 573);
     expect(ended.prepared, ['adhkar_morning']);
     expect(tester.takeException(), isNull);
   });

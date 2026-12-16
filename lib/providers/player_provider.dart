@@ -20,7 +20,7 @@ class PlayerProvider extends ChangeNotifier {
   static const _recentLimit = 10;
   /// At most this much listening is lost if iOS closes the app suddenly.
   static const _savePeriod = Duration(seconds: 10);
-  static final _prayerAudioIds = {kAdhanAudio.id, kNafisAdhanAudio.id, kIqamaAudio.id, for (final item in kAdhkarAudio) item.id};
+  static final _prayerAudioIds = {kAdhanAudio.id, kNafisAdhanAudio.id, for (final item in kAdhkarAudio) item.id};
   PlayerProvider();
   @visibleForTesting
   PlayerProvider.forTesting({required AudioHandler handler, required SurahModel surah, required Duration position, List<SurahModel> playlist = const [], bool listen = false}) {
@@ -119,9 +119,6 @@ class PlayerProvider extends ChangeNotifier {
     final voice = AdhanVoice.fromStored(prefs.getString(adhanVoicePreferenceKey));
     await prepareSurah(voice.audio, autoplay: true);
   }
-
-  /// Plays the complete iqama after a person opens an iqama notification.
-  Future<void> playIqama() => prepareSurah(kIqamaAudio, autoplay: true);
 
   /// Explicit notification taps start the exact bundled audio from the payload.
   /// Opening the existing player is not a new playback request.
@@ -533,7 +530,7 @@ class PlayerProvider extends ChangeNotifier {
   Future<void> _savePlayback() async {
     final surah = _currentSurah;
     if (surah == null || !_sourceReady) return;
-    // The adhan, iqama and adhkar must not replace the recitation to resume.
+    // The adhan and adhkar must not replace the recitation to resume.
     if (_prayerAudioIds.contains(surah.id)) return;
     _lastSurah = surah;
     _lastPosition = _position;

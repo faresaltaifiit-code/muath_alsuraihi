@@ -96,8 +96,17 @@ class TasmeeVerse {
 }
 
 class TasmeeProgress {
-  TasmeeProgress(this.quran, this.passage, {this.tajweed = false});
+  TasmeeProgress(
+    this.quran,
+    this.passage, {
+    this.tajweed = false,
+    this.stopAtMistakes = false,
+  });
   final bool tajweed;
+
+  /// Whether a certain mistake holds the page at its word until it is said
+  /// right. The engine itself keeps following the reader.
+  final bool stopAtMistakes;
   int revision = 0;
   int? currentAyah, currentToken;
   final corrected = <String, ({int ayah, int token, String kind})>{};
@@ -251,8 +260,77 @@ class TasmeeProgress {
       omissionKinds.contains(event.errorClass) &&
       !(_skipped[event.id]?.any((word) => word.ayah > 1) ?? false);
 
+  ({int ayah, int token})? _held;
+  Set<({int ayah, int token})> _shownBefore = const {};
+  bool _wentBack = false;
+
+  /// The mistaken word the reader is asked to say again.
+  ({int ayah, int token})? get held => _held;
+
+  /// Whether a recited word shows: at a held mistake, nothing new after it
+  /// does. What already showed stays, so that no word blinks.
+  bool shows(({int ayah, int token}) word) =>
+      _revealed.contains(word) &&
+      (_held == null ||
+          _compare(word, _held!) <= 0 ||
+          _shownBefore.contains(word));
+
+  static int _compare(
+    ({int ayah, int token}) a,
+    ({int ayah, int token}) b,
+  ) => a.ayah != b.ayah ? a.ayah - b.ayah : a.token - b.token;
+
+  /// Goes on past a held mistake, which stays counted.
+  void release() {
+    if (_held == null) return;
+    _held = null;
+    _shownBefore = const {};
+    revision++;
+  }
+
+  void _updateHold(TilawaEvent event, {required bool mistaken}) {
+    if (_held case final held?) {
+      final open = errors.values.any(
+        (m) =>
+            m.ayah == held.ayah &&
+            m.token == held.token &&
+            memorizationKinds.contains(m.kind),
+      );
+      if (!open) return release();
+      if (event is CheckerEvent &&
+          event.state == 'confirmed' &&
+          event.location.ayah == held.ayah &&
+          quran.tokenFor(event.location, passage) == held.token) {
+        _wentBack = false; // Said wrong again.
+      } else if (event is PositionEvent) {
+        if ((currentAyah, currentToken) case (final ayah?, final token?)) {
+          final place = (ayah: ayah, token: token);
+          if (_compare(place, held) <= 0) {
+            _wentBack = true;
+          } else if (_wentBack &&
+              (ayah > held.ayah || token >= held.token + 2)) {
+            // Said again and read on from, with no new mistake there: the
+            // engine does not always withdraw the first one.
+            release();
+          }
+        }
+      }
+    } else if (mistaken && memorizationKinds.contains(_lastAlert?.kind)) {
+      _held = (ayah: _lastAlert!.ayah, token: _lastAlert!.token);
+      _shownBefore = _revealed;
+      _wentBack = false;
+      revision++;
+    }
+  }
+
   /// Returns true once for each confirmed, safely mapped mistake.
   bool apply(TilawaEvent event) {
+    final mistaken = _judge(event);
+    if (stopAtMistakes) _updateHold(event, mistaken: mistaken);
+    return mistaken;
+  }
+
+  bool _judge(TilawaEvent event) {
     if (event is PositionEvent) {
       if (event.referenceVersion != TasmeeQuran.reference) return false;
       for (final word in event.withdrawn) {
