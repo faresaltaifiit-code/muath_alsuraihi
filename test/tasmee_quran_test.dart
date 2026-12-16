@@ -560,10 +560,12 @@ void main() {
       int word, {
       String kind = 'wrong_word',
       double confidence = .95,
+      bool due = false,
     }) => TilawaEvent.parse(
       jsonEncode({
         'type': 'checker',
         'state': state,
+        'due': due,
         'id': id,
         'timeMs': 20,
         'confidence': confidence,
@@ -619,10 +621,61 @@ void main() {
       expect(p.held, isNull);
     });
 
-    test('a doubt does not stop, and a stop can be skipped', () {
+    test('a word left out stops and alerts once, when it is read past', () {
+      final p = start();
+      TilawaEvent omitted(String state, {bool due = false}) =>
+          check('o', state, 3, kind: 'omitted_word', due: due);
+      p.apply(omitted('suspected'));
+      expect((p.held, p.takeNewOmission()), (null, false));
+      p.apply(omitted('suspected', due: true));
+      expect((p.held, p.heldSurely), (at(3), false));
+      expect((p.takeNewOmission(), p.takeNewOmission()), (true, false));
+      expect(p.lastAlert?.token, at(3).token);
+      p.release();
+      // The engine makes up its mind much later: counted, with no new alert.
+      p.apply(omitted('uncertain'));
+      expect((p.held, p.takeNewDoubt()), (null, false));
+      expect(p.apply(omitted('confirmed')), isFalse);
+      expect(p.held, isNull);
+      expect(p.errors, hasLength(1));
+    });
+
+    test('a possible mistake said again is settled, a certain one counts', () {
+      for (final sure in [false, true]) {
+        final p = start();
+        p.apply(check('a', sure ? 'confirmed' : 'uncertain', 3));
+        expect((p.held, p.heldSurely), (at(3), sure));
+        p.apply(placed(67, (1, 2), (1, 3)));
+        p.apply(placed(67, (1, 3), (1, 5)));
+        expect(p.held, isNull);
+        p.apply(check('a', 'confirmed', 3));
+        expect(p.errors, hasLength(sure ? 1 : 0));
+        expect(p.doubts, isEmpty);
+      }
+    });
+
+    test('a mistake the reader did not make is taken out, and put back', () {
+      final p = start(stop: false);
+      p.apply(check('a', 'confirmed', 3, kind: 'omitted_word'));
+      p.apply(check('b', 'uncertain', 2));
+      p.apply(check('c', 'uncertain', 6));
+      expect(p.revealed, isNot(contains(at(3))));
+      final undo = p.dismiss(p.errors.values.single);
+      expect(p.errors, isEmpty);
+      expect(p.doubts.single.token, at(6).token);
+      expect(p.revealed, contains(at(3)));
+      expect(p.score, 100);
+      undo();
+      expect(p.errors, hasLength(1));
+      expect(p.revealed, isNot(contains(at(3))));
+      expect(p.score, lessThan(100));
+    });
+
+    test('a doubt stops too, and a stop can be skipped', () {
       final p = start();
       p.apply(check('d', 'uncertain', 2));
-      expect(p.held, isNull);
+      expect((p.held, p.heldSurely), (at(2), false));
+      p.release();
       p.apply(check('a', 'confirmed', 4));
       expect(p.held, at(4));
       p.release();

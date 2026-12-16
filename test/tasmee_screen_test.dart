@@ -437,7 +437,7 @@ void main() {
       expect(tester.widget<SwitchListTile>(stop).value, isFalse);
       await tester.tap(stop);
       await tester.pumpAndSettle();
-      expect(find.text('لا تكمل حتى تعيد الكلمة صحيحة.'), findsOneWidget);
+      expect(find.text('يطلب إعادة الكلمة عند الخطأ أو الشك.'), findsOneWidget);
       expect(
         (await SharedPreferences.getInstance()).getBool(
           'tasmee_stop_at_mistakes',
@@ -700,6 +700,29 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getStringList('tasmee_sessions_v1'), hasLength(2));
     expect(prefs.getStringList('tasmee_weak_v1'), isEmpty);
+    // «ما أخطأت» takes the place out of the saved session, and can be undone.
+    List<dynamic> saved() =>
+        (jsonDecode(prefs.getStringList('tasmee_sessions_v1')!.first)
+                as Map)['doubts']
+            as List;
+    expect(saved(), hasLength(1));
+    await tester.ensureVisible(find.textContaining('غير مؤكد').last);
+    await settle();
+    await tester.tap(find.textContaining('غير مؤكد').last);
+    await settle();
+    await tester.ensureVisible(find.text('ما أخطأت'));
+    await settle();
+    await tester.tap(find.text('ما أخطأت'));
+    await settle();
+    expect(find.text('مواضع غير مؤكدة: 1'), findsNothing);
+    expect(find.text('سمّع المواضع غير المؤكدة'), findsNothing);
+    expect(saved(), isEmpty);
+    expect(prefs.getStringList('tasmee_sessions_v1'), hasLength(2));
+    await tester.tap(find.text('تراجع'));
+    await settle();
+    expect(find.text('سمّع المواضع غير المؤكدة'), findsOneWidget);
+    expect(saved(), hasLength(1));
+    expect(prefs.getStringList('tasmee_sessions_v1'), hasLength(2));
     await tester.pumpWidget(app(const SizedBox()));
     await settle();
     await TasmeeEngine.unload();

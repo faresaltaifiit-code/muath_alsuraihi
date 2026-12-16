@@ -367,6 +367,7 @@ class TasmeeMistakeCard extends StatelessWidget {
     required this.onPlay,
     required this.onRepeat,
     this.progress,
+    this.onDismiss,
   });
 
   final Widget mark;
@@ -380,6 +381,9 @@ class TasmeeMistakeCard extends StatelessWidget {
   final Stream<double>? progress;
   final VoidCallback? onPlay;
   final VoidCallback onOpen, onRepeat;
+
+  /// Takes the mistake out of the result, where the reader made none.
+  final VoidCallback? onDismiss;
 
   @override
   Widget build(BuildContext context) {
@@ -550,6 +554,14 @@ class TasmeeMistakeCard extends StatelessWidget {
                           onSelected: (_) => onRepeat(),
                         ),
                       ],
+                    ),
+                  ],
+                  if (onDismiss != null) ...[
+                    const SizedBox(height: 6),
+                    TextButton.icon(
+                      onPressed: onDismiss,
+                      icon: const Icon(Icons.check_rounded, size: 20),
+                      label: const Text('ما أخطأت'),
                     ),
                   ],
                 ],
