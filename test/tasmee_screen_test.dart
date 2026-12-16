@@ -73,9 +73,13 @@ void main() {
       const audio = MethodChannel('com.ryanheise.audio_session');
       messenger.setMockMethodCallHandler(audio, (_) async => null);
       const screen = MethodChannel('com.faresaltaifi.muath_alsuraihi/screen');
-      final awake = <Object?>[];
+      final awake = <Object?>[], bells = <Object?>[];
       messenger.setMockMethodCallHandler(screen, (call) async {
-        awake.add(call.arguments);
+        if (call.method == 'bell') {
+          bells.add(call.arguments);
+        } else {
+          awake.add(call.arguments);
+        }
         return null;
       });
       var attempts = 0;
@@ -249,11 +253,14 @@ void main() {
       checker('t', 'madd_natural');
       await tester.pumpAndSettle();
       expect(vibrations, isEmpty);
+      expect(bells, isEmpty);
       expect(word('ذَٰلِكَ').style?.backgroundColor, isNull);
       checker('m', 'omitted_word');
+      await tester.pump(const Duration(milliseconds: 700));
       await tester.pumpAndSettle();
-      // Felt once, without having to turn anything on.
-      expect(vibrations, ['HapticFeedbackType.mediumImpact']);
+      // Two full vibrations and one bell, without having to turn anything on.
+      expect(vibrations, [null, null]);
+      expect(bells, ['assets/audio/tasmee_bell.wav']);
       // Marked red, yet the unread word itself stays hidden.
       expect(word('ذَٰلِكَ').style?.color, Colors.transparent);
       expect(

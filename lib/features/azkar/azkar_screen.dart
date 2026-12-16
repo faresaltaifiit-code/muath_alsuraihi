@@ -38,13 +38,37 @@ const dhikrItems = <Dhikr>[
   Dhikr('morning_alive', 'اللَّهُمَّ بِكَ أَصْبَحْنَا، وَبِكَ أَمْسَيْنَا، وَبِكَ نَحْيَا، وَبِكَ نَمُوتُ، وَإِلَيْكَ النُّشُورُ', 'سنن أبي داود ٥٠٦٨', ['الصباح']),
   Dhikr('evening_alive', 'اللَّهُمَّ بِكَ أَمْسَيْنَا، وَبِكَ نَحْيَا، وَبِكَ نَمُوتُ، وَإِلَيْكَ النُّشُورُ', 'سنن أبي داود ٥٠٦٨', ['المساء']),
   Dhikr('morning_creation_praise', 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، عَدَدَ خَلْقِهِ، وَرِضَا نَفْسِهِ، وَزِنَةَ عَرْشِهِ، وَمِدَادَ كَلِمَاتِهِ', 'صحيح مسلم ٢٧٢٦', ['الصباح'], repetitions: 3),
-  Dhikr('morning_knowledge_refuge', 'اللَّهُمَّ فَاطِرَ السَّمَاوَاتِ وَالْأَرْضِ، عَالِمَ الْغَيْبِ وَالشَّهَادَةِ، رَبَّ كُلِّ شَيْءٍ وَمَلِيكَهُ، أَشْهَدُ أَنْ لَا إِلَٰهَ إِلَّا أَنْتَ، أَعُوذُ بِكَ مِنْ شَرِّ نَفْسِي، وَشَرِّ الشَّيْطَانِ وَشِرْكِهِ', 'سنن أبي داود ٥٠٦٧', ['الصباح']),
-  Dhikr('evening_knowledge_refuge', 'اللَّهُمَّ فَاطِرَ السَّمَاوَاتِ وَالْأَرْضِ، عَالِمَ الْغَيْبِ وَالشَّهَادَةِ، رَبَّ كُلِّ شَيْءٍ وَمَلِيكَهُ، أَشْهَدُ أَنْ لَا إِلَٰهَ إِلَّا أَنْتَ، أَعُوذُ بِكَ مِنْ شَرِّ نَفْسِي، وَشَرِّ الشَّيْطَانِ وَشِرْكِهِ', 'سنن أبي داود ٥٠٦٧', ['المساء']),
+  Dhikr('morning_knowledge_refuge', 'اللَّهُمَّ فَاطِرَ السَّمَاوَاتِ وَالْأَرْضِ، عَالِمَ الْغَيْبِ وَالشَّهَادَةِ، رَبَّ كُلِّ شَيْءٍ وَمَلِيكَهُ، أَشْهَدُ أَنْ لَا إِلَٰهَ إِلَّا أَنْتَ، أَعُوذُ بِكَ مِنْ شَرِّ نَفْسِي، وَشَرِّ الشَّيْطَانِ وَشِرْكِهِ، وَأَنْ أَقْتَرِفَ عَلَى نَفْسِي سُوءًا أَوْ أَجُرَّهُ إِلَى مُسْلِمٍ', 'سنن أبي داود ٥٠٦٧ · سنن الترمذي ٣٥٢٩', ['الصباح']),
+  Dhikr('evening_knowledge_refuge', 'اللَّهُمَّ فَاطِرَ السَّمَاوَاتِ وَالْأَرْضِ، عَالِمَ الْغَيْبِ وَالشَّهَادَةِ، رَبَّ كُلِّ شَيْءٍ وَمَلِيكَهُ، أَشْهَدُ أَنْ لَا إِلَٰهَ إِلَّا أَنْتَ، أَعُوذُ بِكَ مِنْ شَرِّ نَفْسِي، وَشَرِّ الشَّيْطَانِ وَشِرْكِهِ، وَأَنْ أَقْتَرِفَ عَلَى نَفْسِي سُوءًا أَوْ أَجُرَّهُ إِلَى مُسْلِمٍ', 'سنن أبي داود ٥٠٦٧ · سنن الترمذي ٣٥٢٩', ['المساء']),
   Dhikr('morning_wellbeing', 'اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَافِيَةَ فِي الدُّنْيَا وَالْآخِرَةِ، اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَفْوَ وَالْعَافِيَةَ فِي دِينِي وَدُنْيَايَ وَأَهْلِي وَمَالِي، اللَّهُمَّ اسْتُرْ عَوْرَاتِي وَآمِنْ رَوْعَاتِي، اللَّهُمَّ احْفَظْنِي مِنْ بَيْنِ يَدَيَّ وَمِنْ خَلْفِي وَعَنْ يَمِينِي وَعَنْ شِمَالِي وَمِنْ فَوْقِي، وَأَعُوذُ بِعَظَمَتِكَ أَنْ أُغْتَالَ مِنْ تَحْتِي', 'سنن أبي داود ٥٠٧٤', ['الصباح']),
   Dhikr('evening_wellbeing', 'اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَافِيَةَ فِي الدُّنْيَا وَالْآخِرَةِ، اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَفْوَ وَالْعَافِيَةَ فِي دِينِي وَدُنْيَايَ وَأَهْلِي وَمَالِي، اللَّهُمَّ اسْتُرْ عَوْرَاتِي وَآمِنْ رَوْعَاتِي، اللَّهُمَّ احْفَظْنِي مِنْ بَيْنِ يَدَيَّ وَمِنْ خَلْفِي وَعَنْ يَمِينِي وَعَنْ شِمَالِي وَمِنْ فَوْقِي، وَأَعُوذُ بِعَظَمَتِكَ أَنْ أُغْتَالَ مِنْ تَحْتِي', 'سنن أبي داود ٥٠٧٤', ['المساء']),
-  Dhikr('evening_refuge', 'أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ مِنْ شَرِّ مَا خَلَقَ', 'صحيح مسلم ٢٧٠٩', ['المساء']),
+  Dhikr('evening_refuge', 'أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ مِنْ شَرِّ مَا خَلَقَ', 'صحيح مسلم ٢٧٠٩ · مسند أحمد ٧٨٩٨', ['المساء'], repetitions: 3),
   Dhikr('morning_master_forgiveness', 'اللَّهُمَّ أَنْتَ رَبِّي لَا إِلَٰهَ إِلَّا أَنْتَ، خَلَقْتَنِي وَأَنَا عَبْدُكَ، وَأَنَا عَلَى عَهْدِكَ وَوَعْدِكَ مَا اسْتَطَعْتُ، أَعُوذُ بِكَ مِنْ شَرِّ مَا صَنَعْتُ، أَبُوءُ لَكَ بِنِعْمَتِكَ عَلَيَّ، وَأَبُوءُ لَكَ بِذَنْبِي، فَاغْفِرْ لِي، فَإِنَّهُ لَا يَغْفِرُ الذُّنُوبَ إِلَّا أَنْتَ', 'صحيح البخاري ٦٣٠٦', ['الصباح']),
   Dhikr('evening_master_forgiveness', 'اللَّهُمَّ أَنْتَ رَبِّي لَا إِلَٰهَ إِلَّا أَنْتَ، خَلَقْتَنِي وَأَنَا عَبْدُكَ، وَأَنَا عَلَى عَهْدِكَ وَوَعْدِكَ مَا اسْتَطَعْتُ، أَعُوذُ بِكَ مِنْ شَرِّ مَا صَنَعْتُ، أَبُوءُ لَكَ بِنِعْمَتِكَ عَلَيَّ، وَأَبُوءُ لَكَ بِذَنْبِي، فَاغْفِرْ لِي، فَإِنَّهُ لَا يَغْفِرُ الذُّنُوبَ إِلَّا أَنْتَ', 'صحيح البخاري ٦٣٠٦', ['المساء']),
+  Dhikr('morning_kingdom', 'أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ، وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ، رَبِّ أَسْأَلُكَ خَيْرَ مَا فِي هَذَا الْيَوْمِ وَخَيْرَ مَا بَعْدَهُ، وَأَعُوذُ بِكَ مِنْ شَرِّ مَا فِي هَذَا الْيَوْمِ وَشَرِّ مَا بَعْدَهُ، رَبِّ أَعُوذُ بِكَ مِنَ الْكَسَلِ وَسُوءِ الْكِبَرِ، رَبِّ أَعُوذُ بِكَ مِنْ عَذَابٍ فِي النَّارِ وَعَذَابٍ فِي الْقَبْرِ', 'صحيح مسلم ٢٧٢٣', ['الصباح']),
+  Dhikr('evening_kingdom', 'أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ، وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ، رَبِّ أَسْأَلُكَ خَيْرَ مَا فِي هَذِهِ اللَّيْلَةِ وَخَيْرَ مَا بَعْدَهَا، وَأَعُوذُ بِكَ مِنْ شَرِّ مَا فِي هَذِهِ اللَّيْلَةِ وَشَرِّ مَا بَعْدَهَا، رَبِّ أَعُوذُ بِكَ مِنَ الْكَسَلِ وَسُوءِ الْكِبَرِ، رَبِّ أَعُوذُ بِكَ مِنْ عَذَابٍ فِي النَّارِ وَعَذَابٍ فِي الْقَبْرِ', 'صحيح مسلم ٢٧٢٣', ['المساء']),
+  Dhikr('morning_witness', 'اللَّهُمَّ إِنِّي أَصْبَحْتُ أُشْهِدُكَ، وَأُشْهِدُ حَمَلَةَ عَرْشِكَ، وَمَلَائِكَتَكَ، وَجَمِيعَ خَلْقِكَ، أَنَّكَ أَنْتَ اللَّهُ لَا إِلَٰهَ إِلَّا أَنْتَ وَحْدَكَ لَا شَرِيكَ لَكَ، وَأَنَّ مُحَمَّدًا عَبْدُكَ وَرَسُولُكَ', 'سنن أبي داود ٥٠٧٨', ['الصباح'], repetitions: 4),
+  Dhikr('evening_witness', 'اللَّهُمَّ إِنِّي أَمْسَيْتُ أُشْهِدُكَ، وَأُشْهِدُ حَمَلَةَ عَرْشِكَ، وَمَلَائِكَتَكَ، وَجَمِيعَ خَلْقِكَ، أَنَّكَ أَنْتَ اللَّهُ لَا إِلَٰهَ إِلَّا أَنْتَ وَحْدَكَ لَا شَرِيكَ لَكَ، وَأَنَّ مُحَمَّدًا عَبْدُكَ وَرَسُولُكَ', 'سنن أبي داود ٥٠٧٨', ['المساء'], repetitions: 4),
+  Dhikr('morning_blessing', 'اللَّهُمَّ مَا أَصْبَحَ بِي مِنْ نِعْمَةٍ أَوْ بِأَحَدٍ مِنْ خَلْقِكَ فَمِنْكَ وَحْدَكَ لَا شَرِيكَ لَكَ، فَلَكَ الْحَمْدُ وَلَكَ الشُّكْرُ', 'سنن أبي داود ٥٠٧٣', ['الصباح']),
+  Dhikr('evening_blessing', 'اللَّهُمَّ مَا أَمْسَى بِي مِنْ نِعْمَةٍ أَوْ بِأَحَدٍ مِنْ خَلْقِكَ فَمِنْكَ وَحْدَكَ لَا شَرِيكَ لَكَ، فَلَكَ الْحَمْدُ وَلَكَ الشُّكْرُ', 'سنن أبي داود ٥٠٧٣', ['المساء']),
+  Dhikr('morning_health', 'اللَّهُمَّ عَافِنِي فِي بَدَنِي، اللَّهُمَّ عَافِنِي فِي سَمْعِي، اللَّهُمَّ عَافِنِي فِي بَصَرِي، لَا إِلَٰهَ إِلَّا أَنْتَ، اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ الْكُفْرِ وَالْفَقْرِ، وَأَعُوذُ بِكَ مِنْ عَذَابِ الْقَبْرِ، لَا إِلَٰهَ إِلَّا أَنْتَ', 'سنن أبي داود ٥٠٩٠', ['الصباح'], repetitions: 3),
+  Dhikr('evening_health', 'اللَّهُمَّ عَافِنِي فِي بَدَنِي، اللَّهُمَّ عَافِنِي فِي سَمْعِي، اللَّهُمَّ عَافِنِي فِي بَصَرِي، لَا إِلَٰهَ إِلَّا أَنْتَ، اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ الْكُفْرِ وَالْفَقْرِ، وَأَعُوذُ بِكَ مِنْ عَذَابِ الْقَبْرِ، لَا إِلَٰهَ إِلَّا أَنْتَ', 'سنن أبي داود ٥٠٩٠', ['المساء'], repetitions: 3),
+  Dhikr('morning_sufficiency', 'حَسْبِيَ اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ، عَلَيْهِ تَوَكَّلْتُ، وَهُوَ رَبُّ الْعَرْشِ الْعَظِيمِ', 'سنن أبي داود ٥٠٨١ · موقوفًا على أبي الدرداء', ['الصباح'], repetitions: 7),
+  Dhikr('evening_sufficiency', 'حَسْبِيَ اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ، عَلَيْهِ تَوَكَّلْتُ، وَهُوَ رَبُّ الْعَرْشِ الْعَظِيمِ', 'سنن أبي داود ٥٠٨١ · موقوفًا على أبي الدرداء', ['المساء'], repetitions: 7),
+  Dhikr('morning_contentment', 'رَضِيتُ بِاللَّهِ رَبًّا، وَبِالْإِسْلَامِ دِينًا، وَبِمُحَمَّدٍ ﷺ نَبِيًّا', 'سنن الترمذي ٣٣٨٩', ['الصباح'], repetitions: 3),
+  Dhikr('evening_contentment', 'رَضِيتُ بِاللَّهِ رَبًّا، وَبِالْإِسْلَامِ دِينًا، وَبِمُحَمَّدٍ ﷺ نَبِيًّا', 'سنن الترمذي ٣٣٨٩', ['المساء'], repetitions: 3),
+  Dhikr('morning_ever_living', 'يَا حَيُّ يَا قَيُّومُ، بِرَحْمَتِكَ أَسْتَغِيثُ، أَصْلِحْ لِي شَأْنِي كُلَّهُ، وَلَا تَكِلْنِي إِلَى نَفْسِي طَرْفَةَ عَيْنٍ', 'المستدرك للحاكم ١/٥٤٥', ['الصباح']),
+  Dhikr('evening_ever_living', 'يَا حَيُّ يَا قَيُّومُ، بِرَحْمَتِكَ أَسْتَغِيثُ، أَصْلِحْ لِي شَأْنِي كُلَّهُ، وَلَا تَكِلْنِي إِلَى نَفْسِي طَرْفَةَ عَيْنٍ', 'المستدرك للحاكم ١/٥٤٥', ['المساء']),
+  Dhikr('morning_day_good', 'أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ رَبِّ الْعَالَمِينَ، اللَّهُمَّ إِنِّي أَسْأَلُكَ خَيْرَ هَذَا الْيَوْمِ: فَتْحَهُ، وَنَصْرَهُ، وَنُورَهُ، وَبَرَكَتَهُ، وَهُدَاهُ، وَأَعُوذُ بِكَ مِنْ شَرِّ مَا فِيهِ وَشَرِّ مَا بَعْدَهُ', 'سنن أبي داود ٥٠٨٤', ['الصباح']),
+  Dhikr('evening_day_good', 'أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ رَبِّ الْعَالَمِينَ، اللَّهُمَّ إِنِّي أَسْأَلُكَ خَيْرَ هَذِهِ اللَّيْلَةِ: فَتْحَهَا، وَنَصْرَهَا، وَنُورَهَا، وَبَرَكَتَهَا، وَهُدَاهَا، وَأَعُوذُ بِكَ مِنْ شَرِّ مَا فِيهَا وَشَرِّ مَا بَعْدَهَا', 'سنن أبي داود ٥٠٨٤', ['المساء']),
+  Dhikr('morning_fitrah', 'أَصْبَحْنَا عَلَى فِطْرَةِ الْإِسْلَامِ، وَعَلَى كَلِمَةِ الْإِخْلَاصِ، وَعَلَى دِينِ نَبِيِّنَا مُحَمَّدٍ ﷺ، وَعَلَى مِلَّةِ أَبِينَا إِبْرَاهِيمَ، حَنِيفًا مُسْلِمًا وَمَا كَانَ مِنَ الْمُشْرِكِينَ', 'مسند أحمد ١٥٣٦٠', ['الصباح']),
+  Dhikr('evening_fitrah', 'أَمْسَيْنَا عَلَى فِطْرَةِ الْإِسْلَامِ، وَعَلَى كَلِمَةِ الْإِخْلَاصِ، وَعَلَى دِينِ نَبِيِّنَا مُحَمَّدٍ ﷺ، وَعَلَى مِلَّةِ أَبِينَا إِبْرَاهِيمَ، حَنِيفًا مُسْلِمًا وَمَا كَانَ مِنَ الْمُشْرِكِينَ', 'مسند أحمد ١٥٣٦٠', ['المساء']),
+  Dhikr('morning_knowledge', 'اللَّهُمَّ إِنِّي أَسْأَلُكَ عِلْمًا نَافِعًا، وَرِزْقًا طَيِّبًا، وَعَمَلًا مُتَقَبَّلًا', 'سنن ابن ماجه ٩٢٥', ['الصباح']),
+  Dhikr('morning_salawat', 'اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ', 'الطبراني · صحيح الترغيب والترهيب ١/٢٧٣', ['الصباح'], repetitions: 10),
+  Dhikr('evening_salawat', 'اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ', 'الطبراني · صحيح الترغيب والترهيب ١/٢٧٣', ['المساء'], repetitions: 10),
+  Dhikr('morning_tahlil', 'لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ، وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ', 'صحيح البخاري ٣٢٩٣ · صحيح مسلم ٢٦٩١', ['الصباح'], repetitions: 100),
+  Dhikr('evening_tahlil', 'لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ، وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ', 'عمل اليوم والليلة للنسائي ٢٤', ['المساء'], repetitions: 10),
+  Dhikr('morning_istighfar', 'أَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ', 'صحيح البخاري ٦٣٠٧ · صحيح مسلم ٢٧٠٢', ['الصباح'], repetitions: 100),
   Dhikr('sleep_punishment', 'اللَّهُمَّ قِنِي عَذَابَكَ يَوْمَ تَبْعَثُ عِبَادَكَ', 'سنن الترمذي ٣٣٩٨', ['النوم']),
   Dhikr('sleep_side', 'بِاسْمِكَ رَبِّ وَضَعْتُ جَنْبِي، وَبِكَ أَرْفَعُهُ، إِنْ أَمْسَكْتَ نَفْسِي فَارْحَمْهَا، وَإِنْ أَرْسَلْتَهَا فَاحْفَظْهَا بِمَا تَحْفَظُ بِهِ عِبَادَكَ الصَّالِحِينَ', 'صحيح البخاري ٦٣٢٠', ['النوم']),
   Dhikr('night_waking', 'لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ، الْحَمْدُ لِلَّهِ، وَسُبْحَانَ اللَّهِ، وَلَا إِلَٰهَ إِلَّا اللَّهُ، وَاللَّهُ أَكْبَرُ، وَلَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ', 'صحيح البخاري ١١٥٤ · عند الاستيقاظ ليلًا', ['الاستيقاظ']),
@@ -61,6 +85,35 @@ const dhikrItems = <Dhikr>[
   Dhikr('dua_reform', 'اللَّهُمَّ أَصْلِحْ لِي دِينِي الَّذِي هُوَ عِصْمَةُ أَمْرِي، وَأَصْلِحْ لِي دُنْيَايَ الَّتِي فِيهَا مَعَاشِي، وَأَصْلِحْ لِي آخِرَتِي الَّتِي فِيهَا مَعَادِي، وَاجْعَلِ الْحَيَاةَ زِيَادَةً لِي فِي كُلِّ خَيْرٍ، وَاجْعَلِ الْمَوْتَ رَاحَةً لِي مِنْ كُلِّ شَرٍّ', 'صحيح مسلم ٢٧٢٠', ['أدعية السنة']),
 ];
 
+/// Reading order of the two daily sets; the hundreds come last.
+const dailyDhikrOrder = <String, List<String>>{
+  'الصباح': [
+    'quran:morning:2:255', 'quran:morning:112', 'quran:morning:113', 'quran:morning:114',
+    'morning_kingdom', 'morning_alive', 'morning_master_forgiveness', 'morning_witness', 'morning_blessing',
+    'morning_health', 'morning_sufficiency', 'morning_wellbeing', 'morning_knowledge_refuge', 'protection',
+    'morning_contentment', 'morning_ever_living', 'morning_day_good', 'morning_fitrah',
+    'morning_creation_praise', 'morning_knowledge', 'morning_salawat',
+    'praise_daily', 'morning_tahlil', 'morning_istighfar',
+  ],
+  'المساء': [
+    'quran:evening:2:255', 'quran:evening:112', 'quran:evening:113', 'quran:evening:114',
+    'evening_kingdom', 'evening_alive', 'evening_master_forgiveness', 'evening_witness', 'evening_blessing',
+    'evening_health', 'evening_sufficiency', 'evening_wellbeing', 'evening_knowledge_refuge', 'protection_evening',
+    'evening_contentment', 'evening_ever_living', 'evening_day_good', 'evening_fitrah',
+    'evening_refuge', 'evening_tahlil', 'evening_salawat',
+    'praise_evening',
+  ],
+};
+
+List<Dhikr> orderDailyAdhkar(List<Dhikr> items, String category) {
+  final order = dailyDhikrOrder[category];
+  if (order == null) return items;
+  int rank(Dhikr item) { final i = order.indexOf(item.id); return i < 0 ? order.length : i; }
+  return [...items]..sort((a, b) => rank(a).compareTo(rank(b)));
+}
+
+String dhikrCountLabel(int count) => count > 10 ? '$count ذكرًا' : '$count أذكار';
+
 String normalizeDhikrSearch(String value) => value.replaceAll(RegExp(r'[\u064B-\u065F\u0670\u0640]'), '').replaceAll(RegExp('[أإآٱ]'), 'ا').replaceAll('ى', 'ي').toLowerCase();
 
 const quranPrayerReferences = <String, String>{
@@ -73,19 +126,25 @@ const quranPrayerReferences = <String, String>{
   '40|7': 'غافر: ٧', '66|8': 'التحريم: ٨',
 };
 
-/// Reads complete surahs verbatim from the bundled Tanzil text.
+/// Reads Ayat al-Kursi and complete surahs verbatim from the bundled Tanzil text.
 List<Dhikr> dailyQuranAdhkar(String quran) {
   const names = {112: 'الإخلاص', 113: 'الفلق', 114: 'الناس'};
   const lengths = {112: 4, 113: 5, 114: 6};
   final verses = <int, Map<int, String>>{};
+  String? kursi;
   for (final line in const LineSplitter().convert(quran)) {
     final parts = line.split('|');
     if (parts.length != 3) continue;
     final surah = int.tryParse(parts[0]), ayah = int.tryParse(parts[1]);
+    if (surah == 2 && ayah == 255) kursi = parts[2];
     if (surah == null || ayah == null || !names.containsKey(surah)) continue;
     verses.putIfAbsent(surah, () => {})[ayah] = parts[2];
   }
-  final result = <Dhikr>[];
+  final result = <Dhikr>[
+    if (kursi != null)
+      for (final entry in const {'morning': 'الصباح', 'evening': 'المساء'}.entries)
+        Dhikr('quran:${entry.key}:2:255', kursi, 'آية الكرسي · البقرة ٢٥٥ · صحيح الترغيب والترهيب ١/٢٧٣', [entry.value]),
+  ];
   for (final entry in names.entries) {
     final rows = verses[entry.key];
     final length = lengths[entry.key]!;
@@ -176,7 +235,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
       try { await context.read<PrayerTimesProvider>().rescheduleDhikrReminders(); } catch (_) { /* Retry on the next prayer refresh. */ }
     }
   }
-  List<Dhikr> _forCategory(String category) => _items.where((item) => category == 'الكل' || (category == 'المفضلة' ? _favorites.contains(item.id) : item.categories.contains(category))).toList();
+  List<Dhikr> _forCategory(String category) => orderDailyAdhkar(_items.where((item) => category == 'الكل' || (category == 'المفضلة' ? _favorites.contains(item.id) : item.categories.contains(category))).toList(), category);
   Future<void> _saveSession() {
     final key = _sessionKey, store = _progressStore;
     if (key == null || store == null) return Future.value();
@@ -226,7 +285,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
       child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
         Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: color.withValues(alpha: .14), borderRadius: BorderRadius.circular(15)), child: Icon(icon, color: color)),
         const SizedBox(height: 8), Text(title, style: Theme.of(context).textTheme.titleLarge),
-        Text('${_forCategory(category).length} ${category.startsWith('أدعية') ? 'دعاء' : 'أذكار'}', style: Theme.of(context).textTheme.bodySmall),
+        Text(category.startsWith('أدعية') ? '${_forCategory(category).length} دعاء' : dhikrCountLabel(_forCategory(category).length), style: Theme.of(context).textTheme.bodySmall),
       ]))));
   }
 
@@ -250,7 +309,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
           Row(children: [Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('زادك اليومي', style: TextStyle(color: AppColors.softGold)),
             Text('أذكار $daily', style: const TextStyle(fontFamily: 'Amiri', fontSize: 26, color: Colors.white)),
-            Text('أكملت $complete من ${dailyItems.length} أذكار', style: const TextStyle(color: AppColors.softGold)),
+            Text('أكملت $complete من ${dhikrCountLabel(dailyItems.length)}', style: const TextStyle(color: AppColors.softGold)),
           ])), SizedBox(width: 60, height: 60, child: Stack(alignment: Alignment.center, children: [
             SizedBox.expand(child: CircularProgressIndicator(value: progress, strokeWidth: 5, backgroundColor: Colors.white24, color: AppColors.softGold)),
             Text('${(progress * 100).round()}%', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
@@ -284,7 +343,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
         const SizedBox(height: 6), LinearProgressIndicator(value: done / items.length, backgroundColor: Colors.white24, color: AppColors.softGold),
       ])),
       const SizedBox(height: 8), Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(children: [
-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text('الذكر ${index + 1}'), if (item.repetitions != null) Text('${item.repetitions} مرات')]),
+        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text('الذكر ${index + 1}'), if (item.repetitions != null) Text('${item.repetitions} ${item.repetitions! > 10 ? 'مرة' : 'مرات'}')]),
         const SizedBox(height: 12), Text(item.text, textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineSmall?.copyWith(height: 1.7, fontFamily: 'Amiri')),
         const SizedBox(height: 12),
         Text(item.source, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
@@ -302,7 +361,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
       ]))),
       const SizedBox(height: 12), Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
         OutlinedButton(onPressed: index > 0 ? () { setState(() => _index = index - 1); _saveSession(); } : null, child: const Text('السابق')),
-        Text('${index + 1} من ${items.length}'),
+        Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text('${index + 1} من ${items.length}'))),
         FilledButton(onPressed: index + 1 < items.length ? () { setState(() => _index = index + 1); _saveSession(); } : null, child: const Text('التالي')),
       ]),
     ]);

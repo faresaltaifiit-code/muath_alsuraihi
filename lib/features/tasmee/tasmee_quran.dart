@@ -295,7 +295,11 @@ class TasmeeProgress {
         final old = errors.remove(event.id);
         if (old != null) {
           revision++;
-          if (event.state == 'resolved') corrected[event.id] = old;
+          if (event.state == 'resolved') {
+            corrected[event.id] = old;
+            // Corrected, so the same mistake made again alerts again.
+            _alerted.remove(old);
+          }
         }
       }
       if (event.state != 'confirmed' ||

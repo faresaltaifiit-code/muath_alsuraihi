@@ -81,6 +81,9 @@ void main() {
       expect(progress.errors.values.single.token, 1);
       progress.apply(checker('resolved'));
       expect(progress.errors, isEmpty);
+      // The same mistake after its correction turns red, so it alerts again.
+      expect(progress.apply(checker('confirmed')), isTrue);
+      expect(progress.errors, isNotEmpty);
     },
   );
 

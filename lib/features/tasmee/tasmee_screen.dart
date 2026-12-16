@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tilawa_sdk/tilawa_sdk.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/utils/mistake_alert.dart';
 import '../../data/models/surah_model.dart';
 import '../../providers/player_provider.dart';
 import '../../providers/recitations_provider.dart';
@@ -59,7 +60,8 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   int _seconds = 0;
   int? _shownAyah;
   ({int ayah, int token})? _hint;
-  bool _assist = false, _vibrate = true, _ownsAudio = false;
+  bool _assist = false, _vibrate = true, _bell = true, _ownsAudio = false;
+  DateTime? _lastBell;
   bool _finished = false,
       _left = false,
       _listening = false,
@@ -113,6 +115,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
         setState(() {
           _tajweed = p.getBool('tasmee_tajweed') ?? false;
           _vibrate = p.getBool('tasmee_haptic') ?? true;
+          _bell = p.getBool('tasmee_bell') ?? true;
           _readHistory(p);
         });
     });
@@ -374,6 +377,17 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     _start(quran);
   }
 
+  /// The microphone hears the bell too, so mistakes close together ring once.
+  void _ringBell() {
+    final now = DateTime.now();
+    final last = _lastBell;
+    if (last != null && now.difference(last) < const Duration(seconds: 2)) {
+      return;
+    }
+    _lastBell = now;
+    unawaited(ringMistakeBell());
+  }
+
   void _apply(TilawaEvent event) {
     final progress = _progress;
     if (progress == null) return;
@@ -385,11 +399,12 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     final before = progress.revision;
     final doubts = progress.doubts.length;
     final alert = progress.apply(event);
+    if (alert && _bell && !_left && _stopping == null) _ringBell();
     if (_vibrate && !_left && _stopping == null) {
       if (alert) {
-        unawaited(HapticFeedback.mediumImpact());
+        unawaited(vibrateForMistake());
       } else if (progress.doubts.length > doubts) {
-        unawaited(HapticFeedback.lightImpact());
+        unawaited(HapticFeedback.heavyImpact());
       }
     }
     _ending?.cancel();
@@ -1135,6 +1150,20 @@ class _TasmeeScreenState extends State<TasmeeScreen>
                           setState(() => _vibrate = v);
                           await (await SharedPreferences.getInstance()).setBool(
                             'tasmee_haptic',
+                            v,
+                          );
+                        },
+                ),
+                SwitchListTile(
+                  title: const Text('جرس عند الخطأ المؤكد'),
+                  value: _bell,
+                  onChanged: !enabled
+                      ? null
+                      : (v) async {
+                          setState(() => _bell = v);
+                          if (v) unawaited(ringMistakeBell());
+                          await (await SharedPreferences.getInstance()).setBool(
+                            'tasmee_bell',
                             v,
                           );
                         },

@@ -20,7 +20,17 @@ void main() {
       expect(find.text('الأذكار اليومية'), findsOneWidget);
       await tester.tap(find.text('أذكار الصباح').last);
       await tester.pumpAndSettle();
-      expect(find.text('0 / 3'), findsOneWidget);
+      expect(find.textContaining('آية الكرسي'), findsOneWidget);
+      for (var i = 0; i < 23; i++) {
+        await tester.scrollUntilVisible(find.text('التالي'), 200, scrollable: find.byType(Scrollable).first);
+        await tester.ensureVisible(find.text('التالي'));
+await tester.pumpAndSettle();
+await tester.tap(find.text('التالي'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+      await tester.scrollUntilVisible(find.text('24 من 24'), 200, scrollable: find.byType(Scrollable).first);
+      expect(find.text('24 من 24'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
@@ -37,9 +47,16 @@ void main() {
     expect(occurrences.values.every((count) => count == 1), isTrue);
     expect(lines.any((line) => line.contains('License: Creative Commons Attribution 3.0')), isTrue);
     final daily = dailyQuranAdhkar(lines.join('\n'));
-    expect(daily.length, 6);
-    expect(daily.every((item) => item.repetitions == 3 && item.source.contains('٥٠٨٢')), isTrue);
-    expect(daily.map((item) => item.id).toSet().length, 6);
+    expect(daily.length, 8);
+    final kursi = lines.firstWhere((line) => line.startsWith('2|255|')).split('|')[2];
+    expect(daily.where((item) => item.id.endsWith(':2:255')).map((item) => item.text), [kursi, kursi]);
+    expect(daily.where((item) => !item.id.endsWith(':2:255')).every((item) => item.repetitions == 3 && item.source.contains('٥٠٨٢')), isTrue);
+    expect(daily.map((item) => item.id).toSet().length, 8);
+    for (final period in dailyDhikrOrder.keys) {
+      final set = [...dhikrItems, ...daily].where((item) => item.categories.contains(period)).toList();
+      // Every dhikr has a place in the order, and every place has its dhikr.
+      expect(orderDailyAdhkar(set, period).map((item) => item.id), dailyDhikrOrder[period]);
+    }
     for (final surah in [112, 113, 114]) {
       final expected = lines.where((line) => line.startsWith('$surah|')).map((line) => line.split('|')[2]).join('\n');
       expect(daily.where((item) => item.id.endsWith(':$surah')).every((item) => item.text == expected), isTrue);
@@ -48,8 +65,8 @@ void main() {
   test('Arabic search ignores vowel marks and normalizes hamza', () {
     expect(normalizeDhikrSearch('أَذْكَارُ الإِسْتِيقَاظِ'), 'اذكار الاستيقاظ');
     expect(quranPrayerReferences.length, 20);
-    expect(dhikrItems.where((item) => item.categories.contains('الصباح')).length, 7);
-    expect(dhikrItems.where((item) => item.categories.contains('المساء')).length, 7);
+    expect(dhikrItems.where((item) => item.categories.contains('الصباح')).length, 20);
+    expect(dhikrItems.where((item) => item.categories.contains('المساء')).length, 18);
     expect(dhikrItems.where((item) => item.categories.contains('النوم')).length, 6);
     expect(dhikrItems.where((item) => item.categories.contains('الاستيقاظ')).length, 3);
     expect(dhikrItems.where((item) => item.categories.contains('بعد الصلاة')).length, 7);
@@ -67,7 +84,13 @@ void main() {
     await open();
     await tester.tap(find.text('أذكار الصباح').last);
     await tester.pumpAndSettle();
-    expect(find.byWidgetPredicate((widget) => widget is Text && normalizeDhikrSearch(widget.data ?? '').contains('بسم الله الذي لا يضر')), findsOneWidget);
+    // Ayat al-Kursi is first; Al-Ikhlas, the second, is read three times.
+    await tester.scrollUntilVisible(find.text('التالي'), 200, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(find.text('التالي'));
+await tester.pumpAndSettle();
+await tester.tap(find.text('التالي'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('سورة الإخلاص'), findsOneWidget);
     await tester.tap(find.text('0 / 3').first);
     await tester.pumpAndSettle();
     expect(find.text('1 / 3'), findsOneWidget);
