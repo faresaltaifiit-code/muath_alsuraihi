@@ -100,6 +100,12 @@ class MushafRemoteAppearanceStore {
           }
         }
 
+        // The reader may also turn back.
+        for (var before = target.$1 - 1; before >= target.$1 - 2 && before >= 1; before--) {
+          if (_prefetchTarget != target) break;
+          try { await pageFile(before, target.$2); } catch (_) { break; }
+        }
+
         if (_prefetchTarget == target) break;
       }
     } finally {
@@ -154,8 +160,27 @@ class MushafRemoteAppearanceStore {
     return _verified(await _permanentDirectory(), name);
   }
 
+  // Files whose full content was checked since the app started.
+  final Map<String, File> _checked = {};
+
+  /// A file that can be shown at once, without checking its content again.
+  File? readyFile(int page, String theme) {
+    final name = fileName(page, theme);
+    final file = _checked[name];
+    if (file == null) return null;
+    try {
+      if (file.lengthSync() == mushafRemoteAppearances[name]!.$1) return file;
+    } on FileSystemException {
+      // Removed by the system or the listener.
+    }
+    _checked.remove(name);
+    return null;
+  }
+
   Future<File> pageFile(int page, String theme) async {
     final name = fileName(page, theme);
+    final ready = readyFile(page, theme);
+    if (ready != null) return ready;
 
     final existing = _saving[name] ?? _reading[name];
 
@@ -165,7 +190,7 @@ class MushafRemoteAppearanceStore {
       try {
         try {
           final saved = await verifiedPermanent(page, theme);
-          if (saved != null) return saved;
+          if (saved != null) return _checked[name] = saved;
         } catch (_) {
           // Continue with verified temporary storage.
         }
@@ -173,7 +198,7 @@ class MushafRemoteAppearanceStore {
         final folder = await _directory();
 
         final cached = await _verified(folder, name);
-        if (cached != null) return cached;
+        if (cached != null) return _checked[name] = cached;
 
         final stopwatch = Stopwatch()..start();
         final data = await _fetch(
@@ -182,7 +207,7 @@ class MushafRemoteAppearanceStore {
         );
         _observeDownload(data.length, stopwatch.elapsed);
 
-        return await _writeVerified(folder, name, data);
+        return _checked[name] = await _writeVerified(folder, name, data);
       } finally {
         _reading.remove(name);
       }

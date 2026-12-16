@@ -28,6 +28,8 @@ class PrayerTimesProvider extends ChangeNotifier {
   static const _locationLabelKey = 'prayer_location_label';
   static const _manualLocationKey = 'prayer_location_manual';
   static const _cacheKey = 'prayer_times_cache_v1';
+  /// Times saved before this used the Saudi calculation in every country.
+  static const _cacheMethod = 'local';
   /// Saved times are used within this distance: the difference is under a minute.
   static const _cacheRangeMeters = 15000.0;
   static const _minimumSavedDays = 25;
@@ -42,6 +44,7 @@ class PrayerTimesProvider extends ChangeNotifier {
   /// Downloaded days by date. The app, notifications and widget all read these.
   Map<DateTime, PrayerDay> _days = const {};
   double? _cachedLatitude, _cachedLongitude;
+  bool _savedWithOldMethod = false;
   bool _isLoaded = false;
   bool _isRefreshing = false;
   bool _alertsEnabled = false;
@@ -154,6 +157,7 @@ class PrayerTimesProvider extends ChangeNotifier {
       _cachedLatitude = (json['latitude'] as num).toDouble();
       _cachedLongitude = (json['longitude'] as num).toDouble();
       _days = {for (final day in days) day.date: day};
+      _savedWithOldMethod = json['method'] != _cacheMethod;
     } catch (_) {
       await preferences.remove(_cacheKey);
     }
@@ -187,10 +191,12 @@ class PrayerTimesProvider extends ChangeNotifier {
     };
     _cachedLatitude = latitude;
     _cachedLongitude = longitude;
+    _savedWithOldMethod = false;
     final preferences = await SharedPreferences.getInstance();
     await preferences.setString(_cacheKey, jsonEncode({
       'latitude': latitude,
       'longitude': longitude,
+      'method': _cacheMethod,
       'days': [for (final day in _days.values) day.toJson()],
     }));
   }
@@ -208,7 +214,7 @@ class PrayerTimesProvider extends ChangeNotifier {
     notifyListeners();
     try {
       await _updatePrayerWidget();
-      if (force || !_hasSavedDays(_minimumSavedDays) || _distanceFromSaved > 2000) {
+      if (force || _savedWithOldMethod || !_hasSavedDays(_minimumSavedDays) || _distanceFromSaved > 2000) {
         try {
           await _downloadTimes(_latitude!, _longitude!);
         } catch (_) {

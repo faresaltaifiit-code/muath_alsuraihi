@@ -391,7 +391,8 @@ import CoreLocation
   }
 }
 
-/// Supplies true north only when Core Location can calculate it reliably.
+/// Supplies true north, or magnetic north marked as such when iOS cannot
+/// correct it. Dart then adds the known difference for the place.
 private final class QiblaHeadingHandler: NSObject, FlutterStreamHandler, CLLocationManagerDelegate {
   private let manager = CLLocationManager()
   private var sink: FlutterEventSink?
@@ -427,14 +428,24 @@ private final class QiblaHeadingHandler: NSObject, FlutterStreamHandler, CLLocat
     case .portrait: manager.headingOrientation = .portrait
     default: break
     }
-    guard heading.trueHeading >= 0, heading.headingAccuracy >= 0 else {
+    guard heading.headingAccuracy >= 0 else {
       sink?(["ready": false, "accuracy": heading.headingAccuracy])
       return
     }
-    sink?(["ready": true, "heading": heading.trueHeading, "accuracy": heading.headingAccuracy])
+    let hasTrueNorth = heading.trueHeading >= 0
+    sink?([
+      "ready": true,
+      "heading": hasTrueNorth ? heading.trueHeading : heading.magneticHeading,
+      "magnetic": !hasTrueNorth,
+      "accuracy": heading.headingAccuracy
+    ] as [String: Any])
   }
 
   func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+    // A missed fix or brief interference is temporary: the next reading follows.
+    let code = (error as? CLError)?.code
+    if code == .headingFailure { sink?(["ready": false, "accuracy": -1.0] as [String: Any]) }
+    guard code == .denied else { return }
     sink?(FlutterError(code: "location_failed", message: error.localizedDescription, details: nil))
   }
 

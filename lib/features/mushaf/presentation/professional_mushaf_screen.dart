@@ -232,7 +232,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
 
   // Reserve a separate footer only in text-fit mode. The landscape
   // extent scales with width and zoom, just like the original artwork.
-  static const double _portraitNumberHeight = 22;
+  static const double _portraitNumberHeight = 30;
   double get _landscapeNumberHeight =>
       _fitText ? _pageWidth * _landscapeZoom * 0.035 : 0;
 
@@ -257,7 +257,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
               excludeSemantics: true,
               child: Text(digits, style: TextStyle(
                 color: foreground, fontFamily: 'Amiri',
-                fontSize: 14, height: 1.2,
+                fontSize: 22, height: 1.2,
               )),
             ),
           ),
@@ -1835,9 +1835,11 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                   child: IgnorePointer(child: SizedBox(height: 24, child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(_fullEdition ? 'الجزء ${_entry(_page).juz}' : 'الجزء ١', style: TextStyle(color: foreground, fontSize: 12)),
-                      Text(_readingHeading,
-                          style: TextStyle(color: foreground, fontSize: 12)),
+                      Text(_fullEdition ? 'الجزء ${_entry(_page).juz}' : 'الجزء ١', style: TextStyle(color: foreground, fontSize: _fitText ? 15 : 12)),
+                      const SizedBox(width: 12),
+                      // A page with several surahs has a long heading.
+                      Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(_readingHeading,
+                          style: TextStyle(color: foreground, fontSize: _fitText ? 15 : 12)))),
                     ],
                   ))),
                 ),

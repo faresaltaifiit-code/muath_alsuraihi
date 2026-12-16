@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/utils/device_vibrate.dart';
+import 'magnetic_declination.dart';
 
 /// Initial great-circle bearing relative to geographic north.
 double qiblaBearing(double latitude, double longitude) {
@@ -23,6 +24,23 @@ double qiblaBearing(double latitude, double longitude) {
 }
 
 double qiblaRelativeAngle(double bearing, double heading) => (bearing - heading + 540) % 360 - 180;
+
+/// Above this the direction is shown as approximate and is never confirmed.
+const qiblaReliableAccuracy = 20.0;
+
+/// Above this the direction is not shown at all.
+const qiblaApproximateAccuracy = 45.0;
+
+/// The heading from true north, or null when the compass cannot give one.
+double? qiblaTrueHeading(Map<dynamic, dynamic> event, double declination) {
+  final heading = event['heading'], accuracy = event['accuracy'];
+  if (event['ready'] != true || heading is! num || accuracy is! num ||
+      !heading.isFinite || !accuracy.isFinite ||
+      heading < 0 || heading > 360 || accuracy < 0) {
+    return null;
+  }
+  return (heading + (event['magnetic'] == true ? declination : 0)) % 360;
+}
 
 class QiblaAlignmentGate {
   QiblaAlignmentGate(this.onAligned, {this.stability = const Duration(seconds: 1)});
@@ -55,6 +73,8 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
   bool _loading = true, _aligned = false;
   bool _starting = false, _active = true;
   int _generation = 0;
+  Timer? _helpTimer;
+  bool _needsHelp = false;
   late final QiblaAlignmentGate _alignment = QiblaAlignmentGate(() {
     if (!mounted || !_active) return;
     setState(() => _aligned = true);
@@ -69,7 +89,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
       unawaited(_subscription?.cancel()); _subscription = null;
     } else if (state == AppLifecycleState.resumed) { _active = true; if (_subscription == null && !_starting) unawaited(_start()); }
   }
-  @override void dispose() { _alignment.dispose(); WidgetsBinding.instance.removeObserver(this); unawaited(_subscription?.cancel()); super.dispose(); }
+  @override void dispose() { _helpTimer?.cancel(); _alignment.dispose(); WidgetsBinding.instance.removeObserver(this); unawaited(_subscription?.cancel()); super.dispose(); }
 
   Future<void> _start() async {
     if (_subscription != null || _starting || !_active) return;
@@ -89,20 +109,26 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
       }
       final bearing = qiblaBearing(position.latitude, position.longitude);
       if (!mounted || !_active || generation != _generation) return;
-      setState(() { _bearing = bearing; _loading = false; });
+      setState(() { _bearing = bearing; _loading = false; _needsHelp = false; });
+      _helpTimer?.cancel();
+      _helpTimer = Timer(const Duration(seconds: 6), () {
+        if (mounted && _heading == null) setState(() => _needsHelp = true);
+      });
+      final declination = magneticDeclination(position.latitude, position.longitude, DateTime.now());
       _subscription = _channel.receiveBroadcastStream({
         // Android needs the position to turn magnetic north into true north.
         'latitude': position.latitude, 'longitude': position.longitude,
       }).listen((event) {
         if (!mounted || event is! Map) return;
-        final heading = event['heading'], accuracy = event['accuracy'];
-        if (event['ready'] != true || heading is! num || accuracy is! num || !heading.isFinite || !accuracy.isFinite || heading < 0 || heading >= 360 || accuracy < 0) {
+        final heading = qiblaTrueHeading(event, declination);
+        if (heading == null) {
           _alignment.update(null, null);
           setState(() { _heading = null; _accuracy = null; _aligned = false; }); return;
         }
-        final delta = qiblaRelativeAngle(bearing, heading.toDouble()).abs();
-        _alignment.update(delta, accuracy.toDouble());
-        setState(() { _heading = heading.toDouble(); _accuracy = accuracy.toDouble(); _aligned = delta <= 3 && accuracy <= 20 && _alignment.confirmed; });
+        final accuracy = (event['accuracy'] as num).toDouble();
+        final delta = qiblaRelativeAngle(bearing, heading).abs();
+        _alignment.update(delta, accuracy);
+        setState(() { _heading = heading; _accuracy = accuracy; _aligned = delta <= 3 && accuracy <= qiblaReliableAccuracy && _alignment.confirmed; });
       }, onError: (Object _) { unawaited(_subscription?.cancel()); _subscription = null; if (mounted) setState(() => _error = 'تعذرت قراءة البوصلة؛ تحقق من إذن الموقع والمستشعر.'); });
     } catch (error) {
       if (mounted) setState(() { _loading = false; _error = error is StateError ? error.message : 'تعذر تحديد الموقع. حاول مجددًا.'; });
@@ -112,9 +138,10 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
   @override Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
-    final ready = _bearing != null && _heading != null && _accuracy != null && _accuracy! <= 20;
+    final ready = _bearing != null && _heading != null && _accuracy != null && _accuracy! <= qiblaApproximateAccuracy;
+    final approximate = ready && _accuracy! > qiblaReliableAccuracy;
     final angle = ready ? qiblaRelativeAngle(_bearing!, _heading!) : 0.0;
-    final status = !ready ? 'حرّك الهاتف لمعايرة البوصلة' : _aligned ? 'أنت باتجاه القبلة' : angle.abs() <= 3 ? 'ثبّت الهاتف للتأكد من الاتجاه' : 'اتجه ${angle > 0 ? 'يمينًا' : 'يسارًا'} ${angle.abs().round()}°';
+    final status = !ready ? 'حرّك الهاتف لمعايرة البوصلة' : _aligned ? 'أنت باتجاه القبلة' : approximate ? (angle.abs() <= 3 ? 'اتجاه القبلة تقريبًا' : 'تقريبًا ${angle > 0 ? 'يمينًا' : 'يسارًا'} ${angle.abs().round()}°') : angle.abs() <= 3 ? 'ثبّت الهاتف للتأكد من الاتجاه' : 'اتجه ${angle > 0 ? 'يمينًا' : 'يسارًا'} ${angle.abs().round()}°';
     return Scaffold(appBar: AppBar(title: const Text('اتجاه القبلة')), body: SafeArea(child:
       _loading ? const Center(child: CircularProgressIndicator()) :
       _error != null ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [Text(_error!, textAlign: TextAlign.center), TextButton(onPressed: _start, child: const Text('إعادة المحاولة'))])) :
@@ -126,7 +153,10 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
             ? QiblaCompass(heading: _heading!, relative: angle, aligned: _aligned)
             : const Center(child: Icon(Icons.explore_outlined, size: 100, color: AppColors.emerald)))),
           const SizedBox(height: 12), Text(status, textAlign: TextAlign.center, style: theme.textTheme.titleLarge?.copyWith(color: ready && _aligned ? AppColors.emerald : null)),
-          const SizedBox(height: 4), Text(ready ? 'حرّك الهاتف حتى تتطابق علامة القبلة مع المؤشر العلوي' : 'حرّك الهاتف على شكل 8 حتى تتحسن الدقة', textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
+          const SizedBox(height: 4), Text(
+            ready && !approximate ? 'حرّك الهاتف حتى تتطابق علامة القبلة مع المؤشر العلوي'
+              : !ready && _needsHelp ? 'لا تصل قراءة من البوصلة. أبعد الهاتف عن المعادن وانزع الغطاء إن كان فيه مغناطيس، ثم حرّكه على شكل 8'
+              : 'حرّك الهاتف على شكل 8 حتى تتحسن الدقة', textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
         ]))),
         const SizedBox(height: 12), Row(children: [
           Expanded(child: Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(children: [const Icon(Icons.explore_outlined, color: AppColors.emerald), Text(_bearing == null ? '—' : '${_bearing!.round()}°', style: theme.textTheme.titleLarge), const Text('اتجاه القبلة')])))),

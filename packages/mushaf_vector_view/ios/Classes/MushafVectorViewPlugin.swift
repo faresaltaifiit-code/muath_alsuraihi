@@ -60,9 +60,11 @@ private func readingRect(_ value: Any?) -> CGRect? {
 
 private final class VectorPage: NSObject, FlutterPlatformView {
   private let pageView: PDFDrawingView
+  private let container: PageContainerView
   private let channel: FlutterMethodChannel
   init(frame: CGRect, assetKey: String, localOriginalPath: String?, localAppearancePath: String?, strictRemoteFiles: Bool, deltaKeys: [String: String], initialAppearance: String, initialBounds: CGRect?, viewId: Int64, messenger: FlutterBinaryMessenger) {
     pageView = PDFDrawingView(frame: frame, assetKey: assetKey, localOriginalPath: localOriginalPath, localAppearancePath: localAppearancePath, strictRemoteFiles: strictRemoteFiles, deltaKeys: deltaKeys, initialAppearance: initialAppearance, initialBounds: initialBounds)
+    container = PageContainerView(frame: frame, drawing: pageView)
     channel = FlutterMethodChannel(name: "mushaf_vector_view/page/\(viewId)", binaryMessenger: messenger)
     super.init()
     pageView.onFirstDraw = { [weak channel] in
@@ -91,10 +93,149 @@ private final class VectorPage: NSObject, FlutterPlatformView {
       result(FlutterMethodNotImplemented)
     }
   }
-  func view() -> UIView { pageView }
+  func view() -> UIView { container }
   deinit {
     pageView.cancelPendingLoad()
     channel.setMethodCallHandler(nil)
+  }
+}
+
+/// Where the page sits inside the view. The same for the tiles and the picture.
+private struct PageGeometry {
+  /// The size that is fitted inside the view.
+  let canvas: CGSize
+  /// The printed part, centred in the canvas.
+  let content: CGSize
+
+  func scale(in bounds: CGRect) -> CGFloat {
+    return min(bounds.width / canvas.width, bounds.height / canvas.height)
+  }
+
+  func frame(in bounds: CGRect) -> CGRect {
+    let factor = scale(in: bounds)
+    let width = content.width * factor
+    let height = content.height * factor
+    return CGRect(x: bounds.midX - width / 2, y: bounds.midY - height / 2, width: width, height: height)
+  }
+}
+
+/// One finished picture of the printed page, without the space around it.
+private final class PagePicture {
+  let image: UIImage
+  let geometry: PageGeometry
+  let width: CGFloat
+  init(image: UIImage, geometry: PageGeometry, width: CGFloat) {
+    self.image = image
+    self.geometry = geometry
+    self.width = width
+  }
+}
+
+/// Everything needed to draw a page, taken at one moment.
+private struct PageSource {
+  let document: CGPDFDocument
+  let appearance: String
+  let readingBounds: CGRect?
+  let pageID: String
+  /// A PDF document must not be drawn by two threads at the same time.
+  let pdfLock: NSLock
+
+  func picture(in bounds: CGRect, screenScale: CGFloat) -> PagePicture? {
+    pdfLock.lock()
+    defer { pdfLock.unlock() }
+    guard let page = document.page(at: 1),
+          let geometry = PDFDrawingView.geometry(page: page, pageID: pageID, readingBounds: readingBounds)
+    else { return nil }
+    let frame = geometry.frame(in: bounds)
+    guard frame.width > 1, frame.height > 1 else { return nil }
+    let format = UIGraphicsImageRendererFormat()
+    format.opaque = true
+    // At most three million pixels, about 12 MB for one page.
+    let largest: CGFloat = 3_000_000
+    format.scale = min(screenScale, (largest / (frame.width * frame.height)).squareRoot())
+    let image = UIGraphicsImageRenderer(size: frame.size, format: format).image { output in
+      output.cgContext.translateBy(x: -frame.minX, y: -frame.minY)
+      PDFDrawingView.draw(page: page, geometry: geometry, source: self, context: output.cgContext, bounds: bounds)
+    }
+    return PagePicture(image: image, geometry: geometry, width: frame.width)
+  }
+}
+
+/// Keeps a picture of the page under the sharp tiles. iOS clears all tiles when
+/// the view changes size, and draws them again one by one. The picture stays
+/// visible meanwhile, so the page never disappears.
+private final class PageContainerView: UIView {
+  private static let pictures: NSCache<NSString, PagePicture> = {
+    let cache = NSCache<NSString, PagePicture>()
+    cache.totalCostLimit = 72 * 1024 * 1024
+    return cache
+  }()
+  private static let pictureQueue = DispatchQueue(label: "mushaf.picture", qos: .userInitiated)
+  private let drawing: PDFDrawingView
+  private let backdrop = UIImageView()
+  private var picture: PagePicture?
+  private var pendingKey: String?
+
+  init(frame: CGRect, drawing: PDFDrawingView) {
+    self.drawing = drawing
+    super.init(frame: frame)
+    backgroundColor = .clear
+    isOpaque = false
+    isUserInteractionEnabled = false
+    backdrop.contentMode = .scaleToFill
+    addSubview(backdrop)
+    addSubview(drawing)
+    drawing.onContentChange = { [weak self] in self?.refresh() }
+    refresh()
+  }
+  required init?(coder: NSCoder) { return nil }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    if drawing.frame != bounds { drawing.frame = bounds }
+    refresh()
+  }
+
+  private func show(_ next: PagePicture) {
+    if picture !== next {
+      picture = next
+      backdrop.image = next.image
+    }
+    let target = next.geometry.frame(in: bounds)
+    if backdrop.frame != target { backdrop.frame = target }
+  }
+
+  private func refresh() {
+    guard bounds.width > 1, bounds.height > 1 else { return }
+    let key = drawing.contentKey
+    if let ready = PageContainerView.pictures.object(forKey: key as NSString) {
+      show(ready)
+      // Good enough unless the page became clearly larger, as in landscape.
+      if ready.geometry.frame(in: bounds).width <= ready.width * 1.25 { return }
+    } else if let current = picture {
+      // Keep the earlier look until the new one is ready.
+      show(current)
+    }
+    guard pendingKey != key, let source = drawing.pageSource() else { return }
+    pendingKey = key
+    let area = bounds
+    let screenScale = UIScreen.main.scale
+    PageContainerView.pictureQueue.async { [weak self] in
+      // A page that was turned away is not drawn at all.
+      guard self != nil else { return }
+      let made = source.picture(in: area, screenScale: screenScale)
+      DispatchQueue.main.async {
+        self?.finish(made, key: key)
+      }
+    }
+  }
+
+  private func finish(_ made: PagePicture?, key: String) {
+    if pendingKey == key { pendingKey = nil }
+    guard let made = made else { return }
+    let pixels = made.image.size.width * made.image.size.height * made.image.scale * made.image.scale
+    PageContainerView.pictures.setObject(made, forKey: key as NSString, cost: Int(pixels) * 4)
+    if drawing.contentKey == key { show(made) }
   }
 }
 
@@ -111,6 +252,9 @@ private final class PDFDrawingView: UIView {
   private var document: CGPDFDocument?
   private var showingAppearance = "daytime"
   private let drawingLock = NSLock()
+  private let pdfLock = NSLock()
+  /// Called on the main thread when the page, colours or fit have changed.
+  var onContentChange: (() -> Void)?
   private static let decodeQueue = DispatchQueue(label: "mushaf.decode", qos: .userInitiated)
   private let requestLock = NSLock()
   private var loadRevision = 0
@@ -168,7 +312,10 @@ private final class PDFDrawingView: UIView {
     readingBounds = rect
     if changed { firstDrawSent = false; drawRevision += 1 }
     drawingLock.unlock()
-    if changed { setNeedsDisplay() }
+    if changed {
+      setNeedsDisplay()
+      onContentChange?()
+    }
   }
   private func isCurrentLoad(_ revision: Int) -> Bool {
     requestLock.lock()
@@ -230,23 +377,47 @@ private final class PDFDrawingView: UIView {
         self.loading = false
         self.drawingLock.unlock()
         self.setNeedsDisplay()
+        self.onContentChange?()
         completion(result != nil && actual == appearance)
       }
     }
   }
-  override func draw(_ rect: CGRect) {
-    guard let context = UIGraphicsGetCurrentContext() else { return }
+  /// Names the look of this page. Before it is decoded, the look asked for.
+  var contentKey: String {
     drawingLock.lock()
     defer { drawingLock.unlock() }
-    guard let page = document?.page(at: 1) else {
-      let message = (loading ? "جارٍ تحميل الصفحة" : "تعذّر فتح صفحة المصحف") as NSString
-      message.draw(in: bounds.insetBy(dx: 16, dy: 16), withAttributes: [.foregroundColor: UIColor.systemRed, .font: UIFont.systemFont(ofSize: 16)])
+    let appearance = document == nil ? (requestedAppearance ?? "daytime") : showingAppearance
+    var fit = "full"
+    if let rect = readingBounds { fit = "\(rect.minX),\(rect.minY),\(rect.width),\(rect.height)" }
+    return "\(originalURL?.path ?? pageID)|\(appearance)|\(fit)"
+  }
+
+  func pageSource() -> PageSource? {
+    drawingLock.lock()
+    defer { drawingLock.unlock() }
+    guard let opened = document else { return nil }
+    return PageSource(document: opened, appearance: showingAppearance, readingBounds: readingBounds, pageID: pageID, pdfLock: pdfLock)
+  }
+
+  override func draw(_ rect: CGRect) {
+    guard let context = UIGraphicsGetCurrentContext() else { return }
+    // Only copies are taken under this lock: the main thread also waits for it.
+    let current = pageSource()
+    drawingLock.lock()
+    let isLoading = loading
+    let shouldNotify = current != nil && !firstDrawSent
+    let revision = drawRevision
+    if shouldNotify { firstDrawSent = true }
+    drawingLock.unlock()
+    guard let source = current else {
+      // While it opens, the paper or the earlier picture shows through.
+      if !isLoading {
+        let message = "تعذّر فتح صفحة المصحف" as NSString
+        message.draw(in: bounds.insetBy(dx: 16, dy: 16), withAttributes: [.foregroundColor: UIColor.systemRed, .font: UIFont.systemFont(ofSize: 16)])
+      }
       return
     }
     // This confirms one tile was drawn, not that the entire page is visible.
-    let shouldNotify = !firstDrawSent
-    let revision = drawRevision
-    if shouldNotify { firstDrawSent = true }
     defer {
       if shouldNotify {
         DispatchQueue.main.async { [weak self] in
@@ -258,11 +429,54 @@ private final class PDFDrawingView: UIView {
         }
       }
     }
+    pdfLock.lock()
+    defer { pdfLock.unlock() }
+    guard let page = source.document.page(at: 1) else { return }
+    let geometry = PDFDrawingView.geometry(page: page, pageID: source.pageID, readingBounds: source.readingBounds)
+    PDFDrawingView.draw(page: page, geometry: geometry, source: source, context: context, bounds: bounds)
+  }
+
+  /// The official per-page ArtBox encloses the printed page; MediaBox also
+  /// includes large external print margins. Preserve a small safety margin.
+  private static func sourceRect(page: CGPDFPage, readingBounds: CGRect?) -> CGRect? {
+    let media = page.getBoxRect(.mediaBox)
+    let full = page.getBoxRect(.artBox).insetBy(dx: -2, dy: -2).intersection(media)
+    let candidate = readingBounds?.intersection(full) ?? full
+    let source = candidate.isNull || candidate.width <= 0 || candidate.height <= 0 ? full : candidate
+    guard !source.isNull, source.width > 0, source.height > 0 else { return nil }
+    return source
+  }
+
+  private static func markedLayout(pageID: String, readingBounds: CGRect?) -> Mushaf225Layout? {
+    guard readingBounds != nil, let n = Int(pageID) else { return nil }
+    return Mushaf225Layout.pages[n]
+  }
+
+  static func geometry(page: CGPDFPage, pageID: String, readingBounds: CGRect?) -> PageGeometry? {
+    if let layout = markedLayout(pageID: pageID, readingBounds: readingBounds) {
+      // Same extent as drawMushaf225: the text with a slot above and below.
+      let size = CGSize(width: layout.body.width, height: layout.body.height + 44)
+      return PageGeometry(canvas: size, content: size)
+    }
+    guard let source = sourceRect(page: page, readingBounds: readingBounds) else { return nil }
+    // Fit a common virtual canvas in full-page mode, but clip only to the
+    // real original ArtBox. Text-fit geometry and composition are unchanged.
+    var canvas = source.size
+    if readingBounds == nil, let n = Int(pageID), n > 2 {
+      canvas.width = max(canvas.width, 340.0)
+      canvas.height = max(canvas.height, 493.0)
+    }
+    return PageGeometry(canvas: canvas, content: source.size)
+  }
+
+  /// Draws the whole page for `bounds`. The caller holds the PDF lock.
+  static func draw(page: CGPDFPage, geometry: PageGeometry?, source: PageSource, context: CGContext, bounds: CGRect) {
     context.saveGState()
+    defer { context.restoreGState() }
     // The source PDF has transparent areas. Fill the page itself according
     // to the document actually opened, including when reconstruction failed.
     let background: UIColor
-    switch showingAppearance {
+    switch source.appearance {
     case "emerald": background = UIColor(red: 13 / 255, green: 33 / 255, blue: 26 / 255, alpha: 1)
     case "black": background = UIColor(white: 8 / 255, alpha: 1)
     case "white": background = UIColor.white
@@ -274,36 +488,20 @@ private final class PDFDrawingView: UIView {
     context.translateBy(x: 0, y: bounds.height)
     context.scaleBy(x: 1, y: -1)
     // Compose only verified marked pages in text-fit mode. Full mode unchanged.
-    if readingBounds != nil, let n = Int(pageID), let layout = Mushaf225Layout.pages[n] {
+    if let layout = markedLayout(pageID: source.pageID, readingBounds: source.readingBounds) {
       drawMushaf225(layout, page: page, context: context, bounds: bounds)
-      context.restoreGState()
       return
     }
-    // The official per-page ArtBox encloses the printed page; MediaBox also
-    // includes large external print margins. Preserve a small safety margin.
-    let media = page.getBoxRect(.mediaBox)
-    let full = page.getBoxRect(.artBox).insetBy(dx: -2, dy: -2).intersection(media)
-    let candidate = readingBounds?.intersection(full) ?? full
-    let source = candidate.isNull || candidate.width <= 0 || candidate.height <= 0 ? full : candidate
-    guard !source.isNull, source.width > 0, source.height > 0 else {
-      context.restoreGState()
-      return
-    }
-    // Fit a common virtual canvas in full-page mode, but clip only to the
-    // real original ArtBox. Text-fit geometry and composition are unchanged.
-    var canvas = source.size
-    if readingBounds == nil, let n = Int(pageID), n > 2 {
-      canvas.width = max(canvas.width, 340.0)
-      canvas.height = max(canvas.height, 493.0)
-    }
-    let scale = min(bounds.width / canvas.width, bounds.height / canvas.height)
-    let x = (bounds.width - source.width * scale) / 2
-    let y = (bounds.height - source.height * scale) / 2
+    guard let geometry = geometry,
+          let printed = sourceRect(page: page, readingBounds: source.readingBounds)
+    else { return }
+    let scale = geometry.scale(in: bounds)
+    let x = (bounds.width - printed.width * scale) / 2
+    let y = (bounds.height - printed.height * scale) / 2
     context.translateBy(x: x, y: y)
     context.scaleBy(x: scale, y: scale)
-    context.translateBy(x: -source.minX, y: -source.minY)
-    context.clip(to: source)
+    context.translateBy(x: -printed.minX, y: -printed.minY)
+    context.clip(to: printed)
     context.drawPDFPage(page)
-    context.restoreGState()
   }
 }

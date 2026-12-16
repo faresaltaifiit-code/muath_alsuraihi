@@ -72,6 +72,9 @@ class PrayerTimesService {
   ///
   /// Two decimals (about one kilometre) are enough for prayer times, so the
   /// exact location never leaves the device.
+  ///
+  /// No method is named, so the service uses the authority of the country:
+  /// Umm al-Qura in Saudi Arabia, and the local one elsewhere.
   Future<List<PrayerDay>> fetchMonth({
     required int year,
     required int month,
@@ -81,7 +84,6 @@ class PrayerTimesService {
     final uri = Uri.https('api.aladhan.com', '/v1/calendar/$year/$month', {
       'latitude': latitude.toStringAsFixed(2),
       'longitude': longitude.toStringAsFixed(2),
-      'method': '4',
       'school': '0',
       'calendarMethod': 'UAQ',
       'iso8601': 'true',
