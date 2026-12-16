@@ -19,7 +19,9 @@ import 'phone_time_zone.dart';
 import 'pending_notification_snapshot.dart';
 import '../../features/prayer_times/data/nafila_times.dart';
 
-enum PrayerNotificationAction { openAdhan, openNafisAdhan, openIqama, openMorningAzkar, openEveningAzkar, openSleepAzkar, openKahf, openPrayerTimes, openKhatma }
+enum PrayerNotificationAction { openAdhan, openNafisAdhan, openMorningAzkar, openEveningAzkar, openSleepAzkar, openKahf, openPrayerTimes, openKhatma }
+
+const iqamaPayload = 'open_iqama_system';
 
 /// Changes only audible adhan requests; keeps IDs, timing and recurrence.
 NotificationCandidate applyAdhanVoice(NotificationCandidate candidate, AdhanVoice voice) {
@@ -129,7 +131,6 @@ class PrayerNotificationEvents {
     final action = switch (payload) {
       'open_adhan' => PrayerNotificationAction.openAdhan,
       'open_adhan_nafis' => PrayerNotificationAction.openNafisAdhan,
-      'open_iqama' => PrayerNotificationAction.openIqama,
       'open_kahf' => PrayerNotificationAction.openKahf,
       // Taps on the phone's own widgets arrive the same way.
       'open_prayer_times' => PrayerNotificationAction.openPrayerTimes,
@@ -199,7 +200,8 @@ List<NotificationCandidate> buildPrayerCandidates({
           prayerKind: PrayerNotificationKind.iqama,
           title: text?.title ?? 'إقامة صلاة ${prayer.arabicName}',
           body: text?.body ?? 'قد قامت الصلاة',
-          sound: 'iqama_notification.caf', payload: 'open_iqama'));
+          // The phone's own tone; a tap only opens the app.
+          payload: iqamaPayload));
       }
     }
   }

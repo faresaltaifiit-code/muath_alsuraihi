@@ -19,11 +19,11 @@ void main() {
     final received = <PrayerNotificationAction>[];
     final sub = PrayerNotificationEvents.actions.listen(received.add);
     try {
-      final event = {'eventId': 'unique-d', 'payload': 'open_iqama'};
+      final event = {'eventId': 'unique-d', 'payload': 'open_kahf'};
       PrayerNotificationEvents.handleNativeEvent(event);
       PrayerNotificationEvents.handleNativeEvent(event);
       await Future<void>.delayed(Duration.zero);
-      expect(received, [PrayerNotificationAction.openIqama]);
+      expect(received, [PrayerNotificationAction.openKahf]);
       expect(PrayerNotificationEvents.takePendingAction(), isNull);
     } finally {
       await sub.cancel();
@@ -33,7 +33,6 @@ void main() {
     for (final entry in {
       'open_adhan': PrayerNotificationAction.openAdhan,
       'open_adhan_nafis': PrayerNotificationAction.openNafisAdhan,
-      'open_iqama': PrayerNotificationAction.openIqama,
       'open_kahf': PrayerNotificationAction.openKahf,
       'open_azkar_sleep': PrayerNotificationAction.openSleepAzkar,
       'open_azkar_morning|2027-01-01': PrayerNotificationAction.openMorningAzkar,

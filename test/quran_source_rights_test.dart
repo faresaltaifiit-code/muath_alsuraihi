@@ -29,6 +29,7 @@ void main() {
       for (final credit in [
         kRecitationsRightsText,
         'أحمد النفيس',
+        'راشد الحليبة',
         'مجمع الملك فهد لطباعة المصحف الشريف',
         'Quran.ws بترخيص CC BY 4.0',
         'Copyright (C) 2007-2021 Tanzil Project',

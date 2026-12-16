@@ -121,12 +121,15 @@ void main() {
         expect(
           find.descendant(
             of: result,
-            matching: find.text(original.uthmani),
+            matching: find.text(original.displayWords.join(' ')),
           ),
           findsOneWidget,
         );
 
-        await tester.tap(result);
+        // A long ayah is taller than a phone on its side.
+        await tester.ensureVisible(find.text('البقرة · 255'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('البقرة · 255'));
         await tester.pumpAndSettle();
 
         expect(tester.testTextInput.isVisible, isFalse);
@@ -138,6 +141,21 @@ void main() {
       },
     );
   }
+
+  testWidgets('the count, the clear button and the close button', (tester) async {
+    await openIndex(tester, loader: () async => index);
+    expect(find.byTooltip('مسح'), findsNothing);
+    await tester.enterText(find.byType(TextField), 'الحي القيوم');
+    await tester.pumpAndSettle();
+    expect(find.text('آيتان'), findsOneWidget);
+    await tester.tap(find.byTooltip('مسح'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('mushaf_verse_count')), findsNothing);
+    expect(find.textContaining('2:255'), findsOneWidget);
+    await tester.tap(find.byTooltip('إغلاق'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+  });
 
   testWidgets(
     'numeric verse lookup works without loading text',

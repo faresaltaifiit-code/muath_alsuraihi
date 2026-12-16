@@ -78,7 +78,7 @@ void main() {
     await tester.tapAt(const Offset(195, 400));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
-    expect(find.text('البقرة · صفحة 2'), findsOneWidget);
+    expect(find.text('صفحة 2'), findsOneWidget);
   });
 
   testWidgets('rotation preserves page and enables continuous vertical reading', (tester) async {
@@ -183,7 +183,7 @@ void main() {
     expect(find.byTooltip('العلامة المرجعية'), findsOneWidget);
     expect(tester.getTopLeft(find.byType(InteractiveViewer).first).dy, greaterThan(before.dy));
     expect(tester.getTopLeft(find.byKey(const ValueKey('reading-page-1'))).dy,
-        greaterThanOrEqualTo(tester.getBottomLeft(find.text('إعادة الحجم')).dy));
+        greaterThanOrEqualTo(tester.getBottomLeft(find.byTooltip('إعادة الحجم')).dy));
     await tester.tapAt(const Offset(195, 500));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
@@ -280,7 +280,7 @@ void main() {
     expect(find.text('100٪'), findsOneWidget);
     await tester.tap(find.byTooltip('تكبير'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('إعادة الحجم'));
+    await tester.tap(find.byTooltip('إعادة الحجم'));
     await tester.pumpAndSettle();
     expect(find.text('100٪'), findsOneWidget);
   });
@@ -304,7 +304,7 @@ void main() {
     final contentCenter = geometry.renderedContent.center.dy;
     final transformedCenter = contentCenter * controller.value.getMaxScaleOnAxis() + controller.value.getTranslation().y;
     expect((transformedCenter - center.dy).abs(), lessThan((contentCenter - center.dy).abs()));
-    await tester.tap(find.text('إعادة الحجم'));
+    await tester.tap(find.byTooltip('إعادة الحجم'));
     await tester.pumpAndSettle();
     expect(controller.value, Matrix4.identity());
   });
@@ -457,7 +457,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byTooltip('العلامة المرجعية'), findsOneWidget);
     expect(tester.getTopLeft(page).dy, greaterThan(before.dy));
-    expect(tester.getTopLeft(page).dy, greaterThanOrEqualTo(tester.getBottomLeft(find.text('إعادة الحجم')).dy));
+    expect(tester.getTopLeft(page).dy, greaterThanOrEqualTo(tester.getBottomLeft(find.byTooltip('إعادة الحجم')).dy));
     await tester.tapAt(const Offset(422, 200));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
@@ -485,7 +485,7 @@ void main() {
     await tester.dragFrom(const Offset(422, 280), const Offset(0, -120));
     await tester.pumpAndSettle();
     expect(list.controller!.offset, greaterThan(priorOffset));
-    await tester.tap(find.text('إعادة الحجم'));
+    await tester.tap(find.byTooltip('إعادة الحجم'));
     await tester.pumpAndSettle();
     expect(find.text('100٪'), findsOneWidget);
     expect(tester.getSize(page).width, closeTo(844, 1));

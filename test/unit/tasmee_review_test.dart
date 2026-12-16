@@ -20,19 +20,23 @@ String _session({
   if (clean != null) 'clean': clean,
 });
 
-TilawaEvent _checker(String id, String state, {int word = 1, bool due = false}) =>
-    TilawaEvent.parse(
-      jsonEncode({
-        'type': 'checker',
-        'id': id,
-        'timeMs': 10,
-        'state': state,
-        'confidence': .95,
-        'errorClass': 'omitted_word',
-        'location': {'surah': 112, 'ayah': 1, 'word': word},
-        'due': due,
-      }),
-    );
+TilawaEvent _checker(
+  String id,
+  String state, {
+  int word = 1,
+  bool due = false,
+}) => TilawaEvent.parse(
+  jsonEncode({
+    'type': 'checker',
+    'id': id,
+    'timeMs': 10,
+    'state': state,
+    'confidence': .95,
+    'errorClass': 'omitted_word',
+    'location': {'surah': 112, 'ayah': 1, 'word': word},
+    'due': due,
+  }),
+);
 
 TilawaEvent _position(int ayah, int from, int to) {
   Map<String, int> word(int w) => {'surah': 112, 'ayah': ayah, 'word': w};
@@ -69,13 +73,28 @@ void main() {
   test('an ayah is weak until a later session recites it whole and clean', () {
     final old = _session(errors: [3, 3, 5]);
     expect(weakAyahs([old]), [(surah: 2, ayah: 3), (surah: 2, ayah: 5)]);
-    expect(weakAyahs([_session(clean: [3]), old]), [(surah: 2, ayah: 5)]);
+    expect(
+      weakAyahs([
+        _session(clean: [3]),
+        old,
+      ]),
+      [(surah: 2, ayah: 5)],
+    );
     // Another surah, or a session without evidence, clears nothing.
-    expect(weakAyahs([_session(surah: 3, clean: [3, 5]), old]), hasLength(2));
+    expect(
+      weakAyahs([
+        _session(surah: 3, clean: [3, 5]),
+        old,
+      ]),
+      hasLength(2),
+    );
     expect(weakAyahs([_session(), old]), hasLength(2));
     // A newer mistake brings a cleared ayah back.
     expect(
-      weakAyahs([_session(errors: [3]), _session(clean: [3])]),
+      weakAyahs([
+        _session(errors: [3]),
+        _session(clean: [3]),
+      ]),
       [(surah: 2, ayah: 3)],
     );
   });
@@ -119,13 +138,59 @@ void main() {
   });
 
   test('labels', () {
-    expect(
-      [1, 2, 3, 10, 11, 100, 109, 286].map(ayahCountLabel),
-      [
-        'آية واحدة', 'آيتان', '3 آيات', '10 آيات',
-        '11 آية', '100 آية', '109 آيات', '286 آية',
-      ],
-    );
+    expect([1, 2, 3, 10, 11, 100, 109, 286].map(ayahCountLabel), [
+      'آية واحدة',
+      'آيتان',
+      '3 آيات',
+      '10 آيات',
+      '11 آية',
+      '100 آية',
+      '109 آيات',
+      '286 آية',
+    ]);
     expect(durationLabel(65), '1:05');
+  });
+
+  test('earlier mistakes are kept until their ayah is recited clean', () {
+    String session(List<(int, int)> errors, [List<int> clean = const []]) =>
+        jsonEncode({
+          'date': '2026-12-01T00:00:00',
+          'surah': 2,
+          'clean': clean,
+          'errors': [
+            for (final (ayah, token) in errors)
+              {'ayah': ayah, 'token': token, 'kind': 'wrong_word'},
+          ],
+        });
+    final entries = [
+      session([(2, 1)]),
+      session([(3, 4)], [2]),
+      session([(2, 5), (4, 0)]),
+      'damaged',
+    ];
+    const weak = [
+      (surah: 2, ayah: 2),
+      (surah: 2, ayah: 3),
+      (surah: 3, ayah: 4),
+    ];
+    // 2:5 came before ayah 2 was recited clean, and ayah 4 is no longer weak.
+    expect(pastMistakes(entries, weak, 2), {
+      (ayah: 2, token: 1),
+      (ayah: 3, token: 4),
+    });
+    expect(pastMistakes(entries, weak, 3), isEmpty);
+  });
+
+  test('counts agree with their nouns', () {
+    expect([0, 1, 2, 3, 10, 11, 103].map(mistakeCountLabel), [
+      'لا أخطاء',
+      'خطأ واحد',
+      'خطآن',
+      '3 أخطاء',
+      '10 أخطاء',
+      '11 خطأ',
+      '103 أخطاء',
+    ]);
+    expect(doubtCountLabel(2), 'موضعان غير مؤكدين');
   });
 }

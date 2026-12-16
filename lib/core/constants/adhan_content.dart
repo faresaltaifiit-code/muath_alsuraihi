@@ -32,15 +32,22 @@ const kNafisAdhanAudio = SurahModel(
 
 const adhanVoicePreferenceKey = 'prayer_adhan_voice_v255';
 
+/// A reciter, and how much of the adhan the notification sounds.
 enum AdhanVoice {
   muath,
+
+  /// The first two takbeers only, one breath in both recordings.
+  muathTakbeer,
   nafis,
+  nafisTakbeer,
 
   /// The notification tone chosen in the phone, with no adhan recording.
   system;
 
   static AdhanVoice fromStored(String? value) => switch (value) {
+        'muathTakbeer' => AdhanVoice.muathTakbeer,
         'nafis' => AdhanVoice.nafis,
+        'nafisTakbeer' => AdhanVoice.nafisTakbeer,
         'system' => AdhanVoice.system,
         _ => AdhanVoice.muath,
       };
@@ -53,35 +60,27 @@ enum AdhanVoice {
     return null;
   }
 
-  SurahModel get audio =>
-      this == AdhanVoice.nafis ? kNafisAdhanAudio : kAdhanAudio;
+  SurahModel get audio => switch (this) {
+        AdhanVoice.nafis || AdhanVoice.nafisTakbeer => kNafisAdhanAudio,
+        _ => kAdhanAudio,
+      };
 
   /// Null is the phone's own tone.
   String? get notificationSound => switch (this) {
         AdhanVoice.muath => 'adhan_notification.caf',
+        AdhanVoice.muathTakbeer => 'adhan_takbeer_notification.caf',
         AdhanVoice.nafis => 'adhan_nafis_notification.caf',
+        AdhanVoice.nafisTakbeer => 'adhan_nafis_takbeer_notification.caf',
         AdhanVoice.system => null,
       };
 
-  /// A tap on 'open_adhan_system' only opens the app: nobody who chose a plain
-  /// tone expects the full adhan to start.
+  /// Only the two full choices start the adhan when tapped. Nobody who chose
+  /// two takbeers or a plain tone expects the full adhan to start.
   String get payload => switch (this) {
         AdhanVoice.muath => 'open_adhan',
+        AdhanVoice.muathTakbeer => 'open_adhan_takbeer',
         AdhanVoice.nafis => 'open_adhan_nafis',
+        AdhanVoice.nafisTakbeer => 'open_adhan_nafis_takbeer',
         AdhanVoice.system => 'open_adhan_system',
       };
 }
-
-const kIqamaAudio = SurahModel(
-  id: 'prayer_iqama',
-  number: 0,
-  name: 'الإقامة',
-  reciterName: 'مواقيت الصلاة',
-  durationSeconds: 48,
-  durationText: '0:48',
-  audioPath: 'assets/audio/iqama_full.m4a',
-  available: true,
-  fileSizeBytes: 595829,
-  fileSizeText: '582 KB',
-  isBundled: true,
-);

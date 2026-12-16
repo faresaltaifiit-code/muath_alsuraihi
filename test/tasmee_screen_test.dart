@@ -266,6 +266,7 @@ void main() {
       expect(vibrations, isEmpty);
       expect(bells, isEmpty);
       expect(first().tone, beforeMistake);
+      expect(first().mark, isNull);
       checker('m', 'omitted_word');
       await tester.pump(const Duration(milliseconds: 700));
       await tester.pumpAndSettle();
@@ -274,12 +275,11 @@ void main() {
       expect(bells, ['assets/audio/tasmee_bell.wav']);
       // Marked red, yet the unread word itself stays hidden.
       expect(first().visible, isFalse);
-      expect(
-        first().tone,
-        Theme.of(
-          tester.element(find.byType(PageView)),
-        ).colorScheme.errorContainer,
-      );
+      final red = Theme.of(
+        tester.element(find.byType(PageView)),
+      ).colorScheme.error;
+      expect(first().mark, red);
+      expect(find.text('خطأ واحد'), findsOneWidget);
       await tester.ensureVisible(find.text('استماع'));
       await tester.tap(find.text('استماع'));
       await tester.runAsync(() async {
@@ -308,6 +308,12 @@ void main() {
       expect(saved['clean'], isEmpty);
       expect(saved['errors'], hasLength(1));
       expect(saved['notes'], isEmpty);
+      // The result shows the missed word itself, red on its own page.
+      expect(first().visible, isTrue);
+      expect((first().ink, first().mark), (red, red));
+      expect(find.textContaining('خطأ واحد · '), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.expand_more));
+      await tester.pumpAndSettle();
       expect(find.text('أخطاء الحفظ: 1'), findsOneWidget);
       // Without a verified recording the ayah can still be read.
       expect(find.text('اسمع الآية'), findsNothing);
@@ -322,6 +328,8 @@ void main() {
       expect(prefs.getStringList('tasmee_weak_v1'), ['2:2']);
       await tester.tap(find.text('إعادة التسميع'));
       await tester.pumpAndSettle();
+      // Still unread, so the earlier mistake does not give its place away.
+      expect(first(), (visible: false, tone: null, ink: null, mark: null));
       expect(attempts, 2);
       expect(log.where((event) => event == 'listen'), hasLength(2));
       // An engine that ends by itself ends the session on screen too.
@@ -369,9 +377,13 @@ void main() {
       }
 
       await recite(2);
+      expect(first().visible, isFalse);
       await tester.pump(const Duration(seconds: 6));
       expect(find.text('إنهاء'), findsOneWidget);
       await recite(1);
+      // Recited now: the mistake of the earlier session shows behind it.
+      expect(first().tone, isNotNull);
+      expect(first().mark, isNull);
       expect(find.text('أتممت المقطع'), findsOneWidget);
       await tester.pump(const Duration(seconds: 3));
       expect(find.text('إنهاء'), findsOneWidget);
@@ -421,11 +433,23 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('البقرة'));
       await tester.pumpAndSettle();
+      final stop = find.widgetWithText(SwitchListTile, 'التوقف عند الخطأ');
+      expect(tester.widget<SwitchListTile>(stop).value, isFalse);
+      await tester.tap(stop);
+      await tester.pumpAndSettle();
+      expect(find.text('لا تكمل حتى تعيد الكلمة صحيحة.'), findsOneWidget);
+      expect(
+        (await SharedPreferences.getInstance()).getBool(
+          'tasmee_stop_at_mistakes',
+        ),
+        isTrue,
+      );
       await tester.tap(find.text('إعدادات التسميع'));
       await tester.pumpAndSettle();
       final toggle = find.widgetWithText(SwitchListTile, 'فحص التجويد');
       expect(tester.widget<SwitchListTile>(toggle).value, stored ?? false);
       await tester.ensureVisible(toggle);
+      await tester.pumpAndSettle();
       await tester.tap(toggle);
       await tester.pumpAndSettle();
       final prefs = await SharedPreferences.getInstance();
@@ -569,7 +593,30 @@ void main() {
     expect(find.text('لا أسمع قراءة الآن'), findsOneWidget);
     await recite(3, 3);
     expect(find.text('أعد الاتصال'), findsNothing);
-    await tester.pump(const Duration(seconds: 13));
+    TasmeeLook look(int word) {
+      final view = tester
+          .widgetList<TasmeePageView>(find.byType(TasmeePageView))
+          .firstWhere((view) => view.number == 2);
+      return view.look(
+        TasmeePages.instance
+            .ready(2)!
+            .rows
+            .whereType<TasmeeLineRow>()
+            .expand((row) => row.words)
+            .firstWhere((w) => w.ayah == 3 && w.word == word),
+      );
+    }
+
+    // The word being recited is green, and no other is.
+    expect(look(3).ink, AppColors.emerald);
+    expect(look(2).ink, isNull);
+    // A reader who stops is prompted with the next word, and with it alone.
+    await tester.pump(const Duration(seconds: 5));
+    expect(look(4).visible, isFalse);
+    await tester.pump(const Duration(seconds: 2));
+    expect(look(4).visible, isTrue);
+    await tester.pump(const Duration(seconds: 6));
+    expect(look(5).visible, isFalse);
     log.clear();
     await tester.tap(find.text('أعد الاتصال'));
     await settle();
@@ -600,7 +647,7 @@ void main() {
     await messenger.handlePlatformMessage(events.name, doubt, (_) {});
     await tester.pump(const Duration(milliseconds: 700));
     expect(bells, hasLength(1));
-    expect(find.textContaining('· غير مؤكد'), findsOneWidget);
+    expect(find.text('موضع غير مؤكد'), findsOneWidget);
     expect(
       find.bySemanticsLabel(RegExp('الآية 3: .*تحتاج مراجعة')),
       findsOneWidget,
@@ -641,6 +688,9 @@ void main() {
     await tester.tap(find.text('إنهاء'));
     await settle();
     expect(find.text('100%'), findsOneWidget);
+    expect(look(2).mark, isNotNull);
+    await tester.tap(find.byIcon(Icons.expand_more));
+    await settle();
     await tester.scrollUntilVisible(
       find.text('مواضع غير مؤكدة: 1'),
       100,

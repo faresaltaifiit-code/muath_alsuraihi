@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muath_alsuraihi/core/constants/adhan_content.dart';
 import 'package:muath_alsuraihi/core/services/notification_plan.dart';
@@ -51,11 +53,27 @@ void main() {
     expect(PrayerNotificationEvents.takePendingAction(), isNull);
   });
 
+  test('two takbeers sound alone, and a tap starts nothing', () {
+    for (final (voice, full, sound) in [
+      (AdhanVoice.muathTakbeer, AdhanVoice.muath, 'adhan_takbeer_notification'),
+      (AdhanVoice.nafisTakbeer, AdhanVoice.nafis, 'adhan_nafis_takbeer_notification'),
+    ]) {
+      expect(AdhanVoice.fromStored(voice.name), voice);
+      expect(AdhanVoice.fromPayload(voice.payload), voice);
+      expect(voice.audio, same(full.audio));
+      expect(voice.notificationSound, '$sound.caf');
+      expect(File('assets/audio/$sound.caf').existsSync(), isTrue);
+      PrayerNotificationEvents.handlePayload(voice.payload);
+      expect(PrayerNotificationEvents.takePendingAction(), isNull);
+    }
+    expect({for (final voice in AdhanVoice.values) voice.payload}.length, AdhanVoice.values.length);
+  });
+
   test('iqama and unrelated reminders remain unchanged', () {
-    for (final payload in ['open_iqama', 'open_kahf', 'open_azkar_sleep', null]) {
+    for (final payload in [iqamaPayload, 'open_kahf', 'open_azkar_sleep', null]) {
       final original = NotificationCandidate(
         id: 1, time: DateTime(2027, 1, 1), family: NotificationFamily.prayer,
-        payload: payload, sound: payload == 'open_iqama' ? 'iqama_notification.caf' : null,
+        payload: payload, sound: null,
       );
       expect(applyAdhanVoice(original, AdhanVoice.nafis), same(original));
     }

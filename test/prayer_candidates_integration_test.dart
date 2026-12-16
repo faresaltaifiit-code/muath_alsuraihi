@@ -42,7 +42,9 @@ void main() {
       firstId: 41000, limit: 41060, now: now);
     expect(candidates.length, 15);
     expect(candidates.where((c) => c.prayerKind == PrayerNotificationKind.adhan).length, 5);
-    expect(candidates.where((c) => c.prayerKind == PrayerNotificationKind.iqama).length, 5);
+    final iqama = candidates.where((c) => c.prayerKind == PrayerNotificationKind.iqama);
+    expect(iqama.length, 5);
+    expect(iqama.every((c) => c.sound == null && c.payload == iqamaPayload), isTrue);
     await PrayerNotificationsService().schedule(days: [day], preAdhanReminderMinutes: 15);
     expect(pending.length, candidates.length);
     for (final candidate in candidates) {

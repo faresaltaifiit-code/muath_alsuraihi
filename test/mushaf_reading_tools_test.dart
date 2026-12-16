@@ -91,7 +91,7 @@ void main() {
         expect(find.byTooltip('تصغير'), findsOneWidget);
 
         expect(
-          find.textContaining('· صفحة 1'),
+          find.text('صفحة 1'),
           findsOneWidget,
         );
 

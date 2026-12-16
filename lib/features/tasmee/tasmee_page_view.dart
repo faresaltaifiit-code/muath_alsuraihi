@@ -5,8 +5,9 @@ import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import 'tasmee_pages.dart';
 
-/// How a word's place looks: whether the word itself shows, and its colours.
-typedef TasmeeLook = ({bool visible, Color? tone, Color? ink});
+/// How a word's place looks: whether the word itself shows, the colours behind
+/// it and of it, and that of the dots under a place to review.
+typedef TasmeeLook = ({bool visible, Color? tone, Color? ink, Color? mark});
 
 /// A printed Mushaf page whose words appear as they are recited. Its lines,
 /// ayah numbers and surah heads are always there.
@@ -19,6 +20,7 @@ class TasmeePageView extends StatefulWidget {
     required this.semanticLabel,
     required this.fallback,
     this.current,
+    this.onWord,
   });
 
   final int number;
@@ -33,6 +35,9 @@ class TasmeePageView extends StatefulWidget {
 
   /// The word reached, kept in view where the page is taller than the screen.
   final (int surah, int ayah, int word)? current;
+
+  /// Called with the word touched.
+  final ValueChanged<TasmeeWord>? onWord;
 
   @override
   State<TasmeePageView> createState() => _TasmeePageViewState();
@@ -130,7 +135,7 @@ class _TasmeePageViewState extends State<TasmeePageView>
         builder: (context, box) {
           final layout = TasmeePageLayout.of(page, box.biggest);
           final size = Size(box.maxWidth, layout.height);
-          final child = Stack(
+          final words = Stack(
             children: [
               RepaintBoundary(
                 child: CustomPaint(
@@ -160,6 +165,17 @@ class _TasmeePageViewState extends State<TasmeePageView>
               ),
             ],
           );
+          final child = switch (widget.onWord) {
+            null => words,
+            final onWord => GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapUp: (tap) {
+                final word = layout.wordAt(page, tap.localPosition);
+                if (word != null) onWord(word);
+              },
+              child: words,
+            ),
+          };
           if (size.height <= box.maxHeight + .5) return child;
           final row = switch (widget.current) {
             (final surah, final ayah, final word) => page.rowOf(
@@ -214,6 +230,21 @@ class TasmeePageLayout {
   double middle(int row) => top + gap * (row + .5);
   double rule(int row) => middle(row) + gap * .42;
   double at(TasmeePage page, double left) => x + (left - page.left) * scale;
+
+  /// The word whose place is at [point], with the gap around it.
+  TasmeeWord? wordAt(TasmeePage page, Offset point) {
+    for (final (index, row) in page.rows.indexed) {
+      if (row is! TasmeeLineRow) continue;
+      if ((point.dy - middle(index)).abs() > gap / 2) continue;
+      for (final word in row.words) {
+        if (point.dx >= at(page, word.bounds.left) - 2 &&
+            point.dx <= at(page, word.bounds.right) + 2) {
+          return word;
+        }
+      }
+    }
+    return null;
+  }
 
   /// Moves the canvas so that the line's words can be drawn as they are.
   void place(Canvas canvas, TasmeePage page, int row, TasmeeLineRow line) =>
@@ -362,6 +393,13 @@ class _PagePainter extends CustomPainter {
           ),
           Paint()..color = tone,
         );
+      }
+      if (looks[word]!.mark case final mark?) {
+        final to = layout.at(page, word.bounds.right) - 1;
+        final paint = Paint()..color = mark;
+        for (var x = layout.at(page, word.bounds.left) + 1; x <= to; x += 4.4) {
+          canvas.drawCircle(Offset(x, rule - 2.5), 1.25, paint);
+        }
       }
     }
     for (final (surah, ayah, bounds) in line.markers) {

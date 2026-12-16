@@ -112,7 +112,7 @@ void main() {
       );
 
       expect(
-        find.textContaining('· صفحة 3'),
+        find.text('صفحة 3'),
         findsOneWidget,
       );
 

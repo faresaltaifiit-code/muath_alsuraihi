@@ -182,7 +182,6 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
     final audio = switch (action) {
       PrayerNotificationAction.openAdhan => kAdhanAudio,
       PrayerNotificationAction.openNafisAdhan => kNafisAdhanAudio,
-      PrayerNotificationAction.openIqama => kIqamaAudio,
       PrayerNotificationAction.openMorningAzkar || PrayerNotificationAction.openEveningAzkar || PrayerNotificationAction.openSleepAzkar => throw StateError('Handled above'),
       PrayerNotificationAction.openKahf || PrayerNotificationAction.openPrayerTimes || PrayerNotificationAction.openKhatma => throw StateError('Handled above'),
     };

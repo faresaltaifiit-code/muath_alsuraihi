@@ -46,7 +46,7 @@ void main() {
       );
 
       expect(
-        find.textContaining('· صفحة 150'),
+        find.text('صفحة 150'),
         findsOneWidget,
       );
 
@@ -58,7 +58,7 @@ void main() {
       expect(find.text('300٪'), findsOneWidget);
 
       expect(
-        find.textContaining('· صفحة 150'),
+        find.text('صفحة 150'),
         findsOneWidget,
       );
 
@@ -85,11 +85,11 @@ void main() {
       );
 
       expect(
-        find.textContaining('· صفحة 150'),
+        find.text('صفحة 150'),
         findsOneWidget,
       );
 
-      await tester.tap(find.text('إعادة الحجم'));
+      await tester.tap(find.byTooltip('إعادة الحجم'));
       await tester.pumpAndSettle();
 
       expect(find.text('100٪'), findsOneWidget);
@@ -101,7 +101,7 @@ void main() {
       expect(find.text('mock page 150'), findsOneWidget);
 
       expect(
-        find.textContaining('· صفحة 150'),
+        find.text('صفحة 150'),
         findsOneWidget,
       );
 

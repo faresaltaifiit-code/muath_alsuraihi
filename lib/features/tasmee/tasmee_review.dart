@@ -107,6 +107,30 @@ List<WeakAyah> reviewedWeak(
   return [...added, ...weak.where((ref) => !gone.contains(ref))];
 }
 
+/// The words mistaken in earlier sessions of [surah], in the ayahs that still
+/// need review. What came before an ayah was last recited clean is forgotten.
+Set<({int ayah, int token})> pastMistakes(
+  List<String> entries,
+  List<WeakAyah> weak,
+  int surah,
+) {
+  final open = {
+    for (final ref in weak)
+      if (ref.surah == surah) ref.ayah,
+  };
+  final words = <({int ayah, int token})>{};
+  for (final session in entries.map(TasmeeSession.tryParse).nonNulls) {
+    if (session.surah != surah) continue;
+    for (final error in session.errors) {
+      if (open.contains(error.ayah)) {
+        words.add((ayah: error.ayah, token: error.token));
+      }
+    }
+    open.removeAll(session.clean);
+  }
+  return words;
+}
+
 /// The mistaken ayahs as ranges of neighbours, so that practising them does
 /// not ask for the correct ayahs between them.
 List<(int, int)> mistakeRanges(Iterable<int> ayahs) {
@@ -204,6 +228,21 @@ String ayahCountLabel(int count) => switch (count) {
   2 => 'آيتان',
   _ when count % 100 >= 3 && count % 100 <= 10 => '$count آيات',
   _ => '$count آية',
+};
+
+String mistakeCountLabel(int count) => switch (count) {
+  0 => 'لا أخطاء',
+  1 => 'خطأ واحد',
+  2 => 'خطآن',
+  _ when count % 100 >= 3 && count % 100 <= 10 => '$count أخطاء',
+  _ => '$count خطأ',
+};
+
+String doubtCountLabel(int count) => switch (count) {
+  1 => 'موضع غير مؤكد',
+  2 => 'موضعان غير مؤكدين',
+  _ when count % 100 >= 3 && count % 100 <= 10 => '$count مواضع غير مؤكدة',
+  _ => '$count موضعًا غير مؤكد',
 };
 
 String durationLabel(int seconds) =>
