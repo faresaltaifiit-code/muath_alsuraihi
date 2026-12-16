@@ -258,7 +258,7 @@ List<Dhikr> sectionQuranAdhkar(String quran) {
       Dhikr('quran:sleep:2:255', kursi, 'آية الكرسي · البقرة ٢٥٥ · صحيح البخاري ٢٣١١', const ['النوم']),
     ],
     if (ending.length == 2)
-      Dhikr('quran:sleep:2:285', ending.join('\n'), 'آخر آيتين من سورة البقرة ٢٨٥–٢٨٦ · صحيح البخاري ٥٠٠٩', const ['النوم']),
+      Dhikr('quran:sleep:2:285', ending.join('\n'), 'آخر آيتين من سورة البقرة ٢٨٥ و٢٨٦ · صحيح البخاري ٥٠٠٩', const ['النوم']),
   ];
 }
 

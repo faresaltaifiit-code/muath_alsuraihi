@@ -210,7 +210,7 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
               ],
             ),
             const SizedBox(height: 16),
-            TextField(controller: _custom, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مدة مخصصة بالأيام (١–٦٠٤)'), onChanged: (v) { final n = int.tryParse(v); if (n != null && n > 0 && n <= 604) setState(() => _days = n); }),
+            TextField(controller: _custom, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مدة مخصصة بالأيام (من 1 إلى 604)'), onChanged: (v) { final n = int.tryParse(v); if (n != null && n > 0 && n <= 604) setState(() => _days = n); }),
             const SizedBox(height: 12),
             Card(child: ListTile(
               leading: Icon(Icons.menu_book, color: colors.primary),

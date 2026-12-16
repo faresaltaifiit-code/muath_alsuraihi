@@ -1036,7 +1036,8 @@ class _OptionsGrid extends StatelessWidget {
         crossAxisCount: 3,
         mainAxisSpacing: 10,
         crossAxisSpacing: 10,
-        mainAxisExtent: 68,
+        // Two lines of a label need more room with large text.
+        mainAxisExtent: 44 + MediaQuery.textScalerOf(context).scale(24),
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
         children: [
