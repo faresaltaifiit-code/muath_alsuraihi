@@ -232,7 +232,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
 
   // Reserve a separate footer only in text-fit mode. The landscape
   // extent scales with width and zoom, just like the original artwork.
-  static const double _portraitNumberHeight = 30;
+  static const double _portraitNumberHeight = 26;
   double get _landscapeNumberHeight =>
       _fitText ? _pageWidth * _landscapeZoom * 0.035 : 0;
 
@@ -257,7 +257,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
               excludeSemantics: true,
               child: Text(digits, style: TextStyle(
                 color: foreground, fontFamily: 'Amiri',
-                fontSize: 22, height: 1.2,
+                fontSize: 17, height: 1.2,
               )),
             ),
           ),
@@ -1342,7 +1342,48 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     _savePreferredZoom();
   }
 
+  /// The fit being drawn, before the page changes to it.
+  bool? _nextFit;
+
   void _setFitText(bool value) {
+    if ((_nextFit ?? _fitText) == value) return;
+    final drawing = _prepareFit(value);
+    if (drawing == null) {
+      _applyFitText(value);
+      return;
+    }
+    _nextFit = value;
+    // The page stays as it is until everything can change at once.
+    unawaited(drawing
+        .timeout(const Duration(milliseconds: 1500), onTimeout: () {})
+        .whenComplete(() {
+      if (!mounted || _nextFit != value) return;
+      _nextFit = null;
+      _applyFitText(value);
+    }));
+  }
+
+  Future<void>? _prepareFit(bool value) {
+    if (_pageWidth <= 1) return null;
+    final landscape = _orientation == Orientation.landscape;
+    final waiting = <Future<void>>[];
+    for (final page in landscape ? [_page, _page + 1, _page - 1] : [_page]) {
+      if (page < 1 || page > _pageCount) continue;
+      final bounds = value ? mushafSafeFitBounds[page] : null;
+      final canvas = bounds?.size ?? mushafFullPageCanvas(page);
+      final drawing = MushafVectorView.prepare(
+        'assets/mushaf-vector/${page.toString().padLeft(3, '0')}.aiz',
+        readingBounds: bounds,
+        size: Size(_pageWidth, landscape
+            ? _pageWidth * canvas.height / canvas.width
+            : _viewportHeight + (value ? -_portraitNumberHeight : _portraitNumberHeight)),
+      );
+      if (drawing != null) waiting.add(drawing);
+    }
+    return waiting.isEmpty ? null : Future.wait(waiting).then<void>((_) {});
+  }
+
+  void _applyFitText(bool value) {
     if (_fitText == value) return;
     final page = _page;
 
@@ -1361,6 +1402,12 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     _modeChanged = true;
     _restoringOffset = true;
     setState(() { _fitText = value; _landscapeZoom = 1; });
+    if (landscapeAnchor != null && _fullEdition) {
+      // The list must not show one frame at the place of the earlier fit.
+      _vertical.position.correctPixels((_pageOffset(page) +
+          landscapeAnchor * _pageArtworkHeight(page) - viewportAnchor)
+          .clamp(0.0, double.infinity));
+    }
     for (final controller in _transforms.values) {
       controller.value = Matrix4.identity();
     }
@@ -1837,11 +1884,11 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                   child: IgnorePointer(child: SizedBox(height: 24, child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(_fullEdition ? 'الجزء ${_entry(_page).juz}' : 'الجزء ١', style: TextStyle(color: foreground, fontSize: _fitText ? 15 : 12)),
+                      Text(_fullEdition ? 'الجزء ${_entry(_page).juz}' : 'الجزء ١', style: TextStyle(color: foreground, fontSize: _fitText ? 13 : 12)),
                       const SizedBox(width: 12),
                       // A page with several surahs has a long heading.
                       Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(_readingHeading,
-                          style: TextStyle(color: foreground, fontSize: _fitText ? 15 : 12)))),
+                          style: TextStyle(color: foreground, fontSize: _fitText ? 13 : 12)))),
                     ],
                   ))),
                 ),

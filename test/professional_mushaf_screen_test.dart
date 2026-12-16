@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'package:mushaf_vector_view/live_pages.dart';
 import 'package:mushaf_vector_view/mushaf_vector_view.dart';
 import 'package:muath_alsuraihi/features/mushaf/data/mushaf_safe_fit_bounds.dart';
 
@@ -216,6 +217,45 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     expect(find.text('صفحة كاملة'), findsOneWidget);
+  });
+
+  testWidgets('text-fit waits for its drawing, then the whole page changes at once', (tester) async {
+    await mount(tester);
+    await tester.tapAt(const Offset(195, 400));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    final page = find.byType(InteractiveViewer).first;
+    final before = tester.getSize(page);
+    final asked = <(List<double>?, Size)>[];
+    var drawn = Completer<void>();
+    Future<void> prepare(List<double>? bounds, Size size) {
+      asked.add((bounds, size));
+      return drawn.future;
+    }
+    addLivePage('assets/mushaf-vector/001.aiz', prepare);
+    addTearDown(() => removeLivePage('assets/mushaf-vector/001.aiz', prepare));
+
+    await tester.tap(find.text('ملاءمة النص'));
+    await tester.tap(find.text('ملاءمة النص'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(asked, hasLength(1));
+    expect(tester.getSize(page), before);
+    expect(find.text('ملاءمة النص'), findsOneWidget);
+    drawn.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('صفحة كاملة'), findsOneWidget);
+    // It was drawn at exactly the size it now has.
+    expect(asked.single.$1, isNotNull);
+    expect(tester.getSize(page), asked.single.$2);
+
+    // A drawing that never ends does not block the button.
+    drawn = Completer<void>();
+    await tester.tap(find.text('صفحة كاملة'));
+    await tester.pump(const Duration(milliseconds: 1600));
+    await tester.pumpAndSettle();
+    expect(find.text('ملاءمة النص'), findsOneWidget);
+    expect(asked.last.$1, isNull);
+    expect(tester.getSize(page), before);
   });
 
   testWidgets('zoom controls update scale and persist the preferred size', (tester) async {

@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
+import 'live_pages.dart';
+
 /// Displays the original PDF-compatible Illustrator asset without editing it.
 class MushafVectorView extends StatefulWidget {
   const MushafVectorView(
@@ -28,6 +30,12 @@ class MushafVectorView extends StatefulWidget {
   final Rect? readingBounds;
   final VoidCallback? onFirstDraw;
 
+  /// Draws a page that is open in another fit, before it is shown that way.
+  /// Null when the page is not open, so there is nothing to wait for.
+  static Future<void>? prepare(String asset,
+          {required Rect? readingBounds, required Size size}) =>
+      livePages[asset]?.call(encodeBounds(readingBounds), size);
+
   static List<double>? encodeBounds(Rect? bounds) => bounds == null
       ? null
       : [bounds.left, bounds.top, bounds.right, bounds.bottom];
@@ -42,11 +50,31 @@ class _MushafVectorViewState extends State<MushafVectorView> {
   @override
   void initState() {
     super.initState();
+    if (!kIsWeb && Platform.isIOS) addLivePage(widget.asset, _prepareLook);
+  }
+
+  Future<void> _prepareLook(List<double>? bounds, Size size) async {
+    final zoom = widget.transformation?.value;
+    try {
+      await _channel?.invokeMethod<void>('prepareLook', <String, Object?>{
+        'readingBounds': bounds,
+        'viewSize': <double>[size.width, size.height],
+        // The earlier look fades out from where the reader left it.
+        if (zoom != null)
+          'zoom': <double>[zoom.entry(0, 0), zoom.entry(0, 3), zoom.entry(1, 3)],
+      });
+    } catch (error) {
+      debugPrint('Mushaf look could not be prepared: $error');
+    }
   }
 
   @override
   void didUpdateWidget(covariant MushafVectorView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.asset != widget.asset && !kIsWeb && Platform.isIOS) {
+      removeLivePage(oldWidget.asset, _prepareLook);
+      addLivePage(widget.asset, _prepareLook);
+    }
     if (oldWidget.appearance != widget.appearance) _notifyAppearance();
     if (oldWidget.readingBounds != widget.readingBounds) _notifyBounds();
   }
@@ -77,6 +105,7 @@ class _MushafVectorViewState extends State<MushafVectorView> {
 
   @override
   void dispose() {
+    removeLivePage(widget.asset, _prepareLook);
     _channel?.setMethodCallHandler(null);
     _channel = null;
     super.dispose();
