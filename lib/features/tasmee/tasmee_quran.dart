@@ -104,8 +104,8 @@ class TasmeeProgress {
   });
   final bool tajweed;
 
-  /// Whether a certain mistake holds the page at its word until it is said
-  /// right. The engine itself keeps following the reader.
+  /// Whether a mistake holds the page at its word until it is said right, from
+  /// the first sign of it. The engine itself keeps following the reader.
   final bool stopAtMistakes;
   int revision = 0;
   int? currentAyah, currentToken;
@@ -123,6 +123,22 @@ class TasmeeProgress {
   /// Omissions the reader has read past but the engine has not confirmed yet.
   final _owed = <String, ({int ayah, int token})>{};
   Set<({int ayah, int token})> get owed => _owed.values.toSet();
+
+  /// Omissions alerted when read past: the engine confirms them some 25
+  /// seconds later, which must not alert a second time.
+  final _owedAlerted = <String>{};
+
+  /// True once for each word left out, as soon as it is read past.
+  bool takeNewOmission() {
+    var found = false;
+    for (final MapEntry(key: id, value: word) in _owed.entries) {
+      if (!_owedAlerted.add(id)) continue;
+      _lastAlert = (ayah: word.ayah, token: word.token, kind: 'omitted_word');
+      found = true;
+    }
+    return found;
+  }
+
   Set<({int ayah, int token})> _revealed = const {};
   Set<({int ayah, int token})> get revealed => _revealed;
 
@@ -206,7 +222,10 @@ class TasmeeProgress {
 
   /// The place last alerted, unless the reader has corrected it since.
   ({int ayah, int token, String kind})? get lastAlert =>
-      errors.containsValue(_lastAlert) || doubts.contains(_lastAlert)
+      errors.containsValue(_lastAlert) ||
+          doubts.contains(_lastAlert) ||
+          _lastAlert != null &&
+              owed.contains((ayah: _lastAlert!.ayah, token: _lastAlert!.token))
       ? _lastAlert
       : null;
 
@@ -221,11 +240,12 @@ class TasmeeProgress {
         !_isOpening(event) &&
         !_isOptional(event) &&
         !_isJoined(event)) {
-      _doubts[event.id] = (
+      final doubt = _doubts[event.id] = (
         ayah: event.location.ayah,
         token: token,
         kind: event.errorClass,
       );
+      if (_owedAlerted.contains(event.id)) _doubtAlerted.add(doubt);
       revision++;
     } else if (_doubts.remove(event.id) case final old?) {
       if (event.state == 'resolved') {
@@ -261,6 +281,29 @@ class TasmeeProgress {
       !(_skipped[event.id]?.any((word) => word.ayah > 1) ?? false);
 
   ({int ayah, int token})? _held;
+
+  /// The possible mistakes the reader was already stopped for, or that came up
+  /// while stopped. Each stops once, however the engine judges it later.
+  final _asked = <String>{};
+
+  /// Those said again and read on from before the engine was certain.
+  final _saidAgain = <String>{};
+
+  /// The place a possible mistake is open at: certain, doubtful, or left out.
+  ({int ayah, int token})? _openAt(String id) {
+    if (errors[id] ?? _doubts[id] case final m?
+        when memorizationKinds.contains(m.kind)) {
+      return (ayah: m.ayah, token: m.token);
+    }
+    return _owed[id];
+  }
+
+  /// Whether the mistake the reader is stopped at is a certain one.
+  bool get heldSurely => errors.values.any(
+    (m) =>
+        _held == (ayah: m.ayah, token: m.token) &&
+        memorizationKinds.contains(m.kind),
+  );
   Set<({int ayah, int token})> _shownBefore = const {};
   bool _wentBack = false;
 
@@ -275,10 +318,8 @@ class TasmeeProgress {
           _compare(word, _held!) <= 0 ||
           _shownBefore.contains(word));
 
-  static int _compare(
-    ({int ayah, int token}) a,
-    ({int ayah, int token}) b,
-  ) => a.ayah != b.ayah ? a.ayah - b.ayah : a.token - b.token;
+  static int _compare(({int ayah, int token}) a, ({int ayah, int token}) b) =>
+      a.ayah != b.ayah ? a.ayah - b.ayah : a.token - b.token;
 
   /// Goes on past a held mistake, which stays counted.
   void release() {
@@ -288,45 +329,83 @@ class TasmeeProgress {
     revision++;
   }
 
-  void _updateHold(TilawaEvent event, {required bool mistaken}) {
-    if (_held case final held?) {
-      final open = errors.values.any(
-        (m) =>
-            m.ayah == held.ayah &&
-            m.token == held.token &&
-            memorizationKinds.contains(m.kind),
-      );
-      if (!open) return release();
-      if (event is CheckerEvent &&
-          event.state == 'confirmed' &&
-          event.location.ayah == held.ayah &&
-          quran.tokenFor(event.location, passage) == held.token) {
-        _wentBack = false; // Said wrong again.
-      } else if (event is PositionEvent) {
-        if ((currentAyah, currentToken) case (final ayah?, final token?)) {
-          final place = (ayah: ayah, token: token);
-          if (_compare(place, held) <= 0) {
-            _wentBack = true;
-          } else if (_wentBack &&
-              (ayah > held.ayah || token >= held.token + 2)) {
-            // Said again and read on from, with no new mistake there: the
-            // engine does not always withdraw the first one.
-            release();
-          }
-        }
-      }
-    } else if (mistaken && memorizationKinds.contains(_lastAlert?.kind)) {
-      _held = (ayah: _lastAlert!.ayah, token: _lastAlert!.token);
+  void _updateHold(TilawaEvent event) {
+    final held = _held;
+    final at = event is CheckerEvent ? _openAt(event.id) : null;
+    if (held == null) {
+      if (at == null || !_asked.add((event as CheckerEvent).id)) return;
+      _held = at;
       _shownBefore = _revealed;
       _wentBack = false;
       revision++;
+    } else if (event is CheckerEvent) {
+      final ids = {...errors.keys, ..._doubts.keys, ..._owed.keys};
+      if (!ids.any((id) => _openAt(id) == held)) return release();
+      // Said wrong again.
+      if (at == held && _asked.add(event.id)) _wentBack = false;
+    } else if (event is PositionEvent) {
+      if ((currentAyah, currentToken) case (final ayah?, final token?)) {
+        if (_compare((ayah: ayah, token: token), held) <= 0) {
+          _wentBack = true;
+        } else if (_wentBack && (ayah > held.ayah || token >= held.token + 2)) {
+          // Said again and read on from, with no new mistake there: the engine
+          // does not always withdraw the first one. A certain one stays
+          // counted, a possible one is settled.
+          for (final id in {..._doubts.keys, ..._owed.keys}) {
+            if (errors.containsKey(id) || _openAt(id) != held) continue;
+            _saidAgain.add(id);
+            _doubts.remove(id);
+            _owed.remove(id);
+            _omitted.remove(id);
+          }
+          _syncRevealed();
+          release();
+        }
+      }
     }
   }
 
-  /// Returns true once for each confirmed, safely mapped mistake.
+  /// Takes out a mistake the reader says was not made, and returns what puts
+  /// it back. What the engine noticed beside the same word goes with it.
+  void Function() dismiss(({int ayah, int token, String kind}) mistake) {
+    final undo = <void Function()>[];
+    void take<T>(Map<String, T> from, String id) {
+      final old = from.remove(id);
+      if (old != null) undo.add(() => from[id] = old);
+    }
+
+    final note = pronunciationLabels.containsKey(mistake.kind);
+    for (final id in {...errors.keys, ..._doubts.keys}) {
+      final m = errors[id] ?? _doubts[id]!;
+      final near = (m.token - mistake.token).abs();
+      if (m.ayah != mistake.ayah ||
+          pronunciationLabels.containsKey(m.kind) != note ||
+          near > (errors.containsKey(id) ? 0 : 1)) {
+        continue;
+      }
+      take(errors, id);
+      take(_doubts, id);
+      take(_owed, id);
+      take(_omitted, id);
+      take(_skipped, id);
+    }
+    _syncRevealed();
+    revision++;
+    return () {
+      for (final put in undo) {
+        put();
+      }
+      _syncRevealed();
+      revision++;
+    };
+  }
+
+  /// Returns true once for each confirmed, safely mapped mistake, unless it
+  /// alerted before as a word left out.
   bool apply(TilawaEvent event) {
+    if (event is CheckerEvent && _saidAgain.contains(event.id)) return false;
     final mistaken = _judge(event);
-    if (stopAtMistakes) _updateHold(event, mistaken: mistaken);
+    if (stopAtMistakes) _updateHold(event);
     return mistaken;
   }
 
@@ -385,7 +464,10 @@ class TasmeeProgress {
           _omitted[event.id] = (ayah: event.location.ayah, token: token);
           if (event.errorClass == 'skipped_passage') _trackSkip(event);
         }
-        if (token != null && event.state == 'suspected' && event.due) {
+        if (token != null &&
+            event.state == 'suspected' &&
+            event.due &&
+            !_isOptional(event)) {
           final ref = (ayah: event.location.ayah, token: token);
           if (_owed[event.id] != ref) revision++;
           _owed[event.id] = ref;
@@ -424,7 +506,7 @@ class TasmeeProgress {
       errors[event.id] = mistake;
       if (!_alerted.add(mistake)) return false;
       _lastAlert = mistake;
-      return true;
+      return !_owedAlerted.contains(event.id);
     }
     return false;
   }

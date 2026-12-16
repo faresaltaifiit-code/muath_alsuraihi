@@ -76,6 +76,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       (Icons.record_voice_over_rounded, 'يتابعك كلمة بكلمة، ويلقّنك إذا توقفت'),
       (Icons.notifications_active_rounded, 'جرس عند الخطأ، وتختار: تكمل أو تعيد الكلمة'),
       (Icons.menu_book_rounded, 'ترى أخطاءك في مكانها على المصحف'),
+      (Icons.quiz_rounded, '«اختبرني»: أسئلة تختبر حفظك'),
       (Icons.lock_rounded, 'صوتك يبقى على جهازك'),
     ]),
     _WelcomePageData(icon: Icons.favorite_rounded, title: 'زاد المسلم', points: [

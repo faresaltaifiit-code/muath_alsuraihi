@@ -23,6 +23,7 @@ import 'ayah_audio.dart';
 import 'tasmee_engine.dart';
 import 'tasmee_page_view.dart';
 import 'tasmee_pages.dart';
+import 'tasmee_quiz_screen.dart';
 import 'tasmee_quran.dart';
 import 'tasmee_review.dart';
 import 'tasmee_widgets.dart';
@@ -89,6 +90,11 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       _openingAudio = false;
   DateTime? _startedAt;
   List<String> _history = const [];
+
+  /// The record of the session just finished and the ayahs to review before
+  /// it, so that a mistake taken out of the result is taken out of both.
+  ({String entry, DateTime started, List<WeakAyah> weak})? _saved;
+  Future<void> _resaving = Future.value();
   List<WeakAyah> _weak = const [];
   // Further ranges of mistakes to practise after the current one.
   List<(int, int)> _queue = const [];
@@ -282,6 +288,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       _hint = null;
       _hinted.clear();
       _past = pastMistakes(_history, _weak, passage.surah);
+      _saved = null;
       _details = false;
       _openMistake = null;
       _repeatAyah = false;
@@ -469,7 +476,9 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     final place = (progress.currentAyah, progress.currentToken);
     final confirmed = progress.apply(event);
     // A doubtful word alerts like a confirmed one; only its colour differs.
-    final alert = progress.takeNewDoubt() || confirmed;
+    // So does a word left out, as soon as it is read past.
+    final doubted = progress.takeNewDoubt();
+    final alert = progress.takeNewOmission() || doubted || confirmed;
     if (alert && !_left && _stopping == null) {
       if (_bell) _ringBell(sure: confirmed);
       if (_vibrate) unawaited(vibrateForMistake());
@@ -651,8 +660,11 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   }
 
   Future<void> _save(TasmeeProgress progress, DateTime started) async {
+    final before = _saved;
     // Nothing was recited, so there is nothing to keep.
-    if (progress.score == null && progress.errors.isEmpty) return;
+    if (before == null && progress.score == null && progress.errors.isEmpty) {
+      return;
+    }
     final prefs = await SharedPreferences.getInstance();
     const key = 'tasmee_sessions_v1';
     final history = prefs.getStringList(key) ?? [];
@@ -694,8 +706,9 @@ class _TasmeeScreenState extends State<TasmeeScreen>
           {'ayah': mistake.ayah, 'token': mistake.token, 'kind': mistake.kind},
       ],
     });
+    final weakBefore = before?.weak ?? _weak;
     final weak = reviewedWeak(
-      _weak,
+      weakBefore,
       passage.surah,
       mistaken: progress.mistakenAyahs.toList()..sort(),
       clean: clean,
@@ -704,11 +717,53 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       throw StateError('Could not save the ayahs to review');
     }
     _weak = weak;
-    final saved = [entry, ...history.take(99)];
+    final saved = [
+      entry,
+      ...history.where((old) => old != before?.entry).take(99),
+    ];
     if (!await prefs.setStringList(key, saved)) {
       throw StateError('Could not save Tasmee session');
     }
     _history = saved;
+    _saved = (entry: entry, started: started, weak: weakBefore);
+  }
+
+  void _dismissMistake(TasmeeProgress progress, SavedMistake mistake) {
+    void save() {
+      _resaving = _resaving.then((_) async {
+        final started = _saved?.started;
+        if (started == null || _progress != progress) return;
+        try {
+          await _save(progress, started);
+        } catch (_) {
+          _update(() => _error = 'تعذر حفظ نتيجة الجلسة.');
+        }
+      });
+    }
+
+    unawaited(_stopAyah());
+    late final void Function() undo;
+    setState(() {
+      _openMistake = null;
+      undo = progress.dismiss(mistake);
+    });
+    save();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: const Text('أُزيل من أخطائك'),
+          persist: false,
+          action: SnackBarAction(
+            label: 'تراجع',
+            onPressed: () {
+              if (!mounted || _progress != progress || !_finished) return;
+              setState(undo);
+              save();
+            },
+          ),
+        ),
+      );
   }
 
   Future<void> _listen() async {
@@ -819,6 +874,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
             _history,
             _weak,
             (s, ayah) => _select(quran, s, ayah),
+            () => _openQuiz(quran, rows),
           );
         }
         final progress = _progress;
@@ -829,6 +885,22 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       },
     ),
   );
+
+  Future<void> _openQuiz(TasmeeQuran quran, List<SurahModel> surahs) async {
+    final review = await Navigator.of(context).push(
+      MaterialPageRoute<WeakAyah>(
+        builder: (_) =>
+            TasmeeQuizScreen(quran: quran, history: _history, weak: _weak),
+      ),
+    );
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    _update(() => _readHistory(prefs));
+    if (surahs.where((s) => s.number == review?.surah).firstOrNull
+        case final surah?) {
+      _select(quran, surah, review!.ayah);
+    }
+  }
 
   void _closeMistake() {
     unawaited(_stopAyah());
@@ -921,6 +993,9 @@ class _TasmeeScreenState extends State<TasmeeScreen>
             setState(() => _repeatAyah = !_repeatAyah);
             if (_playingAyah) unawaited(_ayahAudio?.setRepeat(_repeatAyah));
           },
+          onDismiss: state == 'صُحح' || _busy
+              ? null
+              : () => _dismissMistake(progress, m),
         ),
       );
     }
@@ -1505,7 +1580,10 @@ class _TasmeeScreenState extends State<TasmeeScreen>
         .where((m) => !_isTajweed(m.kind))
         .toSet()
         .length;
-    final doubts = progress.doubts.length;
+    final doubts = {
+      for (final m in progress.doubts) (ayah: m.ayah, token: m.token),
+      ...progress.owed,
+    }.length;
     TextStyle? figure(Color color) =>
         style?.copyWith(color: color, fontWeight: FontWeight.w700);
     final heard = TasmeeChip(
@@ -1547,10 +1625,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
               ] else if (progress.held != null) ...[
                 Text(
                   'أعد الكلمة لتكمل',
-                  style: style?.copyWith(
-                    color: colors.red,
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: figure(progress.heldSurely ? colors.red : colors.gold),
                 ),
                 TextButton(
                   style: _statusButton,
@@ -1806,7 +1881,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
               title: const Text('التوقف عند الخطأ'),
               subtitle: Text(
                 _stopAtMistakes
-                    ? 'لا تكمل حتى تعيد الكلمة صحيحة.'
+                    ? 'يطلب إعادة الكلمة عند الخطأ أو الشك.'
                     : 'تكمل القراءة ويُسجَّل الخطأ.',
               ),
               value: _stopAtMistakes,
@@ -2238,7 +2313,9 @@ class _SurahPicker extends StatefulWidget {
     this.history,
     this.weak,
     this.select,
+    this.quiz,
   );
+  final VoidCallback quiz;
   final void Function(SurahModel surah, int? ayah) select;
   final List<SurahModel> surahs;
   final TasmeeQuran quran;
@@ -2370,6 +2447,38 @@ class _SurahPickerState extends State<_SurahPicker> {
                 title: 'سمّع حفظك',
                 subtitle: 'اختر سورة واقرأ غيبًا، وصوتك يبقى على جهازك.',
               ),
+      if (query.isEmpty)
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 4,
+            ),
+            leading: Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: AppColors.emerald.withValues(alpha: .14),
+              ),
+              child: const Icon(Icons.quiz_outlined, color: AppColors.emerald),
+            ),
+            title: Text(
+              'اختبرني',
+              style: theme.textTheme.titleLarge?.copyWith(fontSize: 23),
+            ),
+            subtitle: Text(
+              'أسئلة من حفظك، أو من سورة أو جزء',
+              style: theme.textTheme.bodyMedium,
+            ),
+            trailing: Icon(
+              Icons.chevron_right,
+              color: theme.colorScheme.secondary,
+            ),
+            onTap: widget.quiz,
+          ),
+        ),
     ];
     return Padding(
       padding: EdgeInsets.fromLTRB(
