@@ -1,5 +1,5 @@
 name: mushaf_vector_view
-description: Native iOS vector page view for the local mushaf preview.
+description: Native vector page view for the local mushaf preview.
 version: 0.0.1
 publish_to: none
 environment:
@@ -11,5 +11,8 @@ dependencies:
 flutter:
   plugin:
     platforms:
+      android:
+        package: com.faresaltaifi.mushaf_vector_view
+        pluginClass: MushafVectorViewPlugin
       ios:
         pluginClass: MushafVectorViewPlugin

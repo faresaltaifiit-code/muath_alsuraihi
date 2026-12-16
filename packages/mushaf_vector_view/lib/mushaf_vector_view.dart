@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
+import 'android_page.dart';
+
 /// Displays the original PDF-compatible Illustrator asset without editing it.
 class MushafVectorView extends StatefulWidget {
   const MushafVectorView(
@@ -84,6 +86,17 @@ class _MushafVectorViewState extends State<MushafVectorView> {
 
   @override
   Widget build(BuildContext context) {
+    if (!kIsWeb && Platform.isAndroid) {
+      return MushafAndroidPage(
+          asset: widget.asset,
+          localOriginalPath: widget.localOriginalPath,
+          localAppearancePath: widget.localAppearancePath,
+          strictRemoteFiles: widget.strictRemoteFiles,
+          appearance: widget.appearance,
+          readingBounds: MushafVectorView.encodeBounds(widget.readingBounds),
+          transformation: widget.transformation,
+          onFirstDraw: widget.onFirstDraw);
+    }
     if (kIsWeb || !Platform.isIOS) {
       return const Center(
           child: Text('عرض المصحف المتجهي متاح على iOS للتجربة'));

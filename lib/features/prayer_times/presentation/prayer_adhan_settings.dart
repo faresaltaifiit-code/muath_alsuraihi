@@ -15,6 +15,7 @@ import '../../../providers/prayer_times_provider.dart';
 String adhanVoiceLabel(AdhanVoice voice) => switch (voice) {
       AdhanVoice.muath => 'معاذ السريحي',
       AdhanVoice.nafis => 'أحمد النفيس',
+      AdhanVoice.system => 'إشعار الجوال العادي',
     };
 
 /// Separate, short-lived audio; never enqueue a preview in the recitation player.
@@ -147,7 +148,7 @@ class _AdhanVoiceTileState extends State<AdhanVoiceTile> {
         leading: const Icon(Icons.volume_up_outlined),
         title: const Text('صوت الأذان'),
         subtitle: Text(_loaded ? adhanVoiceLabel(_voice) : 'جارٍ تحميل الإعداد'),
-        trailing: const Icon(Icons.chevron_left_rounded),
+        trailing: const Icon(Icons.chevron_right_rounded),
         onTap: _busy ? null : _choose,
       );
 }
@@ -278,8 +279,11 @@ class _AdhanVoicePickerState extends State<AdhanVoicePicker>
                     color: widget.selected == voice ? AppColors.goldAccent : null,
                   ),
                   title: Text(adhanVoiceLabel(voice)),
+                  subtitle: voice == AdhanVoice.system
+                      ? const Text('بنغمة الإشعارات في جوالك، دون صوت الأذان')
+                      : null,
                   onTap: () => _select(voice),
-                  trailing: IconButton(
+                  trailing: voice == AdhanVoice.system ? null : IconButton(
                     key: ValueKey('adhan-preview-${voice.name}'),
                     tooltip: '${_playing == voice ? 'إيقاف' : 'استماع إلى'} ${adhanVoiceLabel(voice)}',
                     icon: Icon(_playing == voice
@@ -393,7 +397,7 @@ class _FridayFirstAdhanTileState extends State<FridayFirstAdhanTile> {
         subtitle: Text(_loaded
             ? 'قبل الأذان الثاني التقريبي بـ $_minutes دقيقة'
             : 'جارٍ تحميل الإعداد'),
-        trailing: const Icon(Icons.chevron_left_rounded),
+        trailing: const Icon(Icons.chevron_right_rounded),
         onTap: _busy ? null : _choose,
       );
 }

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
@@ -16,6 +17,11 @@ import '../../mushaf/data/mushaf_appearance.dart';
 import '../../mushaf/presentation/mushaf_appearance_picker.dart';
 import '../../mushaf/data/mushaf_remote_store.dart';
 import '../../mushaf/presentation/mushaf_download_card.dart';
+
+/// The app's page in the store of this phone.
+String storeUrl({bool review = false}) => defaultTargetPlatform == TargetPlatform.android
+    ? 'https://play.google.com/store/apps/details?id=com.faresaltaifi.muathalsuraihi'
+    : 'https://apps.apple.com/app/id6830638988${review ? '?action=write-review' : ''}';
 
 class MoreScreen extends StatelessWidget {
   const MoreScreen({super.key});
@@ -49,7 +55,7 @@ class MoreScreen extends StatelessWidget {
             leading: const Icon(Icons.palette_outlined),
             title: const Text('مظهر المصحف'),
             subtitle: const Text('التلقائي والنهاري والليلي والمصحف الأصلي'),
-            trailing: const Icon(Icons.chevron_left_rounded),
+            trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () async {
               final store = MushafAppearancePreferences();
               final current = await store.read();
@@ -92,7 +98,7 @@ class MoreScreen extends StatelessWidget {
               leading: const Icon(Icons.search_rounded),
               title: const Text('البحث'),
               subtitle: const Text('السور والتلاوات المختارة'),
-              trailing: const Icon(Icons.chevron_left_rounded),
+              trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                     builder: (_) => const UnifiedSearchScreen()),
@@ -103,7 +109,7 @@ class MoreScreen extends StatelessWidget {
             child: ListTile(
               leading: const Icon(Icons.notifications_active_outlined),
               title: const Text('الإشعارات والتذكيرات'),
-              trailing: const Icon(Icons.chevron_left_rounded),
+              trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => const NotificationSettingsScreen()),
@@ -170,7 +176,7 @@ class MoreScreen extends StatelessWidget {
                           onPressed: downloads.cancelDownloadAll,
                           icon: const Icon(Icons.close_rounded),
                         )
-                      : const Icon(Icons.chevron_left_rounded),
+                      : const Icon(Icons.chevron_right_rounded),
                   onTap: downloads.isDownloadingAll || pending.isEmpty
                       ? null
                       : () => _confirmDownloadAll(
@@ -210,7 +216,7 @@ class MoreScreen extends StatelessWidget {
               leading: const Icon(Icons.ondemand_video_rounded),
               title: const Text('يوتيوب'),
               subtitle: const Text('قناة تنشر تلاوات القارئ'),
-              trailing: const Icon(Icons.chevron_left_rounded),
+              trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => _openSocial(context, 'https://youtube.com/@moadhalsurayhi'),
             ),
             const Divider(height: 1),
@@ -218,7 +224,7 @@ class MoreScreen extends StatelessWidget {
               leading: const Icon(Icons.music_note_rounded),
               title: const Text('تيك توك'),
               subtitle: const Text('حساب ينشر تلاوات القارئ'),
-              trailing: const Icon(Icons.chevron_left_rounded),
+              trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => _openSocial(context, 'https://www.tiktok.com/@moadhalsurayhi'),
             ),
           ])),
@@ -234,10 +240,10 @@ class MoreScreen extends StatelessWidget {
             subtitle: const Text('\u0645\u0634\u0627\u0631\u0643\u0629 \u0627\u0644\u062a\u0637\u0628\u064a\u0642 \u0645\u0639 \u0645\u0646 \u062a\u062d\u0628'),
             iconColor: const Color(0xff14503f),
             textColor: const Color(0xff14503f),
-            trailing: const Icon(Icons.chevron_left_rounded),
+            trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () async {
               final box = context.findRenderObject();
-              await Share.share('https://apps.apple.com/app/id6830638988',
+              await Share.share(storeUrl(),
                 sharePositionOrigin: box is RenderBox ? box.localToGlobal(Offset.zero) & box.size : null);
             },
           ),
@@ -251,13 +257,13 @@ class MoreScreen extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.star_outline_rounded),
             title: const Text('تقييم التطبيق'),
-            trailing: const Icon(Icons.chevron_left_rounded),
-            onTap: () => _openSocial(context, 'https://apps.apple.com/app/id6830638988?action=write-review'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => _openSocial(context, storeUrl(review: true)),
           ),
           ListTile(
             leading: const Icon(Icons.feedback_outlined),
             title: const Text('الملاحظات والاقتراحات'),
-            trailing: const Icon(Icons.chevron_left_rounded),
+            trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(builder: (_) => const FeedbackScreen()),
             ),
@@ -265,7 +271,7 @@ class MoreScreen extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.privacy_tip_outlined),
             title: const Text('عن التطبيق والخصوصية'),
-            trailing: const Icon(Icons.chevron_left_rounded),
+            trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                   builder: (_) => const AboutPrivacyScreen()),

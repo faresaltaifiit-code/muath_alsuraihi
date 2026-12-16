@@ -81,6 +81,26 @@ void main() {
       expect(progress.errors.values.single.token, 1);
       progress.apply(checker('resolved'));
       expect(progress.errors, isEmpty);
+      // The same mistake after its correction turns red, so it alerts again.
+      expect(progress.apply(checker('confirmed')), isTrue);
+      expect(progress.errors, isNotEmpty);
+      expect(progress.takeNewDoubt(), isFalse);
+      // A doubtful word alerts once, though it is never counted as a mistake.
+      final unsure = TasmeeProgress(
+        quran,
+        const Passage(surah: 1, fromAyah: 1, toAyah: 2),
+      );
+      expect(unsure.apply(checker('uncertain')), isFalse);
+      expect(unsure.takeNewDoubt(), isTrue);
+      unsure.apply(checker('uncertain'));
+      expect(unsure.takeNewDoubt(), isFalse);
+      expect(unsure.errors, isEmpty);
+      // Gold turning red alerts once more; wavering after that does not.
+      expect(unsure.apply(checker('confirmed')), isTrue);
+      expect(unsure.errors, isNotEmpty);
+      unsure.apply(checker('uncertain'));
+      expect(unsure.takeNewDoubt(), isFalse);
+      expect(unsure.apply(checker('confirmed')), isFalse);
     },
   );
 

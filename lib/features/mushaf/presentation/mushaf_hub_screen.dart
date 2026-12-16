@@ -301,7 +301,7 @@ class _HubTile extends StatelessWidget {
         onTap: onTap,
         trailing: onTap == null || compact
             ? null
-            : const Icon(Icons.chevron_left_rounded),
+            : const Icon(Icons.chevron_right_rounded),
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       ),

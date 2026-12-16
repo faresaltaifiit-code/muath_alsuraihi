@@ -31,7 +31,7 @@ class MushafRemoteStore {
     }
     return folder;
   });
-  static bool get pilotEnabled => Platform.isIOS &&
+  static bool get pilotEnabled => (Platform.isIOS || Platform.isAndroid) &&
       const bool.fromEnvironment('MUSHAF_REMOTE_PILOT');
   static int get totalBytes => mushafRemotePages.values.fold(0, (sum, e) => sum + e.$1);
   Future<Directory>? _permanentRoot;

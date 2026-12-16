@@ -37,6 +37,20 @@ void main() {
     }
   });
 
+  test('the phone tone carries no recording and its tap plays nothing', () {
+    expect(AdhanVoice.fromStored('system'), AdhanVoice.system);
+    final original = NotificationCandidate(
+      id: 41101, time: DateTime(2027, 1, 1, 12), family: NotificationFamily.prayer,
+      title: 'adhan', body: 'body', payload: 'open_adhan',
+      sound: 'adhan_notification.caf', prayerKind: PrayerNotificationKind.adhan,
+    );
+    final plain = applyAdhanVoice(original, AdhanVoice.system);
+    expect(plain.toJson(), {...original.toJson(), 'payload': 'open_adhan_system', 'sound': null});
+    expect(applyAdhanVoice(plain, AdhanVoice.muath).toJson(), original.toJson());
+    PrayerNotificationEvents.handlePayload('open_adhan_system');
+    expect(PrayerNotificationEvents.takePendingAction(), isNull);
+  });
+
   test('iqama and unrelated reminders remain unchanged', () {
     for (final payload in ['open_iqama', 'open_kahf', 'open_azkar_sleep', null]) {
       final original = NotificationCandidate(

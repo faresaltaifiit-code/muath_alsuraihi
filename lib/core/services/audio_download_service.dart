@@ -29,6 +29,7 @@ class AudioDownloadService {
     SurahModel surah, {
     required void Function(int receivedBytes, int? totalBytes) onProgress,
     http.Client? client,
+    Duration stallTimeout = const Duration(seconds: 30),
   }) async {
     final url = surah.remoteAudioUrl;
     if (url == null || url.isEmpty) {
@@ -47,7 +48,7 @@ class AudioDownloadService {
 
     final activeClient = client ?? http.Client();
     try {
-      final response = await activeClient.send(request);
+      final response = await activeClient.send(request).timeout(stallTimeout);
       if (response.statusCode == HttpStatus.requestedRangeNotSatisfiable &&
           offset > 0) {
         await partial.delete();
@@ -55,6 +56,7 @@ class AudioDownloadService {
           surah,
           onProgress: onProgress,
           client: activeClient,
+          stallTimeout: stallTimeout,
         );
       }
       if (response.statusCode != HttpStatus.ok &&
@@ -72,7 +74,9 @@ class AudioDownloadService {
       final sink = partial.openWrite(mode: FileMode.append);
       var received = offset;
       try {
-        await for (final chunk in response.stream) {
+        // A silent connection ends with an error instead of hanging. What has
+        // arrived is kept, and the next attempt goes on from there.
+        await for (final chunk in response.stream.timeout(stallTimeout)) {
           sink.add(chunk);
           received += chunk.length;
           onProgress(received, total);
@@ -118,7 +122,7 @@ class AudioDownloadService {
   }
 
   static Future<int?> availableStorageBytes() async {
-    if (!Platform.isIOS) return null;
+    if (!Platform.isIOS && !Platform.isAndroid) return null;
     return _backupChannel.invokeMethod<int>('availableStorage');
   }
 

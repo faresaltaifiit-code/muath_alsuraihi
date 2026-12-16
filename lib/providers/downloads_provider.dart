@@ -129,7 +129,7 @@ class DownloadsProvider extends ChangeNotifier {
             !isDownloaded(item))
         .toList();
     if (pending.isEmpty) {
-      _error = 'All available recitations are already downloaded.';
+      _error = 'كل التلاوات المتاحة محمّلة على جهازك.';
       notifyListeners();
       return;
     }

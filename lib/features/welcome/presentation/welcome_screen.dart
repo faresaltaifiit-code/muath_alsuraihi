@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:geolocator/geolocator.dart';
 
@@ -59,12 +60,37 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     }
   }
   static const _pages = <_WelcomePageData>[
-    _WelcomePageData(icon: Icons.headphones_rounded, line: 'بسم الله الرحمن الرحيم', title: 'التلاوات والاستماع', body: 'استمع لتلاوات القارئ معاذ السريحي وحمّلها للاستماع دون إنترنت. مُعين المسلم مجاني بلا إعلانات أو اشتراكات.'),
-    _WelcomePageData(icon: Icons.menu_book_rounded, title: 'المصحف الشريف', body: 'اقرأ المصحف وابحث عن الآيات وحدد مواضع المراجعة.'),
-    _WelcomePageData(icon: Icons.auto_stories_rounded, title: 'ختمتي', body: 'تابع وردك اليومي وخطة ختمتك.'),
-    _WelcomePageData(icon: Icons.favorite_rounded, title: 'زاد المسلم', body: 'أذكار وأدعية من القرآن والسنة ترافقك يوميًا.'),
-    _WelcomePageData(icon: Icons.explore_rounded, title: 'الصلاة والقبلة', body: 'تعرف على مواقيت الصلاة واتجاه القبلة بحسب موقعك. اختر الأذان بصوت معاذ السريحي أو أحمد النفيس، والإقامة بصوت معاذ السريحي.'),
-    _WelcomePageData(icon: Icons.tune_rounded, title: 'خصّص تجربتك', body: 'اختر الخدمات الاختيارية التي تناسبك.'),
+    _WelcomePageData(icon: Icons.headphones_rounded, line: 'بسم الله الرحمن الرحيم', title: 'التلاوات والاستماع', points: [
+      (Icons.graphic_eq_rounded, 'تلاوات القارئ معاذ السريحي'),
+      (Icons.download_rounded, 'تنزيل للاستماع دون إنترنت'),
+      (Icons.bedtime_rounded, 'مؤقت نوم وتحكم في سرعة القراءة'),
+      (Icons.verified_rounded, 'مجاني بلا إعلانات أو اشتراكات'),
+    ]),
+    _WelcomePageData(icon: Icons.menu_book_rounded, title: 'المصحف والختمة', points: [
+      (Icons.search_rounded, 'ابحث عن أي آية وانتقل إليها'),
+      (Icons.border_color_rounded, 'قلم التظليل لمواضع المراجعة'),
+      (Icons.dark_mode_rounded, 'مظهر نهاري وليلي، وقراءة دون إنترنت'),
+      (Icons.event_available_rounded, 'خطة ختمة وورد يومي مع تذكير'),
+    ]),
+    _WelcomePageData(icon: Icons.mic_rounded, title: 'تسميع الحفظ', points: [
+      (Icons.record_voice_over_rounded, 'سمّع ويتابعك كلمة بكلمة'),
+      (Icons.notifications_active_rounded, 'جرس واهتزاز عند الخطأ'),
+      (Icons.replay_rounded, 'يحفظ المواضع التي تحتاج مراجعة'),
+      (Icons.lock_rounded, 'صوتك يبقى على جهازك'),
+    ]),
+    _WelcomePageData(icon: Icons.favorite_rounded, title: 'زاد المسلم', points: [
+      (Icons.wb_twilight, 'أذكار الصباح والمساء والنوم وبعد الصلاة'),
+      (Icons.touch_app_rounded, 'عداد يتابع تقدمك'),
+      (Icons.headphones_rounded, 'استماع لأذكار الصباح والمساء'),
+      (Icons.menu_book_rounded, 'أدعية من القرآن والسنة'),
+    ]),
+    _WelcomePageData(icon: Icons.explore_rounded, title: 'الصلاة والقبلة', points: [
+      (Icons.schedule_rounded, 'مواقيت الصلاة والإقامة حسب مدينتك'),
+      (Icons.volume_up_rounded, 'أذان بصوت معاذ السريحي أو أحمد النفيس'),
+      (Icons.notifications_rounded, 'أو تنبيه بنغمة إشعارات جوالك'),
+      (Icons.explore_rounded, 'اتجاه القبلة ومواقيت النوافل'),
+    ]),
+    _WelcomePageData(icon: Icons.tune_rounded, title: 'خصّص تجربتك'),
   ];
 
   Future<void> _finish({bool applyChoices = true}) async {
@@ -97,7 +123,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   Widget build(BuildContext context) {
     final isLast = _page == _pages.length - 1;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    return Scaffold(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: Theme.of(context).brightness == Brightness.dark
+          ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      child: Scaffold(
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 28),
@@ -118,7 +147,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   itemCount: _pages.length,
                   onPageChanged: (value) => setState(() => _page = value),
                   itemBuilder: (context, index) => index == _pages.length - 1 ?
-                    SingleChildScrollView(child: Column(children: [
+                    SingleChildScrollView(padding: _topSpace(context), child: Column(children: [
                       _WelcomeHero(
                         icon: _pages[index].icon,
                         animate: !reduceMotion && index == _page,
@@ -185,8 +214,15 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           ),
         ),
       ),
+      ),
     );
   }
+}
+
+// The circle keeps its place from page to page.
+EdgeInsets _topSpace(BuildContext context) {
+  final height = MediaQuery.sizeOf(context).height;
+  return EdgeInsets.only(top: height < 700 ? 0 : height * .03);
 }
 
 class _WelcomePage extends StatelessWidget {
@@ -201,8 +237,8 @@ class _WelcomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-        label: '${data.title}. ${data.body}',
-        child: SingleChildScrollView(child: Column(
+        label: '${data.title}. ${data.points.map((point) => point.$2).join('. ')}',
+        child: SingleChildScrollView(padding: _topSpace(context), child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             _WelcomeHero(
@@ -210,14 +246,29 @@ class _WelcomePage extends StatelessWidget {
               animate: animate,
               animationsAllowed: animationsAllowed,
             ),
-            const SizedBox(height: 46),
+            SizedBox(height: MediaQuery.sizeOf(context).height < 700 ? 10 : 22),
             if (data.line != null) ...[
               Text(data.line!, style: const TextStyle(color: AppColors.goldAccent, fontSize: 20, fontFamily: 'Amiri')),
               const SizedBox(height: 12),
             ],
             Text(data.title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.displaySmall),
             const SizedBox(height: 14),
-            Text(data.body, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyLarge?.copyWith(height: 1.7)),
+            for (final (icon, text) in data.points) Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: AppColors.goldAccent.withValues(alpha: .14),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Icon(icon, size: 22, color: AppColors.goldAccent),
+                ),
+                const SizedBox(width: 14),
+                Expanded(child: Text(text, style: Theme.of(context).textTheme.bodyLarge?.copyWith(fontSize: 16, height: 1.4))),
+              ]),
+            ),
           ],
         )),
       );
@@ -236,8 +287,9 @@ class _WelcomeHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox.square(
-        dimension: 276,
-        child: Stack(
+        // Leaves room for the words on a small phone or with large text.
+        dimension: MediaQuery.sizeOf(context).height < 700 ? 110 : 190,
+        child: FittedBox(child: SizedBox.square(dimension: 276, child: Stack(
           alignment: Alignment.center,
           children: [
             if (animationsAllowed) ...[
@@ -272,7 +324,7 @@ class _WelcomeHero extends StatelessWidget {
               ),
             ),
           ],
-        ),
+        ))),
       );
 }
 
@@ -335,9 +387,9 @@ class _PulseRingState extends State<_PulseRing>
 }
 
 class _WelcomePageData {
-  const _WelcomePageData({required this.icon, this.line, required this.title, required this.body});
+  const _WelcomePageData({required this.icon, this.line, required this.title, this.points = const []});
   final IconData icon;
   final String? line;
   final String title;
-  final String body;
+  final List<(IconData, String)> points;
 }

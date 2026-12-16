@@ -73,9 +73,13 @@ void main() {
       const audio = MethodChannel('com.ryanheise.audio_session');
       messenger.setMockMethodCallHandler(audio, (_) async => null);
       const screen = MethodChannel('com.faresaltaifi.muath_alsuraihi/screen');
-      final awake = <Object?>[];
+      final awake = <Object?>[], bells = <Object?>[];
       messenger.setMockMethodCallHandler(screen, (call) async {
-        awake.add(call.arguments);
+        if (call.method == 'bell') {
+          bells.add(call.arguments);
+        } else {
+          awake.add(call.arguments);
+        }
         return null;
       });
       var attempts = 0;
@@ -249,11 +253,14 @@ void main() {
       checker('t', 'madd_natural');
       await tester.pumpAndSettle();
       expect(vibrations, isEmpty);
+      expect(bells, isEmpty);
       expect(word('ذَٰلِكَ').style?.backgroundColor, isNull);
       checker('m', 'omitted_word');
+      await tester.pump(const Duration(milliseconds: 700));
       await tester.pumpAndSettle();
-      // Felt once, without having to turn anything on.
-      expect(vibrations, ['HapticFeedbackType.mediumImpact']);
+      // Two full vibrations and one bell, without having to turn anything on.
+      expect(vibrations, [null, null]);
+      expect(bells, ['assets/audio/tasmee_bell.wav']);
       // Marked red, yet the unread word itself stays hidden.
       expect(word('ذَٰلِكَ').style?.color, Colors.transparent);
       expect(
@@ -570,8 +577,46 @@ void main() {
         'location': {'surah': 2, 'ayah': 3, 'word': 2},
       }),
     });
+    final bells = <Object?>[];
+    const screen = MethodChannel('com.faresaltaifi.muath_alsuraihi/screen');
+    messenger.setMockMethodCallHandler(screen, (call) async {
+      if (call.method == 'bell') bells.add(call.arguments);
+      return null;
+    });
     await messenger.handlePlatformMessage(events.name, doubt, (_) {});
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(bells, hasLength(1));
+    expect(find.textContaining('· غير مؤكد'), findsOneWidget);
+    expect(find.text('موضع غير مؤكد'), findsOneWidget);
+    Future<void> judge(String id, String state, int word) async {
+      await messenger.handlePlatformMessage(
+        events.name,
+        const StandardMethodCodec().encodeSuccessEnvelope({
+          'session': 's${passages.length}',
+          'event': jsonEncode({
+            'type': 'checker',
+            'id': id,
+            'timeMs': 40,
+            'state': state,
+            'confidence': .95,
+            'errorClass': 'omitted_word',
+            'location': {'surah': 2, 'ayah': 3, 'word': word},
+          }),
+        }),
+        (_) {},
+      );
+      await tester.pump(const Duration(milliseconds: 700));
+    }
+
+    // The same place turns from gold to red at once: the bell rings again.
+    await judge('doubt', 'confirmed', 2);
+    expect(bells, hasLength(2));
+    // It wavers back and forth: still the two alerts.
+    await judge('doubt', 'uncertain', 2);
+    await judge('doubt', 'confirmed', 2);
+    expect(bells, hasLength(2));
+    // Back to a doubt, as the rest of this test expects.
+    await judge('doubt', 'uncertain', 2);
     expect(find.text('موضع غير مؤكد'), findsOneWidget);
     await tester.tap(find.text('إنهاء التسميع'));
     await settle();

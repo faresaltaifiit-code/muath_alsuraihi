@@ -1557,6 +1557,8 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     messenger.showSnackBar(SnackBar(
       behavior: SnackBarBehavior.floating,
       content: Text('الآية $verse'),
+      // With an action, Flutter otherwise leaves it up until it is dismissed.
+      persist: false,
       action: SnackBarAction(label: 'حفظ العلامة', onPressed: () {
         if (mounted && _page == page) _saveBookmark(verse, surah);
       }),

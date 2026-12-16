@@ -5,6 +5,8 @@ class SettingsProvider extends ChangeNotifier {
   static const _themeKey = 'theme_mode';
   static const _welcomeKey = 'has_seen_welcome';
   static const _welcomeVersionKey = 'welcome_version';
+  /// Raised when the pages tell something new, to show them once more.
+  static const _welcomeVersion = 4;
   ThemeMode _themeMode = ThemeMode.system;
   bool _hasSeenWelcome = false;
   bool _isLoaded = false;
@@ -19,7 +21,7 @@ class SettingsProvider extends ChangeNotifier {
       'dark' => ThemeMode.dark,
       _ => ThemeMode.system,
     };
-    _hasSeenWelcome = (preferences.getInt(_welcomeVersionKey) ?? 0) >= 2;
+    _hasSeenWelcome = (preferences.getInt(_welcomeVersionKey) ?? 0) >= _welcomeVersion;
     _isLoaded = true;
     notifyListeners();
   }
@@ -29,7 +31,7 @@ class SettingsProvider extends ChangeNotifier {
     notifyListeners();
     final preferences = await SharedPreferences.getInstance();
     await preferences.setBool(_welcomeKey, true);
-    await preferences.setInt(_welcomeVersionKey, 2);
+    await preferences.setInt(_welcomeVersionKey, _welcomeVersion);
   }
 
   Future<void> setThemeMode(ThemeMode value) async {

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:muath_alsuraihi/core/utils/arabic_clock.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -87,10 +88,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('45 دقيقة'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('تخصيص أوقات الإقامة'), 150);
-      await tester.scrollUntilVisible(find.text('فتح إعدادات إشعارات iPhone'), 150);
+      await tester.scrollUntilVisible(find.text(defaultTargetPlatform == TargetPlatform.android
+          ? 'فتح إعدادات إشعارات الجهاز' : 'فتح إعدادات إشعارات iPhone'), 150);
       expect(find.text('معاينة صوت الأذان'), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
-    });
+    }, variant: const TargetPlatformVariant({TargetPlatform.iOS, TargetPlatform.android}));
   }
 }

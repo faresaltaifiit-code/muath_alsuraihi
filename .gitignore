@@ -18,3 +18,10 @@ tools/github_auth.cmd
 /ios/Flutter/Flutter.podspec
 /ios/Runner/GeneratedPluginRegistrant.h
 /ios/Runner/GeneratedPluginRegistrant.m
+
+# Trial builds and leftovers of local runs
+/release/
+/just_audio_cache/
+/carplay-artwork.png
+/android/.kotlin/
+*.iml

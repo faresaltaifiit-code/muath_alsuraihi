@@ -119,7 +119,7 @@ class _ResultRow extends StatelessWidget {
         subtitle: Text(item.number > 0
             ? 'السورة ${item.number} · ${item.durationText}'
             : 'تلاوة مختارة · ${item.durationText}'),
-        trailing: const Icon(Icons.chevron_left_rounded),
+        trailing: const Icon(Icons.chevron_right_rounded),
         onTap: () async {
           await context.read<PlayerProvider>().playPlaylist(
                 group.items,

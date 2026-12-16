@@ -23,7 +23,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
   Future<void> _send() async {
     final message = _message.text.trim();
     if (message.isEmpty || message.length > 2000) {
-      setState(() => _error = 'اكتب ملاحظتك، بحد أقصى ٢٠٠٠ حرف.');
+      setState(() => _error = 'اكتب ملاحظتك، بحد أقصى 2000 حرف.');
       return;
     }
     if (endpoint.isEmpty) {

@@ -26,6 +26,7 @@ jobs:
           flutter config --enable-swift-package-manager
           flutter create --platforms=ios --org com.faresaltaifi --project-name muathalsuraihi .
           cp tooling/ios/AppDelegate.swift ios/Runner/AppDelegate.swift
+          cp tooling/ios/LaunchScreen.storyboard ios/Runner/Base.lproj/LaunchScreen.storyboard
           ruby tooling/ios/add_prayer_widget.rb
           python3 tooling/ios/configure_carplay.py
           /usr/libexec/PlistBuddy -c 'Set :CFBundleDisplayName مُعين المسلم' ios/Runner/Info.plist

@@ -313,7 +313,7 @@ class _TrialIndexState extends State<_TrialIndex> {
                             contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                             title: Text(result.$1),
                             subtitle: Text(result.$2),
-                            trailing: const Icon(Icons.chevron_left_rounded),
+                            trailing: const Icon(Icons.chevron_right_rounded),
                             onTap: () => _selectResult(result.$3),
                           );
                         }

@@ -1,3 +1,4 @@
+import AVFoundation
 import Flutter
 import UIKit
 import UserNotifications
@@ -10,6 +11,7 @@ import CoreLocation
   private var prayerNotificationsChannel: FlutterMethodChannel?
   private var carPlayChannel: FlutterMethodChannel?
   private var channelsConfigured = false
+  private var bellPlayer: AVAudioPlayer?
   private(set) var sharedFlutterEngine: FlutterEngine?
   private var notificationSnapshot: [UNNotificationRequest]?
   private var notificationTransactionIDs = Set<String>()
@@ -65,6 +67,16 @@ import CoreLocation
     }
   }
 
+  /// Leaves the audio session as it is: the Tasmee microphone owns it.
+  private func ringBell(_ asset: String) {
+    if bellPlayer == nil,
+       let path = Bundle.main.path(forResource: FlutterDartProject.lookupKey(forAsset: asset), ofType: nil) {
+      bellPlayer = try? AVAudioPlayer(contentsOf: URL(fileURLWithPath: path))
+    }
+    bellPlayer?.currentTime = 0
+    bellPlayer?.play()
+  }
+
   private func configureChannels(messenger: FlutterBinaryMessenger) {
     guard !channelsConfigured else { return }
     channelsConfigured = true
@@ -72,7 +84,12 @@ import CoreLocation
     // A Tasmee session has no touches, so iOS would lock the phone and end it.
     let screenChannel = FlutterMethodChannel(
       name: "com.faresaltaifi.muath_alsuraihi/screen", binaryMessenger: messenger)
-    screenChannel.setMethodCallHandler { call, result in
+    screenChannel.setMethodCallHandler { [weak self] call, result in
+      if call.method == "bell", let asset = call.arguments as? String {
+        self?.ringBell(asset)
+        result(nil)
+        return
+      }
       guard call.method == "keepAwake", let awake = call.arguments as? Bool else {
         result(FlutterMethodNotImplemented)
         return

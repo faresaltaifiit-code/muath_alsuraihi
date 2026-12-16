@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../../core/constants/adhkar_audio.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../data/models/surah_model.dart';
@@ -102,11 +103,12 @@ class _PlayerScreenState extends State<PlayerScreen>
                   _TopBar(
                     favorite: favorites.contains(surah),
                     onDismiss: () => Navigator.of(context).maybePop(),
-                    onFavorite: () => favorites.toggle(surah),
+                    onFavorite: adhkarAudioIcon(surah.id) != null ? null : () => favorites.toggle(surah),
                   ),
                   const SizedBox(height: 12),
                   _Artwork(
                     number: surah.number,
+                    icon: adhkarAudioIcon(surah.id),
                     size: artworkSize,
                     pulse: _pulseController,
                     animate: shouldPulse,
@@ -486,7 +488,7 @@ class _TopBar extends StatelessWidget {
       required this.onFavorite});
   final bool favorite;
   final VoidCallback onDismiss;
-  final VoidCallback onFavorite;
+  final VoidCallback? onFavorite;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -504,7 +506,7 @@ class _TopBar extends StatelessWidget {
                       style: TextStyle(
                           fontSize: 17, fontWeight: FontWeight.w700))),
             ),
-            IconButton(
+            if (onFavorite == null) const SizedBox(width: 48) else IconButton(
               tooltip: favorite ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة',
               onPressed: onFavorite,
               color: favorite ? AppColors.favoriteRed : null,
@@ -636,12 +638,14 @@ class _PrayerNowChip extends StatelessWidget {
 class _Artwork extends StatelessWidget {
   const _Artwork({
     required this.number,
+    this.icon,
     required this.size,
     required this.pulse,
     required this.animate,
   });
 
   final int number;
+  final IconData? icon;
   final double size;
   final Animation<double> pulse;
   final bool animate;
@@ -694,7 +698,9 @@ class _Artwork extends StatelessWidget {
                 alignment: Alignment.center,
                 children: [
                   const Positioned.fill(child: _ArtworkPattern()),
-                  StarNumberBadge(
+                  if (icon != null)
+                    Icon(icon, size: size * .36, color: AppColors.softGold)
+                  else StarNumberBadge(
                     number: number,
                     size: math.min(132, size * .53),
                     inverted: true,
@@ -1030,7 +1036,8 @@ class _OptionsGrid extends StatelessWidget {
         crossAxisCount: 3,
         mainAxisSpacing: 10,
         crossAxisSpacing: 10,
-        mainAxisExtent: 68,
+        // Two lines of a label need more room with large text.
+        mainAxisExtent: 44 + MediaQuery.textScalerOf(context).scale(24),
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
         children: [

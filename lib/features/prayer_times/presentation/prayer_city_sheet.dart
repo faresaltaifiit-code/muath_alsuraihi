@@ -18,7 +18,7 @@ class PrayerCityTile extends StatelessWidget {
         subtitle: Text(prayers.usesManualCity
             ? 'المدينة المختارة: ${prayers.locationLabel}'
             : 'اختر مدينتك دون مشاركة موقعك.'),
-        trailing: const Icon(Icons.chevron_left_rounded),
+        trailing: const Icon(Icons.chevron_right_rounded),
         enabled: !prayers.isRefreshing,
         onTap: prayers.isRefreshing
             ? null

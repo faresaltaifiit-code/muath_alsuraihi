@@ -6,6 +6,7 @@ import '../../mushaf/data/mushaf_verse_search.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_strings.dart';
+import '../../../core/constants/app_urls.dart';
 import '../../../widgets/app_design_widgets.dart';
 
 const kRecitationsRightsText =
@@ -16,6 +17,19 @@ class AboutPrivacyScreen extends StatelessWidget {
 
   static final Future<PackageInfo> _packageInfo = PackageInfo.fromPlatform();
 
+  static Future<void> _open(BuildContext context, String url) async {
+    try {
+      if (await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication)) return;
+    } catch (_) {
+      // Keep the current screen available.
+    }
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر فتح الرابط الآن.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('عن التطبيق والخصوصية')),
@@ -24,7 +38,7 @@ class AboutPrivacyScreen extends StatelessWidget {
           children: [
             const Center(child: BrandMark(size: 76)),
             const SizedBox(height: 14),
-            Text('قرآن وتلاوات',
+            Text(AppStrings.appName,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.headlineSmall),
             const SizedBox(height: 4),
@@ -68,6 +82,15 @@ class AboutPrivacyScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 12),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.policy_outlined),
+                title: const Text('سياسة الخصوصية كاملة'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => _open(context, AppUrls.privacyPolicy),
+              ),
+            ),
+            const SizedBox(height: 12),
             _SectionCard(
               title: 'حقوق التلاوات',
               child: const Text(kRecitationsRightsText,
@@ -97,26 +120,7 @@ class AboutPrivacyScreen extends StatelessWidget {
                   TextButton(onPressed: () => launchUrl(Uri.parse('https://creativecommons.org/licenses/by/4.0/'), mode: LaunchMode.externalApplication), child: const Text('ترخيص نموذج التسميع')),
                   TextButton(onPressed: () => launchUrl(Uri.parse('https://creativecommons.org/licenses/by/3.0/'), mode: LaunchMode.externalApplication), child: const Text('ترخيص النص القرآني')),
                   TextButton(
-                    onPressed: () async {
-                      try {
-                        final opened = await launchUrl(
-                          Uri.parse(
-                            MushafVerseSearchIndex.sourceUrl,
-                          ),
-                          mode: LaunchMode.externalApplication,
-                        );
-                        if (opened) return;
-                      } catch (_) {
-                        // Keep the current screen available.
-                      }
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('تعذر فتح الرابط الآن.'),
-                          ),
-                        );
-                      }
-                    },
+                    onPressed: () => _open(context, MushafVerseSearchIndex.sourceUrl),
                     child: const Text('tanzil.net'),
                   ),
                 ],

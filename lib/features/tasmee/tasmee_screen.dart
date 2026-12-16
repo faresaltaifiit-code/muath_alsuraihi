@@ -20,6 +20,7 @@ import 'tasmee_engine.dart';
 import 'tasmee_quran.dart';
 import 'tasmee_review.dart';
 import 'tasmee_widgets.dart';
+import '../../core/utils/mistake_alert.dart';
 
 class TasmeeScreen extends StatefulWidget {
   const TasmeeScreen({super.key, this.createAyahAudio = RecitedAyahAudio.new});
@@ -59,7 +60,9 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   int _seconds = 0;
   int? _shownAyah;
   ({int ayah, int token})? _hint;
-  bool _assist = false, _vibrate = true, _ownsAudio = false;
+  bool _assist = false, _vibrate = true, _bell = true, _ownsAudio = false;
+  DateTime? _lastBell;
+  bool _lastBellSure = false;
   bool _finished = false,
       _left = false,
       _listening = false,
@@ -113,6 +116,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
         setState(() {
           _tajweed = p.getBool('tasmee_tajweed') ?? false;
           _vibrate = p.getBool('tasmee_haptic') ?? true;
+          _bell = p.getBool('tasmee_bell') ?? true;
           _readHistory(p);
         });
     });
@@ -139,7 +143,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     try {
       await _screen.invokeMethod<void>('keepAwake', awake);
     } on MissingPluginException {
-      // Only iOS has the channel.
+      // The channel exists on phones only.
     } on PlatformException {
       // The session still works; the screen follows the system setting.
     }
@@ -374,6 +378,22 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     _start(quran);
   }
 
+  /// The microphone hears the bell too, so alerts close together ring once.
+  /// A certain mistake never stays silent because a doubt has just rung.
+  void _ringBell({required bool sure}) {
+    final now = DateTime.now();
+    final last = _lastBell;
+    final gap = Duration(seconds: sure ? 1 : 2);
+    if (last != null &&
+        (_lastBellSure || !sure) &&
+        now.difference(last) < gap) {
+      return;
+    }
+    _lastBell = now;
+    _lastBellSure = sure;
+    unawaited(ringMistakeBell());
+  }
+
   void _apply(TilawaEvent event) {
     final progress = _progress;
     if (progress == null) return;
@@ -383,14 +403,12 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     }
     _watchSilence();
     final before = progress.revision;
-    final doubts = progress.doubts.length;
-    final alert = progress.apply(event);
-    if (_vibrate && !_left && _stopping == null) {
-      if (alert) {
-        unawaited(HapticFeedback.mediumImpact());
-      } else if (progress.doubts.length > doubts) {
-        unawaited(HapticFeedback.lightImpact());
-      }
+    final confirmed = progress.apply(event);
+    // A doubtful word alerts like a confirmed one; only its colour differs.
+    final alert = progress.takeNewDoubt() || confirmed;
+    if (alert && !_left && _stopping == null) {
+      if (_bell) _ringBell(sure: confirmed);
+      if (_vibrate) unawaited(vibrateForMistake());
     }
     _ending?.cancel();
     if (_listening && _stopping == null && progress.reachedEnd) {
@@ -930,6 +948,8 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     final surah = _surah!;
     final words = progress.followed;
     final total = progress.total;
+    final alert = progress.lastAlert;
+    final doubtful = !progress.errors.containsValue(alert);
     return Column(
       children: [
         Padding(
@@ -950,6 +970,16 @@ class _TasmeeScreenState extends State<TasmeeScreen>
             progress: total == 0 ? 0 : words / total,
           ),
         ),
+        // A word is judged after the next one, when the page may have turned.
+        if (alert != null)
+          TextButton.icon(
+            icon: _MistakeMark(alert.kind, doubtful: doubtful),
+            label: Text(
+              'الآية ${alert.ayah} · ${_mistakeLabel(alert.kind)}'
+              '${doubtful ? ' · غير مؤكد' : ''}',
+            ),
+            onPressed: () => _pages.jumpToPage(alert.ayah - _first),
+          ),
         Expanded(
           child: PageView.builder(
             controller: _pages,
@@ -1127,7 +1157,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
                         },
                 ),
                 SwitchListTile(
-                  title: const Text('اهتزاز عند الخطأ المؤكد'),
+                  title: const Text('اهتزاز عند الخطأ في الآية'),
                   value: _vibrate,
                   onChanged: !enabled
                       ? null
@@ -1135,6 +1165,20 @@ class _TasmeeScreenState extends State<TasmeeScreen>
                           setState(() => _vibrate = v);
                           await (await SharedPreferences.getInstance()).setBool(
                             'tasmee_haptic',
+                            v,
+                          );
+                        },
+                ),
+                SwitchListTile(
+                  title: const Text('جرس عند الخطأ في الآية'),
+                  value: _bell,
+                  onChanged: !enabled
+                      ? null
+                      : (v) async {
+                          setState(() => _bell = v);
+                          if (v) unawaited(ringMistakeBell());
+                          await (await SharedPreferences.getInstance()).setBool(
+                            'tasmee_bell',
                             v,
                           );
                         },

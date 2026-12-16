@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/constants/adhkar_audio.dart';
 import '../core/constants/app_colors.dart';
 import '../core/constants/app_strings.dart';
 import '../features/player/presentation/player_screen.dart';
@@ -55,7 +56,7 @@ class MiniPlayer extends StatelessWidget {
                         borderRadius: BorderRadius.circular(13),
                       ),
                       child: Center(
-                        child: Text(
+                        child: adhkarAudioIcon(surah.id) != null ? Icon(adhkarAudioIcon(surah.id), color: AppColors.softGold) : Text(
                           '${surah.number}',
                           style: const TextStyle(
                             color: AppColors.softGold,

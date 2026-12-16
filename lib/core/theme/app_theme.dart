@@ -36,6 +36,7 @@ abstract final class AppTheme {
       seedColor: AppColors.emerald,
       brightness: brightness,
       primary: AppColors.emerald,
+      onPrimary: Colors.white,
       secondary: accent,
       surface: surface,
     );
@@ -117,6 +118,13 @@ abstract final class AppTheme {
           ),
         ),
       ),
+      // The identity's deeper green: white on emerald is too faint to read.
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: AppColors.forestGreen,
+          foregroundColor: Colors.white,
+        ),
+      ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: brightness == Brightness.dark
@@ -159,6 +167,7 @@ abstract final class AppTheme {
                       : FontWeight.w400,
                 )),
       ),
+      dividerColor: border,
       dividerTheme: DividerThemeData(
         color: border,
         space: 1,

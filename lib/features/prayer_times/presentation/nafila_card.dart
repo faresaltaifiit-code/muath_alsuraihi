@@ -24,7 +24,7 @@ class _NafilaCardState extends State<NafilaCard> {
     final night = previousNight ? NafilaTimes.fromDays(widget.yesterday!, today) : times;
     String range(DateTime? a, DateTime? b) => a == null || b == null ? 'المواقيت غير متاحة' : '${_time(a)} – ${_time(b)}';
     final items = <(String, String, String, IconData)>[
-      ('الضحى', range(times?.duhaStart, times?.duhaEnd), 'تصلى ركعتين فأكثر، ويسلّم من كل ركعتين. قال النبي ﷺ: «ويجزئ من ذلك ركعتان يركعهما من الضحى»؛ رواه مسلم. الأوقات المعروضة تقريبية بهامش ١٥ دقيقة.', Icons.wb_sunny_outlined),
+      ('الضحى', range(times?.duhaStart, times?.duhaEnd), 'تصلى ركعتين فأكثر، ويسلّم من كل ركعتين. قال النبي ﷺ: «ويجزئ من ذلك ركعتان يركعهما من الضحى»؛ رواه مسلم. الأوقات المعروضة تقريبية بهامش 15 دقيقة.', Icons.wb_sunny_outlined),
       ('قيام الليل', range(night?.lastThird, night?.fajr), 'صلاة الليل مثنى مثنى، والثلث الأخير وقت فاضل. قال النبي ﷺ: «صلاة الليل مثنى مثنى»؛ متفق عليه.', Icons.nights_stay_outlined),
     ];
     return Card(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

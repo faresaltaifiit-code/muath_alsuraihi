@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/services/muath_audio_handler.dart';
 import '../core/constants/adhan_content.dart';
+import '../core/constants/adhkar_audio.dart';
 import '../data/models/surah_model.dart';
 
 class PlayerProvider extends ChangeNotifier {
@@ -19,7 +20,7 @@ class PlayerProvider extends ChangeNotifier {
   static const _recentLimit = 10;
   /// At most this much listening is lost if iOS closes the app suddenly.
   static const _savePeriod = Duration(seconds: 10);
-  static final _prayerAudioIds = {kAdhanAudio.id, kNafisAdhanAudio.id, kIqamaAudio.id};
+  static final _prayerAudioIds = {kAdhanAudio.id, kNafisAdhanAudio.id, kIqamaAudio.id, for (final item in kAdhkarAudio) item.id};
   PlayerProvider();
   @visibleForTesting
   PlayerProvider.forTesting({required AudioHandler handler, required SurahModel surah, required Duration position, List<SurahModel> playlist = const [], bool listen = false}) {
@@ -142,7 +143,17 @@ class PlayerProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> initialize() => _initialization ??= _initialize();
+  Future<void> initialize() => _initialization ??= _initializeOrForget();
+
+  /// A failed start is not remembered, so that the next tap tries again.
+  Future<void> _initializeOrForget() async {
+    try {
+      await _initialize();
+    } catch (_) {
+      _initialization = null;
+      rethrow;
+    }
+  }
 
   Future<void> _initialize() async {
     if (_handler != null) return;
@@ -153,6 +164,7 @@ class PlayerProvider extends ChangeNotifier {
       config: const AudioServiceConfig(
         androidNotificationChannelId: 'muath_alsuraihi_audio',
         androidNotificationChannelName: 'مُعين المسلم',
+        androidNotificationIcon: 'drawable/ic_notification',
         androidStopForegroundOnPause: true,
       ),
     );
@@ -521,7 +533,7 @@ class PlayerProvider extends ChangeNotifier {
   Future<void> _savePlayback() async {
     final surah = _currentSurah;
     if (surah == null || !_sourceReady) return;
-    // The adhan and iqama must not replace the recitation to resume.
+    // The adhan, iqama and adhkar must not replace the recitation to resume.
     if (_prayerAudioIds.contains(surah.id)) return;
     _lastSurah = surah;
     _lastPosition = _position;

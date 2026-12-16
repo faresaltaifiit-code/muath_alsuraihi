@@ -92,6 +92,8 @@ void main() {
     expect(await run({'action': 'shufflePlay', 'collection': 'surahs', 'offline': true}), isTrue);
     expect(player.selectedQueue!.map((item) => item.id), ['kahf'], reason: 'offline plays only what is on the device');
     expect(await run({'action': 'shufflePlay', 'collection': 'favorites', 'offline': false}), isFalse);
+    expect(await run({'action': 'play', 'id': 'adhkar_morning', 'collection': 'adhkar'}), isTrue);
+    expect(player.selectedQueue!.single.name, 'أذكار الصباح', reason: 'the evening adhkar do not follow');
     expect(await run({'action': 'shuffle', 'enabled': true}), isTrue);
     expect(player.shuffleEnabled, isTrue);
     expect(await run({'action': 'shuffle'}), isFalse);

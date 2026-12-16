@@ -76,6 +76,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('معاذ السريحي'), findsOneWidget);
       expect(find.text('أحمد النفيس'), findsOneWidget);
+      expect(find.text('إشعار الجوال العادي'), findsOneWidget);
+      expect(find.byKey(const ValueKey('adhan-preview-system')), findsNothing);
       expect(find.byIcon(Icons.radio_button_checked_rounded), findsOneWidget);
       final muath = find.byKey(const ValueKey('adhan-preview-muath'));
       final nafis = find.byKey(const ValueKey('adhan-preview-nafis'));

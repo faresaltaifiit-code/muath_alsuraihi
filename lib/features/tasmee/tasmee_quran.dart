@@ -164,6 +164,7 @@ class TasmeeProgress {
 
   final errors = <String, ({int ayah, int token, String kind})>{};
   final _alerted = <({int ayah, int token, String kind})>{};
+  final _doubtAlerted = <({int ayah, int token, String kind})>{};
 
   /// Mistakes the engine noticed but would not confirm. On 264 minutes with
   /// known mistakes they hold most of those it misses: with them 90% of the
@@ -178,6 +179,27 @@ class TasmeeProgress {
       ))
         doubt,
   ];
+
+  /// True once for each doubtful place, however often the engine wavers on it.
+  /// A mistake already alerted as certain does not alert again as a doubt, but
+  /// a doubt that turns certain does: its colour changes to red.
+  bool takeNewDoubt() {
+    var found = false;
+    for (final doubt in doubts) {
+      if (_alerted.contains(doubt) || !_doubtAlerted.add(doubt)) continue;
+      _lastAlert = doubt;
+      found = true;
+    }
+    return found;
+  }
+
+  ({int ayah, int token, String kind})? _lastAlert;
+
+  /// The place last alerted, unless the reader has corrected it since.
+  ({int ayah, int token, String kind})? get lastAlert =>
+      errors.containsValue(_lastAlert) || doubts.contains(_lastAlert)
+      ? _lastAlert
+      : null;
 
   void _judgeDoubt(CheckerEvent event) {
     final token = quran.tokenFor(event.location, passage);
@@ -196,7 +218,11 @@ class TasmeeProgress {
         kind: event.errorClass,
       );
       revision++;
-    } else if (_doubts.remove(event.id) != null) {
+    } else if (_doubts.remove(event.id) case final old?) {
+      if (event.state == 'resolved') {
+        _alerted.remove(old);
+        _doubtAlerted.remove(old);
+      }
       revision++;
     }
   }
@@ -295,7 +321,12 @@ class TasmeeProgress {
         final old = errors.remove(event.id);
         if (old != null) {
           revision++;
-          if (event.state == 'resolved') corrected[event.id] = old;
+          if (event.state == 'resolved') {
+            corrected[event.id] = old;
+            // Corrected, so the same mistake made again alerts again.
+            _alerted.remove(old);
+            _doubtAlerted.remove(old);
+          }
         }
       }
       if (event.state != 'confirmed' ||
@@ -303,7 +334,8 @@ class TasmeeProgress {
           !(tajweed && pronunciationLabels.containsKey(event.errorClass)) &&
               !memorizationKinds.contains(event.errorClass) ||
           _isOpening(event) ||
-          _isOptional(event))
+          _isOptional(event) ||
+          _isJoined(event))
         return false;
       final word = event.location;
       final token = quran.tokenFor(word, passage);
@@ -312,7 +344,9 @@ class TasmeeProgress {
       if (errors[event.id] != mistake) revision++;
       corrected.remove(event.id);
       errors[event.id] = mistake;
-      return _alerted.add(mistake);
+      if (!_alerted.add(mistake)) return false;
+      _lastAlert = mistake;
+      return true;
     }
     return false;
   }

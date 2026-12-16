@@ -27,6 +27,6 @@ void main() {
     await tester.tap(find.text('الضحى'));
     await tester.pumpAndSettle();
     expect(find.textContaining('رواه مسلم'), findsOneWidget);
-    expect(find.textContaining('١٥ دقيقة'), findsOneWidget);
+    expect(find.textContaining('15 دقيقة'), findsOneWidget);
   });
 }

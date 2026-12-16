@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/utils/device_vibrate.dart';
 
 /// Initial great-circle bearing relative to geographic north.
 double qiblaBearing(double latitude, double longitude) {
@@ -57,7 +58,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
   late final QiblaAlignmentGate _alignment = QiblaAlignmentGate(() {
     if (!mounted || !_active) return;
     setState(() => _aligned = true);
-    unawaited(HapticFeedback.heavyImpact());
+    unawaited(deviceVibrate(60, HapticFeedback.heavyImpact));
   });
 
   @override void initState() { super.initState(); WidgetsBinding.instance.addObserver(this); unawaited(_start()); }
@@ -89,7 +90,10 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
       final bearing = qiblaBearing(position.latitude, position.longitude);
       if (!mounted || !_active || generation != _generation) return;
       setState(() { _bearing = bearing; _loading = false; });
-      _subscription = _channel.receiveBroadcastStream().listen((event) {
+      _subscription = _channel.receiveBroadcastStream({
+        // Android needs the position to turn magnetic north into true north.
+        'latitude': position.latitude, 'longitude': position.longitude,
+      }).listen((event) {
         if (!mounted || event is! Map) return;
         final heading = event['heading'], accuracy = event['accuracy'];
         if (event['ready'] != true || heading is! num || accuracy is! num || !heading.isFinite || !accuracy.isFinite || heading < 0 || heading >= 360 || accuracy < 0) {
@@ -122,7 +126,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
             ? QiblaCompass(heading: _heading!, relative: angle, aligned: _aligned)
             : const Center(child: Icon(Icons.explore_outlined, size: 100, color: AppColors.emerald)))),
           const SizedBox(height: 12), Text(status, textAlign: TextAlign.center, style: theme.textTheme.titleLarge?.copyWith(color: ready && _aligned ? AppColors.emerald : null)),
-          const SizedBox(height: 4), Text(ready ? 'حرّك الهاتف حتى تتطابق علامة القبلة مع المؤشر العلوي' : 'حرّك الهاتف على شكل ٨ حتى تتحسن الدقة', textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
+          const SizedBox(height: 4), Text(ready ? 'حرّك الهاتف حتى تتطابق علامة القبلة مع المؤشر العلوي' : 'حرّك الهاتف على شكل 8 حتى تتحسن الدقة', textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
         ]))),
         const SizedBox(height: 12), Row(children: [
           Expanded(child: Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(children: [const Icon(Icons.explore_outlined, color: AppColors.emerald), Text(_bearing == null ? '—' : '${_bearing!.round()}°', style: theme.textTheme.titleLarge), const Text('اتجاه القبلة')])))),

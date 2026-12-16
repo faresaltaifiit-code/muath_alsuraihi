@@ -439,7 +439,7 @@ class PrayerTimesProvider extends ChangeNotifier {
     } catch (_) {
       _testNotificationScheduledAt = null;
       _error =
-          'تعذّر إرسال التنبيه التجريبي. تحقّق من أذونات الإشعارات في إعدادات iPhone.';
+          'تعذّر إرسال التنبيه التجريبي. تحقّق من أذونات الإشعارات في إعدادات ${Platform.isAndroid ? 'الجهاز' : 'iPhone'}.';
     }
     notifyListeners();
   }

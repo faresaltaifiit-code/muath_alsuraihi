@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../data/models/surah_model.dart';
+import '../constants/adhkar_audio.dart';
 import '../../providers/downloads_provider.dart';
 import '../../providers/favorites_provider.dart';
 import '../../providers/player_provider.dart';
@@ -25,7 +26,7 @@ Map<String, Object?> buildCarPlaySnapshot({
   bool shuffle = false,
 }) {
   final byId = <String, SurahModel>{};
-  for (final item in [...surahs, ...special, ...favorites, ...recent, if (last != null) last, if (current != null) current]) {
+  for (final item in [...surahs, ...special, ...favorites, ...recent, ...kAdhkarAudio, if (last != null) last, if (current != null) current]) {
     if (item.available && item.id.isNotEmpty && item.displayName.isNotEmpty) {
       byId.putIfAbsent(item.id, () => item);
     }
@@ -33,13 +34,16 @@ Map<String, Object?> buildCarPlaySnapshot({
   List<String> ids(Iterable<SurahModel> items) =>
       items.map((e) => e.id).where(byId.containsKey).toSet().toList();
   final all = byId.values.toList();
+  // Never among the recitations, where a shuffle would mix them with the Quran.
+  final adhkar = ids(kAdhkarAudio);
   final kahf = surahs.where((s) => s.number == 18 && byId.containsKey(s.id));
   return {
     'version': 1,
     'tracks': [for (final item in all) {'id': item.id, 'title': item.displayName, 'durationSeconds': item.durationSeconds < 0 ? 0 : item.durationSeconds}],
     'surahs': ids(surahs),
     'special': ids(special),
-    'downloads': ids(all.where((item) => item.isBundled || isDownloaded(item))),
+    'downloads': ids(all.where((item) => !adhkar.contains(item.id) && (item.isBundled || isDownloaded(item)))),
+    'adhkar': adhkar,
     'favorites': ids(favorites),
     'recent': ids(recent),
     'resumeId': byId.containsKey(last?.id) ? last?.id : null,
@@ -120,6 +124,7 @@ class CarPlayController {
       'special' => _catalog.specialRecitations,
       'favorites' => _favorites.favorites,
       'recent' => _player.recentSurahs,
+      'adhkar' => kAdhkarAudio,
       'downloads' => _allItems.where(_isOnDevice).toList(),
       _ => <SurahModel>[],
     };
@@ -156,13 +161,14 @@ class CarPlayController {
         }
       } else if (action == 'play') {
         final id = args['id'];
-        final matches = _allItems.where((item) => item.id == id && item.available);
+        final matches = [..._allItems, ...kAdhkarAudio].where((item) => item.id == id && item.available);
         if (matches.isEmpty) return false;
         final item = matches.first;
         final list = _collection(args['collection']);
         if (!list.any((candidate) => candidate.id == item.id)) return false;
         // Choosing a recitation keeps the listener's current shuffle choice.
-        await _player.playPlaylist(list, initialSurah: item, shouldAutoplay: active);
+        // The evening adhkar must not follow the morning ones.
+        await _player.playPlaylist(args['collection'] == 'adhkar' ? [item] : list, initialSurah: item, shouldAutoplay: active);
       } else if (action == 'shufflePlay') {
         final offline = args['offline'] == true;
         final list = _collection(args['collection'])

@@ -182,7 +182,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
     /// A complete collection, starting with one-tap shuffle.
     private func collectionRows(_ items: [CarPlayTrack], collection: CarPlayCollection, title: String) -> [CPListItem] {
-        guard collection != .recent, items.count > 1, CPListTemplate.maximumItemCount > 2 else {
+        guard collection != .recent, collection != .adhkar, items.count > 1, CPListTemplate.maximumItemCount > 2 else {
             return catalogRows(items, collection: collection, title: title)
         }
         return [shuffleRow(collection)] + catalogRows(items, collection: collection, title: title, reserved: 1)
@@ -258,6 +258,9 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         home.append(collectionRow("آخر استماع", .recent))
         if let track = snapshot.track(snapshot.kahfId) {
             home.append(playbackRow("سورة الكهف", detail: duration(track.durationSeconds), command: .play(track.id, in: .surahs)))
+        }
+        if !snapshot.ids(for: .adhkar).isEmpty {
+            home.append(collectionRow("استمع إلى أذكارك", .adhkar))
         }
         home.append(journeyRow())
         home.append(collectionRow("استمع دون إنترنت", .downloads))

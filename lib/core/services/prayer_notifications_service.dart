@@ -15,6 +15,7 @@ import 'adhan_messages.dart';
 import 'friday_messages.dart';
 import 'notification_plan.dart';
 import 'notification_catalog.dart';
+import 'phone_time_zone.dart';
 import 'pending_notification_snapshot.dart';
 import '../../features/prayer_times/data/nafila_times.dart';
 
@@ -22,8 +23,7 @@ enum PrayerNotificationAction { openAdhan, openNafisAdhan, openIqama, openMornin
 
 /// Changes only audible adhan requests; keeps IDs, timing and recurrence.
 NotificationCandidate applyAdhanVoice(NotificationCandidate candidate, AdhanVoice voice) {
-  if (candidate.payload != 'open_adhan' &&
-      candidate.payload != 'open_adhan_nafis') {
+  if (AdhanVoice.fromPayload(candidate.payload) == null) {
     return candidate;
   }
   return NotificationCandidate(
@@ -319,15 +319,25 @@ class PrayerNotificationsService {
     return result;
   }
 
-  Future<void> initialize() => _initialization ??= _initialize();
+  Future<void> initialize() => _initialization ??= _initializeOrForget();
+
+  /// A failed start is not remembered, so that the next refresh tries again.
+  Future<void> _initializeOrForget() async {
+    try {
+      await _initialize();
+    } catch (_) {
+      _initialization = null;
+      rethrow;
+    }
+  }
 
   Future<void> _initialize() async {
-    // Prayer times are currently provided for Saudi Arabia. Initializing the
-    // database before making a TZDateTime is required for reliable iOS
-    // scheduling; without it tz.local falls back to UTC.
+    // Initializing the database before making a TZDateTime is required for
+    // reliable iOS scheduling; without it tz.local falls back to UTC.
     tz_data.initializeTimeZones();
-    tz.setLocalLocation(tz.getLocation('Asia/Riyadh'));
+    tz.setLocalLocation(phoneTimeZone());
     const settings = InitializationSettings(
+      android: AndroidInitializationSettings('ic_notification'),
       iOS: DarwinInitializationSettings(
         requestAlertPermission: false,
         requestBadgePermission: false,
@@ -354,12 +364,49 @@ class PrayerNotificationsService {
     }
   }
 
+  /// Android fixes the sound of a channel when it is created, so each sound
+  /// has its own channel. The files are in android/app/src/main/res/raw.
+  static AndroidNotificationDetails _androidDetails(String? sound, String? payload) {
+    final name = sound?.replaceFirst('.caf', '');
+    final (id, title) = switch (name) {
+      'adhan_notification' => ('adhan', 'الأذان'),
+      'adhan_nafis_notification' => ('adhan_nafis', 'الأذان بصوت أحمد النفيس'),
+      'iqama_notification' => ('iqama', 'الإقامة'),
+      _ when payload == AdhanVoice.system.payload => ('adhan_system', 'الأذان بنغمة الجوال'),
+      _ => ('reminders', 'التذكيرات والأذكار'),
+    };
+    return AndroidNotificationDetails(
+      id,
+      title,
+      importance: Importance.high,
+      priority: Priority.high,
+      color: const Color(0xff14503f),
+      sound: name == null ? null : RawResourceAndroidNotificationSound(name),
+      category: name == null
+          ? AndroidNotificationCategory.reminder
+          : AndroidNotificationCategory.alarm,
+    );
+  }
+
+  AndroidFlutterLocalNotificationsPlugin? get _android =>
+      _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+
+  /// The adhan must sound on time. If the phone refuses exact alarms, the
+  /// reminder is still sent, a few minutes late at worst.
+  Future<AndroidScheduleMode> _androidMode() async =>
+      await _android?.canScheduleExactNotifications() ?? false
+          ? AndroidScheduleMode.exactAllowWhileIdle
+          : AndroidScheduleMode.inexactAllowWhileIdle;
+
   Future<bool> requestPermission() async {
     await initialize();
     final ios = _plugin.resolvePlatformSpecificImplementation<
         IOSFlutterLocalNotificationsPlugin>();
     final existing = await ios?.checkPermissions();
-    final granted = (existing?.isEnabled == true && existing?.isAlertEnabled == true) || (await ios?.requestPermissions(
+    final granted = Platform.isAndroid
+        ? await _android?.requestNotificationsPermission() ?? false
+        : (existing?.isEnabled == true && existing?.isAlertEnabled == true) || (await ios?.requestPermissions(
             alert: true, badge: false, sound: true) ?? false);
     if (granted) {
       final prefs = await SharedPreferences.getInstance();
@@ -395,8 +442,7 @@ class PrayerNotificationsService {
     final now = DateTime.now();
     final oldById = {for (final c in catalog.future(now)) c.id: c};
     final changed = <NotificationCandidate>[];
-    bool isAdhan(String? payload) =>
-        payload == 'open_adhan' || payload == 'open_adhan_nafis';
+    bool isAdhan(String? payload) => AdhanVoice.fromPayload(payload) != null;
     if (_useNativeTransactions) {
       // Use actual pending times, not fresh calculations or a new allocation.
       for (final row in await _pendingBridge.read()) {
@@ -413,8 +459,7 @@ class PrayerNotificationsService {
           family: old?.family ?? (notificationScope(id) == 'firstAdhan'
               ? NotificationFamily.firstAdhan : NotificationFamily.prayer),
           title: row.title, body: row.body, payload: row.payload,
-          sound: row.payload == 'open_adhan_nafis'
-              ? 'adhan_nafis_notification.caf' : 'adhan_notification.caf',
+          sound: AdhanVoice.fromPayload(row.payload)?.notificationSound,
           repeats: row.repeats,
           recurrence: row.repeats
               ? (row.components.containsKey('weekday') ? 'weekly' : 'daily')
@@ -606,12 +651,12 @@ class PrayerNotificationsService {
     await _plugin.zonedSchedule(
       id: candidate.id, title: candidate.title, body: candidate.body,
       scheduledDate: tz.TZDateTime.from(candidate.time, tz.local),
-      notificationDetails: NotificationDetails(iOS: DarwinNotificationDetails(
+      notificationDetails: NotificationDetails(android: _androidDetails(candidate.sound, candidate.payload), iOS: DarwinNotificationDetails(
         presentAlert: true, presentSound: true, presentBanner: true, presentList: true,
         threadIdentifier: prayer ? 'prayer-times' : null, sound: candidate.sound,
       )),
       payload: candidate.payload,
-      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      androidScheduleMode: await _androidMode(),
       matchDateTimeComponents: switch (candidate.recurrence) {
         'daily' => DateTimeComponents.time,
         'weekly' => DateTimeComponents.dayOfWeekAndTime,
@@ -743,6 +788,9 @@ class PrayerNotificationsService {
 
   Future<bool> notificationsAreEnabled() async {
     await initialize();
+    if (Platform.isAndroid) {
+      return await _android?.areNotificationsEnabled() ?? false;
+    }
     final ios = _plugin.resolvePlatformSpecificImplementation<
         IOSFlutterLocalNotificationsPlugin>();
     final permissions = await ios?.checkPermissions();
@@ -752,6 +800,10 @@ class PrayerNotificationsService {
 
   Future<void> openNotificationSettings() async {
     await initialize();
+    if (Platform.isAndroid) {
+      await _transactionChannel.invokeMethod<void>('openNotificationSettings');
+      return;
+    }
     final ios = _plugin.resolvePlatformSpecificImplementation<
         IOSFlutterLocalNotificationsPlugin>();
     await ios?.openAppNotificationSettings();
@@ -808,8 +860,7 @@ class PrayerNotificationsService {
       final recurrence = row.repeats ? (row.components.containsKey('weekday') ? 'weekly' : 'daily') : null;
       (changes[scope] ??= []).add(NotificationCandidate(id: id, time: time, family: family,
         title: row.title, body: row.body, payload: row.payload,
-        sound: row.payload == 'open_adhan_nafis' ? 'adhan_nafis_notification.caf'
-            : row.payload == 'open_adhan' ? 'adhan_notification.caf' : null,
+        sound: AdhanVoice.fromPayload(row.payload)?.notificationSound,
         repeats: row.repeats, recurrence: recurrence));
     }
     final pending = await _plugin.pendingNotificationRequests();
@@ -1015,7 +1066,7 @@ class PrayerNotificationsService {
   Future<DateTime> scheduleTestNotification() => _serialize(() async {
     await initialize();
     if (!await notificationsAreEnabled()) {
-      throw StateError('الإشعارات محجوبة من إعدادات iPhone.');
+      throw StateError('الإشعارات محجوبة من إعدادات ${Platform.isAndroid ? 'الجهاز' : 'iPhone'}.');
     }
     const testId = _notificationIdBase + _notificationCount;
     final pending = await _plugin.pendingNotificationRequests();
@@ -1026,6 +1077,7 @@ class PrayerNotificationsService {
         tz.TZDateTime.now(tz.local).add(const Duration(seconds: 10));
     final voice = await readAdhanVoice();
     final details = NotificationDetails(
+      android: _androidDetails(voice.notificationSound, voice.payload),
       iOS: DarwinNotificationDetails(
         presentAlert: true,
         presentSound: true,
@@ -1042,7 +1094,7 @@ class PrayerNotificationsService {
       scheduledDate: scheduledAt,
       notificationDetails: details,
       payload: voice.payload,
-      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      androidScheduleMode: await _androidMode(),
     );
     return scheduledAt;
   });

@@ -21,6 +21,12 @@ struct CarPlayCatalogTests {
         check(valid.ids(for: .downloads) == ["fatiha"], "offline collection isolation")
         check(valid.ids(for: .favorites) == ["kahf"], "favorites collection isolation")
         check(valid.ids(for: .recent) == ["kahf"], "recent collection isolation")
+        check(valid.ids(for: .adhkar).isEmpty, "snapshot of an earlier version has no adhkar")
+        var withAdhkar = sample()
+        withAdhkar.adhkar = ["fatiha"]
+        check(withAdhkar.valid && withAdhkar.ids(for: .adhkar) == ["fatiha"], "adhkar collection")
+        withAdhkar.adhkar = ["missing"]
+        check(!withAdhkar.valid, "reject dangling adhkar")
         check(!sample(downloads: ["missing"]).valid, "reject dangling download")
         check(!sample(recent: ["kahf", "kahf"]).valid, "reject duplicate history")
         check(!sample(tracks: [fatiha, kahf, kahf]).valid, "reject duplicate track")
