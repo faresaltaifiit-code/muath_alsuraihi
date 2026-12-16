@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../../core/constants/adhkar_audio.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../data/models/surah_model.dart';
@@ -107,6 +108,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                   const SizedBox(height: 12),
                   _Artwork(
                     number: surah.number,
+                    icon: adhkarAudioIcon(surah.id),
                     size: artworkSize,
                     pulse: _pulseController,
                     animate: shouldPulse,
@@ -636,12 +638,14 @@ class _PrayerNowChip extends StatelessWidget {
 class _Artwork extends StatelessWidget {
   const _Artwork({
     required this.number,
+    this.icon,
     required this.size,
     required this.pulse,
     required this.animate,
   });
 
   final int number;
+  final IconData? icon;
   final double size;
   final Animation<double> pulse;
   final bool animate;
@@ -694,7 +698,9 @@ class _Artwork extends StatelessWidget {
                 alignment: Alignment.center,
                 children: [
                   const Positioned.fill(child: _ArtworkPattern()),
-                  StarNumberBadge(
+                  if (icon != null)
+                    Icon(icon, size: size * .36, color: AppColors.softGold)
+                  else StarNumberBadge(
                     number: number,
                     size: math.min(132, size * .53),
                     inverted: true,

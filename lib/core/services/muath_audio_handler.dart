@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../constants/adhkar_audio.dart';
 import '../../data/models/surah_model.dart';
 import '../constants/app_strings.dart';
 import 'audio_download_service.dart';
@@ -239,7 +240,7 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
         id: item.audioPath,
         title: item.number > 0 ? 'سورة ${item.displayName}' : item.displayName,
         artist: item.number > 0 ? AppStrings.reciterName : item.reciterName,
-        album: item.number > 0 ? 'قرآن وتلاوات' : 'مواقيت الصلاة',
+        album: item.number > 0 ? 'قرآن وتلاوات' : adhkarAudioIcon(item.id) != null ? 'زاد المسلم' : 'مواقيت الصلاة',
         artUri: _artworkUri,
         duration: item.durationSeconds > 0 ? Duration(seconds: item.durationSeconds) : null,
       );

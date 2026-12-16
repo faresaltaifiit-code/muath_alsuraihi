@@ -84,6 +84,22 @@ void main() {
       // The same mistake after its correction turns red, so it alerts again.
       expect(progress.apply(checker('confirmed')), isTrue);
       expect(progress.errors, isNotEmpty);
+      expect(progress.takeNewDoubt(), isFalse);
+      // A doubtful word alerts once, though it is never counted as a mistake.
+      final unsure = TasmeeProgress(
+        quran,
+        const Passage(surah: 1, fromAyah: 1, toAyah: 2),
+      );
+      expect(unsure.apply(checker('uncertain')), isFalse);
+      expect(unsure.takeNewDoubt(), isTrue);
+      unsure.apply(checker('uncertain'));
+      expect(unsure.takeNewDoubt(), isFalse);
+      expect(unsure.errors, isEmpty);
+      // Nor again when the engine makes up its mind, or changes it.
+      expect(unsure.apply(checker('confirmed')), isFalse);
+      expect(unsure.errors, isNotEmpty);
+      unsure.apply(checker('uncertain'));
+      expect(unsure.takeNewDoubt(), isFalse);
     },
   );
 

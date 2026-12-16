@@ -577,8 +577,16 @@ void main() {
         'location': {'surah': 2, 'ayah': 3, 'word': 2},
       }),
     });
+    final bells = <Object?>[];
+    const screen = MethodChannel('com.faresaltaifi.muath_alsuraihi/screen');
+    messenger.setMockMethodCallHandler(screen, (call) async {
+      if (call.method == 'bell') bells.add(call.arguments);
+      return null;
+    });
     await messenger.handlePlatformMessage(events.name, doubt, (_) {});
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(bells, hasLength(1));
+    expect(find.textContaining('· غير مؤكد'), findsOneWidget);
     expect(find.text('موضع غير مؤكد'), findsOneWidget);
     await tester.tap(find.text('إنهاء التسميع'));
     await settle();

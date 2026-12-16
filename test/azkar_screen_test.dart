@@ -21,7 +21,7 @@ void main() {
       await tester.tap(find.text('أذكار الصباح').last);
       await tester.pumpAndSettle();
       expect(find.textContaining('آية الكرسي'), findsOneWidget);
-      for (var i = 0; i < 23; i++) {
+      for (var i = 0; i < 22; i++) {
         await tester.scrollUntilVisible(find.text('التالي'), 200, scrollable: find.byType(Scrollable).first);
         await tester.ensureVisible(find.text('التالي'));
 await tester.pumpAndSettle();
@@ -29,8 +29,8 @@ await tester.tap(find.text('التالي'));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
       }
-      await tester.scrollUntilVisible(find.text('24 من 24'), 200, scrollable: find.byType(Scrollable).first);
-      expect(find.text('24 من 24'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('23 من 23'), 200, scrollable: find.byType(Scrollable).first);
+      expect(find.text('23 من 23'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
@@ -50,6 +50,10 @@ await tester.tap(find.text('التالي'));
     expect(daily.length, 8);
     final kursi = lines.firstWhere((line) => line.startsWith('2|255|')).split('|')[2];
     expect(daily.where((item) => item.id.endsWith(':2:255')).map((item) => item.text), [kursi, kursi]);
+    // Only the drawing joins the stop signs; nothing but spaces may differ.
+    final shown = dhikrDisplayText(daily.first);
+    expect(shown, isNot(kursi));
+    expect(shown.replaceAll(' ', ''), kursi.replaceAll(' ', ''));
     expect(daily.where((item) => !item.id.endsWith(':2:255')).every((item) => item.repetitions == 3 && item.source.contains('٥٠٨٢')), isTrue);
     expect(daily.map((item) => item.id).toSet().length, 8);
     for (final period in dailyDhikrOrder.keys) {
@@ -65,12 +69,12 @@ await tester.tap(find.text('التالي'));
   test('Arabic search ignores vowel marks and normalizes hamza', () {
     expect(normalizeDhikrSearch('أَذْكَارُ الإِسْتِيقَاظِ'), 'اذكار الاستيقاظ');
     expect(quranPrayerReferences.length, 20);
-    expect(dhikrItems.where((item) => item.categories.contains('الصباح')).length, 20);
-    expect(dhikrItems.where((item) => item.categories.contains('المساء')).length, 18);
+    expect(dhikrItems.where((item) => item.categories.contains('الصباح')).length, 19);
+    expect(dhikrItems.where((item) => item.categories.contains('المساء')).length, 19);
     expect(dhikrItems.where((item) => item.categories.contains('النوم')).length, 6);
     expect(dhikrItems.where((item) => item.categories.contains('الاستيقاظ')).length, 3);
     expect(dhikrItems.where((item) => item.categories.contains('بعد الصلاة')).length, 7);
-    expect(dhikrItems.where((item) => item.categories.contains('أدعية السنة')).length, 10);
+    expect(dhikrItems.where((item) => item.categories.contains('أدعية السنة')).length, 11);
     expect(dhikrItems.every((item) => item.source.isNotEmpty && (item.repetitions == null || item.repetitions! > 0)), isTrue);
     expect(dhikrItems.map((item) => item.id).toSet().length, dhikrItems.length);
   });
@@ -84,12 +88,14 @@ await tester.tap(find.text('التالي'));
     await open();
     await tester.tap(find.text('أذكار الصباح').last);
     await tester.pumpAndSettle();
-    // Ayat al-Kursi is first; Al-Ikhlas, the second, is read three times.
-    await tester.scrollUntilVisible(find.text('التالي'), 200, scrollable: find.byType(Scrollable).first);
-    await tester.ensureVisible(find.text('التالي'));
-await tester.pumpAndSettle();
-await tester.tap(find.text('التالي'));
-    await tester.pumpAndSettle();
+    // Those said once come first; Al-Ikhlas, the twelfth, is read three times.
+    for (var i = 0; i < 11; i++) {
+      await tester.scrollUntilVisible(find.text('التالي'), 200, scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(find.text('التالي'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('التالي'));
+      await tester.pumpAndSettle();
+    }
     expect(find.textContaining('سورة الإخلاص'), findsOneWidget);
     await tester.tap(find.text('0 / 3').first);
     await tester.pumpAndSettle();

@@ -34,20 +34,42 @@ const adhanVoicePreferenceKey = 'prayer_adhan_voice_v255';
 
 enum AdhanVoice {
   muath,
-  nafis;
+  nafis,
 
-  static AdhanVoice fromStored(String? value) =>
-      value == 'nafis' ? AdhanVoice.nafis : AdhanVoice.muath;
+  /// The notification tone chosen in the phone, with no adhan recording.
+  system;
+
+  static AdhanVoice fromStored(String? value) => switch (value) {
+        'nafis' => AdhanVoice.nafis,
+        'system' => AdhanVoice.system,
+        _ => AdhanVoice.muath,
+      };
+
+  /// The choice an adhan request was made with; null for other reminders.
+  static AdhanVoice? fromPayload(String? payload) {
+    for (final voice in values) {
+      if (voice.payload == payload) return voice;
+    }
+    return null;
+  }
 
   SurahModel get audio =>
       this == AdhanVoice.nafis ? kNafisAdhanAudio : kAdhanAudio;
 
-  String get notificationSound => this == AdhanVoice.nafis
-      ? 'adhan_nafis_notification.caf'
-      : 'adhan_notification.caf';
+  /// Null is the phone's own tone.
+  String? get notificationSound => switch (this) {
+        AdhanVoice.muath => 'adhan_notification.caf',
+        AdhanVoice.nafis => 'adhan_nafis_notification.caf',
+        AdhanVoice.system => null,
+      };
 
-  String get payload =>
-      this == AdhanVoice.nafis ? 'open_adhan_nafis' : 'open_adhan';
+  /// A tap on 'open_adhan_system' only opens the app: nobody who chose a plain
+  /// tone expects the full adhan to start.
+  String get payload => switch (this) {
+        AdhanVoice.muath => 'open_adhan',
+        AdhanVoice.nafis => 'open_adhan_nafis',
+        AdhanVoice.system => 'open_adhan_system',
+      };
 }
 
 const kIqamaAudio = SurahModel(

@@ -179,6 +179,26 @@ class TasmeeProgress {
         doubt,
   ];
 
+  /// True once for each doubtful place, however often the engine wavers on it
+  /// or goes from doubt to certainty and back.
+  bool takeNewDoubt() {
+    var found = false;
+    for (final doubt in doubts) {
+      if (!_alerted.add(doubt)) continue;
+      _lastAlert = doubt;
+      found = true;
+    }
+    return found;
+  }
+
+  ({int ayah, int token, String kind})? _lastAlert;
+
+  /// The place last alerted, unless the reader has corrected it since.
+  ({int ayah, int token, String kind})? get lastAlert =>
+      errors.containsValue(_lastAlert) || doubts.contains(_lastAlert)
+      ? _lastAlert
+      : null;
+
   void _judgeDoubt(CheckerEvent event) {
     final token = quran.tokenFor(event.location, passage);
     final unsure =
@@ -196,7 +216,8 @@ class TasmeeProgress {
         kind: event.errorClass,
       );
       revision++;
-    } else if (_doubts.remove(event.id) != null) {
+    } else if (_doubts.remove(event.id) case final old?) {
+      if (event.state == 'resolved') _alerted.remove(old);
       revision++;
     }
   }
@@ -307,7 +328,8 @@ class TasmeeProgress {
           !(tajweed && pronunciationLabels.containsKey(event.errorClass)) &&
               !memorizationKinds.contains(event.errorClass) ||
           _isOpening(event) ||
-          _isOptional(event))
+          _isOptional(event) ||
+          _isJoined(event))
         return false;
       final word = event.location;
       final token = quran.tokenFor(word, passage);
@@ -316,7 +338,9 @@ class TasmeeProgress {
       if (errors[event.id] != mistake) revision++;
       corrected.remove(event.id);
       errors[event.id] = mistake;
-      return _alerted.add(mistake);
+      if (!_alerted.add(mistake)) return false;
+      _lastAlert = mistake;
+      return true;
     }
     return false;
   }

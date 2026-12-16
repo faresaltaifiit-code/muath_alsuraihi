@@ -397,15 +397,12 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     }
     _watchSilence();
     final before = progress.revision;
-    final doubts = progress.doubts.length;
-    final alert = progress.apply(event);
-    if (alert && _bell && !_left && _stopping == null) _ringBell();
-    if (_vibrate && !_left && _stopping == null) {
-      if (alert) {
-        unawaited(vibrateForMistake());
-      } else if (progress.doubts.length > doubts) {
-        unawaited(HapticFeedback.heavyImpact());
-      }
+    final confirmed = progress.apply(event);
+    // A doubtful word alerts like a confirmed one; only its colour differs.
+    final alert = progress.takeNewDoubt() || confirmed;
+    if (alert && !_left && _stopping == null) {
+      if (_bell) _ringBell();
+      if (_vibrate) unawaited(vibrateForMistake());
     }
     _ending?.cancel();
     if (_listening && _stopping == null && progress.reachedEnd) {
@@ -945,6 +942,8 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     final surah = _surah!;
     final words = progress.followed;
     final total = progress.total;
+    final alert = progress.lastAlert;
+    final doubtful = !progress.errors.containsValue(alert);
     return Column(
       children: [
         Padding(
@@ -965,6 +964,16 @@ class _TasmeeScreenState extends State<TasmeeScreen>
             progress: total == 0 ? 0 : words / total,
           ),
         ),
+        // A word is judged after the next one, when the page may have turned.
+        if (alert != null)
+          TextButton.icon(
+            icon: _MistakeMark(alert.kind, doubtful: doubtful),
+            label: Text(
+              'الآية ${alert.ayah} · ${_mistakeLabel(alert.kind)}'
+              '${doubtful ? ' · غير مؤكد' : ''}',
+            ),
+            onPressed: () => _pages.jumpToPage(alert.ayah - _first),
+          ),
         Expanded(
           child: PageView.builder(
             controller: _pages,
@@ -1142,7 +1151,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
                         },
                 ),
                 SwitchListTile(
-                  title: const Text('اهتزاز عند الخطأ المؤكد'),
+                  title: const Text('اهتزاز عند الخطأ في الآية'),
                   value: _vibrate,
                   onChanged: !enabled
                       ? null
@@ -1155,7 +1164,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
                         },
                 ),
                 SwitchListTile(
-                  title: const Text('جرس عند الخطأ المؤكد'),
+                  title: const Text('جرس عند الخطأ في الآية'),
                   value: _bell,
                   onChanged: !enabled
                       ? null

@@ -8,7 +8,7 @@ struct CarPlayTrack: Codable, Equatable {
 }
 
 enum CarPlayCollection: String, Codable {
-    case surahs, special, downloads, favorites, recent
+    case surahs, special, downloads, favorites, recent, adhkar
 }
 
 struct CarPlaySnapshot: Codable, Equatable {
@@ -25,6 +25,8 @@ struct CarPlaySnapshot: Codable, Equatable {
     let kahfId: String?
     let playing: Bool
     let shuffle: Bool
+    /// Absent from a snapshot saved by an earlier version.
+    var adhkar: [String]? = nil
 
     func ids(for collection: CarPlayCollection) -> [String] {
         switch collection {
@@ -33,6 +35,7 @@ struct CarPlaySnapshot: Codable, Equatable {
         case .downloads: return downloads
         case .favorites: return favorites
         case .recent: return recent
+        case .adhkar: return adhkar ?? []
         }
     }
 
@@ -46,7 +49,7 @@ struct CarPlaySnapshot: Codable, Equatable {
         let ids = Set(tracks.map { $0.id })
         guard ids.count == tracks.count else { return false }
         guard tracks.allSatisfy({ !$0.id.isEmpty && !$0.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.durationSeconds >= 0 && !Self.hasYear($0.title) }) else { return false }
-        for list in [surahs, special, downloads, favorites, recent] {
+        for list in [surahs, special, downloads, favorites, recent, adhkar ?? []] {
             guard Set(list).count == list.count, list.allSatisfy({ ids.contains($0) }) else { return false }
         }
         return [resumeId, currentId, kahfId].compactMap { $0 }.allSatisfy { ids.contains($0) }

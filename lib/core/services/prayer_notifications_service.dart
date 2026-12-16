@@ -22,8 +22,7 @@ enum PrayerNotificationAction { openAdhan, openNafisAdhan, openIqama, openMornin
 
 /// Changes only audible adhan requests; keeps IDs, timing and recurrence.
 NotificationCandidate applyAdhanVoice(NotificationCandidate candidate, AdhanVoice voice) {
-  if (candidate.payload != 'open_adhan' &&
-      candidate.payload != 'open_adhan_nafis') {
+  if (AdhanVoice.fromPayload(candidate.payload) == null) {
     return candidate;
   }
   return NotificationCandidate(
@@ -395,8 +394,7 @@ class PrayerNotificationsService {
     final now = DateTime.now();
     final oldById = {for (final c in catalog.future(now)) c.id: c};
     final changed = <NotificationCandidate>[];
-    bool isAdhan(String? payload) =>
-        payload == 'open_adhan' || payload == 'open_adhan_nafis';
+    bool isAdhan(String? payload) => AdhanVoice.fromPayload(payload) != null;
     if (_useNativeTransactions) {
       // Use actual pending times, not fresh calculations or a new allocation.
       for (final row in await _pendingBridge.read()) {
@@ -413,8 +411,7 @@ class PrayerNotificationsService {
           family: old?.family ?? (notificationScope(id) == 'firstAdhan'
               ? NotificationFamily.firstAdhan : NotificationFamily.prayer),
           title: row.title, body: row.body, payload: row.payload,
-          sound: row.payload == 'open_adhan_nafis'
-              ? 'adhan_nafis_notification.caf' : 'adhan_notification.caf',
+          sound: AdhanVoice.fromPayload(row.payload)?.notificationSound,
           repeats: row.repeats,
           recurrence: row.repeats
               ? (row.components.containsKey('weekday') ? 'weekly' : 'daily')
@@ -808,8 +805,7 @@ class PrayerNotificationsService {
       final recurrence = row.repeats ? (row.components.containsKey('weekday') ? 'weekly' : 'daily') : null;
       (changes[scope] ??= []).add(NotificationCandidate(id: id, time: time, family: family,
         title: row.title, body: row.body, payload: row.payload,
-        sound: row.payload == 'open_adhan_nafis' ? 'adhan_nafis_notification.caf'
-            : row.payload == 'open_adhan' ? 'adhan_notification.caf' : null,
+        sound: AdhanVoice.fromPayload(row.payload)?.notificationSound,
         repeats: row.repeats, recurrence: recurrence));
     }
     final pending = await _plugin.pendingNotificationRequests();
