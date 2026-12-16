@@ -51,6 +51,7 @@ flutter:
     - assets/audio/
     - assets/images/carplay-artwork.png
     - assets/images/app-icon.png
+    - assets/fonts/OFL.txt
   fonts:
     - family: Amiri
       fonts:

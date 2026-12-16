@@ -19,7 +19,7 @@ import 'phone_time_zone.dart';
 import 'pending_notification_snapshot.dart';
 import '../../features/prayer_times/data/nafila_times.dart';
 
-enum PrayerNotificationAction { openAdhan, openNafisAdhan, openIqama, openMorningAzkar, openEveningAzkar, openSleepAzkar, openKahf }
+enum PrayerNotificationAction { openAdhan, openNafisAdhan, openIqama, openMorningAzkar, openEveningAzkar, openSleepAzkar, openKahf, openPrayerTimes, openKhatma }
 
 /// Changes only audible adhan requests; keeps IDs, timing and recurrence.
 NotificationCandidate applyAdhanVoice(NotificationCandidate candidate, AdhanVoice voice) {
@@ -131,6 +131,9 @@ class PrayerNotificationEvents {
       'open_adhan_nafis' => PrayerNotificationAction.openNafisAdhan,
       'open_iqama' => PrayerNotificationAction.openIqama,
       'open_kahf' => PrayerNotificationAction.openKahf,
+      // Taps on the phone's own widgets arrive the same way.
+      'open_prayer_times' => PrayerNotificationAction.openPrayerTimes,
+      'open_khatma' => PrayerNotificationAction.openKhatma,
       _ when payload?.startsWith('open_azkar_morning|') == true => PrayerNotificationAction.openMorningAzkar,
       'open_azkar_sleep' => PrayerNotificationAction.openSleepAzkar,
       _ when payload?.startsWith('open_azkar_evening|') == true => PrayerNotificationAction.openEveningAzkar,

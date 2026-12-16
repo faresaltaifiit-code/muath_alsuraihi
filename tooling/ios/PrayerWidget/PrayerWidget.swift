@@ -1,9 +1,9 @@
 import SwiftUI
 import WidgetKit
 
-private let appGroup = "group.com.faresaltaifi.muathalsuraihi.widgets"
+let appGroup = "group.com.faresaltaifi.muathalsuraihi.widgets"
 
-private struct Prayer: Decodable {
+struct Prayer: Decodable {
     let name: String
     let adhan: Double
     let iqama: Double
@@ -13,30 +13,49 @@ private struct PrayerSnapshot: Decodable {
     let prayers: [Prayer]
 }
 
-private struct PrayerEntry: TimelineEntry {
+struct PrayerEntry: TimelineEntry {
     let date: Date
     let prayer: Prayer?
     let target: Date?
     let isIqama: Bool
     var previous: Prayer? = nil
+    var following: Prayer? = nil
+
+    /// How much of the wait has passed, from the previous prayer or the adhan.
+    var progress: Double {
+        guard let prayer = prayer, let target = target else { return 0 }
+        let end = target.timeIntervalSince1970
+        let start = isIqama ? prayer.adhan : previous?.adhan ?? end - 8 * 3600
+        return end > start ? (date.timeIntervalSince1970 - start) / (end - start) : 0
+    }
 }
 
-private func arabicPrayerTime(_ date: Date) -> String {
-    let components = Calendar.current.dateComponents([.hour, .minute], from: date)
-    let hour = components.hour ?? 0
-    let minute = components.minute ?? 0
-    let displayHour = hour % 12 == 0 ? 12 : hour % 12
-    let digits = String(format: "%d:%02d", locale: Locale(identifier: "en_US_POSIX"), displayHour, minute)
-    return "\u{2066}\u{2067}\(hour < 12 ? "ص" : "م")\u{2069} \(digits)\u{2069}"
+/// 12-hour clock with western digits, as in the app.
+func clockTime(_ date: Date) -> String {
+    let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+    let hour = (parts.hour ?? 0) % 12
+    return String(format: "%d:%02d", locale: Locale(identifier: "en_US_POSIX"), hour == 0 ? 12 : hour, parts.minute ?? 0)
 }
 
-private struct PrayerProvider: TimelineProvider {
+struct PrayerProvider: TimelineProvider {
+    /// The star needs more entries, because its outline is drawn in each of them.
+    var fine = false
+
     func placeholder(in context: Context) -> PrayerEntry {
         PrayerEntry(date: .now, prayer: nil, target: nil, isIqama: false)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (PrayerEntry) -> Void) {
-        completion(entry(at: .now, prayers: load()))
+        let prayers = load()
+        if context.isPreview && prayers.isEmpty {
+            // The gallery shows an example before the app has saved any times.
+            let target = Date().addingTimeInterval(5040)
+            let next = Prayer(name: "العصر", adhan: target.timeIntervalSince1970, iqama: target.timeIntervalSince1970 + 1200)
+            let after = Prayer(name: "المغرب", adhan: next.adhan + 8460, iqama: next.adhan + 9060)
+            completion(PrayerEntry(date: .now, prayer: next, target: target, isIqama: false, following: after))
+            return
+        }
+        completion(entry(at: .now, prayers: prayers))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<PrayerEntry>) -> Void) {
@@ -48,6 +67,14 @@ private struct PrayerProvider: TimelineProvider {
             let iqama = Date(timeIntervalSince1970: prayer.iqama)
             if adhan > now { dates.append(adhan) }
             if iqama > now { dates.append(iqama) }
+        }
+        if fine {
+            // Ten-minute steps for twelve hours, on top of the prayers themselves.
+            let end = now.addingTimeInterval(43200)
+            dates = dates.filter { $0 < end } + (1..<72).map { now.addingTimeInterval(Double($0) * 600) }
+            let entries = dates.sorted().map { entry(at: $0, prayers: prayers) }
+            completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(21600))))
+            return
         }
         // The snapshot holds a week; the timeline reloads hourly, so two days suffice.
         let entries = dates.sorted().prefix(24).map { entry(at: $0, prayers: prayers) }
@@ -61,11 +88,12 @@ private struct PrayerProvider: TimelineProvider {
     }
 
     private func entry(at date: Date, prayers: [Prayer]) -> PrayerEntry {
-        for prayer in prayers {
+        for (index, prayer) in prayers.enumerated() {
             let adhan = Date(timeIntervalSince1970: prayer.adhan)
             let iqama = Date(timeIntervalSince1970: prayer.iqama)
-            if date < adhan { return PrayerEntry(date: date, prayer: prayer, target: adhan, isIqama: false, previous: prayers.last { $0.adhan < date.timeIntervalSince1970 }) }
-            if date < iqama { return PrayerEntry(date: date, prayer: prayer, target: iqama, isIqama: true) }
+            let following = index + 1 < prayers.count ? prayers[index + 1] : nil
+            if date < adhan { return PrayerEntry(date: date, prayer: prayer, target: adhan, isIqama: false, previous: index > 0 ? prayers[index - 1] : nil, following: following) }
+            if date < iqama { return PrayerEntry(date: date, prayer: prayer, target: iqama, isIqama: true, following: following) }
         }
         return PrayerEntry(date: date, prayer: nil, target: nil, isIqama: false)
     }
@@ -87,34 +115,35 @@ private struct PrayerWidgetView: View {
 
     var body: some View {
         if let prayer = entry.prayer, let target = entry.target {
-            HStack(spacing: 6) {
-                Image(systemName: symbol(for: prayer.name))
-                    .font(.system(size: 23))
-                    .frame(width: 30)
-                    .accessibilityHidden(true)
-                Rectangle().fill(.primary.opacity(0.25)).frame(width: 1)
-                VStack(alignment: .trailing, spacing: 1) {
-                    Text(prayer.name).font(.headline).lineLimit(1)
-                    Text((entry.isIqama ? "إقامة " : "أذان ") + arabicPrayerTime(Date(timeIntervalSince1970: entry.isIqama ? prayer.iqama : prayer.adhan)))
-                        .font(.caption2).lineLimit(1).environment(\.layoutDirection, .rightToLeft)
-                    HStack(spacing: 3) {
-                        Text(timerInterval: entry.date...target, countsDown: true, showsHours: true)
-                            .monospacedDigit()
-                            .environment(\.layoutDirection, .leftToRight)
-                        Text(entry.isIqama ? "للإقامة" : "متبقّي")
-                    }
-                    .font(.caption2).lineLimit(1).minimumScaleFactor(0.75)
+            HStack(spacing: 10) {
+                StarRing(progress: entry.progress, color: .primary, width: 3.5)
+                    .overlay(Image(systemName: symbol(for: prayer.name)).font(.system(size: 20)))
+                    .frame(width: 58, height: 58)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(entry.isIqama ? "إقامة \(prayer.name)" : prayer.name)
+                        .font(.system(size: 20, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
+                    Text(clockTime(target))
+                        .font(.system(size: 28, weight: .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                 }
-                .frame(maxWidth: .infinity, alignment: .trailing)
-            }
-            .environment(\.layoutDirection, .leftToRight)
-        } else {
-            VStack(alignment: .trailing, spacing: 2) {
-                Text("مواقيت الصلاة").font(.caption)
-                Text("افتح التطبيق لتحديث المواقيت").font(.caption2)
+                Spacer(minLength: 0)
             }
             .environment(\.layoutDirection, .rightToLeft)
+            .accessibilityElement(children: .combine)
+        } else {
+            OpenAppView()
         }
+    }
+}
+
+/// Shown until the app saves the prayer times.
+private struct OpenAppView: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("مواقيت الصلاة").font(.system(size: 17, weight: .bold))
+            Text("افتح التطبيق لتحديثها").font(.system(size: 14))
+        }
+        .lineLimit(1).minimumScaleFactor(0.6)
+        .environment(\.layoutDirection, .rightToLeft)
     }
 }
 
@@ -124,28 +153,32 @@ private struct PrayerCountdownView: View {
 
     var body: some View {
         if let prayer = entry.prayer, let target = entry.target, target > entry.date {
+            let name = entry.isIqama ? "إقامة \(prayer.name)" : prayer.name
             if family == .accessoryCircular {
-                VStack(spacing: 1) {
-                    Text(entry.isIqama ? "إقامة" : "أذان").font(.caption2)
+                VStack(spacing: 0) {
+                    Text(name).font(.system(size: 14, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
                     Text(timerInterval: entry.date...target, countsDown: true, showsHours: true)
-                        .monospacedDigit().font(.caption2).lineLimit(1).minimumScaleFactor(0.5)
-                    Text(prayer.name).font(.caption2).lineLimit(1)
-                }
-            } else {
-                VStack(spacing: 1) {
-                    Text("\u{2067}\(entry.isIqama ? "إقامة" : "أذان") \(prayer.name)\u{2069}")
-                        .font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
-                        .environment(\.layoutDirection, .rightToLeft)
-                    Text(timerInterval: entry.date...target, countsDown: true, showsHours: true)
-                        .monospacedDigit().font(.system(size: 24, weight: .bold)).lineLimit(1).minimumScaleFactor(0.55)
+                        .monospacedDigit().font(.system(size: 16, weight: .bold)).lineLimit(1).minimumScaleFactor(0.5)
+                        .multilineTextAlignment(.center)
                         .environment(\.layoutDirection, .leftToRight)
-                    Text(arabicPrayerTime(target)).font(.system(size: 11)).lineLimit(1)
+                        .environment(\.locale, Locale(identifier: "en_US_POSIX"))
+                }
+                .padding(.horizontal, 4)
+            } else {
+                VStack(spacing: 0) {
+                    Text("باقي على \(name)")
+                        .font(.system(size: 18, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
                         .environment(\.layoutDirection, .rightToLeft)
+                    Text(timerInterval: entry.date...target, countsDown: true, showsHours: true)
+                        .monospacedDigit().font(.system(size: 32, weight: .bold)).lineLimit(1).minimumScaleFactor(0.55)
+                        .multilineTextAlignment(.center)
+                        .environment(\.layoutDirection, .leftToRight)
+                        .environment(\.locale, Locale(identifier: "en_US_POSIX"))
                 }
                 .frame(maxWidth: .infinity, alignment: .center)
             }
         } else {
-            Text("افتح التطبيق لتحديث المواقيت").font(.caption2)
+            OpenAppView()
         }
     }
 }
@@ -159,14 +192,14 @@ private struct DuaEntry: TimelineEntry {
 private struct DuaProvider: TimelineProvider {
     // Quranic excerpts, verified against quran.ksu.edu.sa.
     private let duas = [
-        ("رَبِّ زِدْنِي عِلْمًا", "طه: ١١٤"),
-        ("رَبِّ اشْرَحْ لِي صَدْرِي", "طه: ٢٥"),
-        ("رَبِّ اغْفِرْ لِي وَلِوَالِدَيَّ", "نوح: ٢٨"),
-        ("رَبَّنَا تَقَبَّلْ مِنَّا", "البقرة: ١٢٧"),
-        ("رَبِّ اغْفِرْ وَارْحَمْ", "المؤمنون: ١١٨"),
-        ("رَبَّنَا لَا تُزِغْ قُلُوبَنَا", "آل عمران: ٨"),
-        ("رَبِّ لَا تَذَرْنِي فَرْدًا", "الأنبياء: ٨٩"),
-        ("وَاجْعَلْنَا لِلْمُتَّقِينَ إِمَامًا", "الفرقان: ٧٤"),
+        ("رَبِّ زِدْنِي عِلْمًا", "طه: 114 • مقتطف"),
+        ("رَبِّ اشْرَحْ لِي صَدْرِي", "طه: 25 • مقتطف"),
+        ("رَبِّ اغْفِرْ لِي وَلِوَالِدَيَّ", "نوح: 28 • مقتطف"),
+        ("رَبَّنَا تَقَبَّلْ مِنَّا", "البقرة: 127 • مقتطف"),
+        ("رَبِّ اغْفِرْ وَارْحَمْ", "المؤمنون: 118 • مقتطف"),
+        ("رَبَّنَا لَا تُزِغْ قُلُوبَنَا", "آل عمران: 8 • مقتطف"),
+        ("رَبِّ لَا تَذَرْنِي فَرْدًا", "الأنبياء: 89 • مقتطف"),
+        ("وَاجْعَلْنَا لِلْمُتَّقِينَ إِمَامًا", "الفرقان: 74 • مقتطف"),
     ]
     private func makeEntry(_ date: Date) -> DuaEntry {
         let hour = Int(date.timeIntervalSince1970 / 3600)
@@ -189,9 +222,9 @@ private struct DuaWidgetView: View {
     let entry: DuaEntry
     var body: some View {
         VStack(alignment: .center, spacing: 2) {
-            Text(entry.text).font(.system(size: 16, weight: .semibold))
+            Text(entry.text).font(.system(size: 20, weight: .semibold))
                 .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.65)
-            Text(entry.source).font(.caption2).lineLimit(1)
+            Text(entry.source).font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.7)
         }
         .environment(\.layoutDirection, .rightToLeft)
     }
@@ -213,12 +246,12 @@ private struct HijriWidgetView: View {
     @Environment(\.widgetFamily) private var family
     private var day: String {
         let f = DateFormatter(); f.calendar = Calendar(identifier: .islamicUmmAlQura)
-        f.locale = Locale(identifier: "ar_SA"); f.dateFormat = "d"
+        f.locale = Locale(identifier: "ar_SA@numbers=latn"); f.dateFormat = "d"
         return f.string(from: entry.date)
     }
     private var month: String {
         let f = DateFormatter(); f.calendar = Calendar(identifier: .islamicUmmAlQura)
-        f.locale = Locale(identifier: "ar_SA"); f.dateFormat = "MMM"
+        f.locale = Locale(identifier: "ar_SA@numbers=latn"); f.dateFormat = "MMM"
         return f.string(from: entry.date)
     }
     var body: some View {
@@ -226,8 +259,8 @@ private struct HijriWidgetView: View {
             Text("\(day) \(month)")
         } else {
             VStack(spacing: 0) {
-                Text(day).font(.headline)
-                Text(month).font(.system(size: 9)).lineLimit(1).minimumScaleFactor(0.6)
+                Text(day).font(.system(size: 25, weight: .bold))
+                Text(month).font(.system(size: 14, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.5)
             }
         }
     }
@@ -236,10 +269,10 @@ private struct HijriWidgetView: View {
 struct PrayerWidget: Widget {
     let kind = "PrayerWidget"
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: kind, provider: PrayerProvider()) { entry in
+        StaticConfiguration(kind: kind, provider: PrayerProvider(fine: true)) { entry in
             if #available(iOSApplicationExtension 17.0, *) {
-                PrayerWidgetView(entry: entry).containerBackground(.fill.tertiary, for: .widget)
-            } else { PrayerWidgetView(entry: entry).padding() }
+                PrayerWidgetView(entry: entry).widgetURL(prayerPage).containerBackground(.fill.tertiary, for: .widget)
+            } else { PrayerWidgetView(entry: entry).widgetURL(prayerPage) }
         }.configurationDisplayName("الصلاة القادمة").description("وقت الأذان والإقامة")
             .supportedFamilies([.accessoryRectangular])
     }
@@ -251,7 +284,7 @@ struct HijriWidget: Widget {
         StaticConfiguration(kind: kind, provider: HijriProvider()) { entry in
             if #available(iOSApplicationExtension 17.0, *) {
                 HijriWidgetView(entry: entry).containerBackground(.fill.tertiary, for: .widget)
-            } else { HijriWidgetView(entry: entry).padding() }
+            } else { HijriWidgetView(entry: entry) }
         }.configurationDisplayName("التاريخ الهجري").description("تاريخ أم القرى")
             .supportedFamilies([.accessoryCircular, .accessoryInline])
     }
@@ -262,8 +295,8 @@ struct PrayerCountdownWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: PrayerProvider()) { entry in
             if #available(iOSApplicationExtension 17.0, *) {
-                PrayerCountdownView(entry: entry).containerBackground(.fill.tertiary, for: .widget)
-            } else { PrayerCountdownView(entry: entry).padding() }
+                PrayerCountdownView(entry: entry).widgetURL(prayerPage).containerBackground(.fill.tertiary, for: .widget)
+            } else { PrayerCountdownView(entry: entry).widgetURL(prayerPage) }
         }.configurationDisplayName("الصلاة القادمة - الوقت الكبير")
             .description("الوقت المتبقي للأذان أو الإقامة")
             .supportedFamilies([.accessoryRectangular, .accessoryCircular])
@@ -276,7 +309,7 @@ struct DuaWidget: Widget {
         StaticConfiguration(kind: kind, provider: DuaProvider()) { entry in
             if #available(iOSApplicationExtension 17.0, *) {
                 DuaWidgetView(entry: entry).containerBackground(.fill.tertiary, for: .widget)
-            } else { DuaWidgetView(entry: entry).padding() }
+            } else { DuaWidgetView(entry: entry) }
         }.configurationDisplayName("دعاء متجدد").description("أدعية قصيرة من القرآن الكريم")
             .supportedFamilies([.accessoryRectangular])
     }
@@ -308,10 +341,10 @@ private enum RotatingContent {
             ]
         case .verses:
             return [
-                ("إِنَّ مَعَ الْعُسْرِ يُسْرًا", "الشرح: ٦"),
-                ("وَاللَّهُ خَيْرُ الرَّازِقِينَ", "الجمعة: ١١ • مقتطف"),
-                ("وَهُوَ مَعَكُمْ أَيْنَ مَا كُنْتُمْ", "الحديد: ٤ • مقتطف"),
-                ("وَكَانَ اللَّهُ غَفُورًا رَحِيمًا", "النساء: ٩٦ • مقتطف")
+                ("إِنَّ مَعَ الْعُسْرِ يُسْرًا", "الشرح: 6"),
+                ("وَاللَّهُ خَيْرُ الرَّازِقِينَ", "الجمعة: 11 • مقتطف"),
+                ("وَهُوَ مَعَكُمْ أَيْنَ مَا كُنْتُمْ", "الحديد: 4 • مقتطف"),
+                ("وَكَانَ اللَّهُ غَفُورًا رَحِيمًا", "النساء: 96 • مقتطف")
             ]
         }
     }
@@ -342,9 +375,9 @@ private struct SelectedContentView: View {
     var body: some View {
         VStack(spacing: 1) {
             Text(entry.text)
-                .font(.system(size: entry.text.count > 55 ? 11 : 15, weight: .semibold))
+                .font(.system(size: entry.text.count > 55 ? 15 : 19, weight: .semibold))
                 .multilineTextAlignment(.center).lineLimit(4).minimumScaleFactor(0.55)
-            Text(entry.source).font(.system(size: 9)).lineLimit(1).minimumScaleFactor(0.7)
+            Text(entry.source).font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.7)
         }.environment(\.layoutDirection, .rightToLeft)
     }
 }
@@ -355,7 +388,7 @@ struct SelectedDuaWidget: Widget {
         StaticConfiguration(kind: kind, provider: SelectedContentProvider(content: .supplications)) { entry in
             if #available(iOSApplicationExtension 17.0, *) {
                 SelectedContentView(entry: entry).containerBackground(.fill.tertiary, for: .widget)
-            } else { SelectedContentView(entry: entry).padding() }
+            } else { SelectedContentView(entry: entry) }
         }.configurationDisplayName("أدعية مختارة").description("أدعية نبوية متجددة")
             .supportedFamilies([.accessoryRectangular])
     }
@@ -367,7 +400,7 @@ struct DhikrWidget: Widget {
         StaticConfiguration(kind: kind, provider: SelectedContentProvider(content: .remembrance)) { entry in
             if #available(iOSApplicationExtension 17.0, *) {
                 SelectedContentView(entry: entry).containerBackground(.fill.tertiary, for: .widget)
-            } else { SelectedContentView(entry: entry).padding() }
+            } else { SelectedContentView(entry: entry) }
         }.configurationDisplayName("أذكار قصيرة").description("أذكار مختارة متجددة")
             .supportedFamilies([.accessoryRectangular])
     }
@@ -379,7 +412,7 @@ struct VerseWidget: Widget {
         StaticConfiguration(kind: kind, provider: SelectedContentProvider(content: .verses)) { entry in
             if #available(iOSApplicationExtension 17.0, *) {
                 SelectedContentView(entry: entry).containerBackground(.fill.tertiary, for: .widget)
-            } else { SelectedContentView(entry: entry).padding() }
+            } else { SelectedContentView(entry: entry) }
         }.configurationDisplayName("آيات قرآنية").description("آيات ومقتطفات قرآنية مختارة")
             .supportedFamilies([.accessoryRectangular])
     }
@@ -391,27 +424,25 @@ private struct PrayerProgressView: View {
         if let prayer = entry.prayer, let target = entry.target, target > entry.date {
             VStack(spacing: 1) {
                 HStack(spacing: 3) {
-                    Text(prayer.name).font(.system(size: 16, weight: .bold)).lineLimit(1)
+                    Text(prayer.name).font(.system(size: 19, weight: .bold)).lineLimit(1)
                     Spacer(minLength: 2)
                     Text(timerInterval: entry.date...target, countsDown: true, showsHours: true)
-                        .monospacedDigit().font(.system(size: 19, weight: .bold))
-                        .lineLimit(1).minimumScaleFactor(0.65)
+                        .monospacedDigit().font(.system(size: 21, weight: .bold))
+                        .multilineTextAlignment(.trailing).lineLimit(1).minimumScaleFactor(0.65)
+                        .environment(\.locale, Locale(identifier: "en_US_POSIX"))
                         .environment(\.layoutDirection, .leftToRight)
                 }
                 if entry.isIqama {
                     ProgressView(timerInterval: Date(timeIntervalSince1970: prayer.adhan)...target, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
-                    Text("المتبقي للإقامة • \(arabicPrayerTime(target))")
-                        .font(.system(size: 10)).lineLimit(1).minimumScaleFactor(0.65)
                 } else {
                     if let previous = entry.previous, previous.adhan < target.timeIntervalSince1970 {
                         ProgressView(timerInterval: Date(timeIntervalSince1970: previous.adhan)...target, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
                     }
-                    Text("المتبقي للأذان").font(.system(size: 9)).lineLimit(1)
-                    Text("\(prayer.name): \(arabicPrayerTime(target))")
-                        .font(.system(size: 10)).lineLimit(1).minimumScaleFactor(0.7)
                 }
+                Text("\(entry.isIqama ? "الإقامة" : "الأذان") \(clockTime(target))")
+                    .font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
             }.environment(\.layoutDirection, .rightToLeft)
-        } else { Text("افتح التطبيق لتحديث المواقيت").font(.caption2) }
+        } else { OpenAppView() }
     }
 }
 
@@ -420,8 +451,8 @@ struct PrayerProgressWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: PrayerProvider()) { entry in
             if #available(iOSApplicationExtension 17.0, *) {
-                PrayerProgressView(entry: entry).containerBackground(.fill.tertiary, for: .widget)
-            } else { PrayerProgressView(entry: entry).padding() }
+                PrayerProgressView(entry: entry).widgetURL(prayerPage).containerBackground(.fill.tertiary, for: .widget)
+            } else { PrayerProgressView(entry: entry).widgetURL(prayerPage) }
         }.configurationDisplayName("الصلاة السابقة والقادمة").description("شريط للوقت المتبقي والأذان والإقامة")
             .supportedFamilies([.accessoryRectangular])
     }
@@ -432,22 +463,22 @@ private struct PrayerTimesView: View {
     var body: some View {
         if let prayer = entry.prayer {
             VStack(spacing: 1) {
-                Text(prayer.name).font(.caption).lineLimit(1)
+                Text(prayer.name).font(.system(size: 17, weight: .bold)).lineLimit(1)
                 HStack {
                     VStack {
-                        Text("الأذان").font(.system(size: 10))
-                        Text(arabicPrayerTime(Date(timeIntervalSince1970: prayer.adhan)))
-                            .font(.system(size: 16, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
+                        Text("الأذان").font(.system(size: 13))
+                        Text(clockTime(Date(timeIntervalSince1970: prayer.adhan)))
+                            .font(.system(size: 22, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
                     }
                     Spacer(minLength: 2)
                     VStack {
-                        Text("الإقامة").font(.system(size: 10))
-                        Text(arabicPrayerTime(Date(timeIntervalSince1970: prayer.iqama)))
-                            .font(.system(size: 16, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
+                        Text("الإقامة").font(.system(size: 13))
+                        Text(clockTime(Date(timeIntervalSince1970: prayer.iqama)))
+                            .font(.system(size: 22, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
                     }
                 }
             }.environment(\.layoutDirection, .rightToLeft)
-        } else { Text("افتح التطبيق لتحديث المواقيت").font(.caption2) }
+        } else { OpenAppView() }
     }
 }
 
@@ -456,16 +487,24 @@ struct PrayerTimesWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: PrayerProvider()) { entry in
             if #available(iOSApplicationExtension 17.0, *) {
-                PrayerTimesView(entry: entry).containerBackground(.fill.tertiary, for: .widget)
-            } else { PrayerTimesView(entry: entry).padding() }
+                PrayerTimesView(entry: entry).widgetURL(prayerPage).containerBackground(.fill.tertiary, for: .widget)
+            } else { PrayerTimesView(entry: entry).widgetURL(prayerPage) }
         }.configurationDisplayName("الأذان والإقامة").description("وقت الأذان والإقامة التقريبي")
             .supportedFamilies([.accessoryRectangular])
     }
 }
 
-@main struct PrayerWidgets: WidgetBundle {
+struct LockScreenWidgets: WidgetBundle {
     var body: some Widget {
         PrayerWidget(); HijriWidget(); PrayerCountdownWidget(); DuaWidget()
         SelectedDuaWidget(); DhikrWidget(); VerseWidget(); PrayerProgressWidget(); PrayerTimesWidget()
+    }
+}
+
+// One bundle takes ten widgets at most.
+@main struct PrayerWidgets: WidgetBundle {
+    var body: some Widget {
+        StarWidgets().body
+        LockScreenWidgets().body
     }
 }

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../core/services/khatma_widget_bridge.dart';
 import '../../../core/services/prayer_notifications_service.dart';
 
 /// A completed local plan. Old plans may not have a known completion date.
@@ -138,6 +139,7 @@ class KhatmaStore extends ChangeNotifier {
         store._readingSession = null;
       }
     }
+    publishKhatmaToWidget(store.widgetDays());
     return store;
   }
 
@@ -169,6 +171,26 @@ class KhatmaStore extends ChangeNotifier {
   int get todayEnd => _todayPages.isEmpty ? pageCount : _todayPages.last;
   int get todayRead => _todayPages.where(_read.contains).length;
   int get nextPage => _remaining.isEmpty ? pageCount : _remaining.first;
+
+  /// Each day's portion for the phone's widget, so that it stays right when the
+  /// app is not opened. Empty without an active plan.
+  List<Map<String, Object>> widgetDays([int count = 14]) {
+    if (!isActive) return const [];
+    final now = _now();
+    final first = DateTime.utc(_start!.year, _start!.month, _start!.day);
+    final remaining = pageCount - pagesRead;
+    return [
+      for (var offset = 0; offset < count; offset++)
+        {
+          'start': DateTime(now.year, now.month, now.day + offset).millisecondsSinceEpoch / 1000,
+          'read': offset == 0 ? todayRead : 0,
+          'target': offset == 0
+              ? todayTarget
+              : (remaining / math.max(1, _duration - math.max(0,
+                  DateTime.utc(now.year, now.month, now.day + offset).difference(first).inDays))).ceil(),
+        },
+    ];
+  }
 
   Future<void> start(int days, {int? reminder}) async {
     if (days < 1 || days > 604) throw ArgumentError.value(days, 'days');
@@ -399,6 +421,7 @@ class KhatmaStore extends ChangeNotifier {
       rethrow;
     }
 
+    publishKhatmaToWidget(widgetDays());
     notifyListeners();
   }
 }

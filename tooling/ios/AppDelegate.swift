@@ -139,7 +139,8 @@ import CoreLocation
         binaryMessenger: messenger
       )
       widgetChannel.setMethodCallHandler { call, result in
-        guard call.method == "savePrayerSnapshot", let snapshot = call.arguments,
+        let keys = ["savePrayerSnapshot": "prayer_widget_snapshot", "saveKhatmaSnapshot": "khatma_widget_snapshot"]
+        guard let key = keys[call.method], let snapshot = call.arguments,
               JSONSerialization.isValidJSONObject(snapshot),
               let defaults = UserDefaults(suiteName: "group.com.faresaltaifi.muathalsuraihi.widgets") else {
           result(FlutterError(code: "widget_snapshot_unavailable", message: nil, details: nil))
@@ -147,7 +148,13 @@ import CoreLocation
         }
         do {
           let data = try JSONSerialization.data(withJSONObject: snapshot)
-          defaults.set(data, forKey: "prayer_widget_snapshot")
+          defaults.set(data, forKey: key)
+          if key == "khatma_widget_snapshot" {
+            WidgetCenter.shared.reloadTimelines(ofKind: "KhatmaStarWidget")
+            result(nil)
+            return
+          }
+          WidgetCenter.shared.reloadTimelines(ofKind: "PrayerStarWidget")
           WidgetCenter.shared.reloadTimelines(ofKind: "PrayerWidget")
           WidgetCenter.shared.reloadTimelines(ofKind: "PrayerCountdownWidget")
           WidgetCenter.shared.reloadTimelines(ofKind: "PrayerProgressWidget")
@@ -348,6 +355,21 @@ import CoreLocation
   private var nativePrayerDartReady = false
   private var pendingNativePrayerEvent: [String: Any]?
 
+  /// Opens the page of a tapped notification or widget.
+  func openPage(payload: String, eventId: String) {
+    let event: [String: Any] = ["payload": payload, "eventId": eventId]
+    // Store only in this process, never in UserDefaults. The startup pull
+    // consumes the event once; subsequent taps use the live bridge.
+    DispatchQueue.main.async { [weak self] in
+      guard let self = self else { return }
+      if self.nativePrayerDartReady, let channel = self.prayerNotificationsChannel {
+        channel.invokeMethod("notificationTapped", arguments: event)
+      } else {
+        self.pendingNativePrayerEvent = event
+      }
+    }
+  }
+
   override func userNotificationCenter(
     _ center: UNUserNotificationCenter,
     didReceive response: UNNotificationResponse,
@@ -359,17 +381,7 @@ import CoreLocation
        (payload == "open_adhan" || payload == "open_adhan_nafis" || payload == "open_iqama" || payload == "open_kahf" || payload == "open_azkar_sleep" || payload.hasPrefix("open_azkar_morning|") || payload.hasPrefix("open_azkar_evening|")) {
       let identifier = response.notification.request.identifier
       let delivered = response.notification.date.timeIntervalSince1970
-      let event: [String: Any] = ["payload": payload, "eventId": "\(identifier)|\(delivered)"]
-      // Store only in this process, never in UserDefaults. The startup pull
-      // consumes the event once; subsequent taps use the live bridge.
-      DispatchQueue.main.async { [weak self] in
-        guard let self = self else { return }
-        if self.nativePrayerDartReady, let channel = self.prayerNotificationsChannel {
-          channel.invokeMethod("notificationTapped", arguments: event)
-        } else {
-          self.pendingNativePrayerEvent = event
-        }
-      }
+      openPage(payload: payload, eventId: "\(identifier)|\(delivered)")
     }
     super.userNotificationCenter(
       center,

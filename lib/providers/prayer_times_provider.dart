@@ -383,7 +383,7 @@ class PrayerTimesProvider extends ChangeNotifier {
   }
 
   Future<void> _updatePrayerWidget() async {
-    if (!Platform.isIOS) return;
+    if (!Platform.isIOS && !Platform.isAndroid) return;
     // A week keeps the widget correct without opening the app. An empty list
     // clears times that belong to another city.
     final days = [for (var offset = 0; offset < 7; offset++) _dayAt(offset)].nonNulls;

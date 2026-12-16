@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'package:flutter/material.dart';
+import '../../../core/utils/western_digits.dart';
 import '../../../core/utils/arabic_clock.dart';
 import 'nafila_card.dart';
 import 'prayer_adhan_settings.dart';
@@ -349,7 +350,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          '${now.day} ${MaterialLocalizations.of(context).formatMonthYear(now)}',
+                          '${now.day} ${westernDigits(MaterialLocalizations.of(context).formatMonthYear(now))}',
                           textAlign: TextAlign.center,
                           style: theme.textTheme.bodySmall,
                         ),

@@ -2,15 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../mushaf/data/mushaf_verse_search.dart';
-
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/constants/app_urls.dart';
 import '../../../widgets/app_design_widgets.dart';
-
-const kRecitationsRightsText =
-    'التلاوات للقارئ معاذ بن ماجد السريحي، وتُقدَّم كما هي بجودتها الأصلية دون تعديل أو ضغط.';
+import 'rights_sources_screen.dart';
 
 class AboutPrivacyScreen extends StatelessWidget {
   const AboutPrivacyScreen({super.key});
@@ -91,39 +87,15 @@ class AboutPrivacyScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 12),
-            _SectionCard(
-              title: 'حقوق التلاوات',
-              child: const Text(kRecitationsRightsText,
-                  textAlign: TextAlign.center),
-            ),
-            const SizedBox(height: 12),
-            _SectionCard(
-              title: 'المصادر وحقوق الاستخدام',
-              child: Column(
-                children: [
-                  const Text('مصحف المدينة النبوية برواية حفص عن عاصم، إصدار مجمع الملك فهد لطباعة المصحف الشريف.', textAlign: TextAlign.center),
-                  TextButton(onPressed: () => launchUrl(Uri.parse('https://qurancomplex.gov.sa/mushaf-printing/'), mode: LaunchMode.externalApplication), child: const Text('مصدر المصحف وحقوق استخدامه')),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'النص القرآني المستخدم في البحث والأذكار والتسميع: Tanzil Project — الإصدار 1.1',
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Copyright (C) 2007-2021 Tanzil Project\n'
-                    'Creative Commons Attribution 3.0',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12),
-                  ),
-                  const Text('محرك التسميع Tilawa SDK بترخيص MIT. نموذج Tilawa V3 Lite من Tilawa بترخيص CC BY 4.0. الصوت يُعالج على الجهاز، ويُستخدم الاتصال لتنزيل النموذج ومرجعه عند الحاجة.'),
-                  TextButton(onPressed: () => launchUrl(Uri.parse('https://github.com/yazinsai/tilawa/blob/main/docs/model-card.md'), mode: LaunchMode.externalApplication), child: const Text('حقوق نموذج التسميع ومصادره')),
-                  TextButton(onPressed: () => launchUrl(Uri.parse('https://creativecommons.org/licenses/by/4.0/'), mode: LaunchMode.externalApplication), child: const Text('ترخيص نموذج التسميع')),
-                  TextButton(onPressed: () => launchUrl(Uri.parse('https://creativecommons.org/licenses/by/3.0/'), mode: LaunchMode.externalApplication), child: const Text('ترخيص النص القرآني')),
-                  TextButton(
-                    onPressed: () => _open(context, MushafVerseSearchIndex.sourceUrl),
-                    child: const Text('tanzil.net'),
-                  ),
-                ],
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.workspace_premium_outlined),
+                title: const Text('الحقوق والمصادر'),
+                subtitle: const Text('التلاوات والمصحف والأذكار والتسميع'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const RightsSourcesScreen()),
+                ),
               ),
             ),
           ],

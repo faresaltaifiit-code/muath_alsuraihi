@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/utils/western_digits.dart';
 import '../../../core/utils/arabic_clock.dart';
 
 import '../data/khatma_store.dart';
@@ -531,9 +532,9 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
                     const Expanded(child: Text('ختمة مكتملة · 604 صفحات')),
                   ]),
                   const SizedBox(height: 8),
-                  Text('البداية: ${l10n.formatMediumDate(entry.start)}'),
+                  Text('البداية: ${westernDigits(l10n.formatMediumDate(entry.start))}'),
                   Text(entry.completedAt == null ? 'تاريخ الإتمام غير مسجل'
-                    : 'الإتمام: ${l10n.formatMediumDate(entry.completedAt!)}'),
+                    : 'الإتمام: ${westernDigits(l10n.formatMediumDate(entry.completedAt!))}'),
                   Text(entry.actualDays == null ? 'المدة المخططة: ${entry.plannedDays} يومًا'
                     : 'المدة المستغرقة: ${entry.actualDays} يومًا'),
                 ],
