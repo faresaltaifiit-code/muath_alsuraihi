@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/utils/western_digits.dart';
 import '../../core/services/prayer_notifications_service.dart';
 import '../prayer_times/presentation/prayer_times_screen.dart';
 import '../../core/constants/app_colors.dart';
@@ -216,9 +217,6 @@ TextSpan dhikrDisplaySpan(Dhikr item, double size) {
   );
   return TextSpan(children: parts);
 }
-
-String westernDigits(String value) => value.replaceAllMapped(
-  RegExp('[٠-٩]'), (match) => '${match[0]!.codeUnitAt(0) - 0x660}');
 
 String dhikrCountLabel(int count) => count > 10 ? '$count ذكرًا' : '$count أذكار';
 

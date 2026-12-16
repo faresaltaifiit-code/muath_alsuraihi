@@ -80,6 +80,32 @@
             </intent-filter>
         </receiver>
 
+        <receiver
+            android:name=".PrayerStarWidget"
+            android:exported="false"
+            android:label="@string/widget_prayer">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/prayer_star_widget" />
+        </receiver>
+
+        <receiver
+            android:name=".KhatmaStarWidget"
+            android:exported="false"
+            android:label="@string/widget_khatma">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/khatma_star_widget" />
+        </receiver>
+
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />

@@ -807,4 +807,20 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets('a tap on the Khatma widget opens the Khatma once', (tester) async {
+    // It arrived while the app was still starting.
+    khatmaOpenRequest.value = true;
+    await mount(tester);
+    expect(find.byType(KhatmaScreen), findsOneWidget);
+    khatmaOpenRequest.value = true;
+    await tester.pumpAndSettle();
+    expect(find.byType(KhatmaScreen, skipOffstage: false), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(KhatmaScreen), findsNothing);
+    khatmaOpenRequest.value = true;
+    await tester.pumpAndSettle();
+    expect(find.byType(KhatmaScreen), findsOneWidget);
+  });
 }

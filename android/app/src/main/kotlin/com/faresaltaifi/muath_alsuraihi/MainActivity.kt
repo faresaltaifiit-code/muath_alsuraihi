@@ -6,6 +6,7 @@ import android.media.AudioAttributes
 import android.media.SoundPool
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.StatFs
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -17,11 +18,13 @@ import io.flutter.FlutterInjector
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import java.lang.ref.WeakReference
 
 /** The Android side of the channels that AppDelegate.swift serves on iOS. */
 class MainActivity : AudioServiceActivity() {
     private var bellPool: SoundPool? = null
     private var bellSound = 0
+    private var tapChannel: MethodChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -63,9 +66,15 @@ class MainActivity : AudioServiceActivity() {
         }
 
         // Scheduling itself is done by the notifications plugin on Android.
-        MethodChannel(messenger, "$PREFIX/prayer_notifications").setMethodCallHandler { call, result ->
+        val taps = MethodChannel(messenger, "$PREFIX/prayer_notifications")
+        tapChannel = taps
+        taps.setMethodCallHandler { call, result ->
             when (call.method) {
-                "takePendingNotificationPayload" -> result.success(null)
+                "takePendingNotificationPayload" -> {
+                    listeningEngine = WeakReference(flutterEngine)
+                    result.success(pendingTap)
+                    pendingTap = null
+                }
                 "openNotificationSettings" -> {
                     openNotificationSettings()
                     result.success(null)
@@ -74,7 +83,38 @@ class MainActivity : AudioServiceActivity() {
             }
         }
 
+        MethodChannel(messenger, "$PREFIX/prayer_widget").setMethodCallHandler { call, result ->
+            if (StarWidgets.save(applicationContext, call.method, call.arguments)) result.success(null)
+            else result.notImplemented()
+        }
+
         EventChannel(messenger, "$PREFIX/qibla_heading").setStreamHandler(QiblaHeadingHandler(this))
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Returning from the recent apps repeats the first intent, not the tap.
+        val repeated = savedInstanceState != null ||
+            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (!repeated) openWidgetPage(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openWidgetPage(intent)
+    }
+
+    /** Sent like a notification tap: at once if Dart already listens, else when it asks. */
+    private fun openWidgetPage(intent: Intent) {
+        val page = intent.getStringExtra(WIDGET_PAGE) ?: return
+        intent.removeExtra(WIDGET_PAGE)
+        val tap = mapOf("payload" to page, "eventId" to "widget|${System.currentTimeMillis()}")
+        val engine = flutterEngine
+        if (engine != null && listeningEngine?.get() === engine) {
+            tapChannel?.invokeMethod("notificationTapped", tap)
+        } else {
+            pendingTap = tap
+        }
     }
 
     private fun openNotificationSettings() {
@@ -139,7 +179,10 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
-    private companion object {
-        const val PREFIX = "com.faresaltaifi.muath_alsuraihi"
+    companion object {
+        const val WIDGET_PAGE = "widget_page"
+        private const val PREFIX = "com.faresaltaifi.muath_alsuraihi"
+        private var listeningEngine: WeakReference<FlutterEngine>? = null
+        private var pendingTap: Map<String, String>? = null
     }
 }

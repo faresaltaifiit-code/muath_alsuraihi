@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tilawa_sdk/tilawa_sdk.dart';
 
+import '../../core/utils/western_digits.dart';
 import '../../core/constants/app_colors.dart';
 import '../../data/models/surah_model.dart';
 import '../../providers/player_provider.dart';
@@ -1851,9 +1852,9 @@ class _HistoryState extends State<_TasmeeHistory> {
               final errors = session.errors;
               final notes = session.notes;
               final corrected = session.corrected;
-              final dateLabel = MaterialLocalizations.of(
+              final dateLabel = westernDigits(MaterialLocalizations.of(
                 context,
-              ).formatMediumDate(session.date);
+              ).formatMediumDate(session.date));
               return Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Card(

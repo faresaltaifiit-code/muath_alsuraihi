@@ -20,5 +20,8 @@ scenes['CPTemplateApplicationSceneSessionRoleApplication'] = [{
     'UISceneConfigurationName': 'CarPlay',
     'UISceneDelegateClassName': '$(PRODUCT_MODULE_NAME).CarPlaySceneDelegate',
 }]
+# A widget tap is handled by MuathSceneDelegate. Flutter must not also push its
+# address as a page.
+info['FlutterDeepLinkingEnabled'] = False
 with path.open('wb') as destination:
     plistlib.dump(info, destination, sort_keys=False)

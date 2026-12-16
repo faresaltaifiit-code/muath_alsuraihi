@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:muath_alsuraihi/core/utils/western_digits.dart';
 import 'package:muath_alsuraihi/features/azkar/azkar_screen.dart';
 import 'package:muath_alsuraihi/core/theme/app_theme.dart';
 

@@ -19,6 +19,10 @@ import '../../../providers/player_provider.dart';
 import '../../../providers/recitations_provider.dart';
 import '../../../widgets/mini_player.dart';
 
+/// Set when the Khatma widget is tapped. It waits here until the main screen
+/// exists, because the Khatma page needs its reader.
+final khatmaOpenRequest = ValueNotifier<bool>(false);
+
 class RootNavigationScreen extends StatefulWidget {
   const RootNavigationScreen({
     super.key,
@@ -42,8 +46,27 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
   @override
   void initState() {
     super.initState();
+    khatmaOpenRequest.addListener(_takeKhatmaRequest);
+    _takeKhatmaRequest();
     if (widget.initialMushafPage != null) WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _openReading(page: widget.initialMushafPage); });
   }
+
+  @override
+  void dispose() {
+    khatmaOpenRequest.removeListener(_takeKhatmaRequest);
+    super.dispose();
+  }
+
+  void _takeKhatmaRequest() {
+    if (!khatmaOpenRequest.value) return;
+    khatmaOpenRequest.value = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_khatmaOpen) _openKhatma();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  bool _khatmaOpen = false;
   int _index = 0;
   bool _focusSurahsSearch = false;
   bool _readerOpen = false;
@@ -210,6 +233,7 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
   }
 
   Future<void> _openKhatma() async {
+    _khatmaOpen = true;
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (sheetContext) =>
       KhatmaScreen(onOpenPage: (page) async {
         if (page < 1 || page > fullMushafCatalog.pages.length) {
@@ -220,6 +244,7 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
         if (!sheetContext.mounted || !mounted) return;
         await _openKhatmaReader(sheetContext, page);
       })));
+    _khatmaOpen = false;
     if (mounted) setState(() {});
   }
 

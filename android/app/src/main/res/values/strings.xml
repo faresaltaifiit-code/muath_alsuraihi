@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_prayer">الصلاة القادمة</string>
+    <string name="widget_prayer_description">وقت الصلاة القادمة والوقت الباقي عليها</string>
+    <string name="widget_khatma">ورد الختمة</string>
+    <string name="widget_khatma_description">ما قرأته من ورد اليوم</string>
+</resources>

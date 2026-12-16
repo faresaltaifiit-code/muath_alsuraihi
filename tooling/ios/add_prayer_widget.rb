@@ -7,7 +7,9 @@ version = File.read(File.join(root, 'pubspec.yaml'), encoding: 'UTF-8')[/^versio
 source = File.join(root, 'tooling/ios/PrayerWidget')
 destination = File.join(ios, 'PrayerWidget')
 FileUtils.mkdir_p(destination)
-%w[PrayerWidget.swift Info.plist Widget.entitlements PrivacyInfo.xcprivacy].each { |name| FileUtils.cp(File.join(source, name), destination) }
+%w[PrayerWidget.swift StarWidgets.swift Info.plist Widget.entitlements PrivacyInfo.xcprivacy].each { |name| FileUtils.cp(File.join(source, name), destination) }
+fonts = %w[Amiri-Bold.ttf Tajawal-Bold.ttf Tajawal-Medium.ttf] # The app's own fonts, also listed in Info.plist
+fonts.each { |name| FileUtils.cp(File.join(root, 'assets/fonts', name), destination) }
 FileUtils.cp(File.join(source, 'Runner.entitlements'), File.join(ios, 'Runner', 'PrayerWidget.entitlements'))
 project = Xcodeproj::Project.open(File.join(ios, 'Runner.xcodeproj'))
 runner = project.targets.find { |target| target.name == 'Runner' } or abort 'Runner target missing'
@@ -30,6 +32,8 @@ swift = group.new_file('PrayerWidget.swift')
 group.new_file('Info.plist')
 group.new_file('Widget.entitlements')
 widget.source_build_phase.add_file_reference(swift)
+widget.source_build_phase.add_file_reference(group.new_file('StarWidgets.swift'))
+fonts.each { |name| widget.resources_build_phase.add_file_reference(group.new_file(name)) }
 widget.resources_build_phase.add_file_reference(group.new_file('PrivacyInfo.xcprivacy'))
 widget.frameworks_build_phase.add_file_reference(project.frameworks_group.new_file('System/Library/Frameworks/WidgetKit.framework', :sdk_root))
 widget.frameworks_build_phase.add_file_reference(project.frameworks_group.new_file('System/Library/Frameworks/SwiftUI.framework', :sdk_root))

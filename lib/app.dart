@@ -10,6 +10,7 @@ import 'core/services/prayer_notifications_service.dart';
 import 'core/services/carplay_bridge.dart';
 import 'core/theme/app_theme.dart';
 import 'features/player/presentation/player_screen.dart';
+import 'features/prayer_times/presentation/prayer_times_screen.dart';
 import 'features/azkar/azkar_screen.dart';
 import 'features/navigation/presentation/root_navigation_screen.dart';
 import 'features/welcome/presentation/welcome_screen.dart';
@@ -56,6 +57,7 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
   PrayerNotificationAction? _pendingPrayerNotification;
   bool _isOpeningPrayerNotification = false;
   bool _skipOpeningSplash = false;
+  Route<void>? _prayerTimesRoute;
 
   @override
   void initState() {
@@ -164,12 +166,24 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
       unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => AzkarScreen(initialCategory: action == PrayerNotificationAction.openMorningAzkar ? 'الصباح' : action == PrayerNotificationAction.openSleepAzkar ? 'النوم' : 'المساء'))).then<void>((_) {}));
       return;
     }
+    if (action == PrayerNotificationAction.openPrayerTimes) {
+      // Repeated widget taps must not stack the same page.
+      if (_prayerTimesRoute?.isActive == true) return;
+      final route = MaterialPageRoute<void>(builder: (_) => const PrayerTimesScreen());
+      _prayerTimesRoute = route;
+      unawaited(navigator.push(route).then<void>((_) {}));
+      return;
+    }
+    if (action == PrayerNotificationAction.openKhatma) {
+      khatmaOpenRequest.value = true;
+      return;
+    }
     final audio = switch (action) {
       PrayerNotificationAction.openAdhan => kAdhanAudio,
       PrayerNotificationAction.openNafisAdhan => kNafisAdhanAudio,
       PrayerNotificationAction.openIqama => kIqamaAudio,
       PrayerNotificationAction.openMorningAzkar || PrayerNotificationAction.openEveningAzkar || PrayerNotificationAction.openSleepAzkar => throw StateError('Handled above'),
-      PrayerNotificationAction.openKahf => throw StateError('Handled above'),
+      PrayerNotificationAction.openKahf || PrayerNotificationAction.openPrayerTimes || PrayerNotificationAction.openKhatma => throw StateError('Handled above'),
     };
     // PlayerScreen owns the playback request.
     // Do not issue a second request from the notification route.
