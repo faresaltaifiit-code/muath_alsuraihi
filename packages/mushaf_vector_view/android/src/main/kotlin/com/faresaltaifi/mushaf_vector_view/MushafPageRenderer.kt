@@ -26,6 +26,9 @@ internal class PdfRect(val x: Double, val y: Double, val width: Double, val heig
     }
 }
 
+/** A drawn page, and the size in PDF units that was fitted inside it. */
+internal class Picture(val bitmap: Bitmap, val canvasWidth: Double, val canvasHeight: Double)
+
 /** Draws one page with the same geometry as PDFDrawingView on iOS. */
 internal class MushafPageRenderer(private val context: Context) {
     private class Layout(val body: PdfRect, val header: PdfRect, val footer: List<PdfRect>)
@@ -50,7 +53,7 @@ internal class MushafPageRenderer(private val context: Context) {
 
     fun render(
         pdf: ByteArray, page: Int, appearance: String, reading: PdfRect?, width: Int, height: Int,
-    ): Bitmap {
+    ): Picture {
         val text = String(pdf, Charsets.ISO_8859_1)
         val media = requireNotNull(box(text, "MediaBox")) { "No MediaBox" }
         val crop = box(text, "CropBox")?.intersection(media) ?: media
@@ -88,6 +91,7 @@ internal class MushafPageRenderer(private val context: Context) {
                 val layout = if (reading == null) null else layouts[page]
                 if (layout != null) {
                     composed(layout, width, height, ::piece)
+                    return Picture(bitmap, layout.body.width, layout.body.height + 44)
                 } else {
                     val full = PdfRect(art.x - 2, art.y - 2, art.width + 4, art.height + 4).intersection(media)
                     val rect = reading?.intersection(full)?.takeUnless { it.isEmpty } ?: full
@@ -99,8 +103,8 @@ internal class MushafPageRenderer(private val context: Context) {
                     }
                     val scale = min(width / canvasWidth, height / canvasHeight)
                     piece(rect, (width - rect.width * scale) / 2, (height - rect.height * scale) / 2, scale)
+                    return Picture(bitmap, canvasWidth, canvasHeight)
                 }
-                return bitmap
             }
         }
     }

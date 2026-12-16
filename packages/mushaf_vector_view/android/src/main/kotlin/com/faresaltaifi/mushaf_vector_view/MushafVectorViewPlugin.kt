@@ -74,7 +74,7 @@ class MushafVectorViewPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         }
     }
 
-    private fun render(call: MethodCall): ByteArray? {
+    private fun render(call: MethodCall): Map<String, Any>? {
         val asset = call.argument<String>("asset")!!
         val width = call.argument<Int>("width")!!
         val height = call.argument<Int>("height")!!
@@ -105,11 +105,15 @@ class MushafVectorViewPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         val bounds = call.argument<List<Double>>("readingBounds")
             ?.takeIf { it.size == 4 && it.all(Double::isFinite) && it[2] > it[0] && it[3] > it[1] }
             ?.let { PdfRect(it[0], it[1], it[2] - it[0], it[3] - it[1]) }
-        val bitmap = renderer.render(pdf, page.toInt(), shown, bounds, width, height)
+        val picture = renderer.render(pdf, page.toInt(), shown, bounds, width, height)
+        val bitmap = picture.bitmap
         try {
             val buffer = ByteBuffer.allocate(bitmap.byteCount)
             bitmap.copyPixelsToBuffer(buffer)
-            return buffer.array()
+            return mapOf(
+                "pixels" to buffer.array(),
+                "canvas" to listOf(picture.canvasWidth, picture.canvasHeight),
+            )
         } finally {
             bitmap.recycle()
         }

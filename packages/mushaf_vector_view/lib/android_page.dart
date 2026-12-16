@@ -5,6 +5,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'live_pages.dart';
+
 /// Shows a page drawn by the Android PDF engine from the verified original.
 ///
 /// The picture is drawn at the size of the screen, then again in more detail
@@ -35,24 +37,54 @@ class MushafAndroidPage extends StatefulWidget {
   State<MushafAndroidPage> createState() => _MushafAndroidPageState();
 }
 
-class _MushafAndroidPageState extends State<MushafAndroidPage> {
+/// One finished picture of a page, and the fit and size it was drawn for.
+class _Look {
+  _Look(this.image, this.bounds, this.appearance, this.size, this.detail,
+      this.canvas);
+  final ui.Image image;
+  final List<double>? bounds;
+  final String appearance;
+  final Size size;
+  final double detail;
+
+  /// Width and height, in PDF units, of what was fitted inside [size].
+  final List<double> canvas;
+}
+
+class _MushafAndroidPageState extends State<MushafAndroidPage>
+    with SingleTickerProviderStateMixin {
   static const _channel = MethodChannel('mushaf_vector_view/render');
   static const _maxPixels = 12000000.0;
   static int _nextView = 0;
 
   final int _view = _nextView++;
   int _revision = 0;
-  ui.Image? _image;
+  _Look? _look;
+
+  /// The next look, drawn before the reader sees it.
+  _Look? _prepared;
+  Matrix4? _preparedFrom;
+
+  /// The earlier look, fading out above the new one.
+  _Look? _leaving;
+  Matrix4? _leavingFrom;
+  late final AnimationController _fade = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 220), value: 1)
+    ..addStatusListener((status) {
+      if (status == AnimationStatus.completed && mounted) {
+        setState(_dropLeaving);
+      }
+    });
   bool _failed = false;
   bool _announced = false;
   Timer? _zoomTimer;
   Size _size = Size.zero;
   double _ratio = 1;
-  double _detail = 1;
 
   @override
   void initState() {
     super.initState();
+    addLivePage(widget.asset, _prepareLook);
     widget.transformation?.addListener(_zoomChanged);
   }
 
@@ -63,13 +95,29 @@ class _MushafAndroidPageState extends State<MushafAndroidPage> {
       old.transformation?.removeListener(_zoomChanged);
       widget.transformation?.addListener(_zoomChanged);
     }
+    if (old.asset != widget.asset) {
+      removeLivePage(old.asset, _prepareLook);
+      addLivePage(widget.asset, _prepareLook);
+    }
     if (old.asset != widget.asset ||
         old.appearance != widget.appearance ||
         old.localOriginalPath != widget.localOriginalPath ||
         old.localAppearancePath != widget.localAppearancePath ||
         !_sameBounds(old.readingBounds, widget.readingBounds)) {
       _announced = false;
-      unawaited(_render());
+      final ready = _prepared;
+      _prepared = null;
+      if (ready != null &&
+          old.asset == widget.asset &&
+          ready.appearance == widget.appearance &&
+          _sameBounds(ready.bounds, widget.readingBounds)) {
+        _size = ready.size;
+        _show(ready, from: _preparedFrom);
+        _announce(_revision);
+      } else {
+        _discard(ready?.image);
+        unawaited(_render());
+      }
     }
   }
 
@@ -86,8 +134,12 @@ class _MushafAndroidPageState extends State<MushafAndroidPage> {
     _revision++;
     _zoomTimer?.cancel();
     widget.transformation?.removeListener(_zoomChanged);
+    removeLivePage(widget.asset, _prepareLook);
     unawaited(_channel.invokeMethod<void>('release', _view).catchError((_) {}));
-    _image?.dispose();
+    _fade.dispose();
+    _look?.image.dispose();
+    _prepared?.image.dispose();
+    _leaving?.image.dispose();
     super.dispose();
   }
 
@@ -101,64 +153,128 @@ class _MushafAndroidPageState extends State<MushafAndroidPage> {
   void _zoomChanged() {
     _zoomTimer?.cancel();
     _zoomTimer = Timer(const Duration(milliseconds: 180), () {
-      if (mounted && (_wantedDetail - _detail).abs() > .12) unawaited(_render());
+      if (mounted && (_wantedDetail - (_look?.detail ?? 1)).abs() > .12)
+        unawaited(_render());
     });
   }
 
   void _layout(Size size, double ratio) {
-    if (size == _size && ratio == _ratio) return;
+    if ((size.width - _size.width).abs() < .5 &&
+        (size.height - _size.height).abs() < .5 &&
+        ratio == _ratio) return;
     _size = size;
     _ratio = ratio;
     unawaited(_render());
   }
 
+  /// A picture leaves memory only after the frame that stops showing it.
+  void _discard(ui.Image? image) {
+    if (image == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => image.dispose());
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _dropLeaving() {
+    _discard(_leaving?.image);
+    _leaving = null;
+    _leavingFrom = null;
+  }
+
+  /// Shows a finished picture. Another fit or colour fades in softly.
+  void _show(_Look next, {Matrix4? from}) {
+    final previous = _look;
+    _look = next;
+    _failed = false;
+    if (previous == null) return;
+    if (previous.appearance == next.appearance &&
+        _sameBounds(previous.bounds, next.bounds)) {
+      _discard(previous.image);
+      return;
+    }
+    _dropLeaving();
+    _leaving = previous;
+    _leavingFrom = from;
+    _fade.forward(from: 0);
+  }
+
+  void _announce(int revision) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || revision != _revision || _announced) return;
+      _announced = true;
+      widget.onFirstDraw?.call();
+    });
+  }
+
+  Future<void> _prepareLook(List<double>? bounds, Size size) async {
+    if (!size.isFinite || size.isEmpty || _look == null) return;
+    final revision = ++_revision;
+    final from = widget.transformation?.value.clone();
+    try {
+      final look = await _draw(revision, bounds, size, 1);
+      if (look == null) return;
+      _discard(_prepared?.image);
+      _prepared = look;
+      _preparedFrom = from;
+    } catch (error) {
+      debugPrint('Mushaf look could not be prepared: $error');
+    }
+  }
+
   Future<void> _render() async {
     if (!_size.isFinite || _size.isEmpty) return;
     final revision = ++_revision;
-    final detail = _wantedDetail;
-    final width = math.max(1, (_size.width * _ratio * detail).round());
-    final height = math.max(1, (_size.height * _ratio * detail).round());
     try {
-      final pixels = await _channel.invokeMethod<Uint8List>('render', {
-        'view': _view,
-        'revision': revision,
-        'asset': widget.asset,
-        'localOriginalPath': widget.localOriginalPath,
-        'localAppearancePath': widget.localAppearancePath,
-        'strictRemoteFiles': widget.strictRemoteFiles,
-        'appearance': widget.appearance,
-        'readingBounds': widget.readingBounds,
-        'width': width,
-        'height': height,
-      });
-      if (pixels == null || !mounted || revision != _revision) return;
-      final decoded = Completer<ui.Image>();
-      ui.decodeImageFromPixels(
-          pixels, width, height, ui.PixelFormat.rgba8888, decoded.complete);
-      final image = await decoded.future;
-      if (!mounted || revision != _revision) {
-        image.dispose();
-        return;
-      }
-      final previous = _image;
-      setState(() {
-        _image = image;
-        _detail = detail;
-        _failed = false;
-      });
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        previous?.dispose();
-        if (!mounted || revision != _revision || _announced) return;
-        _announced = true;
-        widget.onFirstDraw?.call();
-      });
+      final look =
+          await _draw(revision, widget.readingBounds, _size, _wantedDetail);
+      if (look == null) return;
+      setState(() => _show(look));
+      _announce(revision);
     } catch (error) {
       debugPrint('Mushaf page could not be drawn: $error');
       // A failed sharper copy leaves the page that is already shown.
-      if (mounted && revision == _revision && (_image == null || !_announced)) {
+      if (mounted && revision == _revision && (_look == null || !_announced)) {
         setState(() => _failed = true);
       }
     }
+  }
+
+  /// How large the printed page is inside [size], as the renderer places it.
+  static double _fitScale(_Look look, Size size) =>
+      math.min(size.width / look.canvas[0], size.height / look.canvas[1]);
+
+  /// Null when a newer request replaced this one.
+  Future<_Look?> _draw(
+      int revision, List<double>? bounds, Size size, double detail) async {
+    final appearance = widget.appearance;
+    final pixelLimit =
+        math.sqrt(_maxPixels / (size.width * size.height * _ratio * _ratio));
+    final scale = _ratio * math.min(detail, pixelLimit * .99);
+    final width = math.max(1, (size.width * scale).round());
+    final height = math.max(1, (size.height * scale).round());
+    final drawn = await _channel.invokeMapMethod<String, Object?>('render', {
+      'view': _view,
+      'revision': revision,
+      'asset': widget.asset,
+      'localOriginalPath': widget.localOriginalPath,
+      'localAppearancePath': widget.localAppearancePath,
+      'strictRemoteFiles': widget.strictRemoteFiles,
+      'appearance': appearance,
+      'readingBounds': bounds,
+      'width': width,
+      'height': height,
+    });
+    if (drawn == null || !mounted || revision != _revision) return null;
+    final pixels = drawn['pixels']! as Uint8List;
+    final canvas = (drawn['canvas']! as List).cast<double>();
+    final decoded = Completer<ui.Image>();
+    ui.decodeImageFromPixels(
+        pixels, width, height, ui.PixelFormat.rgba8888, decoded.complete);
+    final image = await decoded.future;
+    if (!mounted || revision != _revision) {
+      image.dispose();
+      return null;
+    }
+    return _Look(image, bounds, appearance, size, detail, canvas);
   }
 
   @override
@@ -174,15 +290,41 @@ class _MushafAndroidPageState extends State<MushafAndroidPage> {
             child: Text('تعذّر فتح صفحة المصحف',
                 style: TextStyle(color: Colors.red)));
       }
-      final image = _image;
-      if (image == null) return const SizedBox.expand();
-      return RawImage(
-          image: image,
-          width: size.width,
-          height: size.height,
-          // Keeps the letters in shape until the new size is drawn.
-          fit: BoxFit.contain,
+      final look = _look;
+      if (look == null) return const SizedBox.expand();
+      final page = RawImage(
+          image: look.image,
+          fit: BoxFit.fill,
           filterQuality: FilterQuality.medium);
+      // Until a new size is drawn, the page already sits where it will be.
+      final factor = _fitScale(look, size) / _fitScale(look, look.size);
+      final width = look.size.width * factor;
+      final height = look.size.height * factor;
+      final leaving = _leaving;
+      return Stack(clipBehavior: Clip.none, children: [
+        Positioned(
+            left: (size.width - width) / 2,
+            top: (size.height - height) / 2,
+            width: width,
+            height: height,
+            child: page),
+        // Gives the stack its size.
+        const SizedBox.expand(),
+        if (leaving != null)
+          // Left exactly where it was, whatever the new size is.
+          Positioned(
+              left: 0,
+              top: 0,
+              width: leaving.size.width,
+              height: leaving.size.height,
+              child: Transform(
+                  transform: _leavingFrom ?? Matrix4.identity(),
+                  child: RawImage(
+                      image: leaving.image,
+                      fit: BoxFit.contain,
+                      opacity: ReverseAnimation(_fade),
+                      filterQuality: FilterQuality.medium))),
+      ]);
     });
   }
 }

@@ -59,6 +59,14 @@ private func expectedSize(_ value: Any?) -> CGSize {
   return CGSize(width: width, height: height)
 }
 
+/// How far the reader had zoomed and moved the page, from its top left corner.
+private func zoomTransform(_ value: Any?) -> CGAffineTransform {
+  guard let a = value as? [NSNumber], a.count == 3 else { return .identity }
+  let v = a.map { CGFloat($0.doubleValue) }
+  guard v.allSatisfy({ $0.isFinite }), v[0] > 0 else { return .identity }
+  return CGAffineTransform(a: v[0], b: 0, c: 0, d: v[0], tx: v[1], ty: v[2])
+}
+
 // Dart carries PDF-space coordinates (bottom-left origin), not UIKit coordinates.
 private func readingRect(_ value: Any?) -> CGRect? {
   guard let a = value as? [NSNumber], a.count == 4 else { return nil }
@@ -79,10 +87,20 @@ private final class VectorPage: NSObject, FlutterPlatformView {
     pageView.onFirstDraw = { [weak channel] in
       DispatchQueue.main.async { channel?.invokeMethod("firstDraw", arguments: nil) }
     }
-    channel.setMethodCallHandler { [weak view = pageView] call, result in
+    channel.setMethodCallHandler { [weak view = pageView, weak page = container] call, result in
       if call.method == "requestFirstDraw" {
         view?.requestFirstDraw()
         result(nil)
+        return
+      }
+      if call.method == "prepareLook" {
+        let values = call.arguments as? [String: Any]
+        guard let page = page else { result(nil); return }
+        page.prepareLook(
+          bounds: readingRect(values?["readingBounds"]),
+          size: expectedSize(values?["viewSize"]),
+          zoom: zoomTransform(values?["zoom"])
+        ) { result(nil) }
         return
       }
       if call.method == "setReadingBounds" {
@@ -133,7 +151,9 @@ private final class PagePicture {
   let image: UIImage
   let geometry: PageGeometry
   let width: CGFloat
-  init(image: UIImage, geometry: PageGeometry, width: CGFloat) {
+  let paper: UIColor
+  init(image: UIImage, geometry: PageGeometry, width: CGFloat, paper: UIColor) {
+    self.paper = paper
     self.image = image
     self.geometry = geometry
     self.width = width
@@ -166,7 +186,7 @@ private struct PageSource {
       output.cgContext.translateBy(x: -frame.minX, y: -frame.minY)
       PDFDrawingView.draw(page: page, geometry: geometry, source: self, context: output.cgContext, bounds: bounds)
     }
-    return PagePicture(image: image, geometry: geometry, width: frame.width)
+    return PagePicture(image: image, geometry: geometry, width: frame.width, paper: PDFDrawingView.paper(appearance))
   }
 }
 
@@ -192,6 +212,9 @@ private final class PageContainerView: UIView {
   /// A look without a picture falls back to the tiles alone.
   private var failedKey: String?
   private let expectedSize: CGSize
+  /// The earlier look, fading out above the new one.
+  private var leaving: UIView?
+  private var leavingZoom = CGAffineTransform.identity
 
   init(frame: CGRect, drawing: PDFDrawingView, expectedSize: CGSize) {
     self.drawing = drawing
@@ -223,7 +246,55 @@ private final class PageContainerView: UIView {
     if drawing.isHidden != hide { drawing.isHidden = hide }
   }
 
+  /// Draws another fit into the store, so it can replace this one at once.
+  func prepareLook(bounds: CGRect?, size: CGSize, zoom: CGAffineTransform, done: @escaping () -> Void) {
+    let key = drawing.contentKey(readingBounds: bounds)
+    leavingZoom = zoom
+    guard size.width > 1, size.height > 1,
+          PageContainerView.pictures.object(forKey: key as NSString) == nil,
+          let source = drawing.pageSource(readingBounds: bounds)
+    else { done(); return }
+    let screenScale = UIScreen.main.scale
+    PageContainerView.visibleQueue.async {
+      let made = source.picture(in: CGRect(origin: .zero, size: size), screenScale: screenScale)
+      DispatchQueue.main.async {
+        if let made = made { PageContainerView.store(made, key: key) }
+        done()
+      }
+    }
+  }
+
+  private static func store(_ made: PagePicture, key: String) {
+    let pixels = made.image.size.width * made.image.size.height * made.image.scale * made.image.scale
+    pictures.setObject(made, forKey: key as NSString, cost: Int(pixels) * 4)
+  }
+
+  /// Keeps the earlier look exactly where it was, and lets it fade away.
+  private func fadeOutCurrent() {
+    leaving?.removeFromSuperview()
+    leaving = nil
+    defer { leavingZoom = .identity }
+    guard hasSize, window != nil, let old = picture, backdrop.frame.width > 1 else { return }
+    let cover = UIView(frame: bounds)
+    cover.backgroundColor = old.paper
+    cover.isUserInteractionEnabled = false
+    cover.clipsToBounds = true
+    let image = UIImageView(image: old.image)
+    image.contentMode = .scaleToFill
+    image.frame = backdrop.frame.applying(leavingZoom)
+    cover.addSubview(image)
+    addSubview(cover)
+    leaving = cover
+    UIView.animate(withDuration: 0.22, delay: 0, options: [.curveEaseInOut], animations: {
+      cover.alpha = 0
+    }, completion: { [weak self] _ in
+      cover.removeFromSuperview()
+      if self?.leaving === cover { self?.leaving = nil }
+    })
+  }
+
   private func show(_ next: PagePicture, key: String?) {
+    if let key = key, let shown = shownKey, shown != key { fadeOutCurrent() }
     if picture !== next {
       picture = next
       backdrop.image = next.image
@@ -272,8 +343,7 @@ private final class PageContainerView: UIView {
       failedKey = key
       return
     }
-    let pixels = made.image.size.width * made.image.size.height * made.image.scale * made.image.scale
-    PageContainerView.pictures.setObject(made, forKey: key as NSString, cost: Int(pixels) * 4)
+    PageContainerView.store(made, key: key)
     if drawing.contentKey == key { show(made, key: key) }
   }
 }
@@ -424,6 +494,13 @@ private final class PDFDrawingView: UIView {
   /// Names the look of this page. Before it is decoded, the look asked for.
   var contentKey: String {
     drawingLock.lock()
+    let rect = readingBounds
+    drawingLock.unlock()
+    return contentKey(readingBounds: rect)
+  }
+
+  func contentKey(readingBounds: CGRect?) -> String {
+    drawingLock.lock()
     defer { drawingLock.unlock() }
     let appearance = document == nil ? (requestedAppearance ?? "daytime") : showingAppearance
     var fit = "full"
@@ -439,6 +516,13 @@ private final class PDFDrawingView: UIView {
   }
 
   func pageSource() -> PageSource? {
+    drawingLock.lock()
+    let rect = readingBounds
+    drawingLock.unlock()
+    return pageSource(readingBounds: rect)
+  }
+
+  func pageSource(readingBounds: CGRect?) -> PageSource? {
     drawingLock.lock()
     defer { drawingLock.unlock() }
     guard let opened = document else { return nil }
@@ -515,21 +599,23 @@ private final class PDFDrawingView: UIView {
     return PageGeometry(canvas: canvas, content: source.size)
   }
 
+  static func paper(_ appearance: String) -> UIColor {
+    switch appearance {
+    case "emerald": return UIColor(red: 13 / 255, green: 33 / 255, blue: 26 / 255, alpha: 1)
+    case "black": return UIColor(white: 8 / 255, alpha: 1)
+    case "white": return UIColor.white
+    case "ivory": return UIColor(red: 229 / 255, green: 211 / 255, blue: 175 / 255, alpha: 1)
+    default: return UIColor(red: 242 / 255, green: 237 / 255, blue: 225 / 255, alpha: 1)
+    }
+  }
+
   /// Draws the whole page for `bounds`. The caller holds the PDF lock.
   static func draw(page: CGPDFPage, geometry: PageGeometry?, source: PageSource, context: CGContext, bounds: CGRect) {
     context.saveGState()
     defer { context.restoreGState() }
     // The source PDF has transparent areas. Fill the page itself according
     // to the document actually opened, including when reconstruction failed.
-    let background: UIColor
-    switch source.appearance {
-    case "emerald": background = UIColor(red: 13 / 255, green: 33 / 255, blue: 26 / 255, alpha: 1)
-    case "black": background = UIColor(white: 8 / 255, alpha: 1)
-    case "white": background = UIColor.white
-    case "ivory": background = UIColor(red: 229 / 255, green: 211 / 255, blue: 175 / 255, alpha: 1)
-    default: background = UIColor(red: 242 / 255, green: 237 / 255, blue: 225 / 255, alpha: 1)
-    }
-    context.setFillColor(background.cgColor)
+    context.setFillColor(paper(source.appearance).cgColor)
     context.fill(bounds)
     context.translateBy(x: 0, y: bounds.height)
     context.scaleBy(x: 1, y: -1)
