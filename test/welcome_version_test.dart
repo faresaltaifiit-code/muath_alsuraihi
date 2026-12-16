@@ -9,7 +9,7 @@ import 'package:muath_alsuraihi/features/welcome/presentation/welcome_screen.dar
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test('new welcome shows once to existing users without changing other settings', () async {
-    SharedPreferences.setMockInitialValues({'has_seen_welcome': true, 'theme_mode': 'dark', 'prayer_alerts_enabled': true});
+    SharedPreferences.setMockInitialValues({'has_seen_welcome': true, 'welcome_version': 2, 'theme_mode': 'dark', 'prayer_alerts_enabled': true});
     final first = SettingsProvider();
     await first.load();
     expect(first.hasSeenWelcome, isFalse);
@@ -31,6 +31,7 @@ void main() {
     await tester.pumpWidget(MultiProvider(providers: [ChangeNotifierProvider.value(value: settings), ChangeNotifierProvider.value(value: prayers)], child: const MaterialApp(home: MediaQuery(data: MediaQueryData(disableAnimations: true), child: WelcomeScreen()))));
     expect(find.textContaining('معاذ السريحي'), findsOneWidget);
     for (var i = 0; i < 5; i++) {
+      if (i == 2) expect(find.text('تسميع الحفظ'), findsOneWidget);
       if (i == 4) {
         expect(find.textContaining('أحمد النفيس'), findsOneWidget);
       }

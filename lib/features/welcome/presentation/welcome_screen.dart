@@ -61,10 +61,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
   static const _pages = <_WelcomePageData>[
     _WelcomePageData(icon: Icons.headphones_rounded, line: 'بسم الله الرحمن الرحيم', title: 'التلاوات والاستماع', body: 'استمع لتلاوات القارئ معاذ السريحي وحمّلها للاستماع دون إنترنت. مُعين المسلم مجاني بلا إعلانات أو اشتراكات.'),
-    _WelcomePageData(icon: Icons.menu_book_rounded, title: 'المصحف الشريف', body: 'اقرأ المصحف وابحث عن الآيات وحدد مواضع المراجعة.'),
-    _WelcomePageData(icon: Icons.auto_stories_rounded, title: 'ختمتي', body: 'تابع وردك اليومي وخطة ختمتك.'),
-    _WelcomePageData(icon: Icons.favorite_rounded, title: 'زاد المسلم', body: 'أذكار وأدعية من القرآن والسنة ترافقك يوميًا.'),
-    _WelcomePageData(icon: Icons.explore_rounded, title: 'الصلاة والقبلة', body: 'تعرف على مواقيت الصلاة واتجاه القبلة بحسب موقعك. اختر الأذان بصوت معاذ السريحي أو أحمد النفيس، والإقامة بصوت معاذ السريحي.'),
+    _WelcomePageData(icon: Icons.menu_book_rounded, title: 'المصحف والختمة', body: 'اقرأ المصحف وابحث عن الآيات وحدد مواضع المراجعة، وتابع وردك اليومي حتى تختم.'),
+    _WelcomePageData(icon: Icons.mic_rounded, title: 'تسميع الحفظ', body: 'سمّع من حفظك، ويتابعك التطبيق كلمة بكلمة وينبهك عند الخطأ بالجرس والاهتزاز. صوتك يبقى على جهازك.'),
+    _WelcomePageData(icon: Icons.favorite_rounded, title: 'زاد المسلم', body: 'أذكار وأدعية من القرآن والسنة مع عداد يتابع تقدمك، واستمع لأذكار الصباح والمساء.'),
+    _WelcomePageData(icon: Icons.explore_rounded, title: 'الصلاة والقبلة', body: 'مواقيت الصلاة واتجاه القبلة حسب موقعك، مع الأذان بصوت معاذ السريحي أو أحمد النفيس، أو بنغمة إشعارات جوالك.'),
     _WelcomePageData(icon: Icons.tune_rounded, title: 'خصّص تجربتك', body: 'اختر الخدمات الاختيارية التي تناسبك.'),
   ];
 
@@ -122,7 +122,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   itemCount: _pages.length,
                   onPageChanged: (value) => setState(() => _page = value),
                   itemBuilder: (context, index) => index == _pages.length - 1 ?
-                    SingleChildScrollView(child: Column(children: [
+                    SingleChildScrollView(padding: _topSpace(context), child: Column(children: [
                       _WelcomeHero(
                         icon: _pages[index].icon,
                         animate: !reduceMotion && index == _page,
@@ -194,6 +194,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 }
 
+// The circle keeps its place from page to page.
+EdgeInsets _topSpace(BuildContext context) {
+  final height = MediaQuery.sizeOf(context).height;
+  return EdgeInsets.only(top: height < 700 ? 0 : height * .08);
+}
+
 class _WelcomePage extends StatelessWidget {
   const _WelcomePage({
     required this.data,
@@ -207,7 +213,7 @@ class _WelcomePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
         label: '${data.title}. ${data.body}',
-        child: SingleChildScrollView(child: Column(
+        child: SingleChildScrollView(padding: _topSpace(context), child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             _WelcomeHero(
@@ -215,14 +221,14 @@ class _WelcomePage extends StatelessWidget {
               animate: animate,
               animationsAllowed: animationsAllowed,
             ),
-            const SizedBox(height: 46),
+            SizedBox(height: MediaQuery.sizeOf(context).height < 700 ? 18 : 34),
             if (data.line != null) ...[
               Text(data.line!, style: const TextStyle(color: AppColors.goldAccent, fontSize: 20, fontFamily: 'Amiri')),
               const SizedBox(height: 12),
             ],
             Text(data.title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.displaySmall),
             const SizedBox(height: 14),
-            Text(data.body, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyLarge?.copyWith(height: 1.7)),
+            Text(data.body, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyLarge?.copyWith(fontSize: MediaQuery.sizeOf(context).height < 700 ? 15 : 17, height: 1.7)),
           ],
         )),
       );
@@ -241,8 +247,9 @@ class _WelcomeHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox.square(
-        dimension: 276,
-        child: Stack(
+        // Leaves room for the words on a small phone or with large text.
+        dimension: MediaQuery.sizeOf(context).height < 700 ? 150 : 220,
+        child: FittedBox(child: SizedBox.square(dimension: 276, child: Stack(
           alignment: Alignment.center,
           children: [
             if (animationsAllowed) ...[
@@ -277,7 +284,7 @@ class _WelcomeHero extends StatelessWidget {
               ),
             ),
           ],
-        ),
+        ))),
       );
 }
 
