@@ -161,6 +161,12 @@ class MushafRemoteStore {
           }
         }
 
+        // The reader may also turn back.
+        for (var before = target - 1; before >= target - 2 && before >= 1; before--) {
+          if (_prefetchTarget != target) break;
+          try { await pageFile(before); } catch (_) { break; }
+        }
+
         if (_prefetchTarget == target) break;
       }
     } finally {
@@ -186,16 +192,32 @@ class MushafRemoteStore {
   }
 
 
+  // Files whose full content was checked since the app started.
+  final Map<int, File> _checked = {};
+
+  /// A page that can be shown at once, without checking its content again.
+  File? readyFile(int page) {
+    final file = _checked[page];
+    if (file == null) return null;
+    try {
+      if (file.lengthSync() == mushafRemotePages[page]!.$1) return file;
+    } on FileSystemException { /* Removed by the system or the listener. */ }
+    _checked.remove(page);
+    return null;
+  }
+
   static String fileName(int page) => '${page.toString().padLeft(3, '0')}.aiz';
 
   Future<File> pageFile(int page) {
     if (!mushafRemotePages.containsKey(page)) {
       return Future.error(ArgumentError.value(page, 'page'));
     }
+    final ready = readyFile(page);
+    if (ready != null) return Future.value(ready);
     final active = _inFlight[page] ?? _saving[page];
     if (active != null) return active;
     return _inFlight.putIfAbsent(page, () async {
-      try { return await _load(page); }
+      try { return _checked[page] = await _load(page); }
       finally { _inFlight.remove(page); }
     });
   }

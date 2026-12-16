@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:mushaf_vector_view/mushaf_vector_view.dart';
@@ -27,6 +28,10 @@ class _MushafRemotePageState extends State<MushafRemotePage> {
       bool.fromEnvironment('MUSHAF_REMOTE_APPEARANCES');
 
   late Future<(File, File?)> _file;
+
+  /// Set when the files need no waiting, so no empty frame is shown.
+  (File, File?)? _ready;
+
   @override
   void initState() {
     super.initState();
@@ -37,7 +42,19 @@ class _MushafRemotePageState extends State<MushafRemotePage> {
     final page = widget.page;
     final appearance = widget.appearance;
 
-    _file = _loadFiles(page, appearance);
+    final ready = _ready = _readyFiles(page, appearance);
+    _file = ready != null
+        ? Future.value(ready)
+        : _loadFiles(page, appearance);
+  }
+
+  (File, File?)? _readyFiles(int page, String appearance) {
+    final original = MushafRemoteStore.instance.readyFile(page);
+    if (original == null) return null;
+    if (!_remoteAppearances || appearance == 'daytime') return (original, null);
+    final colors =
+        MushafRemoteAppearanceStore.instance.readyFile(page, appearance);
+    return colors == null ? null : (original, colors);
   }
 
   Future<(File, File?)> _loadFiles(
@@ -74,10 +91,9 @@ class _MushafRemotePageState extends State<MushafRemotePage> {
   Widget build(BuildContext context) => FutureBuilder<(File, File?)>(
       future: _file,
       builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        if (snapshot.hasError || !snapshot.hasData) {
+        final waiting = snapshot.connectionState != ConnectionState.done;
+        if (waiting && _ready == null) return const MushafPageWaiting();
+        if (!waiting && (snapshot.hasError || !snapshot.hasData)) {
           return Center(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
             const Text('تعذّر تحميل الصفحة. تحقق من الاتصال وحاول مجددًا.'),
@@ -86,7 +102,7 @@ class _MushafRemotePageState extends State<MushafRemotePage> {
                 child: const Text('إعادة المحاولة')),
           ]));
         }
-        final files = snapshot.data!;
+        final files = waiting ? _ready! : snapshot.data!;
 
         return MushafVectorView(
             key: ValueKey(_remoteAppearances
@@ -102,4 +118,35 @@ class _MushafRemotePageState extends State<MushafRemotePage> {
             transformation: widget.transformation,
             readingBounds: widget.readingBounds);
       });
+}
+
+/// Plain paper while a page opens. The indicator is only for a slow download.
+class MushafPageWaiting extends StatefulWidget {
+  const MushafPageWaiting({super.key});
+  @override
+  State<MushafPageWaiting> createState() => _MushafPageWaitingState();
+}
+
+class _MushafPageWaitingState extends State<MushafPageWaiting> {
+  bool _slow = false;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(const Duration(milliseconds: 900), () {
+      if (mounted) setState(() => _slow = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _slow
+      ? const Center(child: CircularProgressIndicator())
+      : const SizedBox.expand();
 }

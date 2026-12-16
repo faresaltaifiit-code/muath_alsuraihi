@@ -27,12 +27,12 @@ void main() {
         return http.Response.bytes(utf8.encode(jsonEncode({'data': data})), status);
       })).fetchMonth(year: 2027, month: 2, latitude: 21.48581234, longitude: 39.19254321);
 
-  test('keeps the same calculation and sends only an approximate location', () async {
+  test('lets the service use the method of the country and sends only an approximate location', () async {
     late Uri uri;
     await fetch([_day()], onRequest: (value) => uri = value);
     expect(uri.path, '/v1/calendar/2027/2');
     expect(uri.queryParameters, {
-      'latitude': '21.49', 'longitude': '39.19', 'method': '4', 'school': '0',
+      'latitude': '21.49', 'longitude': '39.19', 'school': '0',
       'calendarMethod': 'UAQ', 'iso8601': 'true',
     });
   });
