@@ -44,7 +44,7 @@ private final class VectorPageFactory: NSObject, FlutterPlatformViewFactory {
       }),
       initialAppearance: (args as? [String: Any])?["appearance"] as? String ?? "daytime",
       initialBounds: readingRect((args as? [String: Any])?["readingBounds"]),
-      expectedSize: expectedSize((args as? [String: Any])?["viewSize"]),
+      expectedSize: viewSize(from: (args as? [String: Any])?["viewSize"]),
       viewId: viewId,
       messenger: registrar.messenger()
     )
@@ -52,7 +52,7 @@ private final class VectorPageFactory: NSObject, FlutterPlatformViewFactory {
 }
 
 /// The size the page will have. iOS gives a nearby page no size until it appears.
-private func expectedSize(_ value: Any?) -> CGSize {
+private func viewSize(from value: Any?) -> CGSize {
   guard let a = value as? [NSNumber], a.count == 2 else { return .zero }
   let width = a[0].doubleValue, height = a[1].doubleValue
   guard width.isFinite, height.isFinite, width > 1, height > 1 else { return .zero }
@@ -98,7 +98,7 @@ private final class VectorPage: NSObject, FlutterPlatformView {
         guard let page = page else { result(nil); return }
         page.prepareLook(
           bounds: readingRect(values?["readingBounds"]),
-          size: expectedSize(values?["viewSize"]),
+          size: viewSize(from: values?["viewSize"]),
           zoom: zoomTransform(values?["zoom"])
         ) { result(nil) }
         return
