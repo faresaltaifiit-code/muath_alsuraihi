@@ -50,19 +50,19 @@ void main() {
           child: const MaterialApp(
             home: Directionality(
               textDirection: TextDirection.rtl,
-              child: Scaffold(body: AdhkarListenCard(kMorningAdhkarAudio)),
+              child: Scaffold(body: Column(children: [AdhkarListenButton(kMorningAdhkarAudio), AdhkarListenStatus(kMorningAdhkarAudio)])),
             ),
           ),
         ),
       );
-      await tester.tap(find.byType(IconButton));
+      await tester.tap(find.text('استمع'));
       await tester.pump();
       return player;
     }
 
     final other = await show(kEveningAdhkarAudio, 60);
     expect(other.prepared, ['adhkar_morning']);
-    expect(find.text('24:24'), findsOneWidget);
+    expect(find.textContaining('24:24'), findsNothing);
 
     final paused = await show(kMorningAdhkarAudio, 65);
     expect(paused.prepared, isEmpty);

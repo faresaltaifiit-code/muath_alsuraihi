@@ -62,6 +62,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   ({int ayah, int token})? _hint;
   bool _assist = false, _vibrate = true, _bell = true, _ownsAudio = false;
   DateTime? _lastBell;
+  bool _lastBellSure = false;
   bool _finished = false,
       _left = false,
       _listening = false,
@@ -377,14 +378,19 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     _start(quran);
   }
 
-  /// The microphone hears the bell too, so mistakes close together ring once.
-  void _ringBell() {
+  /// The microphone hears the bell too, so alerts close together ring once.
+  /// A certain mistake never stays silent because a doubt has just rung.
+  void _ringBell({required bool sure}) {
     final now = DateTime.now();
     final last = _lastBell;
-    if (last != null && now.difference(last) < const Duration(seconds: 2)) {
+    final gap = Duration(seconds: sure ? 1 : 2);
+    if (last != null &&
+        (_lastBellSure || !sure) &&
+        now.difference(last) < gap) {
       return;
     }
     _lastBell = now;
+    _lastBellSure = sure;
     unawaited(ringMistakeBell());
   }
 
@@ -401,7 +407,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     // A doubtful word alerts like a confirmed one; only its colour differs.
     final alert = progress.takeNewDoubt() || confirmed;
     if (alert && !_left && _stopping == null) {
-      if (_bell) _ringBell();
+      if (_bell) _ringBell(sure: confirmed);
       if (_vibrate) unawaited(vibrateForMistake());
     }
     _ending?.cancel();

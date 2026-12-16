@@ -5,6 +5,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
+import 'package:muath_alsuraihi/core/services/phone_time_zone.dart';
 import 'package:muath_alsuraihi/core/services/notification_plan.dart';
 import 'package:muath_alsuraihi/core/services/prayer_notifications_service.dart';
 import 'package:muath_alsuraihi/core/services/prayer_times_service.dart';
@@ -50,12 +51,13 @@ void main() {
       expect(request!['title'], candidate.title);
       expect(request['body'], candidate.body);
       expect(request['payload'], candidate.payload ?? '');
-      final riyadh = tz.getLocation('Asia/Riyadh');
-      final expected = tz.TZDateTime.from(candidate.time, riyadh);
+      // The build server does not keep Riyadh time.
+      final zone = phoneTimeZone();
+      final expected = tz.TZDateTime.from(candidate.time, zone);
       final wallTime = DateTime.parse(request['scheduledDateTime'] as String);
-      final scheduled = tz.TZDateTime(riyadh, wallTime.year, wallTime.month,
+      final scheduled = tz.TZDateTime(zone, wallTime.year, wallTime.month,
           wallTime.day, wallTime.hour, wallTime.minute, wallTime.second);
-      expect(request['timeZoneName'], 'Asia/Riyadh');
+      expect(request['timeZoneName'], zone.name);
       expect(scheduled.millisecondsSinceEpoch, expected.millisecondsSinceEpoch);
       final details = Map<String, dynamic>.from(request['platformSpecifics'] as Map);
       expect(details['sound'], candidate.sound);

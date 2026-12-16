@@ -143,7 +143,17 @@ class PlayerProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> initialize() => _initialization ??= _initialize();
+  Future<void> initialize() => _initialization ??= _initializeOrForget();
+
+  /// A failed start is not remembered, so that the next tap tries again.
+  Future<void> _initializeOrForget() async {
+    try {
+      await _initialize();
+    } catch (_) {
+      _initialization = null;
+      rethrow;
+    }
+  }
 
   Future<void> _initialize() async {
     if (_handler != null) return;

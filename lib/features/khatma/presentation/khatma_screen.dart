@@ -245,7 +245,7 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
             leading: Icon(Icons.history, color: colors.primary),
             title: const Text('سجل الختمات'),
             subtitle: Text('${store.history.length} ختمة مكتملة'),
-            trailing: const Icon(Icons.chevron_left_rounded),
+            trailing: const Icon(Icons.chevron_right_rounded),
             onTap: _confirmingPage ? null : () => _showHistory(store),
           )),
         ]),

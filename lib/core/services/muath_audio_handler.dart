@@ -159,7 +159,11 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
       return;
     }
     final candidates = _automaticCandidates();
-    if (candidates.isEmpty) return;
+    if (candidates.isEmpty) {
+      // Nothing follows: say so, or every screen keeps showing it as playing.
+      unawaited(_player.pause());
+      return;
+    }
     unawaited(_advanceAutomatically(candidates));
   }
 
@@ -240,7 +244,7 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
         id: item.audioPath,
         title: item.number > 0 ? 'سورة ${item.displayName}' : item.displayName,
         artist: item.number > 0 ? AppStrings.reciterName : item.reciterName,
-        album: item.number > 0 ? 'قرآن وتلاوات' : adhkarAudioIcon(item.id) != null ? 'زاد المسلم' : 'مواقيت الصلاة',
+        album: item.number > 0 ? AppStrings.appName : adhkarAudioIcon(item.id) != null ? 'زاد المسلم' : 'مواقيت الصلاة',
         artUri: _artworkUri,
         duration: item.durationSeconds > 0 ? Duration(seconds: item.durationSeconds) : null,
       );
@@ -249,6 +253,10 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
   @override
   Future<void> play() async {
     await finishTasmeeBeforePlayback?.call();
+    // Playing something that has ended starts it again from its beginning.
+    if (_player.processingState == ProcessingState.completed) {
+      await _player.seek(Duration.zero);
+    }
     // just_audio completes this future only when playback pauses or ends.
     // Waiting for it made a successful resume in the car look like a failure.
     unawaited(_player.play().catchError((Object _) {}));

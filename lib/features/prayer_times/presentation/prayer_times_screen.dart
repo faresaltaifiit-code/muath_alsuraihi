@@ -509,7 +509,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                             ? 'اختياري · عند وقت الأذان'
                             : 'قبل الأذان بـ ${prayers.preAdhanReminderMinutes} دقائق',
                       ),
-                      trailing: const Icon(Icons.chevron_left_rounded),
+                      trailing: const Icon(Icons.chevron_right_rounded),
                       enabled: prayers.alertsEnabled,
                       onTap: prayers.alertsEnabled
                           ? () => _showPreAdhanReminderSheet(context, prayers)
@@ -523,7 +523,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                       subtitle: Text(prayers.testNotificationScheduledAt == null
                           ? 'اقفل الشاشة بعد الضغط للتحقق من وصوله.'
                           : 'تمت الجدولة — اقفل الشاشة الآن وانتظر 10 ثوانٍ.'),
-                      trailing: const Icon(Icons.chevron_left_rounded),
+                      trailing: const Icon(Icons.chevron_right_rounded),
                       enabled: prayers.alertsEnabled,
                       onTap: prayers.alertsEnabled
                           ? prayers.sendTestNotification
@@ -539,7 +539,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                       subtitle: const Text(
                         'القيم الحالية تقريبية، ويمكن ضبطها حسب مسجدك.',
                       ),
-                      trailing: const Icon(Icons.chevron_left_rounded),
+                      trailing: const Icon(Icons.chevron_right_rounded),
                       onTap: () => _showIqamaDelaysSheet(context, prayers),
                     ),
                     const Divider(height: 1),
@@ -552,7 +552,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                           ? const SizedBox.square(
                               dimension: 20,
                               child: CircularProgressIndicator(strokeWidth: 2))
-                          : const Icon(Icons.chevron_left_rounded),
+                          : const Icon(Icons.chevron_right_rounded),
                       onTap: prayers.isRefreshing
                           ? null
                           : prayers.useCurrentLocation,

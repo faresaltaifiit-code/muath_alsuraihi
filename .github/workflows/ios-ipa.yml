@@ -121,6 +121,7 @@ jobs:
           rm -rf ios
           flutter create --platforms=ios --org com.faresaltaifi --project-name muathalsuraihi .
           cp tooling/ios/AppDelegate.swift ios/Runner/AppDelegate.swift
+          cp tooling/ios/LaunchScreen.storyboard ios/Runner/Base.lproj/LaunchScreen.storyboard
           ruby tooling/ios/add_prayer_widget.rb
           python3 tooling/ios/configure_carplay.py
           rm -rf ios/Runner/Assets.xcassets/AppIcon.appiconset

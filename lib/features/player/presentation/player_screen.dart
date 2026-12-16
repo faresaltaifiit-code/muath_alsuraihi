@@ -103,7 +103,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                   _TopBar(
                     favorite: favorites.contains(surah),
                     onDismiss: () => Navigator.of(context).maybePop(),
-                    onFavorite: () => favorites.toggle(surah),
+                    onFavorite: adhkarAudioIcon(surah.id) != null ? null : () => favorites.toggle(surah),
                   ),
                   const SizedBox(height: 12),
                   _Artwork(
@@ -488,7 +488,7 @@ class _TopBar extends StatelessWidget {
       required this.onFavorite});
   final bool favorite;
   final VoidCallback onDismiss;
-  final VoidCallback onFavorite;
+  final VoidCallback? onFavorite;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -506,7 +506,7 @@ class _TopBar extends StatelessWidget {
                       style: TextStyle(
                           fontSize: 17, fontWeight: FontWeight.w700))),
             ),
-            IconButton(
+            if (onFavorite == null) const SizedBox(width: 48) else IconButton(
               tooltip: favorite ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة',
               onPressed: onFavorite,
               color: favorite ? AppColors.favoriteRed : null,

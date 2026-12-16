@@ -148,7 +148,7 @@ class _AdhanVoiceTileState extends State<AdhanVoiceTile> {
         leading: const Icon(Icons.volume_up_outlined),
         title: const Text('صوت الأذان'),
         subtitle: Text(_loaded ? adhanVoiceLabel(_voice) : 'جارٍ تحميل الإعداد'),
-        trailing: const Icon(Icons.chevron_left_rounded),
+        trailing: const Icon(Icons.chevron_right_rounded),
         onTap: _busy ? null : _choose,
       );
 }
@@ -397,7 +397,7 @@ class _FridayFirstAdhanTileState extends State<FridayFirstAdhanTile> {
         subtitle: Text(_loaded
             ? 'قبل الأذان الثاني التقريبي بـ $_minutes دقيقة'
             : 'جارٍ تحميل الإعداد'),
-        trailing: const Icon(Icons.chevron_left_rounded),
+        trailing: const Icon(Icons.chevron_right_rounded),
         onTap: _busy ? null : _choose,
       );
 }

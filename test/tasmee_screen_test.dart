@@ -588,6 +588,36 @@ void main() {
     expect(bells, hasLength(1));
     expect(find.textContaining('· غير مؤكد'), findsOneWidget);
     expect(find.text('موضع غير مؤكد'), findsOneWidget);
+    Future<void> judge(String id, String state, int word) async {
+      await messenger.handlePlatformMessage(
+        events.name,
+        const StandardMethodCodec().encodeSuccessEnvelope({
+          'session': 's${passages.length}',
+          'event': jsonEncode({
+            'type': 'checker',
+            'id': id,
+            'timeMs': 40,
+            'state': state,
+            'confidence': .95,
+            'errorClass': 'omitted_word',
+            'location': {'surah': 2, 'ayah': 3, 'word': word},
+          }),
+        }),
+        (_) {},
+      );
+      await tester.pump(const Duration(milliseconds: 700));
+    }
+
+    // The same place turns from gold to red at once: the bell rings again.
+    await judge('doubt', 'confirmed', 2);
+    expect(bells, hasLength(2));
+    // It wavers back and forth: still the two alerts.
+    await judge('doubt', 'uncertain', 2);
+    await judge('doubt', 'confirmed', 2);
+    expect(bells, hasLength(2));
+    // Back to a doubt, as the rest of this test expects.
+    await judge('doubt', 'uncertain', 2);
+    expect(find.text('موضع غير مؤكد'), findsOneWidget);
     await tester.tap(find.text('إنهاء التسميع'));
     await settle();
     expect(find.text('100%'), findsOneWidget);

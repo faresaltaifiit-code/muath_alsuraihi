@@ -95,11 +95,12 @@ void main() {
       unsure.apply(checker('uncertain'));
       expect(unsure.takeNewDoubt(), isFalse);
       expect(unsure.errors, isEmpty);
-      // Nor again when the engine makes up its mind, or changes it.
-      expect(unsure.apply(checker('confirmed')), isFalse);
+      // Gold turning red alerts once more; wavering after that does not.
+      expect(unsure.apply(checker('confirmed')), isTrue);
       expect(unsure.errors, isNotEmpty);
       unsure.apply(checker('uncertain'));
       expect(unsure.takeNewDoubt(), isFalse);
+      expect(unsure.apply(checker('confirmed')), isFalse);
     },
   );
 

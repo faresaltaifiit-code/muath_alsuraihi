@@ -15,6 +15,7 @@ import 'adhan_messages.dart';
 import 'friday_messages.dart';
 import 'notification_plan.dart';
 import 'notification_catalog.dart';
+import 'phone_time_zone.dart';
 import 'pending_notification_snapshot.dart';
 import '../../features/prayer_times/data/nafila_times.dart';
 
@@ -318,14 +319,23 @@ class PrayerNotificationsService {
     return result;
   }
 
-  Future<void> initialize() => _initialization ??= _initialize();
+  Future<void> initialize() => _initialization ??= _initializeOrForget();
+
+  /// A failed start is not remembered, so that the next refresh tries again.
+  Future<void> _initializeOrForget() async {
+    try {
+      await _initialize();
+    } catch (_) {
+      _initialization = null;
+      rethrow;
+    }
+  }
 
   Future<void> _initialize() async {
-    // Prayer times are currently provided for Saudi Arabia. Initializing the
-    // database before making a TZDateTime is required for reliable iOS
-    // scheduling; without it tz.local falls back to UTC.
+    // Initializing the database before making a TZDateTime is required for
+    // reliable iOS scheduling; without it tz.local falls back to UTC.
     tz_data.initializeTimeZones();
-    tz.setLocalLocation(tz.getLocation('Asia/Riyadh'));
+    tz.setLocalLocation(phoneTimeZone());
     const settings = InitializationSettings(
       iOS: DarwinInitializationSettings(
         requestAlertPermission: false,

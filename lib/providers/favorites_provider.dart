@@ -3,13 +3,17 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/constants/adhkar_audio.dart';
 import '../data/models/surah_model.dart';
 
 class FavoritesProvider extends ChangeNotifier {
   static const _key = 'favorite_surahs';
   final Map<String, SurahModel> _favorites = {};
 
-  List<SurahModel> get favorites => _favorites.values.toList()
+  /// Recitations only: the adhkar must not play among them when shuffled.
+  List<SurahModel> get favorites => _favorites.values
+      .where((item) => adhkarAudioIcon(item.id) == null)
+      .toList()
     ..sort((a, b) => a.number.compareTo(b.number));
   bool contains(SurahModel surah) => _favorites.containsKey(_keyFor(surah));
 

@@ -164,6 +164,7 @@ class TasmeeProgress {
 
   final errors = <String, ({int ayah, int token, String kind})>{};
   final _alerted = <({int ayah, int token, String kind})>{};
+  final _doubtAlerted = <({int ayah, int token, String kind})>{};
 
   /// Mistakes the engine noticed but would not confirm. On 264 minutes with
   /// known mistakes they hold most of those it misses: with them 90% of the
@@ -179,12 +180,13 @@ class TasmeeProgress {
         doubt,
   ];
 
-  /// True once for each doubtful place, however often the engine wavers on it
-  /// or goes from doubt to certainty and back.
+  /// True once for each doubtful place, however often the engine wavers on it.
+  /// A mistake already alerted as certain does not alert again as a doubt, but
+  /// a doubt that turns certain does: its colour changes to red.
   bool takeNewDoubt() {
     var found = false;
     for (final doubt in doubts) {
-      if (!_alerted.add(doubt)) continue;
+      if (_alerted.contains(doubt) || !_doubtAlerted.add(doubt)) continue;
       _lastAlert = doubt;
       found = true;
     }
@@ -217,7 +219,10 @@ class TasmeeProgress {
       );
       revision++;
     } else if (_doubts.remove(event.id) case final old?) {
-      if (event.state == 'resolved') _alerted.remove(old);
+      if (event.state == 'resolved') {
+        _alerted.remove(old);
+        _doubtAlerted.remove(old);
+      }
       revision++;
     }
   }
@@ -320,6 +325,7 @@ class TasmeeProgress {
             corrected[event.id] = old;
             // Corrected, so the same mistake made again alerts again.
             _alerted.remove(old);
+            _doubtAlerted.remove(old);
           }
         }
       }
