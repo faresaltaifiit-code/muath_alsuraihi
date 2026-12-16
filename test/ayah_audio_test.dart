@@ -12,6 +12,7 @@ import 'package:muath_alsuraihi/core/theme/app_theme.dart';
 import 'package:muath_alsuraihi/data/models/surah_model.dart';
 import 'package:muath_alsuraihi/features/tasmee/ayah_audio.dart';
 import 'package:muath_alsuraihi/features/tasmee/tasmee_engine.dart';
+import 'package:muath_alsuraihi/features/tasmee/tasmee_pages.dart';
 import 'package:muath_alsuraihi/features/tasmee/tasmee_screen.dart';
 import 'package:muath_alsuraihi/providers/player_provider.dart';
 import 'package:muath_alsuraihi/providers/recitations_provider.dart';
@@ -262,6 +263,11 @@ void main() {
         _ => null,
       },
     );
+    await tester.runAsync(() async {
+      for (final page in [562, 563]) {
+        expect(await TasmeePages.instance.load(page), isNotNull);
+      }
+    });
     final player = _Player();
     final catalog = _Catalog();
     final audio = _Audio();
@@ -334,7 +340,7 @@ void main() {
       });
     }
     await settle();
-    await tester.tap(find.text('إنهاء التسميع'));
+    await tester.tap(find.text('إنهاء'));
     await settle();
     expect(find.text('أخطاء الحفظ: 2'), findsOneWidget);
     // Accuracy and completion are told apart, and the rest can be recited.
@@ -429,7 +435,7 @@ void main() {
     await tester.tap(find.text('إعادة التسميع'));
     await settle();
     expect(audio.log.last, 'stop');
-    expect(find.text('إنهاء التسميع'), findsOneWidget);
+    expect(find.text('إنهاء'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await settle();
     expect(audio.log.last, 'dispose');

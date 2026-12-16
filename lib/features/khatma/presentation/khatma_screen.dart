@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:muath_alsuraihi/widgets/quiet_loading.dart';
 import '../../../core/utils/western_digits.dart';
 import '../../../core/utils/arabic_clock.dart';
 
@@ -55,7 +56,7 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
       canPop: !_confirmingPage,
       child: Scaffold(
       appBar: AppBar(title: const Text('ختمتي')),
-      body: store == null ? const Center(child: CircularProgressIndicator()) :
+      body: store == null ? const QuietLoading() :
         ListView(padding: const EdgeInsets.all(16), children: [
           if (store.isActive) ...[
             Card(

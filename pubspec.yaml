@@ -47,6 +47,7 @@ flutter:
     - assets/mushaf-preview/
     - assets/mushaf-vector/
     - assets/mushaf-review-words/
+    - assets/tasmee-page-words/
     - assets/data/
     - assets/audio/
     - assets/images/carplay-artwork.png

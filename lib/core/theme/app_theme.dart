@@ -86,6 +86,13 @@ abstract final class AppTheme {
       brightness: brightness,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: scaffoldBackground,
+      // Android fades through a colour between two pages. It must be the colour
+      // of the pages themselves, or every page change shines white.
+      pageTransitionsTheme: PageTransitionsTheme(builders: {
+        ...const PageTransitionsTheme().builders,
+        TargetPlatform.android: FadeForwardsPageTransitionsBuilder(
+            backgroundColor: scaffoldBackground),
+      }),
       textTheme: textTheme,
       appBarTheme: AppBarTheme(
         backgroundColor: scaffoldBackground,

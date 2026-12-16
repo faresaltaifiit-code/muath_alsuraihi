@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:muath_alsuraihi/core/utils/ready_preferences.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class OfflineIntro extends StatefulWidget {
@@ -24,6 +25,7 @@ class _OfflineIntroState extends State<OfflineIntro> {
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<SharedPreferences>(
+      initialData: readyPreferences,
       future: _preferences,
       builder: (context, snapshot) {
         final prefs = snapshot.data;

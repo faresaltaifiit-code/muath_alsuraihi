@@ -1806,6 +1806,8 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                   builder: (context, zoomed, _) => PageView.builder(
                     controller: _pages,
                     allowImplicitScrolling: true,
+                    // Two pages on each side are ready for quick turning.
+                    scrollCacheExtent: ScrollCacheExtent.viewport(_fullEdition ? 2 : 1),
                     reverse: false,
                     itemCount: _pageCount,
                     physics: _confirmingRead || zoomed || _reviewPen

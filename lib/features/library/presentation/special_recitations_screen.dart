@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:muath_alsuraihi/widgets/quiet_loading.dart';
 import 'package:provider/provider.dart';
 
 import '../../../data/models/surah_model.dart';
@@ -39,7 +40,7 @@ class _SpecialRecitationsScreenState extends State<SpecialRecitationsScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('المحتوى')),
       body: recitations.isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const QuietLoading()
           : Column(
               children: [
                 Padding(

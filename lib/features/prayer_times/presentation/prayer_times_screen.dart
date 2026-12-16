@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'package:flutter/material.dart';
+import 'package:muath_alsuraihi/widgets/quiet_loading.dart';
 import '../../../core/utils/western_digits.dart';
 import '../../../core/utils/arabic_clock.dart';
 import 'nafila_card.dart';
@@ -313,7 +314,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
         ),
       ),
       body: !prayers.isLoaded
-          ? const Center(child: CircularProgressIndicator())
+          ? const QuietLoading()
           : ListView(
               padding: const EdgeInsets.all(20),
               children: [

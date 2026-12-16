@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:muath_alsuraihi/core/utils/ready_preferences.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../mushaf/data/mushaf_reading_position.dart';
@@ -20,11 +21,14 @@ import '../../azkar/azkar_screen.dart';
 import '../../qibla/qibla_screen.dart';
 
 
+/// Shown at once when the reader returns to this screen, until it is read again.
+({int start, int end, int read, int target})? _lastKhatmaSummary;
+
 Future<({int start, int end, int read, int target})?> _khatmaSummary() async {
   final store = await KhatmaStore.load();
   try {
-    if (!store.isActive) return null;
-    return (start: store.todayStart, end: store.todayEnd,
+    if (!store.isActive) return _lastKhatmaSummary = null;
+    return _lastKhatmaSummary = (start: store.todayStart, end: store.todayEnd,
       read: store.todayRead, target: store.todayTarget);
   } finally { store.dispose(); }
 }
@@ -66,6 +70,7 @@ class HomeScreen extends StatelessWidget {
               const SliverToBoxAdapter(child: SizedBox(height: 14)),
               SliverToBoxAdapter(
                 child: FutureBuilder<SharedPreferences>(
+                  initialData: readyPreferences,
                   future: SharedPreferences.getInstance(),
                   builder: (context, prefsSnapshot) {
                     final page = lastMushafReadingPage(prefsSnapshot.data);
@@ -76,6 +81,7 @@ class HomeScreen extends StatelessWidget {
 
                     return FutureBuilder<
                         ({int start, int end, int read, int target})?>(
+                      initialData: _lastKhatmaSummary,
                       future: _khatmaSummary(),
                       builder: (context, snapshot) {
                         final summary = snapshot.data;

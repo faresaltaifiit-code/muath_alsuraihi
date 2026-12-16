@@ -407,6 +407,7 @@ private final class QiblaHeadingHandler: NSObject, FlutterStreamHandler, CLLocat
     manager.headingFilter = 1
     manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
     if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
+    // The compass works without the location; Dart then corrects the north.
     manager.startUpdatingLocation()
     manager.startUpdatingHeading()
     return nil
@@ -445,8 +446,6 @@ private final class QiblaHeadingHandler: NSObject, FlutterStreamHandler, CLLocat
     // A missed fix or brief interference is temporary: the next reading follows.
     let code = (error as? CLError)?.code
     if code == .headingFailure { sink?(["ready": false, "accuracy": -1.0] as [String: Any]) }
-    guard code == .denied else { return }
-    sink?(FlutterError(code: "location_failed", message: error.localizedDescription, details: nil))
   }
 
   func locationManagerShouldDisplayHeadingCalibration(_ manager: CLLocationManager) -> Bool { true }

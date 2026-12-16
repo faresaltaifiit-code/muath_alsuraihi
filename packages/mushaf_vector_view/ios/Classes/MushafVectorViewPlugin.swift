@@ -44,10 +44,19 @@ private final class VectorPageFactory: NSObject, FlutterPlatformViewFactory {
       }),
       initialAppearance: (args as? [String: Any])?["appearance"] as? String ?? "daytime",
       initialBounds: readingRect((args as? [String: Any])?["readingBounds"]),
+      expectedSize: expectedSize((args as? [String: Any])?["viewSize"]),
       viewId: viewId,
       messenger: registrar.messenger()
     )
   }
+}
+
+/// The size the page will have. iOS gives a nearby page no size until it appears.
+private func expectedSize(_ value: Any?) -> CGSize {
+  guard let a = value as? [NSNumber], a.count == 2 else { return .zero }
+  let width = a[0].doubleValue, height = a[1].doubleValue
+  guard width.isFinite, height.isFinite, width > 1, height > 1 else { return .zero }
+  return CGSize(width: width, height: height)
 }
 
 // Dart carries PDF-space coordinates (bottom-left origin), not UIKit coordinates.
@@ -62,9 +71,9 @@ private final class VectorPage: NSObject, FlutterPlatformView {
   private let pageView: PDFDrawingView
   private let container: PageContainerView
   private let channel: FlutterMethodChannel
-  init(frame: CGRect, assetKey: String, localOriginalPath: String?, localAppearancePath: String?, strictRemoteFiles: Bool, deltaKeys: [String: String], initialAppearance: String, initialBounds: CGRect?, viewId: Int64, messenger: FlutterBinaryMessenger) {
+  init(frame: CGRect, assetKey: String, localOriginalPath: String?, localAppearancePath: String?, strictRemoteFiles: Bool, deltaKeys: [String: String], initialAppearance: String, initialBounds: CGRect?, expectedSize: CGSize, viewId: Int64, messenger: FlutterBinaryMessenger) {
     pageView = PDFDrawingView(frame: frame, assetKey: assetKey, localOriginalPath: localOriginalPath, localAppearancePath: localAppearancePath, strictRemoteFiles: strictRemoteFiles, deltaKeys: deltaKeys, initialAppearance: initialAppearance, initialBounds: initialBounds)
-    container = PageContainerView(frame: frame, drawing: pageView)
+    container = PageContainerView(frame: frame, drawing: pageView, expectedSize: expectedSize)
     channel = FlutterMethodChannel(name: "mushaf_vector_view/page/\(viewId)", binaryMessenger: messenger)
     super.init()
     pageView.onFirstDraw = { [weak channel] in
@@ -150,8 +159,8 @@ private struct PageSource {
     guard frame.width > 1, frame.height > 1 else { return nil }
     let format = UIGraphicsImageRendererFormat()
     format.opaque = true
-    // At most three million pixels, about 12 MB for one page.
-    let largest: CGFloat = 3_000_000
+    // Enough for every pixel of a phone in portrait, about 14 MB for one page.
+    let largest: CGFloat = 3_500_000
     format.scale = min(screenScale, (largest / (frame.width * frame.height)).squareRoot())
     let image = UIGraphicsImageRenderer(size: frame.size, format: format).image { output in
       output.cgContext.translateBy(x: -frame.minX, y: -frame.minY)
@@ -161,23 +170,32 @@ private struct PageSource {
   }
 }
 
-/// Keeps a picture of the page under the sharp tiles. iOS clears all tiles when
-/// the view changes size, and draws them again one by one. The picture stays
-/// visible meanwhile, so the page never disappears.
+/// Shows a page only as a whole. iOS clears all tiles when the view changes
+/// size, and draws them again one by one. A finished picture lies under them,
+/// and the tiles stay hidden until that picture shows the same look. Nearby
+/// pages have their picture ready before they appear.
 private final class PageContainerView: UIView {
   private static let pictures: NSCache<NSString, PagePicture> = {
     let cache = NSCache<NSString, PagePicture>()
-    cache.totalCostLimit = 72 * 1024 * 1024
+    cache.totalCostLimit = 96 * 1024 * 1024
     return cache
   }()
-  private static let pictureQueue = DispatchQueue(label: "mushaf.picture", qos: .userInitiated)
+  /// The page in view never waits for the nearby ones.
+  private static let visibleQueue = DispatchQueue(label: "mushaf.picture.visible", qos: .userInteractive)
+  private static let nearbyQueue = DispatchQueue(label: "mushaf.picture.nearby", qos: .userInitiated)
   private let drawing: PDFDrawingView
   private let backdrop = UIImageView()
   private var picture: PagePicture?
+  private var shownKey: String?
   private var pendingKey: String?
+  private var pendingIsVisible = false
+  /// A look without a picture falls back to the tiles alone.
+  private var failedKey: String?
+  private let expectedSize: CGSize
 
-  init(frame: CGRect, drawing: PDFDrawingView) {
+  init(frame: CGRect, drawing: PDFDrawingView, expectedSize: CGSize) {
     self.drawing = drawing
+    self.expectedSize = expectedSize
     super.init(frame: frame)
     backgroundColor = .clear
     isOpaque = false
@@ -196,31 +214,48 @@ private final class PageContainerView: UIView {
     refresh()
   }
 
-  private func show(_ next: PagePicture) {
+  private var hasSize: Bool { bounds.width > 1 && bounds.height > 1 }
+
+  /// Tiles of a look that is not complete yet are never shown.
+  private func updateTiles() {
+    let key = drawing.contentKey
+    let hide = shownKey != key && failedKey != key && !drawing.hasFailed
+    if drawing.isHidden != hide { drawing.isHidden = hide }
+  }
+
+  private func show(_ next: PagePicture, key: String?) {
     if picture !== next {
       picture = next
       backdrop.image = next.image
     }
+    if let key = key { shownKey = key }
+    guard hasSize else { return }
     let target = next.geometry.frame(in: bounds)
     if backdrop.frame != target { backdrop.frame = target }
   }
 
   private func refresh() {
-    guard bounds.width > 1, bounds.height > 1 else { return }
+    defer { updateTiles() }
+    let area = hasSize ? bounds : CGRect(origin: .zero, size: expectedSize)
+    guard area.width > 1, area.height > 1 else { return }
     let key = drawing.contentKey
     if let ready = PageContainerView.pictures.object(forKey: key as NSString) {
-      show(ready)
+      show(ready, key: key)
       // Good enough unless the page became clearly larger, as in landscape.
-      if ready.geometry.frame(in: bounds).width <= ready.width * 1.25 { return }
+      if ready.geometry.frame(in: area).width <= ready.width * 1.25 { return }
     } else if let current = picture {
       // Keep the earlier look until the new one is ready.
-      show(current)
+      show(current, key: nil)
     }
-    guard pendingKey != key, let source = drawing.pageSource() else { return }
+    let isVisible = hasSize && window != nil
+    // A nearby page that comes into view moves ahead of the others.
+    guard pendingKey != key || (isVisible && !pendingIsVisible),
+          let source = drawing.pageSource() else { return }
     pendingKey = key
-    let area = bounds
+    pendingIsVisible = isVisible
     let screenScale = UIScreen.main.scale
-    PageContainerView.pictureQueue.async { [weak self] in
+    let queue = isVisible ? PageContainerView.visibleQueue : PageContainerView.nearbyQueue
+    queue.async { [weak self] in
       // A page that was turned away is not drawn at all.
       guard self != nil else { return }
       let made = source.picture(in: area, screenScale: screenScale)
@@ -232,10 +267,14 @@ private final class PageContainerView: UIView {
 
   private func finish(_ made: PagePicture?, key: String) {
     if pendingKey == key { pendingKey = nil }
-    guard let made = made else { return }
+    defer { updateTiles() }
+    guard let made = made else {
+      failedKey = key
+      return
+    }
     let pixels = made.image.size.width * made.image.size.height * made.image.scale * made.image.scale
     PageContainerView.pictures.setObject(made, forKey: key as NSString, cost: Int(pixels) * 4)
-    if drawing.contentKey == key { show(made) }
+    if drawing.contentKey == key { show(made, key: key) }
   }
 }
 
@@ -390,6 +429,13 @@ private final class PDFDrawingView: UIView {
     var fit = "full"
     if let rect = readingBounds { fit = "\(rect.minX),\(rect.minY),\(rect.width),\(rect.height)" }
     return "\(originalURL?.path ?? pageID)|\(appearance)|\(fit)"
+  }
+
+  /// The page could not be opened, so its message must be seen.
+  var hasFailed: Bool {
+    drawingLock.lock()
+    defer { drawingLock.unlock() }
+    return !loading && document == nil
   }
 
   func pageSource() -> PageSource? {

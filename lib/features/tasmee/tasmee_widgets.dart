@@ -125,8 +125,9 @@ class TasmeeHero extends StatelessWidget {
 /// The microphone badge. It beats once for each newly followed word, so the
 /// reader can see that they are being heard.
 class HeardBeat extends StatelessWidget {
-  const HeardBeat({super.key, required this.words});
+  const HeardBeat({super.key, required this.words, this.size = 46});
   final int words;
+  final double size;
 
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
@@ -135,21 +136,22 @@ class HeardBeat extends StatelessWidget {
     duration: const Duration(milliseconds: 450),
     curve: Curves.easeOut,
     builder: (context, beat, child) => Container(
-      width: 46,
-      height: 46,
+      width: size,
+      height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: Colors.white.withValues(alpha: .18 + .22 * beat),
       ),
       child: Transform.scale(scale: 1 + .18 * beat, child: child),
     ),
-    child: const Icon(Icons.mic, color: AppColors.softGold, size: 26),
+    child: Icon(Icons.mic, color: AppColors.softGold, size: size * .57),
   );
 }
 
 class ElapsedTime extends StatefulWidget {
-  const ElapsedTime({super.key, required this.since});
+  const ElapsedTime({super.key, required this.since, this.fontSize = 18});
   final DateTime since;
+  final double fontSize;
   @override
   State<ElapsedTime> createState() => _ElapsedTimeState();
 }
@@ -176,16 +178,16 @@ class _ElapsedTimeState extends State<ElapsedTime> {
   Widget build(BuildContext context) => Text(
     durationLabel(DateTime.now().difference(widget.since).inSeconds),
     textDirection: TextDirection.ltr,
-    style: const TextStyle(
+    style: TextStyle(
       color: AppColors.softGold,
-      fontSize: 18,
+      fontSize: widget.fontSize,
       fontWeight: FontWeight.w700,
-      fontFeatures: [FontFeature.tabularFigures()],
+      fontFeatures: const [FontFeature.tabularFigures()],
     ),
   );
 }
 
-/// An icon over its label; three of these share the session's control bar.
+/// An icon over its label; these share the session's control bar.
 class TasmeeControl extends StatelessWidget {
   const TasmeeControl({
     super.key,

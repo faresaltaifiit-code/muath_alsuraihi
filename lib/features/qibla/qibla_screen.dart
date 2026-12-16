@@ -3,24 +3,39 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/constants/app_colors.dart';
 import 'magnetic_declination.dart';
 
 /// Initial great-circle bearing relative to geographic north.
+const _kaabaLatitude = 21.422487, _kaabaLongitude = 39.826206;
+
 double qiblaBearing(double latitude, double longitude) {
   if (!latitude.isFinite || !longitude.isFinite || latitude.abs() > 90 || longitude.abs() > 180) {
     throw ArgumentError('Invalid coordinates');
   }
-  const kaabaLatitude = 21.422487;
-  const kaabaLongitude = 39.826206;
   const radians = math.pi / 180;
-  final lat = latitude * radians, targetLat = kaabaLatitude * radians;
-  final lonDelta = (kaabaLongitude - longitude) * radians;
+  final lat = latitude * radians, targetLat = _kaabaLatitude * radians;
+  final lonDelta = (_kaabaLongitude - longitude) * radians;
   final y = math.sin(lonDelta) * math.cos(targetLat);
   final x = math.cos(lat) * math.sin(targetLat) - math.sin(lat) * math.cos(targetLat) * math.cos(lonDelta);
   if (x.abs() < 1e-12 && y.abs() < 1e-12) throw StateError('Qibla direction is undefined at this location');
   return (math.atan2(y, x) / radians + 360) % 360;
 }
+
+/// Metres to the Kaaba.
+double qiblaDistance(double latitude, double longitude) =>
+    Geolocator.distanceBetween(latitude, longitude, _kaabaLatitude, _kaabaLongitude);
+
+/// The largest error of the direction, in degrees, for a position known to
+/// within [metres]. The same uncertainty matters far more near Makkah.
+double qiblaPositionError(double latitude, double longitude, double metres) {
+  if (!metres.isFinite || metres < 0) return 180;
+  final distance = qiblaDistance(latitude, longitude);
+  return metres >= distance ? 180 : math.asin(metres / distance) * 180 / math.pi;
+}
+
+const qiblaPositionLimit = 5.0;
 
 double qiblaRelativeAngle(double bearing, double heading) => (bearing - heading + 540) % 360 - 180;
 
@@ -67,7 +82,11 @@ class QiblaScreen extends StatefulWidget {
 class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
   static const _channel = EventChannel('com.faresaltaifi.muath_alsuraihi/qibla_heading');
   StreamSubscription<dynamic>? _subscription;
-  double? _bearing, _heading, _accuracy;
+  double? _bearing, _heading, _accuracy, _distance;
+  double _declination = 0;
+  /// The saved prayer place, when the phone's own position is not available.
+  String? _savedPlace;
+  bool _noCompass = false;
   String? _error;
   bool _loading = true, _aligned = false;
   bool _starting = false, _active = true;
@@ -94,41 +113,82 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
     if (_subscription != null || _starting || !_active) return;
     _starting = true;
     final generation = _generation;
-    if (mounted) setState(() { _loading = true; _error = null; _heading = null; _accuracy = null; _aligned = false; });
+    if (mounted) setState(() { _loading = true; _error = null; _noCompass = false; _heading = null; _accuracy = null; _aligned = false; });
+    bool current() => mounted && _active && generation == _generation;
     try {
-      if (!await Geolocator.isLocationServiceEnabled()) throw StateError('فعّل خدمات الموقع ثم حاول مجددًا.');
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.deniedForever) throw StateError('فعّل إذن الموقع من إعدادات الجهاز.');
-      if (permission == LocationPermission.denied) throw StateError('نحتاج إذن الموقع لحساب اتجاه القبلة.');
-      final position = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high))
-          .timeout(const Duration(seconds: 20));
-      if (!position.accuracy.isFinite || position.accuracy < 0 || position.accuracy > 10000) {
-        throw StateError('الموقع غير دقيق بما يكفي؛ فعّل الموقع الدقيق ثم حاول مجددًا.');
+      String? problem;
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        problem = 'فعّل خدمات الموقع ثم حاول مجددًا.';
+      } else {
+        var permission = await Geolocator.checkPermission();
+        if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
+        if (permission == LocationPermission.deniedForever) problem = 'فعّل إذن الموقع من إعدادات الجهاز.';
+        if (permission == LocationPermission.denied) problem = 'نحتاج إذن الموقع لحساب اتجاه القبلة.';
       }
-      final bearing = qiblaBearing(position.latitude, position.longitude);
-      if (!mounted || !_active || generation != _generation) return;
-      setState(() { _bearing = bearing; _loading = false; _needsHelp = false; });
-      _helpTimer?.cancel();
-      _helpTimer = Timer(const Duration(seconds: 6), () {
-        if (mounted && _heading == null) setState(() => _needsHelp = true);
-      });
-      final declination = magneticDeclination(position.latitude, position.longitude, DateTime.now());
-      _subscription = _channel.receiveBroadcastStream().listen((event) {
-        if (!mounted || event is! Map) return;
-        final heading = qiblaTrueHeading(event, declination);
-        if (heading == null) {
-          _alignment.update(null, null);
-          setState(() { _heading = null; _accuracy = null; _aligned = false; }); return;
-        }
-        final accuracy = (event['accuracy'] as num).toDouble();
-        final delta = qiblaRelativeAngle(bearing, heading).abs();
-        _alignment.update(delta, accuracy);
-        setState(() { _heading = heading; _accuracy = accuracy; _aligned = delta <= 3 && accuracy <= qiblaReliableAccuracy && _alignment.confirmed; });
-      }, onError: (Object _) { unawaited(_subscription?.cancel()); _subscription = null; if (mounted) setState(() => _error = 'تعذرت قراءة البوصلة؛ تحقق من إذن الموقع والمستشعر.'); });
+      if (problem == null) {
+        // A fresh earlier position shows the direction at once; the exact one follows.
+        try {
+          final last = await Geolocator.getLastKnownPosition();
+          if (last != null && current() && DateTime.now().difference(last.timestamp).abs() < const Duration(minutes: 10) &&
+              qiblaPositionError(last.latitude, last.longitude, last.accuracy) <= qiblaPositionLimit) {
+            _use(last.latitude, last.longitude);
+          }
+        } catch (_) {}
+        try {
+          final position = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high))
+              .timeout(const Duration(seconds: 20));
+          if (!current()) return;
+          if (qiblaPositionError(position.latitude, position.longitude, position.accuracy) <= qiblaPositionLimit) {
+            _use(position.latitude, position.longitude);
+          } else {
+            problem = 'الموقع غير دقيق بما يكفي؛ فعّل الموقع الدقيق ثم حاول مجددًا.';
+          }
+        } catch (_) { problem = 'تعذر تحديد الموقع. حاول مجددًا.'; }
+      }
+      if (problem == null || _subscription != null || !current()) return;
+      // Without a position the place saved for the prayer times still gives the direction.
+      final saved = await SharedPreferences.getInstance();
+      final latitude = saved.getDouble('prayer_latitude'), longitude = saved.getDouble('prayer_longitude');
+      if (!current()) return;
+      if (latitude != null && longitude != null && qiblaPositionError(latitude, longitude, 10000) <= qiblaPositionLimit) {
+        _use(latitude, longitude, saved: saved.getString('prayer_location_label') ?? 'موقعك المحفوظ');
+      } else {
+        setState(() { _loading = false; _error = problem; });
+      }
     } catch (error) {
-      if (mounted) setState(() { _loading = false; _error = error is StateError ? error.message : 'تعذر تحديد الموقع. حاول مجددًا.'; });
+      if (current() && _subscription == null) setState(() { _loading = false; _error = 'تعذر تحديد الموقع. حاول مجددًا.'; });
     } finally { _starting = false; if (mounted && _active && generation != _generation && _subscription == null) unawaited(_start()); }
+  }
+
+  void _use(double latitude, double longitude, {String? saved}) {
+    _declination = magneticDeclination(latitude, longitude, DateTime.now());
+    setState(() {
+      _bearing = qiblaBearing(latitude, longitude);
+      _distance = qiblaDistance(latitude, longitude);
+      _savedPlace = saved;
+      _loading = false;
+    });
+    if (_subscription != null) return;
+    _needsHelp = false;
+    _helpTimer?.cancel();
+    _helpTimer = Timer(const Duration(seconds: 6), () {
+      if (mounted && _heading == null) setState(() => _needsHelp = true);
+    });
+    _subscription = _channel.receiveBroadcastStream({
+      // Android needs the position to turn magnetic north into true north.
+      'latitude': latitude, 'longitude': longitude,
+    }).listen((event) {
+      if (!mounted || event is! Map) return;
+      final heading = qiblaTrueHeading(event, _declination);
+      if (heading == null) {
+        _alignment.update(null, null);
+        setState(() { _heading = null; _accuracy = null; _aligned = false; }); return;
+      }
+      final accuracy = (event['accuracy'] as num).toDouble();
+      final delta = qiblaRelativeAngle(_bearing!, heading).abs();
+      _alignment.update(delta, accuracy);
+      setState(() { _heading = heading; _accuracy = accuracy; _aligned = delta <= 3 && accuracy <= qiblaReliableAccuracy && _alignment.confirmed; });
+    }, onError: (Object _) { unawaited(_subscription?.cancel()); _subscription = null; if (mounted) setState(() { _heading = null; _noCompass = true; }); });
   }
 
   @override Widget build(BuildContext context) {
@@ -137,33 +197,63 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
     final ready = _bearing != null && _heading != null && _accuracy != null && _accuracy! <= qiblaApproximateAccuracy;
     final approximate = ready && _accuracy! > qiblaReliableAccuracy;
     final angle = ready ? qiblaRelativeAngle(_bearing!, _heading!) : 0.0;
-    final status = !ready ? 'حرّك الهاتف لمعايرة البوصلة' : _aligned ? 'أنت باتجاه القبلة' : approximate ? (angle.abs() <= 3 ? 'اتجاه القبلة تقريبًا' : 'تقريبًا ${angle > 0 ? 'يمينًا' : 'يسارًا'} ${angle.abs().round()}°') : angle.abs() <= 3 ? 'ثبّت الهاتف للتأكد من الاتجاه' : 'اتجه ${angle > 0 ? 'يمينًا' : 'يسارًا'} ${angle.abs().round()}°';
+    final status = _noCompass ? 'لا توجد بوصلة في هذا الجهاز' : !ready ? 'حرّك الهاتف لمعايرة البوصلة' : _aligned ? 'أنت باتجاه القبلة' : approximate ? (angle.abs() <= 3 ? 'اتجاه القبلة تقريبًا' : 'تقريبًا ${angle > 0 ? 'يمينًا' : 'يسارًا'} ${angle.abs().round()}°') : angle.abs() <= 3 ? 'ثبّت الهاتف للتأكد من الاتجاه' : 'اتجه ${angle > 0 ? 'يمينًا' : 'يسارًا'} ${angle.abs().round()}°';
     return Scaffold(appBar: AppBar(title: const Text('اتجاه القبلة')), body: SafeArea(child:
-      _loading ? const Center(child: CircularProgressIndicator()) :
+      _loading ? const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [CircularProgressIndicator(), SizedBox(height: 18), Text('جارٍ تحديد موقعك…')])) :
       _error != null ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [Text(_error!, textAlign: TextAlign.center), TextButton(onPressed: _start, child: const Text('إعادة المحاولة'))])) :
       ListView(padding: const EdgeInsets.all(16), children: [
-        Row(mainAxisAlignment: MainAxisAlignment.center, children: [const Icon(Icons.location_on_outlined, color: AppColors.emerald, size: 20), Text('اتجاه القبلة من موقعك الحالي', style: theme.textTheme.bodySmall)]),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [const Icon(Icons.location_on_outlined, color: AppColors.emerald, size: 20), Flexible(child: Text(_savedPlace == null ? 'اتجاه القبلة من موقعك الحالي' : 'تعذر تحديد موقعك، الاتجاه من: $_savedPlace', style: theme.textTheme.bodySmall))]),
         const SizedBox(height: 16),
         Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(children: [
           ConstrainedBox(constraints: const BoxConstraints(maxWidth: 330), child: AspectRatio(aspectRatio: 1, child: ready
-            ? QiblaCompass(heading: _heading!, relative: angle, aligned: _aligned)
+            ? _TurningCompass(bearing: _bearing!, heading: _heading!, aligned: _aligned)
             : const Center(child: Icon(Icons.explore_outlined, size: 100, color: AppColors.emerald)))),
           const SizedBox(height: 12), Text(status, textAlign: TextAlign.center, style: theme.textTheme.titleLarge?.copyWith(color: ready && _aligned ? AppColors.emerald : null)),
           const SizedBox(height: 4), Text(
-            ready && !approximate ? 'حرّك الهاتف حتى تتطابق علامة القبلة مع المؤشر العلوي'
+            _noCompass ? 'اتجاه القبلة من موقعك ${_bearing?.round() ?? 0}° من الشمال باتجاه عقارب الساعة'
+              : ready && !approximate ? 'حرّك الهاتف حتى تتطابق علامة القبلة مع المؤشر العلوي'
               : !ready && _needsHelp ? 'لا تصل قراءة من البوصلة. أبعد الهاتف عن المعادن وانزع الغطاء إن كان فيه مغناطيس، ثم حرّكه على شكل 8'
               : 'حرّك الهاتف على شكل 8 حتى تتحسن الدقة', textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
         ]))),
-        const SizedBox(height: 12), Row(children: [
-          Expanded(child: Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(children: [const Icon(Icons.explore_outlined, color: AppColors.emerald), Text(_bearing == null ? '—' : '${_bearing!.round()}°', style: theme.textTheme.titleLarge), const Text('اتجاه القبلة')])))),
-          Expanded(child: Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(children: [const Icon(Icons.gps_fixed, color: AppColors.emerald), Text(_accuracy == null ? '—' : _accuracy! <= 10 ? 'جيدة' : _accuracy! <= 20 ? 'متوسطة' : 'ضعيفة', style: theme.textTheme.titleLarge), const Text('دقة البوصلة')])))),
-        ]),
+        const SizedBox(height: 12), IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          for (final (icon, value, label) in [
+            (Icons.explore_outlined, _bearing == null ? '—' : '${_bearing!.round()}°', 'الاتجاه'),
+            (Icons.route_outlined, _distance == null ? '—' : _distance! < 1000 ? '${_distance!.round()} م' : '${(_distance! / 1000).round()} كم', 'إلى الكعبة'),
+            (Icons.gps_fixed, _accuracy == null ? '—' : _accuracy! <= 10 ? 'جيدة' : _accuracy! <= 20 ? 'متوسطة' : 'ضعيفة', 'دقة البوصلة'),
+          ]) Expanded(child: Card(child: Padding(padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6), child: Column(children: [
+            Icon(icon, color: AppColors.emerald),
+            FittedBox(fit: BoxFit.scaleDown, child: Text(value, style: theme.textTheme.titleLarge)),
+            Text(label, textAlign: TextAlign.center),
+          ])))),
+        ])),
         const SizedBox(height: 12), Container(padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: dark ? AppColors.darkSecondarySurface : AppColors.lightSecondarySurface, borderRadius: BorderRadius.circular(22)), child: Row(children: [
           const Icon(Icons.phone_android, color: AppColors.goldAccent), const SizedBox(width: 14),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('معايرة البوصلة', style: theme.textTheme.titleMedium), Text('ضع الهاتف بشكل أفقي وبعيدًا عن المعادن ومصادر التشويش.', style: theme.textTheme.bodySmall)])),
         ])),
       ])));
   }
+}
+
+/// Turns the dial smoothly between readings, always along the shorter side.
+class _TurningCompass extends StatefulWidget {
+  const _TurningCompass({required this.bearing, required this.heading, required this.aligned});
+  final double bearing, heading;
+  final bool aligned;
+  @override State<_TurningCompass> createState() => _TurningCompassState();
+}
+
+class _TurningCompassState extends State<_TurningCompass> {
+  late double _turn = widget.heading;
+  @override void didUpdateWidget(_TurningCompass old) {
+    super.didUpdateWidget(old);
+    _turn += qiblaRelativeAngle(widget.heading, _turn);
+  }
+  @override Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(end: _turn),
+    duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 220),
+    curve: Curves.easeOut,
+    builder: (_, turn, _) => QiblaCompass(heading: turn % 360, relative: qiblaRelativeAngle(widget.bearing, turn), aligned: widget.aligned),
+  );
 }
 
 @visibleForTesting
@@ -182,34 +272,57 @@ class _CompassPainter extends CustomPainter {
   final bool aligned;
   @override void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
-    final radius = size.shortestSide * .46;
-    final paint = Paint()..style = PaintingStyle.fill;
-    canvas.drawCircle(center, radius, paint..shader = const LinearGradient(colors: [AppColors.emerald, AppColors.forestGreen], begin: Alignment.topRight, end: Alignment.bottomLeft).createShader(Rect.fromCircle(center: center, radius: radius)));
-    canvas.drawCircle(center, radius + 5, Paint()..style = PaintingStyle.stroke..strokeWidth = aligned ? 3 : 1.3..color = aligned ? AppColors.emerald : AppColors.goldAccent.withValues(alpha: .5));
-    canvas.save(); canvas.translate(center.dx, center.dy); canvas.rotate(-heading * math.pi / 180);
+    final radius = size.shortestSide * .45;
+    final stroke = Paint()..style = PaintingStyle.stroke..strokeCap = StrokeCap.round;
+    Offset at(double degrees, double distance) {
+      final angle = degrees * math.pi / 180;
+      return center + Offset(math.sin(angle), -math.cos(angle)) * radius * distance;
+    }
+    if (aligned) {
+      canvas.drawCircle(center, radius + 5, Paint()..color = AppColors.emerald.withValues(alpha: .55)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12));
+    }
+    canvas.drawCircle(center, radius, Paint()..shader = const LinearGradient(colors: [AppColors.emerald, AppColors.forestGreen], begin: Alignment.topRight, end: Alignment.bottomLeft).createShader(Rect.fromCircle(center: center, radius: radius)));
+    canvas.drawCircle(center, radius + 5, stroke..strokeWidth = aligned ? 4 : 1.5..color = aligned ? AppColors.softGold : AppColors.goldAccent.withValues(alpha: .6));
+
     for (var i = 0; i < 72; i++) {
-      final angle = i * math.pi / 36;
-      final outer = radius * .92, inner = radius * (i % 6 == 0 ? .82 : .87);
-      canvas.drawLine(Offset(math.sin(angle) * inner, -math.cos(angle) * inner), Offset(math.sin(angle) * outer, -math.cos(angle) * outer), Paint()..color = AppColors.softGold.withValues(alpha: i % 6 == 0 ? 1 : .55)..strokeWidth = i % 6 == 0 ? 2 : 1);
+      final main = i % 18 == 0, medium = i % 6 == 0;
+      canvas.drawLine(at(i * 5 - heading, main ? .83 : medium ? .87 : .90), at(i * 5 - heading, .95),
+        stroke..strokeWidth = main ? 2.4 : medium ? 1.8 : 1..color = AppColors.softGold.withValues(alpha: medium ? .95 : .45));
     }
-    canvas.restore();
     for (final entry in [('شمال', 0.0), ('شرق', 90.0), ('جنوب', 180.0), ('غرب', 270.0)]) {
-      final angle = (entry.$2 - heading) * math.pi / 180;
-      final text = TextPainter(text: TextSpan(text: entry.$1, style: const TextStyle(color: Colors.white, fontSize: 12, fontFamily: 'Tajawal')), textDirection: TextDirection.rtl)..layout();
-      text.paint(canvas, center + Offset(math.sin(angle) * radius * .7 - text.width / 2, -math.cos(angle) * radius * .7 - text.height / 2));
+      // A letter under the Kaaba would hide the only thing that matters here.
+      if (qiblaRelativeAngle(entry.$2 - heading, relative).abs() < 22) continue;
+      final text = TextPainter(text: TextSpan(text: entry.$1, style: TextStyle(color: entry.$2 == 0 ? AppColors.softGold : Colors.white.withValues(alpha: .85), fontSize: 13, fontFamily: 'Tajawal')), textDirection: TextDirection.rtl)..layout();
+      text.paint(canvas, at(entry.$2 - heading, .70) - Offset(text.width / 2, text.height / 2));
     }
-    canvas.drawCircle(center, radius * .38, Paint()..color = AppColors.softGold.withValues(alpha: .2)..style = PaintingStyle.stroke);
-    final angle = relative * math.pi / 180;
-    final direction = Offset(math.sin(angle), -math.cos(angle));
-    final target = center + direction * radius * .90;
-    canvas.drawLine(center, target, Paint()..color = AppColors.softGold..strokeWidth = 2);
-    canvas.drawCircle(target, radius * .14, Paint()..color = AppColors.softGold);
-    final cube = Rect.fromCenter(center: target, width: radius * .16, height: radius * .16);
-    canvas.drawRRect(RRect.fromRectAndRadius(cube, const Radius.circular(2)), Paint()..color = AppColors.forestGreen);
-    canvas.drawLine(Offset(cube.left, cube.top + cube.height * .3), Offset(cube.right, cube.top + cube.height * .3), Paint()..color = AppColors.goldAccent..strokeWidth = 2);
-    canvas.drawCircle(center, radius * .12, Paint()..color = AppColors.forestGreen);
-    canvas.drawCircle(center, radius * .12, Paint()..style = PaintingStyle.stroke..color = AppColors.softGold);
-    final pointer = Path()..moveTo(center.dx, center.dy - radius - 2)..lineTo(center.dx - 8, center.dy - radius + 12)..lineTo(center.dx + 8, center.dy - radius + 12)..close();
+
+    // The arc left to turn, from the phone's direction to the Kaaba.
+    if (!aligned && relative.abs() > 3) {
+      canvas.drawArc(Rect.fromCircle(center: center, radius: radius * .46), -math.pi / 2, relative * math.pi / 180, false,
+        stroke..strokeWidth = 3..color = AppColors.softGold.withValues(alpha: .45));
+    }
+
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(relative * math.pi / 180);
+    final needle = Path()
+      ..moveTo(0, -radius * .58)..lineTo(radius * .085, 0)
+      ..lineTo(0, radius * .05)..lineTo(-radius * .085, 0)..close();
+    canvas.drawPath(needle, Paint()..color = AppColors.softGold);
+    canvas.drawPath(Path()..moveTo(0, -radius * .58)..lineTo(radius * .085, 0)..lineTo(0, radius * .05)..close(), Paint()..color = AppColors.goldAccent.withValues(alpha: .55));
+    canvas.restore();
+    canvas.drawCircle(center, radius * .10, Paint()..color = AppColors.forestGreen);
+    canvas.drawCircle(center, radius * .10, stroke..strokeWidth = 2..color = AppColors.softGold);
+
+    // The Kaaba stays upright wherever it is on the dial.
+    final target = at(relative, .74);
+    canvas.drawCircle(target, radius * .185, Paint()..color = AppColors.softGold);
+    final cube = Rect.fromCenter(center: target, width: radius * .20, height: radius * .22);
+    canvas.drawRRect(RRect.fromRectAndRadius(cube, Radius.circular(radius * .015)), Paint()..color = const Color(0xFF1B1B1B));
+    canvas.drawRect(Rect.fromLTWH(cube.left, cube.top + cube.height * .24, cube.width, cube.height * .13), Paint()..color = AppColors.goldAccent);
+    canvas.drawRect(Rect.fromLTWH(cube.left + cube.width * .56, cube.top + cube.height * .52, cube.width * .22, cube.height * .48), Paint()..color = AppColors.goldAccent);
+
+    final pointer = Path()..moveTo(center.dx, center.dy - radius + 8)..lineTo(center.dx - 10, center.dy - radius - 12)..lineTo(center.dx + 10, center.dy - radius - 12)..close();
     canvas.drawPath(pointer, Paint()..color = aligned ? AppColors.emerald : AppColors.goldAccent);
   }
   @override bool shouldRepaint(covariant _CompassPainter old) => old.heading != heading || old.relative != relative || old.aligned != aligned;
