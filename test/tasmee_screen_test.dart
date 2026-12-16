@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:muath_alsuraihi/core/constants/app_colors.dart';
 import 'package:muath_alsuraihi/data/models/surah_model.dart';
 import 'package:muath_alsuraihi/features/tasmee/tasmee_engine.dart';
+import 'package:muath_alsuraihi/features/tasmee/tasmee_page_view.dart';
+import 'package:muath_alsuraihi/features/tasmee/tasmee_pages.dart';
 import 'package:muath_alsuraihi/features/tasmee/tasmee_screen.dart';
 import 'package:muath_alsuraihi/providers/player_provider.dart';
 import 'package:muath_alsuraihi/providers/recitations_provider.dart';
@@ -56,6 +58,13 @@ class _Player extends PlayerProvider {
 
 void main() {
   setUp(TasmeeEngine.reset);
+  // Reading a page takes real time, which the tests' own clock does not give.
+  setUp(() async {
+    TasmeePages.instance.clear();
+    for (final page in [2, 3, 4]) {
+      expect(await TasmeePages.instance.load(page), isNotNull);
+    }
+  });
   // Cached asset futures belong to the test zone that first loaded them.
   setUp(rootBundle.clear);
 
@@ -204,27 +213,28 @@ void main() {
       expect(find.textContaining('تعذر تجهيز نموذج'), findsOneWidget);
       await tester.tap(find.text('ابدأ التسميع'));
       await tester.runAsync(() async {
-        await Future<void>.delayed(const Duration(milliseconds: 50));
+        await Future<void>.delayed(const Duration(seconds: 1));
       });
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pumpAndSettle();
       expect(log, ['create', 'create', 'pause-player', 'start', 'listen']);
       expect(awake.last, isTrue, reason: 'A locked screen ends the session');
-      expect(find.text('إنهاء التسميع'), findsOneWidget);
+      expect(find.text('إنهاء'), findsOneWidget);
       // The choice made before starting is kept, and can be changed live.
-      expect(find.text('إخفاء الآيات'), findsOneWidget);
-      await tester.tap(find.text('إخفاء الآيات'));
+      expect(find.text('إخفاء'), findsOneWidget);
+      await tester.tap(find.text('إخفاء'));
       await tester.pumpAndSettle();
-      expect(find.text('إظهار الآيات'), findsOneWidget);
-      TextSpan word(String text) {
-        TextSpan? found;
-        for (final rich in tester.widgetList<RichText>(find.byType(RichText))) {
-          rich.text.visitChildren((span) {
-            if (span is TextSpan && span.text == text) found = span;
-            return found == null;
-          });
-        }
-        return found!;
+      expect(find.text('إظهار'), findsOneWidget);
+      // The page shows the place of a word; here the first of the ayah.
+      TasmeeLook first() {
+        final view = tester.widget<TasmeePageView>(find.byType(TasmeePageView));
+        final word = TasmeePages.instance
+            .ready(2)!
+            .rows
+            .whereType<TasmeeLineRow>()
+            .expand((row) => row.words)
+            .firstWhere((w) => w.ayah == 2 && w.word == 1);
+        return view.look(word);
       }
 
       void checker(String id, String kind) => engine.success({
@@ -239,7 +249,8 @@ void main() {
           'location': {'surah': 2, 'ayah': 2, 'word': 1},
         }),
       });
-      expect(word('ذَٰلِكَ').style?.color, Colors.transparent);
+      expect(first().visible, isFalse);
+      final beforeMistake = first().tone;
       final vibrations = <Object?>[];
       messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
         if (call.method == 'HapticFeedback.vibrate') {
@@ -254,7 +265,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(vibrations, isEmpty);
       expect(bells, isEmpty);
-      expect(word('ذَٰلِكَ').style?.backgroundColor, isNull);
+      expect(first().tone, beforeMistake);
       checker('m', 'omitted_word');
       await tester.pump(const Duration(milliseconds: 700));
       await tester.pumpAndSettle();
@@ -262,9 +273,9 @@ void main() {
       expect(vibrations, [null, null]);
       expect(bells, ['assets/audio/tasmee_bell.wav']);
       // Marked red, yet the unread word itself stays hidden.
-      expect(word('ذَٰلِكَ').style?.color, Colors.transparent);
+      expect(first().visible, isFalse);
       expect(
-        word('ذَٰلِكَ').style?.backgroundColor,
+        first().tone,
         Theme.of(
           tester.element(find.byType(PageView)),
         ).colorScheme.errorContainer,
@@ -322,7 +333,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
       }
       await tester.pumpAndSettle();
-      expect(find.text('إنهاء التسميع'), findsNothing);
+      expect(find.text('إنهاء'), findsNothing);
       expect(find.text('إعادة التسميع'), findsOneWidget);
       expect(awake.last, isFalse);
       // Nothing was recited, so nothing was saved.
@@ -359,11 +370,11 @@ void main() {
 
       await recite(2);
       await tester.pump(const Duration(seconds: 6));
-      expect(find.text('إنهاء التسميع'), findsOneWidget);
+      expect(find.text('إنهاء'), findsOneWidget);
       await recite(1);
       expect(find.text('أتممت المقطع'), findsOneWidget);
       await tester.pump(const Duration(seconds: 3));
-      expect(find.text('إنهاء التسميع'), findsOneWidget);
+      expect(find.text('إنهاء'), findsOneWidget);
       await tester.pump(const Duration(seconds: 2));
       for (var i = 0; i < 4; i++) {
         await tester.runAsync(
@@ -372,7 +383,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
       }
       await tester.pumpAndSettle();
-      expect(find.text('إنهاء التسميع'), findsNothing);
+      expect(find.text('إنهاء'), findsNothing);
       expect(find.text('ما شاء الله'), findsOneWidget);
       expect(find.text('100%'), findsOneWidget);
       // Recited whole from memory: no longer to be reviewed.
@@ -501,7 +512,7 @@ void main() {
       await settle();
       await tester.tap(find.text('ابدأ التسميع'));
       await settle();
-      expect(find.text('إنهاء التسميع'), findsOneWidget);
+      expect(find.text('إنهاء'), findsOneWidget);
       if (visit < 3) {
         await tester.pumpWidget(app(const SizedBox()));
         await settle();
@@ -543,21 +554,24 @@ void main() {
         .controller!
         .page!
         .round();
-    // The card follows the reader from ayah to ayah.
+    // The page turns with the reader, not with each ayah.
     await recite(1, 1);
     expect(page(), 0);
-    await recite(2, 7);
+    await recite(6, 1);
+    await settle();
     expect(page(), 1);
+    expect(find.text('٣'), findsOneWidget);
     await recite(3, 2);
-    expect(page(), 2);
-    expect(find.text('لا يتابع قراءتك؟ أعد الاتصال'), findsNothing);
+    await settle();
+    expect(page(), 0);
+    expect(find.text('أعد الاتصال'), findsNothing);
     await tester.pump(const Duration(seconds: 13));
     expect(find.text('لا أسمع قراءة الآن'), findsOneWidget);
     await recite(3, 3);
-    expect(find.text('لا يتابع قراءتك؟ أعد الاتصال'), findsNothing);
+    expect(find.text('أعد الاتصال'), findsNothing);
     await tester.pump(const Duration(seconds: 13));
     log.clear();
-    await tester.tap(find.text('لا يتابع قراءتك؟ أعد الاتصال'));
+    await tester.tap(find.text('أعد الاتصال'));
     await settle();
     expect((passages.last as Map)['fromAyah'], 3);
     // Audio waiting in a stalled engine is dropped with the old session.
@@ -587,7 +601,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 700));
     expect(bells, hasLength(1));
     expect(find.textContaining('· غير مؤكد'), findsOneWidget);
-    expect(find.text('موضع غير مؤكد'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp('الآية 3: .*تحتاج مراجعة')),
+      findsOneWidget,
+    );
     Future<void> judge(String id, String state, int word) async {
       await messenger.handlePlatformMessage(
         events.name,
@@ -617,8 +634,11 @@ void main() {
     expect(bells, hasLength(2));
     // Back to a doubt, as the rest of this test expects.
     await judge('doubt', 'uncertain', 2);
-    expect(find.text('موضع غير مؤكد'), findsOneWidget);
-    await tester.tap(find.text('إنهاء التسميع'));
+    expect(
+      find.bySemanticsLabel(RegExp('الآية 3: .*تحتاج مراجعة')),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('إنهاء'));
     await settle();
     expect(find.text('100%'), findsOneWidget);
     await tester.scrollUntilVisible(

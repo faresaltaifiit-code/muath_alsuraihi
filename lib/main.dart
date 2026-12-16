@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
+import 'package:muath_alsuraihi/core/utils/ready_preferences.dart';
 
 import 'app.dart';
 import 'core/services/prayer_notifications_service.dart';
@@ -19,9 +20,11 @@ Future<void> main() async {
   });
   // A short bounded native handshake allows a cold-launch notification to
   // bypass the animated opening. A late response still reaches the app.
+  final preferences = prepareReadyPreferences();
   await _restoreNativeNotificationTap().timeout(
     const Duration(milliseconds: 600), onTimeout: () {},
   );
+  await preferences;
   final runtime = AppRuntime()..start();
   // A CarPlay-only launch has no FlutterView until the phone scene connects.
   // Keep the audio and channel running headlessly, then attach the UI once.

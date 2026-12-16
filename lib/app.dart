@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:muath_alsuraihi/widgets/quiet_loading.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 
@@ -238,7 +239,7 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
             ),
           ),
           home: !settings.isLoaded
-              ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+              ? const Scaffold(body: QuietLoading())
               : settings.hasSeenWelcome
                   ? const RootNavigationScreen()
                   : const WelcomeScreen(),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:muath_alsuraihi/core/utils/ready_preferences.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/constants/app_colors.dart';
 import '../data/mushaf_catalog.dart';
@@ -125,7 +126,7 @@ class MushafHubScreen extends StatelessWidget {
         Text('المصحف الشريف', style: theme.textTheme.displaySmall),
         const Text('مصحف المدينة النبوية · رواية حفص'),
         const SizedBox(height: 16),
-        FutureBuilder<SharedPreferences>(future: SharedPreferences.getInstance(), builder: (context, snapshot) {
+        FutureBuilder<SharedPreferences>(initialData: readyPreferences, future: SharedPreferences.getInstance(), builder: (context, snapshot) {
           final page = lastMushafReadingPage(snapshot.data);
           final verse = lastMushafReadingVerse(snapshot.data);
           final entry = page == null ? null : fullMushafCatalog.page(page);
@@ -188,7 +189,7 @@ class MushafHubScreen extends StatelessWidget {
         const SizedBox(height: 12),
         _HubTile(icon: Icons.find_in_page_outlined, title: 'الانتقال إلى صفحة', subtitle: 'من 1 إلى 604', onTap: () => _page(context)),
         const SizedBox(height: 12),
-        FutureBuilder<SharedPreferences>(future: SharedPreferences.getInstance(), builder: (context, snapshot) {
+        FutureBuilder<SharedPreferences>(initialData: readyPreferences, future: SharedPreferences.getInstance(), builder: (context, snapshot) {
           final page = snapshot.data?.getInt('qcf4_bookmark_page');
           final target = resolveMushafBookmarkTarget(
             page: page,

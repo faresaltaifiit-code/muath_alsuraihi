@@ -101,6 +101,11 @@ class _MushafVectorViewState extends State<MushafVectorView> {
       return const Center(
           child: Text('عرض المصحف المتجهي متاح على iOS للتجربة'));
     }
+    return LayoutBuilder(
+        builder: (context, constraints) => _iosPage(constraints.biggest));
+  }
+
+  Widget _iosPage(Size size) {
     final initialAppearance = widget.appearance;
     final initialBounds = widget.readingBounds;
     return UiKitView(
@@ -111,7 +116,9 @@ class _MushafVectorViewState extends State<MushafVectorView> {
         'localAppearancePath': widget.localAppearancePath,
         'strictRemoteFiles': widget.strictRemoteFiles,
         'appearance': initialAppearance,
-        'readingBounds': MushafVectorView.encodeBounds(initialBounds)
+        'readingBounds': MushafVectorView.encodeBounds(initialBounds),
+        // A nearby page is drawn before it appears, when iOS has no size yet.
+        if (size.isFinite) 'viewSize': <double>[size.width, size.height],
       },
       creationParamsCodec: const StandardMessageCodec(),
       hitTestBehavior: PlatformViewHitTestBehavior.transparent,

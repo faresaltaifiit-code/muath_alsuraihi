@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:muath_alsuraihi/widgets/quiet_loading.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -662,5 +663,5 @@ class _AzkarScreenState extends State<AzkarScreen> {
       leading: _reading ? IconButton(icon: const Icon(Icons.arrow_back), tooltip: 'رجوع', onPressed: () => setState(() { _reading = false; _query = ''; })) : null,
       actions: [IconButton(tooltip: 'معلومات التذكيرات', icon: const Icon(Icons.info_outline), onPressed: _showReminderInfo)]),
     bottomNavigationBar: _prefs != null && _reading ? _readerBar() : null,
-    body: _prefs == null ? const Center(child: CircularProgressIndicator()) : _reading ? _reader() : _overview()));
+    body: _prefs == null ? const QuietLoading() : _reading ? _reader() : _overview()));
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:muath_alsuraihi/widgets/quiet_loading.dart';
 import '../../mushaf/data/mushaf_catalog.dart';
 import 'package:provider/provider.dart';
 
@@ -325,7 +326,7 @@ class _SurahResults extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (state.isLoading) return const Center(child: CircularProgressIndicator());
+    if (state.isLoading) return const QuietLoading();
     if (state.errorMessage != null) {
       return _StateMessage(
         icon: Icons.cloud_off_rounded,

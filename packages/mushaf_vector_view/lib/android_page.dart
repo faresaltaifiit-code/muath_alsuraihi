@@ -180,7 +180,8 @@ class _MushafAndroidPageState extends State<MushafAndroidPage> {
           image: image,
           width: size.width,
           height: size.height,
-          fit: BoxFit.fill,
+          // Keeps the letters in shape until the new size is drawn.
+          fit: BoxFit.contain,
           filterQuality: FilterQuality.medium);
     });
   }

@@ -10,6 +10,8 @@ import android.hardware.SensorManager
 import android.view.Surface
 import io.flutter.plugin.common.EventChannel
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.sqrt
 
 /**
  * Sends the direction of true north. The sensor measures magnetic north, so the
@@ -19,6 +21,10 @@ class QiblaHeadingHandler(private val activity: Activity) : EventChannel.StreamH
     private val manager = activity.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private var sink: EventChannel.EventSink? = null
     private var declination = 0f
+    /** The normal strength of the field here, in microtesla, and the one measured. */
+    private var expectedField = 0f
+    private var measuredField = 0f
+    private var upright = false
     private var magnetic = SensorManager.SENSOR_STATUS_UNRELIABLE
     private var lastHeading: Double? = null
     private var lastAccuracy = -2.0
@@ -34,13 +40,17 @@ class QiblaHeadingHandler(private val activity: Activity) : EventChannel.StreamH
             events.error("heading_unavailable", "البوصلة غير متوفرة على هذا الجهاز", null)
             return
         }
-        declination = GeomagneticField(latitude, longitude, 0f, System.currentTimeMillis()).declination
+        val earth = GeomagneticField(latitude, longitude, 0f, System.currentTimeMillis())
+        declination = earth.declination
+        expectedField = earth.fieldStrength / 1000
+        measuredField = 0f
+        upright = false
         magnetic = SensorManager.SENSOR_STATUS_UNRELIABLE
         lastHeading = null
         lastAccuracy = -2.0
         sink = events
         manager.registerListener(this, rotation, SensorManager.SENSOR_DELAY_UI)
-        // Only its accuracy is used: it tells when the compass needs calibration.
+        // It tells when the compass needs calibration or metal is near.
         manager.registerListener(this, field, SensorManager.SENSOR_DELAY_UI)
     }
 
@@ -56,6 +66,9 @@ class QiblaHeadingHandler(private val activity: Activity) : EventChannel.StreamH
     override fun onSensorChanged(event: SensorEvent) {
         if (event.sensor.type == Sensor.TYPE_MAGNETIC_FIELD) {
             magnetic = event.accuracy
+            val (x, y, z) = event.values
+            val strength = sqrt(x * x + y * y + z * z)
+            measuredField = if (measuredField == 0f) strength else measuredField * .9f + strength * .1f
             return
         }
         // The largest error in degrees. Below medium it is not shown as reliable.
@@ -66,7 +79,9 @@ class QiblaHeadingHandler(private val activity: Activity) : EventChannel.StreamH
             else -> -1.0
         }
         val measured = event.values.getOrNull(4)?.takeIf { it > 0 }?.let { Math.toDegrees(it.toDouble()) }
-        val accuracy = if (status < 0) status else maxOf(status, measured ?: 0.0)
+        // Metal or a magnetic case bends the needle while the sensor still reports a good state.
+        val disturbed = measuredField > 0 && expectedField > 0 && abs(measuredField / expectedField - 1) > .35f
+        val accuracy = if (status < 0) status else maxOf(status, measured ?: 0.0, if (disturbed) 45.0 else 0.0)
         if (accuracy < 0) {
             if (lastAccuracy != accuracy) sink?.success(mapOf("ready" to false, "accuracy" to accuracy))
             lastAccuracy = accuracy
@@ -85,8 +100,12 @@ class QiblaHeadingHandler(private val activity: Activity) : EventChannel.StreamH
         }
         val screen = FloatArray(9)
         SensorManager.remapCoordinateSystem(matrix, x, y, screen)
-        val angles = SensorManager.getOrientation(screen, FloatArray(3))
-        val heading = ((Math.toDegrees(angles[0].toDouble()) + declination) % 360 + 360) % 360
+        // Held upright, the top of the phone points at the sky, so the direction the
+        // back of the phone faces is used.
+        upright = screen[7] > if (upright) .75f else .85f
+        val east = if (upright) -screen[2] else screen[1]
+        val north = if (upright) -screen[5] else screen[4]
+        val heading = ((Math.toDegrees(atan2(east, north).toDouble()) + declination) % 360 + 360) % 360
 
         // One degree steps, as on iOS.
         val previous = lastHeading
