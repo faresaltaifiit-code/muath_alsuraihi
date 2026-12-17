@@ -2,20 +2,19 @@ import '../../tasmee/tasmee_screen.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:muath_alsuraihi/core/utils/ready_preferences.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../mushaf/data/mushaf_reading_position.dart';
 
 import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_strings.dart';
+import '../../../providers/player_provider.dart';
 import '../../../widgets/app_design_widgets.dart';
 import '../../mushaf/data/mushaf_full_catalog.dart';
 import '../../khatma/data/khatma_store.dart';
 import '../../prayer_times/presentation/prayer_times_screen.dart';
 import '../../surahs/presentation/surahs_screen.dart';
 import '../../azkar/azkar_screen.dart';
-import '../../qibla/qibla_screen.dart';
-
 
 /// Shown at once when the reader returns to this screen, until it is read again.
 ({int start, int end, int read, int target})? _lastKhatmaSummary;
@@ -76,168 +75,81 @@ class HomeScreen extends StatelessWidget {
                       builder: (context, snapshot) {
                         final summary = snapshot.data;
 
-                        Widget progressCard({
-                          required String title,
-                          required String subtitle,
-                          required String footer,
-                          required IconData icon,
-                          required Color color,
-                          required double progress,
-                          required VoidCallback? onTap,
-                        }) {
-                          return Card(
-                            margin: EdgeInsets.zero,
-                            clipBehavior: Clip.antiAlias,
-                            child: InkWell(
-                              onTap: onTap,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 14, vertical: 12),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        TintedIconTile(
-                                            icon: icon, color: color, size: 36),
-                                        const SizedBox(width: 10),
-                                        Expanded(child: _TileTitle(title)),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      subtitle,
-                                      style: Theme.of(context)
-                                          .textTheme.bodySmall,
-                                    ),
-                                    const SizedBox(height: 8),
-                                    ClipRRect(
-                                      borderRadius:
-                                          BorderRadius.circular(99),
-                                      child: LinearProgressIndicator(
-                                        value: progress,
-                                        minHeight: 5,
-                                        color: color,
-                                        backgroundColor:
-                                            color.withValues(alpha: .12),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      footer,
-                                      style: Theme.of(context)
-                                          .textTheme.bodySmall,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          );
-                        }
-
-                        final reading = progressCard(
-                          title: page == null
-                              ? 'ابدأ القراءة'
-                              : 'أكمل القراءة',
+                        final reading = SquareTile(
+                          title: page == null ? 'ابدأ القراءة' : 'أكمل القراءة',
                           subtitle: entry == null
                               ? 'مصحف المدينة النبوية'
-                              : verse == null
-                                  ? '${entry.ranges.map((range) => range.name).toSet().join('، ')} · صفحة $page'
-                                  : '${verse.name} · صفحة $page · الآية ${verse.verse}',
-                          footer: page == null
-                              ? '604 صفحات'
-                              : 'صفحة $page من 604',
+                              : '${verse?.name ?? entry.ranges.map((range) => range.name).toSet().join('، ')} · صفحة $page',
                           icon: Icons.auto_stories_outlined,
                           color: AppColors.emerald,
-                          progress: ((page ?? 0) / 604)
-                              .clamp(0.0, 1.0)
-                              .toDouble(),
+                          progress:
+                              ((page ?? 0) / 604).clamp(0.0, 1.0).toDouble(),
                           onTap: onResumeReading ?? onOpenMushaf,
                         );
+                        final squares = Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Builder(
+                              // Nothing to resume until a recitation is played.
+                              builder: (context) => context.select(
+                                      (PlayerProvider player) =>
+                                          player.lastSurah != null)
+                                  ? SquarePair(reading, const _ListenTile())
+                                  : reading,
+                            ),
+                            const SizedBox(height: 12),
+                            SquarePair(
+                              SquareTile(
+                                icon: Icons.menu_book_outlined,
+                                color: AppColors.emerald,
+                                title: 'القرآن الكريم',
+                                subtitle: 'المصحف والتلاوات والتسميع',
+                                onTap: () => _push(context, _quranPage()),
+                              ),
+                              SquareTile(
+                                icon: Icons.wb_twilight,
+                                color: AppColors.goldAccent,
+                                title: 'زادك اليومي',
+                                subtitle: 'الأذكار والأدعية',
+                                onTap: () =>
+                                    _push(context, const AzkarScreen()),
+                              ),
+                            ),
+                          ],
+                        );
 
-                        if (summary == null) return reading;
+                        if (summary == null) return squares;
 
                         final done = summary.target > 0 &&
                             summary.read >= summary.target;
 
-                        final daily = progressCard(
-                          title: 'ورد اليوم',
-                          subtitle: done
-                              ? 'أتممت ورد اليوم، تقبّل الله منك'
-                              : 'من صفحة ${summary.start} إلى ${summary.end}',
-                          footer:
-                              '${summary.read} من ${_pages(summary.target)}',
-                          icon: done
-                              ? Icons.check_circle_outline
-                              : Icons.bookmark_outline,
-                          color: AppColors.goldAccent,
-                          progress: summary.target <= 0
-                              ? 0.0
-                              : (summary.read / summary.target)
-                                  .clamp(0.0, 1.0)
-                                  .toDouble(),
-                          onTap: onOpenKhatma,
-                        );
-
-                        return LayoutBuilder(
-                          builder: (context, constraints) {
-                            final compact =
-                                constraints.maxWidth < 280 ||
-                                MediaQuery.textScalerOf(context)
-                                        .scale(1.0) > 1.4;
-
-                            if (compact) {
-                              return Column(
-                                crossAxisAlignment:
-                                    CrossAxisAlignment.stretch,
-                                children: [
-                                  reading,
-                                  const SizedBox(height: 10),
-                                  daily,
-                                ],
-                              );
-                            }
-
-                            return IntrinsicHeight(
-                              child: Row(
-                                crossAxisAlignment:
-                                    CrossAxisAlignment.stretch,
-                                children: [
-                                  Expanded(child: reading),
-                                  const SizedBox(width: 10),
-                                  Expanded(child: daily),
-                                ],
-                              ),
-                            );
-                          },
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            squares,
+                            const SizedBox(height: 12),
+                            _WirdTile(
+                              title: 'ورد اليوم',
+                              subtitle: done
+                                  ? 'أتممت ورد اليوم، تقبّل الله منك'
+                                  : 'من صفحة ${summary.start} إلى ${summary.end}',
+                              count:
+                                  '${summary.read} من ${_pages(summary.target)}',
+                              icon: done
+                                  ? Icons.check_circle_outline
+                                  : Icons.bookmark_outline,
+                              progress: summary.target <= 0
+                                  ? 0.0
+                                  : (summary.read / summary.target)
+                                      .clamp(0.0, 1.0)
+                                      .toDouble(),
+                              onTap: onOpenKhatma,
+                            ),
+                          ],
                         );
                       },
                     );
                   },
-                ),
-              ),
-              const SliverToBoxAdapter(child: SizedBox(height: 14)),
-              SliverToBoxAdapter(
-                child: _GroupTile(
-                  icon: Icons.menu_book_outlined,
-                  color: AppColors.emerald,
-                  title: 'القرآن الكريم',
-                  subtitle: 'المصحف والتلاوات والتسميع والختمة',
-                  services: _quranServices,
-                ),
-              ),
-              const SliverToBoxAdapter(child: SizedBox(height: 10)),
-              SliverToBoxAdapter(
-                child: _GroupTile(
-                  icon: Icons.auto_stories_outlined,
-                  color: AppColors.goldAccent,
-                  title: 'زادك اليومي',
-                  subtitle: 'الأذكار والأدعية واتجاه القبلة',
-                  services: _dailyServices,
                 ),
               ),
               const SliverToBoxAdapter(child: SizedBox(height: 20)),
@@ -248,63 +160,89 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  List<Widget> _quranServices(BuildContext context) {
-    // The Mushaf and the recitations are tabs, so this page closes first.
-    void leaveTo(VoidCallback? open) {
-      Navigator.of(context).pop();
-      open?.call();
-    }
+  Widget _quranPage() => Scaffold(
+        appBar: AppBar(title: const Text('القرآن الكريم')),
+        body: Builder(
+          builder: (context) {
+            // The Mushaf and the recitations are tabs, so this page closes first.
+            void leaveTo(VoidCallback? open) {
+              Navigator.of(context).pop();
+              open?.call();
+            }
 
-    return [
-      _WideTile(
-        icon: Icons.menu_book_outlined,
-        color: AppColors.emerald,
-        title: 'المصحف',
-        subtitle: 'قراءة القرآن الكريم',
-        onTap: onOpenMushaf == null ? null : () => leaveTo(onOpenMushaf),
-      ),
-      _WideTile(
-        icon: Icons.headphones_rounded,
-        color: AppColors.goldAccent,
-        title: 'التلاوات',
-        subtitle: 'السور والأجزاء',
-        onTap: onOpenSurahs == null
-            ? () => _openSurahs(context)
-            : () => leaveTo(() => onOpenSurahs!(focusSearch: false)),
-      ),
-      _WideTile(
-        icon: Icons.mic_none_rounded,
-        color: AppColors.emerald,
-        title: 'تسميع',
-        subtitle: 'راجع حفظك بصوتك',
-        onTap: () => _push(context, const TasmeeScreen()),
-      ),
-      _WideTile(
-        icon: Icons.bookmark_outline,
-        color: AppColors.goldAccent,
-        title: 'ختمتي',
-        subtitle: 'خطط لختم القرآن',
-        onTap: onOpenKhatma,
-      ),
-    ];
-  }
-
-  List<Widget> _dailyServices(BuildContext context) => [
-        _WideTile(
-          icon: Icons.auto_stories_outlined,
-          color: AppColors.emerald,
-          title: 'زاد المسلم',
-          subtitle: 'الأذكار والأدعية',
-          onTap: () => _push(context, const AzkarScreen()),
+            return ListView(
+              padding: EdgeInsets.fromLTRB(
+                  18, 12, 18, 20 + MediaQuery.paddingOf(context).bottom),
+              children: [
+                const GreenBanner(
+                  padding: EdgeInsets.symmetric(horizontal: 12, vertical: 20),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: Column(
+                      children: [
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            '﴿ وَرَتِّلِ ٱلْقُرْءَانَ تَرْتِيلًا ﴾',
+                            style: TextStyle(
+                                fontFamily: 'Amiri',
+                                fontSize: 25,
+                                height: 1.7,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white),
+                          ),
+                        ),
+                        Text('سورة المزمل · الآية 4',
+                            style: TextStyle(
+                                fontSize: 13, color: AppColors.softGold)),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SquarePair(
+                  SquareTile(
+                    icon: Icons.menu_book_outlined,
+                    color: AppColors.emerald,
+                    title: 'المصحف',
+                    subtitle: 'قراءة القرآن الكريم',
+                    onTap:
+                        onOpenMushaf == null ? null : () => leaveTo(onOpenMushaf),
+                  ),
+                  // Every recitation was recorded in the mosque that Ramadan.
+                  SquareTile(
+                    icon: Icons.headphones_rounded,
+                    color: AppColors.goldAccent,
+                    title: 'ليالي رمضان',
+                    subtitle: '1446هـ',
+                    mihrab: true,
+                    onTap: onOpenSurahs == null
+                        ? () => _openSurahs(context)
+                        : () => leaveTo(() => onOpenSurahs!(focusSearch: false)),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SquarePair(
+                  SquareTile(
+                    icon: Icons.mic_none_rounded,
+                    color: AppColors.emerald,
+                    title: 'تسميع',
+                    subtitle: 'راجع حفظك بصوتك',
+                    onTap: () => _push(context, const TasmeeScreen()),
+                  ),
+                  SquareTile(
+                    icon: Icons.bookmark_outline,
+                    color: AppColors.goldAccent,
+                    title: 'ختمتي',
+                    subtitle: 'خطط لختم القرآن',
+                    onTap: onOpenKhatma,
+                  ),
+                ),
+              ],
+            );
+          },
         ),
-        _WideTile(
-          icon: Icons.explore_outlined,
-          color: AppColors.goldAccent,
-          title: 'اتجاه القبلة',
-          subtitle: 'وجهتك إلى الكعبة',
-          onTap: () => _push(context, const QiblaScreen()),
-        ),
-      ];
+      );
 
   static void _push(BuildContext context, Widget screen) => Navigator.of(context)
       .push(MaterialPageRoute<void>(builder: (_) => screen));
@@ -456,10 +394,7 @@ class _Header extends StatelessWidget {
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
                         )),
-                // Room for the damma above the name.
-                const SizedBox(height: 6),
-                Text(
-                  AppStrings.appName,
+                AppNameText(
                   style: Theme.of(context)
                       .textTheme
                       .displaySmall
@@ -482,115 +417,112 @@ class _Header extends StatelessWidget {
       );
 }
 
-/// A title that shrinks rather than being cut on a narrow phone.
-class _TileTitle extends StatelessWidget {
-  const _TileTitle(this.title);
-  final String title;
+/// The last recitation, where it stopped.
+class _ListenTile extends StatelessWidget {
+  const _ListenTile();
 
   @override
-  Widget build(BuildContext context) => FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: AlignmentDirectional.centerStart,
-        child: Text(
-          title,
-          style: Theme.of(context)
-              .textTheme
-              .titleMedium
-              ?.copyWith(fontSize: 21),
-        ),
-      );
+  Widget build(BuildContext context) {
+    final (surah, at) = context.select((PlayerProvider player) =>
+        (player.lastSurah, player.lastPosition.inSeconds));
+    if (surah == null) return const SizedBox.shrink();
+    String two(int value) => value.remainder(60).toString().padLeft(2, '0');
+    final time = at >= 3600
+        ? '${at ~/ 3600}:${two(at ~/ 60)}:${two(at)}'
+        : '${at ~/ 60}:${two(at)}';
+    return SquareTile(
+      icon: Icons.headphones_rounded,
+      color: AppColors.goldAccent,
+      title: 'تابع الاستماع',
+      subtitle:
+          '${surah.number > 0 ? 'سورة ' : ''}${surah.displayName} · $time',
+      progress: surah.durationSeconds <= 0
+          ? 0
+          : (at / surah.durationSeconds).clamp(0.0, 1.0).toDouble(),
+      onTap: () {
+        final player = context.read<PlayerProvider>();
+        player.setMiniPlayerHidden(false);
+        // Already open in the player: carry on from there, do not reload it.
+        if (player.miniPlayerVisible &&
+            player.currentSurah?.audioPath == surah.audioPath) {
+          if (!player.isPlaying) unawaited(player.togglePlayPause());
+          return;
+        }
+        unawaited(player.resumeLast());
+      },
+    );
+  }
 }
 
-/// One entry of the home screen that opens a page of related services.
-class _GroupTile extends StatelessWidget {
-  const _GroupTile({
-    required this.icon,
-    required this.color,
+/// Today's portion of the Khatma, shown only while one is running.
+class _WirdTile extends StatelessWidget {
+  const _WirdTile({
     required this.title,
     required this.subtitle,
-    required this.services,
-  });
-  final IconData icon;
-  final Color color;
-  final String title;
-  final String subtitle;
-  final List<Widget> Function(BuildContext context) services;
-
-  @override
-  Widget build(BuildContext context) => _WideTile(
-        icon: icon,
-        color: color,
-        title: title,
-        subtitle: subtitle,
-        onTap: () => HomeScreen._push(
-          context,
-          Scaffold(
-            appBar: AppBar(title: Text(title)),
-            body: Builder(
-              builder: (context) => SafeArea(
-                child: ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
-                  itemCount: services(context).length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 10),
-                  itemBuilder: (_, index) => services(context)[index],
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-}
-
-class _WideTile extends StatelessWidget {
-  const _WideTile({
+    required this.count,
     required this.icon,
-    required this.color,
-    required this.title,
-    required this.subtitle,
+    required this.progress,
     required this.onTap,
   });
-  final IconData icon;
-  final Color color;
   final String title;
   final String subtitle;
+  final String count;
+  final IconData icon;
+  final double progress;
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => Card(
-        margin: EdgeInsets.zero,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-            child: Row(
-              children: [
-                TintedIconTile(icon: icon, color: color, size: 48),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _TileTitle(title),
-                      Text(
-                        subtitle,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context)
-                            .textTheme
-                            .bodyMedium
-                            ?.copyWith(fontSize: 13),
-                      ),
-                    ],
+  Widget build(BuildContext context) {
+    final small =
+        Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 12.5);
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Stack(
+          children: [
+            const PositionedDirectional(
+                end: -30, bottom: -34,
+                child: StarOrnament(color: AppColors.goldAccent)),
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  TintedIconTile(
+                      icon: icon, color: AppColors.goldAccent, size: 44),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: double.infinity,
+                          child: Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 8,
+                            children: [
+                              TileTitle(title),
+                              Text(count, style: small),
+                            ],
+                          ),
+                        ),
+                        Text(subtitle, style: small),
+                        const SizedBox(height: 10),
+                        TileProgressBar(
+                            value: progress, color: AppColors.goldAccent),
+                      ],
+                    ),
                   ),
-                ),
-                const Icon(Icons.chevron_right_rounded),
-              ],
+                ],
+              ),
             ),
-          ),
+          ],
         ),
-      );
+      ),
+    );
+  }
 }
 
 /// The counted noun as Arabic requires it: 3 to 10 take the plural.

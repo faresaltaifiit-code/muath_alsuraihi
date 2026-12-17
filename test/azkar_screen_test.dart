@@ -121,7 +121,7 @@ void main() {
     for (final (section, first) in [
       ('أذكار الصباح', 'الذكر 1 من 23'), ('أذكار المساء', 'الذكر 1 من 23'),
       ('أذكار النوم', 'الذكر 1 من 11'), ('أذكار الاستيقاظ', 'الذكر 1 من 3'),
-      ('أذكار بعد الصلاة', 'الذكر 1 من 11'), ('أدعية القرآن', 'الدعاء 1 من 20'),
+      ('بعد الصلاة', 'الذكر 1 من 11'), ('أدعية القرآن', 'الدعاء 1 من 20'),
       ('أدعية السنة', 'الدعاء 1 من 11'),
     ]) {
       await tester.scrollUntilVisible(find.widgetWithText(Card, section), 150, scrollable: find.byType(Scrollable).first);
@@ -129,7 +129,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(Card, section));
       await tester.pumpAndSettle();
-      if (section == 'أذكار بعد الصلاة') {
+      if (section == 'بعد الصلاة') {
         await tester.tap(find.text('الفجر'));
         await tester.pumpAndSettle();
       }

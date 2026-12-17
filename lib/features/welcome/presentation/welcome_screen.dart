@@ -80,7 +80,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       (Icons.quiz_rounded, 'ترى أخطاءك على المصحف، و«اختبرني» يختبر حفظك'),
       (Icons.lock_rounded, 'صوتك يبقى على جهازك'),
     ]),
-    _WelcomePageData(icon: Icons.favorite_rounded, title: 'زاد المسلم', points: [
+    _WelcomePageData(icon: Icons.favorite_rounded, title: 'زادك اليومي', points: [
       (Icons.wb_twilight, 'أذكار الصباح والمساء والنوم وبعد الصلاة'),
       (Icons.touch_app_rounded, 'عداد يتابع تقدمك، وسرعة الصوت حتى ×2'),
       (Icons.headphones_rounded, 'أذكار الصباح والمساء بصوت راشد الحليبة'),

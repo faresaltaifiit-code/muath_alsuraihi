@@ -11,7 +11,6 @@ import '../../../providers/downloads_provider.dart';
 import '../../../providers/recitations_provider.dart';
 import 'about_privacy_screen.dart';
 import 'feedback_screen.dart';
-import 'unified_search_screen.dart';
 import 'notification_settings_screen.dart';
 import '../../mushaf/data/mushaf_appearance.dart';
 import '../../mushaf/presentation/mushaf_appearance_picker.dart';
@@ -93,18 +92,6 @@ class MoreScreen extends StatelessWidget {
           const SizedBox(height: 14),
           Text('الإعدادات', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 12),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.search_rounded),
-              title: const Text('البحث'),
-              subtitle: const Text('اسم السورة أو رقمها'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                    builder: (_) => const UnifiedSearchScreen()),
-              ),
-            ),
-          ),
           Card(
             child: ListTile(
               leading: const Icon(Icons.notifications_active_outlined),

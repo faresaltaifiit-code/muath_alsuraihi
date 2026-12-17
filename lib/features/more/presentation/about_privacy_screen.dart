@@ -34,9 +34,9 @@ class AboutPrivacyScreen extends StatelessWidget {
           children: [
             const Center(child: BrandMark(size: 76)),
             const SizedBox(height: 14),
-            Text(AppStrings.appName,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineSmall),
+            Center(
+                child: AppNameText(
+                    style: Theme.of(context).textTheme.headlineSmall)),
             const SizedBox(height: 4),
             FutureBuilder<PackageInfo>(
               future: _packageInfo,

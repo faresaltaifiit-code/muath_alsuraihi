@@ -9,6 +9,7 @@ import '../../core/utils/western_digits.dart';
 import '../../core/services/prayer_notifications_service.dart';
 import '../prayer_times/presentation/prayer_times_screen.dart';
 import '../../core/constants/app_colors.dart';
+import '../../widgets/app_design_widgets.dart';
 import '../../core/constants/adhkar_audio.dart';
 import '../../data/models/surah_model.dart';
 import 'adhkar_listen_card.dart';
@@ -398,7 +399,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
     context: context,
     builder: (context) => AlertDialog(
       title: const Text('رفيقك في ذكر الله'),
-      content: const SingleChildScrollView(child: Text('تذكيرات يومية تعينك على المداومة على ذكر الله.\n\nأذكار الصباح: بعد إقامة الفجر بساعة.\nأذكار المساء: قبل المغرب بساعة.\nأذكار النوم: الساعة 9:30 مساءً.\n\nالذكر في كل حين\nيمكنك قراءة الأذكار والأدعية في أي وقت من خلال زاد المسلم، دون انتظار التذكيرات، وحتى دون اتصال بالإنترنت.\n\nتصلك التذكيرات تلقائيًا عند تفعيل إشعارات الصلاة والأذكار.')),
+      content: const SingleChildScrollView(child: Text('تذكيرات يومية تعينك على المداومة على ذكر الله.\n\nأذكار الصباح: بعد إقامة الفجر بساعة.\nأذكار المساء: قبل المغرب بساعة.\nأذكار النوم: الساعة 9:30 مساءً.\n\nالذكر في كل حين\nيمكنك قراءة الأذكار والأدعية في أي وقت من خلال زادك اليومي، دون انتظار التذكيرات، وحتى دون اتصال بالإنترنت.\n\nتصلك التذكيرات تلقائيًا عند تفعيل إشعارات الصلاة والأذكار.')),
       actions: [
         if (context.read<PrayerTimesProvider?>() != null)
           TextButton(
@@ -414,15 +415,10 @@ class _AzkarScreenState extends State<AzkarScreen> {
       ],
     ),
   );
-  Widget _tile(String title, String category, IconData icon, {bool gold = false}) {
-    final color = gold ? AppColors.goldAccent : AppColors.emerald;
-    return Card(margin: EdgeInsets.zero, child: InkWell(borderRadius: BorderRadius.circular(22), onTap: () => _openCategory(category),
-      child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-        Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: color.withValues(alpha: .14), borderRadius: BorderRadius.circular(15)), child: Icon(icon, color: color)),
-        const SizedBox(height: 8), Text(title, style: Theme.of(context).textTheme.titleLarge),
-        Text(category.startsWith('أدعية') ? '${_forCategory(category).length} دعاء' : dhikrCountLabel(_forCategory(category).length), style: Theme.of(context).textTheme.bodySmall),
-      ]))));
-  }
+  Widget _tile(String title, String category, IconData icon, {bool gold = false}) => SquareTile(
+    icon: icon, color: gold ? AppColors.goldAccent : AppColors.emerald, title: title,
+    subtitle: category.startsWith('أدعية') ? '${_forCategory(category).length} دعاء' : dhikrCountLabel(_forCategory(category).length),
+    onTap: () => _openCategory(category));
 
   Widget _overview() {
     final query = normalizeDhikrSearch(_query);
@@ -440,9 +436,8 @@ class _AzkarScreenState extends State<AzkarScreen> {
         for (final item in matches) Card(child: ListTile(title: Text(item.text, maxLines: 2, overflow: TextOverflow.ellipsis), subtitle: Text(westernDigits(item.source)),
           onTap: () async { final category = item.categories.first; final opened = await _openCategory(category); if (mounted && opened) { setState(() => _index = _forCategory(category).indexOf(item)); await _saveSession(); } })),
       ] else ...[
-        Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: AppColors.forestGreen, borderRadius: BorderRadius.circular(28)), child: Column(children: [
+        GreenBanner(padding: const EdgeInsets.all(14), child: Column(children: [
           Row(children: [Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('زادك اليومي', style: TextStyle(color: AppColors.softGold)),
             Text('أذكار $daily', style: const TextStyle(fontFamily: 'Amiri', fontSize: 26, color: Colors.white)),
             Text('أكملت $complete من ${dhikrCountLabel(dailyItems.length)}', style: const TextStyle(color: AppColors.softGold)),
           ])), SizedBox(width: 60, height: 60, child: Stack(alignment: Alignment.center, children: [
@@ -453,12 +448,12 @@ class _AzkarScreenState extends State<AzkarScreen> {
           SizedBox(width: double.infinity, child: FilledButton(style: FilledButton.styleFrom(backgroundColor: AppColors.softGold, foregroundColor: AppColors.forestGreen), onPressed: () => _openCategory(daily), child: const Text('استكمل أذكارك'))),
         ])),
         const SizedBox(height: 18), Text('الأذكار اليومية', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 8), IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(child: _tile('أذكار الصباح', 'الصباح', Icons.wb_twilight, gold: true)), const SizedBox(width: 10), Expanded(child: _tile('أذكار المساء', 'المساء', Icons.nightlight_outlined))])),
-        const SizedBox(height: 10), IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(child: _tile('أذكار النوم', 'النوم', Icons.bedtime_outlined)), const SizedBox(width: 10), Expanded(child: _tile('أذكار الاستيقاظ', 'الاستيقاظ', Icons.wb_sunny_outlined, gold: true))])),
-        const SizedBox(height: 10), Card(margin: EdgeInsets.zero, child: ListTile(leading: const Icon(Icons.access_time), title: const Text('أذكار بعد الصلاة'), subtitle: Text('${_forCategory('بعد الصلاة').length} أذكار'), trailing: const Icon(Icons.chevron_right), onTap: () => _openCategory('بعد الصلاة'))),
-        const SizedBox(height: 12), Text('الأدعية', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 8), IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(child: _tile('أدعية القرآن', 'أدعية القرآن', Icons.menu_book_outlined)), const SizedBox(width: 10), Expanded(child: _tile('أدعية السنة', 'أدعية السنة', Icons.favorite_outline, gold: true))])),
-        const SizedBox(height: 10), Card(margin: EdgeInsets.zero, child: ListTile(leading: const Icon(Icons.favorite_outline, color: AppColors.favoriteRed), title: const Text('المفضلة'), trailing: const Icon(Icons.chevron_right), onTap: () => _openCategory('المفضلة'))),
+        const SizedBox(height: 8), SquarePair(_tile('أذكار الصباح', 'الصباح', Icons.wb_twilight, gold: true), _tile('أذكار المساء', 'المساء', Icons.nightlight_outlined)),
+        const SizedBox(height: 12), SquarePair(_tile('أذكار النوم', 'النوم', Icons.bedtime_outlined), _tile('أذكار الاستيقاظ', 'الاستيقاظ', Icons.wb_sunny_outlined, gold: true)),
+        const SizedBox(height: 12), SquarePair(_tile('بعد الصلاة', 'بعد الصلاة', Icons.mosque_outlined),
+          SquareTile(icon: Icons.favorite_outline, color: AppColors.favoriteRed, title: 'المفضلة', subtitle: 'ما حفظته بالقلب', onTap: () => _openCategory('المفضلة'))),
+        const SizedBox(height: 18), Text('الأدعية', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8), SquarePair(_tile('أدعية القرآن', 'أدعية القرآن', Icons.menu_book_outlined), _tile('أدعية السنة', 'أدعية السنة', Icons.auto_stories_outlined, gold: true)),
       ]
     ]);
   }
@@ -659,7 +654,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
     canPop: !_reading,
     onPopInvokedWithResult: (didPop, _) { if (!didPop && _reading) setState(() { _reading = false; _query = ''; }); },
     child: Scaffold(
-    appBar: AppBar(title: Text(_reading ? (_category == 'بعد الصلاة' && _prayer != null ? 'أذكار بعد $_prayer' : _category == 'الكل' ? 'الأذكار والأدعية' : _category == 'المفضلة' || _category.startsWith('أدعية') ? _category : 'أذكار $_category') : 'زاد المسلم'),
+    appBar: AppBar(title: Text(_reading ? (_category == 'بعد الصلاة' && _prayer != null ? 'أذكار بعد $_prayer' : _category == 'الكل' ? 'الأذكار والأدعية' : _category == 'المفضلة' || _category.startsWith('أدعية') ? _category : 'أذكار $_category') : 'زادك اليومي'),
       leading: _reading ? IconButton(icon: const Icon(Icons.arrow_back), tooltip: 'رجوع', onPressed: () => setState(() { _reading = false; _query = ''; })) : null,
       actions: [IconButton(tooltip: 'معلومات التذكيرات', icon: const Icon(Icons.info_outline), onPressed: _showReminderInfo)]),
     bottomNavigationBar: _prefs != null && _reading ? _readerBar() : null,
