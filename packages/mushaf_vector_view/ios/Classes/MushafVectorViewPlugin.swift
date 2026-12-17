@@ -6,6 +6,7 @@ import QuartzCore
 public final class MushafVectorViewPlugin: NSObject, FlutterPlugin {
   public static func register(with registrar: FlutterPluginRegistrar) {
     registrar.register(VectorPageFactory(registrar: registrar), withId: "mushaf_vector_view/page")
+    PagePictures.register(with: registrar)
     let storage = FlutterMethodChannel(name: "mushaf_vector_view/storage", binaryMessenger: registrar.messenger())
     storage.setMethodCallHandler { call, result in
       guard call.method == "excludeDownloadsFromBackup" else {
@@ -22,6 +23,149 @@ public final class MushafVectorViewPlugin: NSObject, FlutterPlugin {
         result(FlutterError(code: "mushaf_storage", message: "Cannot prepare offline storage", details: nil))
       }
     }
+  }
+}
+
+/// Draws whole pages to pixels, away from the main thread. Flutter shows them
+/// as pictures, so turning a page does not move an iOS view. Same contract as
+/// MushafVectorViewPlugin.kt.
+private final class PagePictures {
+  private static let maxPixels = 12_000_000
+  private let registrar: FlutterPluginRegistrar
+  private let queue = OperationQueue()
+  private let lock = NSLock()
+  /// The newest request of each page view. Older ones are skipped.
+  private var latest: [Int: Int] = [:]
+
+  private init(registrar: FlutterPluginRegistrar) {
+    self.registrar = registrar
+    queue.name = "mushaf.pages"
+    queue.maxConcurrentOperationCount = 1
+    queue.qualityOfService = .userInitiated
+  }
+
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let pages = PagePictures(registrar: registrar)
+    // A picture has millions of bytes. They never pass through the main thread.
+    let name = "mushaf_vector_view/render"
+    let messenger = registrar.messenger()
+    let channel: FlutterMethodChannel
+    if let background = messenger.makeBackgroundTaskQueue?() {
+      channel = FlutterMethodChannel(
+        name: name, binaryMessenger: messenger,
+        codec: FlutterStandardMethodCodec.sharedInstance(), taskQueue: background)
+    } else {
+      channel = FlutterMethodChannel(name: name, binaryMessenger: messenger)
+    }
+    channel.setMethodCallHandler { call, result in pages.handle(call, result: result) }
+  }
+
+  private func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    if call.method == "release" {
+      if let view = (call.arguments as? NSNumber)?.intValue {
+        lock.lock()
+        latest[view] = nil
+        lock.unlock()
+      }
+      result(nil)
+      return
+    }
+    guard call.method == "render" else { result(FlutterMethodNotImplemented); return }
+    guard let values = call.arguments as? [String: Any],
+          let view = (values["view"] as? NSNumber)?.intValue,
+          let revision = (values["revision"] as? NSNumber)?.intValue
+    else {
+      result(FlutterError(code: "render_failed", message: "Invalid request", details: nil))
+      return
+    }
+    lock.lock()
+    latest[view] = revision
+    lock.unlock()
+    let work = BlockOperation { [self] in
+      lock.lock()
+      let wanted = latest[view] == revision
+      lock.unlock()
+      // A page that was turned away is not drawn at all.
+      guard wanted else { result(nil); return }
+      let reply: Any = autoreleasepool { self.draw(values) }
+      result(reply)
+    }
+    // The page in view is drawn before the nearby ones.
+    let visible = (values["visible"] as? NSNumber)?.boolValue ?? false
+    work.queuePriority = visible ? .veryHigh : .normal
+    queue.addOperation(work)
+  }
+
+  private func bundled(_ asset: String) -> URL? {
+    return Bundle.main.url(forResource: registrar.lookupKey(forAsset: asset), withExtension: nil)
+  }
+
+  private func draw(_ values: [String: Any]) -> Any {
+    let failed = FlutterError(code: "render_failed", message: "The page could not be drawn", details: nil)
+    guard let asset = values["asset"] as? String,
+          let width = (values["width"] as? NSNumber)?.intValue,
+          let height = (values["height"] as? NSNumber)?.intValue,
+          width > 0, height > 0, width * height <= PagePictures.maxPixels
+    else { return failed }
+    let page = URL(fileURLWithPath: asset).deletingPathExtension().lastPathComponent
+    let strict = (values["strictRemoteFiles"] as? NSNumber)?.boolValue ?? false
+    let requested = values["appearance"] as? String ?? "daytime"
+    let localOriginal = (values["localOriginalPath"] as? String).map { URL(fileURLWithPath: $0) }
+    let localAppearance = (values["localAppearancePath"] as? String).map { URL(fileURLWithPath: $0) }
+
+    var document: CGPDFDocument?
+    var shown = "daytime"
+    if let original = localOriginal ?? (strict ? nil : bundled(asset)) {
+      if requested != "daytime",
+         let delta = strict ? localAppearance : bundled(asset.replacingOccurrences(of: ".aiz", with: ".\(requested).mud")) {
+        document = MushafEmeraldDelta.document(originalURL: original, deltaURL: delta, page: page, appearance: requested)
+        if document != nil { shown = requested }
+      }
+      if document == nil && (requested == "daytime" || !strict) {
+        document = MushafEmeraldDelta.originalDocument(url: original, page: page)
+      }
+    }
+    guard let opened = document else {
+      return FlutterError(code: "page_unavailable", message: "The page did not pass verification", details: nil)
+    }
+
+    let bounds = readingRect(values["readingBounds"])
+    let tajweed = (values["tajweed"] as? NSNumber)?.boolValue ?? false
+    let source = PageSource(
+      document: opened, appearance: shown, readingBounds: bounds, pageID: page,
+      lineSpread: bounds == nil ? nil : MushafLineSpread(values["lineCuts"], frame: values["frameSides"]),
+      tajweedURL: tajweed ? bundled(asset.replacingOccurrences(of: "mushaf-vector/", with: "mushaf-tajweed/")
+        .replacingOccurrences(of: ".aiz", with: ".tjw")) : nil,
+      pdfLock: NSLock())
+    // One unit is one pixel here, so nothing is scaled afterwards.
+    let area = CGRect(x: 0, y: 0, width: CGFloat(width), height: CGFloat(height))
+    guard let made = source.picture(in: area, screenScale: 1, largest: CGFloat(PagePictures.maxPixels) * 1.01),
+          let image = made.image.cgImage,
+          let colours = CGColorSpace(name: CGColorSpace.sRGB)
+    else { return failed }
+    let frame = made.geometry.frame(in: area)
+    var pixels = Data(count: width * height * 4)
+    let drawn = pixels.withUnsafeMutableBytes { (raw: UnsafeMutableRawBufferPointer) -> Bool in
+      guard let context = CGContext(
+        data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+        space: colours,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue)
+      else { return false }
+      context.setFillColor(made.paper.cgColor)
+      context.fill(area)
+      context.interpolationQuality = .none
+      // Core Graphics counts from the bottom of the picture.
+      context.draw(image, in: CGRect(
+        x: frame.minX.rounded(), y: CGFloat(height) - frame.minY.rounded() - CGFloat(image.height),
+        width: CGFloat(image.width), height: CGFloat(image.height)))
+      return true
+    }
+    guard drawn else { return failed }
+    let reply: [String: Any] = [
+      "pixels": FlutterStandardTypedData(bytes: pixels),
+      "canvas": [Double(made.geometry.canvas.width), Double(made.geometry.canvas.height)],
+    ]
+    return reply
   }
 }
 
@@ -186,7 +330,10 @@ private struct PageSource {
   /// A PDF document must not be drawn by two threads at the same time.
   let pdfLock: NSLock
 
-  func picture(in bounds: CGRect, screenScale: CGFloat) -> PagePicture? {
+  /// Enough for every pixel of a phone in portrait, about 14 MB for one page.
+  static let usualPixels: CGFloat = 3_500_000
+
+  func picture(in bounds: CGRect, screenScale: CGFloat, largest: CGFloat = PageSource.usualPixels) -> PagePicture? {
     pdfLock.lock()
     defer { pdfLock.unlock() }
     guard let page = document.page(at: 1),
@@ -198,8 +345,8 @@ private struct PageSource {
     guard frame.width > 1, frame.height > 1 else { return nil }
     let format = UIGraphicsImageRendererFormat()
     format.opaque = true
-    // Enough for every pixel of a phone in portrait, about 14 MB for one page.
-    let largest: CGFloat = 3_500_000
+    // The page has ordinary colours. Wide colour would double its memory.
+    format.preferredRange = .standard
     format.scale = min(screenScale, (largest / (frame.width * frame.height)).squareRoot())
     let renderer = UIGraphicsImageRenderer(size: frame.size, format: format)
     var image = renderer.image { output in

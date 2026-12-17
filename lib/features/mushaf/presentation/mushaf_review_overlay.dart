@@ -88,7 +88,7 @@ class ExperimentalReviewGeometryStore {
         }
         final result = MushafReviewPageGeometry(page: page, sourceHash: json['sourceHash'] as String, words: words);
         _cache[page] = result;
-        while (_cache.length > 2) { _cache.remove(_cache.keys.first); }
+        while (_cache.length > 6) { _cache.remove(_cache.keys.first); }
         return result;
       } catch (_) { return null; } finally { _pending.remove(page); }
     });
@@ -122,13 +122,16 @@ class _MushafReviewOverlayState extends State<MushafReviewOverlay> {
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, constraints) {
     final marker = widget.markerPage;
     final data = widget.geometry;
-    if (marker == null || data == null || data.page != widget.page ||
+    if (!constraints.hasBoundedWidth || !constraints.hasBoundedHeight) return widget.child;
+    // The page keeps its place in the tree while its words load. Moving it
+    // would draw it again.
+    final painter = marker == null || data == null || data.page != widget.page ||
         marker.page != widget.page || marker.sha256 != data.sourceHash ||
-        mushafRemotePages[widget.page]?.$4 != data.sourceHash ||
-        !constraints.hasBoundedWidth || !constraints.hasBoundedHeight) return widget.child;
-    final painter = _ReviewPainter(marker, data, widget.marks, constraints.biggest, widget.readingBounds);
+        mushafRemotePages[widget.page]?.$4 != data.sourceHash
+        ? null
+        : _ReviewPainter(marker, data, widget.marks, constraints.biggest, widget.readingBounds);
     void apply(PointerEvent event) {
-      if (!stroke || pointers.length != 1) return;
+      if (painter == null || !stroke || pointers.length != 1) return;
       final word = painter.hit(event.localPosition);
       if (word != null) widget.onWord(word, event.position);
     }
@@ -136,7 +139,7 @@ class _MushafReviewOverlayState extends State<MushafReviewOverlay> {
       behavior: HitTestBehavior.translucent,
       onPointerDown: (event) {
         pointers.add(event.pointer);
-        if (!widget.penEnabled) return;
+        if (!widget.penEnabled || painter == null) return;
         if (pointers.length == 1) {
           stroke = true;
           widget.onStrokeStart?.call();
@@ -156,7 +159,8 @@ class _MushafReviewOverlayState extends State<MushafReviewOverlay> {
         if (stroke) { stroke = false; widget.onStrokeEnd?.call(); }
       },
       child: Stack(fit: StackFit.expand, children: [
-        widget.child, IgnorePointer(child: CustomPaint(painter: painter)),
+        widget.child,
+        if (painter != null) IgnorePointer(child: CustomPaint(painter: painter)),
       ]),
     );
   });

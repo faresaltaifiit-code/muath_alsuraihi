@@ -31,12 +31,14 @@ class MushafAyahOverlay extends StatelessWidget {
             markerPage != null && versePage != null && markerPage.sha256 == versePage.sha256 &&
             mushafRemotePages[page]?.$4 == versePage.sha256 &&
             markerPage.media == versePage.media;
-        if (!canRender) return child;
-        final painter = _AyahPainter(markerPage, versePage, constraints.biggest,
+        if (!constraints.hasBoundedWidth || !constraints.hasBoundedHeight) return child;
+        // The page keeps its place while the geometry loads. Moving it to another
+        // place in the tree would draw it again.
+        final painter = !canRender ? null : _AyahPainter(markerPage, versePage, constraints.biggest,
             readingBounds, surah, ayah, dark);
         return Stack(fit: StackFit.expand, children: [
           child,
-          if (onSelect != null)
+          if (painter != null) if (onSelect != null)
             GestureDetector(
               behavior: HitTestBehavior.deferToChild,
               onTapUp: (event) {

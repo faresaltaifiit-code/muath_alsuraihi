@@ -30,7 +30,15 @@ import '../../core/utils/mistake_alert.dart';
 import '../mushaf/data/mushaf_full_catalog.dart';
 
 class TasmeeScreen extends StatefulWidget {
-  const TasmeeScreen({super.key, this.createAyahAudio = RecitedAyahAudio.new});
+  const TasmeeScreen({
+    super.key,
+    this.createAyahAudio = RecitedAyahAudio.new,
+    this.passage,
+  });
+
+  /// Ayahs chosen in the Mushaf. They open at once, and going back returns
+  /// to their page instead of the list of surahs.
+  final ({int surah, int first, int last})? passage;
 
   final AyahAudio Function() createAyahAudio;
 
@@ -42,6 +50,8 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     with WidgetsBindingObserver {
   late final PlayerProvider _player;
   late final Future<TasmeeQuran> _quran = _loadQuran();
+  // Until the ayahs chosen in the Mushaf are shown.
+  late bool _opening = widget.passage != null;
   TilawaSession? _session;
   Microphone? _microphone;
   StreamSubscription<TilawaEvent>? _events;
@@ -135,8 +145,22 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     TasmeeEngine.retain();
     TasmeeEngine.download.addListener(_onDownload);
     TasmeeEngine.isDownloaded().then((ready) {
-      if (mounted) setState(() => _modelReady = ready || _modelReady);
+      if (!mounted) return;
+      setState(() => _modelReady = ready || _modelReady);
+      if (_surah != null) _warmUp();
     });
+    if (widget.passage case final passage?) {
+      _quran.then((quran) {
+        if (!mounted) return;
+        final surah = context.read<RecitationsProvider>().surahs
+            .where((item) => item.number == passage.surah)
+            .firstOrNull;
+        setState(() => _opening = false);
+        if (surah == null) return;
+        _select(quran, surah);
+        _range(passage.first, passage.last);
+      }, onError: (Object _) {}); // The screen says why.
+    }
     SharedPreferences.getInstance().then((p) {
       if (mounted)
         setState(() {
@@ -268,8 +292,12 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       _finished = false;
       _error = null;
     });
-    // Load the engine while the reader chooses, so that the start is quick.
-    // The first download still waits for an explicit start.
+    _warmUp();
+  }
+
+  /// Loads the engine while the reader chooses, so that the start is quick.
+  /// The first download still waits for an explicit start.
+  void _warmUp() {
     if (_modelReady) {
       unawaited(TasmeeEngine.load().then((_) {}, onError: (Object _) {}));
     }
@@ -805,7 +833,9 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   @override
   Widget build(BuildContext context) => PopScope(
     // Back returns to the surah list first; during a session it ends and leaves.
-    canPop: _surah == null || _listening || _busy,
+    canPop: _surah == null || _listening || _busy ||
+        widget.passage != null &&
+            !(_finished && (_details || _openMistake != null)),
     onPopInvokedWithResult: (didPop, _) {
       if (didPop) return;
       if (_finished && _details) {
@@ -857,7 +887,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
         if (snapshot.hasError)
           return const Center(child: Text('تعذر قراءة فهرس القرآن للتسميع.'));
         final quran = snapshot.data;
-        if (quran == null) return const QuietLoading();
+        if (quran == null || _opening) return const QuietLoading();
         final enabled = !_busy && !_listening;
         final surah = _surah;
         if (surah == null) {

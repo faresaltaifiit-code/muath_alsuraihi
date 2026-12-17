@@ -1,15 +1,15 @@
 package com.faresaltaifi.mushaf_vector_view
 
 import android.content.Context
-import android.os.Handler
-import android.os.Looper
 import android.util.LruCache
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.StandardMethodCodec
 import java.io.File
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -21,7 +21,10 @@ class MushafVectorViewPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     private lateinit var pages: MushafPages
     private lateinit var renderer: MushafPageRenderer
     private lateinit var queue: ExecutorService
-    private val main = Handler(Looper.getMainLooper())
+
+    /** The page in view is drawn before the nearby ones. */
+    private val visible = ConcurrentLinkedQueue<Runnable>()
+    private val nearby = ConcurrentLinkedQueue<Runnable>()
 
     /** The newest request of each page view. Older ones are skipped. */
     private val latest = ConcurrentHashMap<Int, Int>()
@@ -32,7 +35,11 @@ class MushafVectorViewPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         pages = MushafPages(context)
         renderer = MushafPageRenderer(context)
         queue = Executors.newSingleThreadExecutor()
-        channel = MethodChannel(binding.binaryMessenger, "mushaf_vector_view/render")
+        // A picture has millions of bytes. They never pass through the main thread.
+        channel = MethodChannel(
+            binding.binaryMessenger, "mushaf_vector_view/render", StandardMethodCodec.INSTANCE,
+            binding.binaryMessenger.makeBackgroundTaskQueue(),
+        )
         channel.setMethodCallHandler(this)
     }
 
@@ -48,7 +55,8 @@ class MushafVectorViewPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 val view = call.argument<Int>("view")!!
                 val revision = call.argument<Int>("revision")!!
                 latest[view] = revision
-                queue.execute {
+                val first = call.argument<Boolean>("visible") ?: false
+                (if (first) visible else nearby).add(Runnable {
                     val reply: () -> Unit = try {
                         if (latest[view] != revision) {
                             { result.success(null) }
@@ -64,8 +72,9 @@ class MushafVectorViewPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                         // Includes OutOfMemoryError: a failed zoom must not close the app.
                         { result.error("render_failed", error.toString(), null) }
                     }
-                    main.post(reply)
-                }
+                    reply()
+                })
+                queue.execute { (visible.poll() ?: nearby.poll())?.run() }
             }
             "release" -> {
                 latest.remove(call.arguments as Int)

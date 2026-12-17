@@ -907,6 +907,32 @@ void main() {
     expect(find.byIcon(Icons.error_outline), findsOneWidget);
   });
 
+  testWidgets('ayahs chosen in the Mushaf open at once, and back returns to it', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final player = _Player([]);
+    final catalog = _Catalog();
+    addTearDown(player.dispose);
+    addTearDown(catalog.dispose);
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<PlayerProvider>.value(value: player),
+        ChangeNotifierProvider<RecitationsProvider>.value(value: catalog),
+      ],
+      child: MaterialApp(home: Builder(builder: (context) => TextButton(
+        child: const Text('mushaf page'),
+        onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => const TasmeeScreen(passage: (surah: 2, first: 6, last: 16)))))))));
+    await tester.tap(find.text('mushaf page'));
+    await tester.pump();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.pumpAndSettle();
+    expect(find.text('الآيات 6 إلى 16'), findsOneWidget);
+    expect(find.text('ابدأ التسميع'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('mushaf page'), findsOneWidget);
+  });
+
   testWidgets('a weak ayah opens its practice range and the engine warms up', (
     tester,
   ) async {

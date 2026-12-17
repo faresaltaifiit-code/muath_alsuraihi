@@ -44,9 +44,22 @@ class MushafReviewMarkStore {
   final SharedPreferences preferences;
   Future<void> _pending = Future.value();
 
+  String? _readText;
+  List<MushafReviewMark> _readMarks = const [];
+
+  /// The same list until something is saved: every page asks for it.
   List<MushafReviewMark> read() {
+    final text = preferences.getString(key) ?? '[]';
+    if (text != _readText) {
+      _readMarks = _decode(text);
+      _readText = text;
+    }
+    return _readMarks;
+  }
+
+  static List<MushafReviewMark> _decode(String text) {
     try {
-      final decoded = jsonDecode(preferences.getString(key) ?? '[]');
+      final decoded = jsonDecode(text);
       if (decoded is! List) return [];
       final unique = <String, MushafReviewMark>{};
       for (final value in decoded) {

@@ -6,13 +6,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'live_pages.dart';
+import 'page_motion.dart';
 
-/// Shows a page drawn by the Android PDF engine from the verified original.
+/// Shows a page drawn by the PDF engine of the phone from the verified original.
+///
+/// Flutter holds the finished page as one picture. Turning a page only moves
+/// that picture: nothing is drawn or laid out again.
 ///
 /// The picture is drawn at the size of the screen, then again in more detail
 /// when the reader zooms in, so the lines stay sharp.
-class MushafAndroidPage extends StatefulWidget {
-  const MushafAndroidPage({
+class MushafPagePicture extends StatefulWidget {
+  const MushafPagePicture({
     super.key,
     required this.asset,
     required this.appearance,
@@ -25,6 +29,7 @@ class MushafAndroidPage extends StatefulWidget {
     this.tajweed = false,
     this.transformation,
     this.onFirstDraw,
+    this.onUnavailable,
   });
 
   final String asset;
@@ -39,8 +44,11 @@ class MushafAndroidPage extends StatefulWidget {
   final TransformationController? transformation;
   final VoidCallback? onFirstDraw;
 
+  /// The phone could not make a picture at all, so another way must be used.
+  final VoidCallback? onUnavailable;
+
   @override
-  State<MushafAndroidPage> createState() => _MushafAndroidPageState();
+  State<MushafPagePicture> createState() => _PagePictureState();
 }
 
 /// One finished picture of a page, and the fit and size it was drawn for.
@@ -58,7 +66,7 @@ class _Look {
   final List<double> canvas;
 }
 
-class _MushafAndroidPageState extends State<MushafAndroidPage>
+class _PagePictureState extends State<MushafPagePicture>
     with SingleTickerProviderStateMixin {
   static const _channel = MethodChannel('mushaf_vector_view/render');
   static const _maxPixels = 12000000.0;
@@ -96,7 +104,7 @@ class _MushafAndroidPageState extends State<MushafAndroidPage>
   }
 
   @override
-  void didUpdateWidget(covariant MushafAndroidPage old) {
+  void didUpdateWidget(covariant MushafPagePicture old) {
     super.didUpdateWidget(old);
     if (old.transformation != widget.transformation) {
       old.transformation?.removeListener(_zoomChanged);
@@ -252,10 +260,32 @@ class _MushafAndroidPageState extends State<MushafAndroidPage>
       _announce(revision);
     } catch (error) {
       debugPrint('Mushaf page could not be drawn: $error');
+      final unavailable = widget.onUnavailable;
+      if (mounted && unavailable != null && _look == null &&
+          !(error is PlatformException && error.code == 'page_unavailable')) {
+        unavailable();
+        return;
+      }
       // A failed sharper copy leaves the page that is already shown.
       if (mounted && revision == _revision && (_look == null || !_announced)) {
         setState(() => _failed = true);
       }
+    }
+  }
+
+  /// Whether any part of the page can be seen now.
+  bool get _inView {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return false;
+    final screen = Offset.zero & MediaQuery.sizeOf(context);
+    final area = box.localToGlobal(Offset.zero) & box.size;
+    return screen.deflate(1).overlaps(area);
+  }
+
+  /// A page out of sight waits until the pages are at rest.
+  Future<void> _waitForRest() async {
+    while (mounted && mushafPagesMoving.value && !_inView) {
+      await Future<void>.delayed(const Duration(milliseconds: 30));
     }
   }
 
@@ -287,8 +317,12 @@ class _MushafAndroidPageState extends State<MushafAndroidPage>
       'tajweed': tajweed,
       'width': width,
       'height': height,
+      // The page in view is drawn before the nearby ones.
+      'visible': _inView,
     });
     if (drawn == null || !mounted || revision != _revision) return null;
+    await _waitForRest();
+    if (!mounted || revision != _revision) return null;
     final pixels = drawn['pixels']! as Uint8List;
     final canvas = (drawn['canvas']! as List).cast<double>();
     final decoded = Completer<ui.Image>();
@@ -328,7 +362,10 @@ class _MushafAndroidPageState extends State<MushafAndroidPage>
       final page = RawImage(
           image: look.image,
           fit: BoxFit.fill,
-          filterQuality: FilterQuality.medium);
+          // One pixel of the picture is one pixel of the screen, unless the
+          // reader zoomed in.
+          filterQuality:
+              look.detail > 1 ? FilterQuality.medium : FilterQuality.low);
       // Until a new size is drawn, the page already sits where it will be.
       final factor = _fitScale(look, size) / _fitScale(look, look.size);
       final width = look.size.width * factor;

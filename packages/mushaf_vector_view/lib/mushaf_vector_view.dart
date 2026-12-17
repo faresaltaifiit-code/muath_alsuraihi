@@ -6,8 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
-import 'android_page.dart';
 import 'live_pages.dart';
+import 'page_motion.dart';
+import 'page_picture.dart';
 
 /// Displays the original PDF-compatible Illustrator asset without editing it.
 class MushafVectorView extends StatefulWidget {
@@ -45,6 +46,9 @@ class MushafVectorView extends StatefulWidget {
   final bool tajweed;
   final VoidCallback? onFirstDraw;
 
+  /// Told by the reader while its pages are being turned or scrolled.
+  static set moving(bool value) => mushafPagesMoving.value = value;
+
   /// Draws a page that is open in another fit, before it is shown that way.
   /// Null when the page is not open, so there is nothing to wait for.
   static Future<void>? prepare(String asset,
@@ -60,12 +64,23 @@ class MushafVectorView extends StatefulWidget {
 }
 
 class _MushafVectorViewState extends State<MushafVectorView> {
+  /// Set when this iPhone could not make page pictures. The page is then shown
+  /// by its own iOS view, as in earlier versions.
+  static bool _useNativeView = false;
+  static bool get _native => !kIsWeb && Platform.isIOS && _useNativeView;
+
   MethodChannel? _channel;
 
   @override
   void initState() {
     super.initState();
-    if (!kIsWeb && Platform.isIOS) addLivePage(widget.asset, _prepareLook);
+    if (_native) addLivePage(widget.asset, _prepareLook);
+  }
+
+  void _pictureUnavailable() {
+    _useNativeView = true;
+    addLivePage(widget.asset, _prepareLook);
+    setState(() {});
   }
 
   Future<void> _prepareLook(List<double>? bounds, Size size) async {
@@ -90,7 +105,7 @@ class _MushafVectorViewState extends State<MushafVectorView> {
   @override
   void didUpdateWidget(covariant MushafVectorView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.asset != widget.asset && !kIsWeb && Platform.isIOS) {
+    if (oldWidget.asset != widget.asset && _native) {
       removeLivePage(oldWidget.asset, _prepareLook);
       addLivePage(widget.asset, _prepareLook);
     }
@@ -143,8 +158,8 @@ class _MushafVectorViewState extends State<MushafVectorView> {
 
   @override
   Widget build(BuildContext context) {
-    if (!kIsWeb && Platform.isAndroid) {
-      return MushafAndroidPage(
+    if (!kIsWeb && (Platform.isAndroid || (Platform.isIOS && !_native))) {
+      return MushafPagePicture(
           asset: widget.asset,
           localOriginalPath: widget.localOriginalPath,
           localAppearancePath: widget.localAppearancePath,
@@ -155,7 +170,8 @@ class _MushafVectorViewState extends State<MushafVectorView> {
           frameSides: widget.frameSides,
           tajweed: widget.tajweed,
           transformation: widget.transformation,
-          onFirstDraw: widget.onFirstDraw);
+          onFirstDraw: widget.onFirstDraw,
+          onUnavailable: Platform.isIOS ? _pictureUnavailable : null);
     }
     if (kIsWeb || !Platform.isIOS) {
       return const Center(

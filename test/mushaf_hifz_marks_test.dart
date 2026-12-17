@@ -41,7 +41,7 @@ const _mulk = HifzPlan(surah: 67, name: 'الملك', first: 1, last: 30);
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({'qcf4_last_page': 562}));
 
-  Future<_Player> open(WidgetTester tester, {List<HifzPlan>? plans, ThemeData? theme, Size size = const Size(390, 844)}) async {
+  Future<_Player> open(WidgetTester tester, {List<HifzPlan>? plans, List<(int, int, int)>? recited, ThemeData? theme, Size size = const Size(390, 844)}) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -52,6 +52,7 @@ void main() {
         home: ProfessionalMushafScreen(catalog: fullMushafCatalog,
           pageBuilder: (_, page) => Center(child: Text('page $page')),
           onListen: (_) async => null,
+          onRecite: (surah, first, last) => recited?.add((surah, first, last)),
           onRepeat: (plan) async {
             plans?.add(plan);
             player.plan = plan;
@@ -245,6 +246,30 @@ void main() {
     tester.view.viewInsets = const FakeViewPadding(bottom: 330);
     await tester.pumpAndSettle();
     expect(tester.getSize(find.byType(PageView)), before);
+  });
+
+  testWidgets('the page is recited to Tasmee from the bar', (tester) async {
+    final recited = <(int, int, int)>[];
+    for (final width in [320.0, 390.0, 844.0]) {
+      await open(tester, recited: recited, size: Size(width, 700));
+      expect(tester.takeException(), isNull);
+      for (final tip in ['سمّع هذه الصفحة', 'استمع للسورة', 'مظهر المصحف',
+          'تصغير', 'تكبير', 'البحث والفهرس', 'فواصل المصحف']) {
+        final rect = tester.getRect(find.byTooltip(tip));
+        expect(rect.left >= 0 && rect.right <= width && rect.width >= 40, isTrue, reason: '$tip at $width');
+      }
+      await tap(tester, find.byTooltip('سمّع هذه الصفحة'));
+    }
+    expect(recited, List.filled(3, (67, 1, 12)));
+  });
+
+  testWidgets('a page of several surahs asks which one to recite', (tester) async {
+    SharedPreferences.setMockInitialValues({'qcf4_last_page': 604});
+    final recited = <(int, int, int)>[];
+    await open(tester, recited: recited);
+    await tap(tester, find.byTooltip('سمّع هذه الصفحة'));
+    await tap(tester, find.text('سورة الفلق'));
+    expect(recited, [(113, 1, 5)]);
   });
 
   testWidgets('a range is heard from one surah to another', (tester) async {
