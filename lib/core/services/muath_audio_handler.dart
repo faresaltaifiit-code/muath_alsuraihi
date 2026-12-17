@@ -403,7 +403,7 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
         id: item.audioPath,
         title: item.number > 0 ? 'سورة ${item.displayName}' : item.displayName,
         artist: item.number > 0 ? AppStrings.reciterName : item.reciterName,
-        album: item.number > 0 ? AppStrings.appName : adhkarAudioIcon(item.id) != null ? 'زاد المسلم' : 'مواقيت الصلاة',
+        album: item.number > 0 ? AppStrings.appName : adhkarAudioIcon(item.id) != null ? 'زادك اليومي' : 'مواقيت الصلاة',
         artUri: _artworkUri,
         duration: item.durationSeconds > 0 ? Duration(seconds: item.durationSeconds) : null,
       );

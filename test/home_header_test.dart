@@ -1,14 +1,13 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muath_alsuraihi/core/theme/app_theme.dart';
+import 'package:muath_alsuraihi/features/azkar/azkar_screen.dart';
 import 'package:muath_alsuraihi/features/home/presentation/home_screen.dart';
 import 'package:muath_alsuraihi/features/khatma/data/khatma_store.dart';
 import 'package:muath_alsuraihi/data/models/surah_model.dart';
-import 'package:muath_alsuraihi/features/surahs/presentation/recitations_screen.dart';
-import 'package:muath_alsuraihi/providers/downloads_provider.dart';
-import 'package:muath_alsuraihi/providers/favorites_provider.dart';
 import 'package:muath_alsuraihi/providers/player_provider.dart';
-import 'package:muath_alsuraihi/providers/recitations_provider.dart';
 import 'package:muath_alsuraihi/providers/prayer_times_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -31,36 +30,14 @@ class _ListenedPlayer extends PlayerProvider {
 }
 
 void main() {
-  testWidgets('the recitations tab resumes the last one', (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    tester.view.physicalSize = const Size(375, 667);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    final player = _ListenedPlayer();
-    addTearDown(player.dispose);
-    await tester.pumpWidget(
-      MultiProvider(
-        providers: [
-          ChangeNotifierProvider<PlayerProvider>.value(value: player),
-          ChangeNotifierProvider(create: (_) => RecitationsProvider()),
-          ChangeNotifierProvider(create: (_) => DownloadsProvider()),
-          ChangeNotifierProvider(create: (_) => FavoritesProvider()),
-        ],
-        child: MaterialApp(
-          theme: AppTheme.light,
-          home: const Directionality(
-            textDirection: TextDirection.rtl,
-            child: RecitationsScreen(),
-          ),
-        ),
-      ),
-    );
-    await tester.pump();
-    expect(find.text('توقفت عند 0:12'), findsOneWidget);
-    await tester.tap(find.text('تابع الاستماع · سورة الفاتحة'));
-    expect(player.resumed, 1);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox());
+  test('the ayah above the Quran page is the licensed text', () {
+    final screen = File('lib/features/home/presentation/home_screen.dart')
+        .readAsStringSync();
+    final shown = RegExp('﴿ (.+) ﴾').firstMatch(screen)!.group(1)!;
+    final ayah = File('assets/data/quran-uthmani.txt')
+        .readAsLinesSync()
+        .firstWhere((line) => line.startsWith('73|4|'));
+    expect(ayah.endsWith(shown), isTrue);
   });
 
   testWidgets('home header shows the app identity', (tester) async {
@@ -89,6 +66,8 @@ void main() {
     // No Khatma is running, so there is no daily portion to show.
     expect(find.text('ابدأ القراءة'), findsOneWidget);
     expect(find.text('ورد اليوم'), findsNothing);
+    // Nothing was listened to, so nothing waits to be resumed.
+    expect(find.text('تابع الاستماع'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -137,13 +116,14 @@ void main() {
       ]) {
         expect(find.text(text), findsOneWidget, reason: text);
       }
-      // The last recitation waits in the recitations tab, not here.
-      expect(find.textContaining('تابع الاستماع'), findsNothing);
+      expect(find.text('سورة الفاتحة · 0:12'), findsOneWidget);
+      await tester.tap(find.text('تابع الاستماع'));
+      expect(player.resumed, 1);
       expect(find.byKey(const ValueKey('home-dates')), findsOneWidget);
       double top(Finder finder) => tester.getTopLeft(finder).dy;
       final order = [
         top(find.byKey(const ValueKey('home-dates'))), top(find.text('أكمل القراءة')),
-        top(find.text('القرآن الكريم')), top(find.text('زادك اليومي')),
+        top(find.text('القرآن الكريم')), top(find.text('ورد اليوم')),
       ];
       expect(order, [...order]..sort());
 
@@ -154,13 +134,14 @@ void main() {
       }
       await tester.tap(find.text('زادك اليومي'));
       await settle();
-      expect(find.text('زاد المسلم'), findsOneWidget);
-      expect(find.text('اتجاه القبلة'), findsOneWidget);
+      // The adhkar open at once, with no page in between.
+      expect(find.byType(AzkarScreen), findsOneWidget);
+      expect(find.text('اتجاه القبلة'), findsNothing);
       await tester.pageBack();
       await settle();
       await tester.tap(find.text('القرآن الكريم'));
       await settle();
-      for (final text in ['المصحف', 'التلاوات', 'تسميع', 'ختمتي']) {
+      for (final text in ['المصحف', 'ليالي رمضان', '1446هـ', 'تسميع', 'ختمتي']) {
         expect(find.text(text), findsOneWidget, reason: text);
       }
       expect(tester.takeException(), isNull);
