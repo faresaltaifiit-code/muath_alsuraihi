@@ -26,7 +26,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('9.8.7'), findsOneWidget);
     expect(find.text('لا نجمع أي بيانات عنك'), findsNothing);
-    expect(find.textContaining('AlAdhan'), findsOneWidget);
+    expect(find.textContaining('AlAdhan'), findsNothing);
+    expect(find.textContaining('تُحسب على جهازك دون إنترنت'), findsOneWidget);
     expect(find.textContaining('يُعالج على جهازك'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

@@ -24,9 +24,10 @@ class MushafHubScreen extends StatelessWidget {
   final ValueChanged<int> onOpenPage;
   final VoidCallback onOpenKhatma;
 
-  Future<void> _index(BuildContext context) async {
+  Future<void> _index(BuildContext context,
+      [MushafIndexTab tab = MushafIndexTab.surahs]) async {
     final target = await showMushafIndex(
-      context, catalog: fullMushafCatalog,
+      context, catalog: fullMushafCatalog, tab: tab,
     );
 
     if (!context.mounted || target == null) return;
@@ -36,41 +37,6 @@ class MushafHubScreen extends StatelessWidget {
     } else {
       onOpenPage(target.page);
     }
-  }
-
-  Future<void> _choose(BuildContext context, bool bySurah) async {
-    final items = <int, (String, int)>{};
-    for (final page in fullMushafCatalog.pages) {
-      if (bySurah) {
-        for (final range in page.ranges) {
-          items.putIfAbsent(range.surah, () => ('سورة ${range.name}', page.page));
-        }
-      }
-    }
-    if (!bySurah) {
-      for (final entry in fullMushafCatalog.juzStartPages.entries) {
-        items[entry.key] = ('الجزء ${entry.key}', entry.value);
-      }
-    }
-    final selected = await showModalBottomSheet<int>(context: context,
-      isScrollControlled: true,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      showDragHandle: true, builder: (context) => SafeArea(child: SizedBox(
-      height: MediaQuery.sizeOf(context).height * .72,
-      child: Column(children: [
-        Text(bySurah ? 'فهرس السور' : 'فهرس الأجزاء', style: Theme.of(context).textTheme.titleLarge),
-        Expanded(child: ListView.builder(itemCount: items.length, itemBuilder: (context, i) {
-          final item = items.values.elementAt(i);
-          return ListTile(title: Text(item.$1), subtitle: Text('صفحة ${item.$2}'),
-            dense: true,
-            leading: CircleAvatar(
-              backgroundColor: Theme.of(context).colorScheme.primary.withValues(alpha: .1),
-              foregroundColor: Theme.of(context).colorScheme.primary,
-              child: Text('${i + 1}')),
-            onTap: () => Navigator.pop(context, item.$2));
-        })),
-      ]))));
-    if (context.mounted && selected != null) onOpenPage(selected);
   }
 
   Future<void> _page(BuildContext context) async {
@@ -127,7 +93,7 @@ class MushafHubScreen extends StatelessWidget {
               title: 'فهرس السور',
               subtitle: '114 سورة',
               compact: true,
-              onTap: () => _choose(context, true),
+              onTap: () => _index(context),
             );
 
             final parts = _HubTile(
@@ -135,7 +101,7 @@ class MushafHubScreen extends StatelessWidget {
               title: 'فهرس الأجزاء',
               subtitle: '30 جزءًا',
               compact: true,
-              onTap: () => _choose(context, false),
+              onTap: () => _index(context, MushafIndexTab.juzs),
             );
 
             if (constraints.maxWidth < 310 ||

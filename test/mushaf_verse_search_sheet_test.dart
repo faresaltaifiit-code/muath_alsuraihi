@@ -151,7 +151,7 @@ void main() {
     await tester.tap(find.byTooltip('مسح'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('mushaf_verse_count')), findsNothing);
-    expect(find.textContaining('2:255'), findsOneWidget);
+    expect(find.text('الأحزاب'), findsOneWidget);
     await tester.tap(find.byTooltip('إغلاق'));
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsNothing);

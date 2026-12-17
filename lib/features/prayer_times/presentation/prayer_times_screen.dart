@@ -610,7 +610,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'تُحفظ المواقيت على جهازك لتعمل دون إنترنت. ولحسابها يُرسل موقعك التقريبي فقط إلى خدمة المواقيت AlAdhan.',
+                  'المواقيت على تقويم أم القرى، وتُحسب على جهازك دون إنترنت.',
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodySmall,
                 ),

@@ -20,6 +20,29 @@ void _addFontLicense() {
       const ['Amiri', 'Tajawal'],
       await rootBundle.loadString('assets/fonts/OFL.txt'),
     );
+    yield const LicenseEntryWithLineBreaks(['umm-alqura-prayer-times'], '''
+MIT License
+
+Copyright (c) 2026 Ihsan
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+''');
   });
 }
 
@@ -89,8 +112,11 @@ class RightsSourcesScreen extends StatelessWidget {
             const _Source(
               icon: Icons.schedule_rounded,
               title: 'مواقيت الصلاة',
-              text: 'تُحسب المواقيت عبر خدمة AlAdhan.',
-              links: {'aladhan.com': 'https://aladhan.com/'},
+              text: 'تُحسب المواقيت والتاريخ الهجري على جهازك بطريقة تقويم أم القرى. وضُبط الحساب على جداول التقويم المنشورة بالاستفادة من مشروع umm-alqura-prayer-times بترخيص MIT.',
+              links: {
+                'تقويم أم القرى': 'https://www.ummulqura.org.sa/',
+                'umm-alqura-prayer-times': 'https://github.com/sultan-algarbi/umm-alqura-prayer-times',
+              },
             ),
             const _Source(
               icon: Icons.text_fields_rounded,
