@@ -123,9 +123,6 @@ class _TasmeePageViewState extends State<TasmeePageView>
     final dark = Theme.of(context).brightness == Brightness.dark;
     final colors = (
       ink: scheme.onSurface,
-      rule: dark
-          ? AppColors.softGold.withValues(alpha: .2)
-          : AppColors.goldAccent.withValues(alpha: .3),
       star: dark ? scheme.surface : const Color(0xfffffdf7),
       digits: dark ? AppColors.softGold : AppColors.forestGreen,
     );
@@ -265,7 +262,7 @@ class TasmeePageLayout {
   int get hashCode => Object.hash(scale, x, top, gap, height);
 }
 
-typedef _Colors = ({Color ink, Color rule, Color star, Color digits});
+typedef _Colors = ({Color ink, Color star, Color digits});
 
 bool _sameLooks(Map<TasmeeWord, TasmeeLook> a, Map<TasmeeWord, TasmeeLook> b) =>
     a.entries.every((entry) => b[entry.key] == entry.value);
@@ -374,13 +371,6 @@ class _PagePainter extends CustomPainter {
 
   void _line(Canvas canvas, int index, TasmeeLineRow line) {
     final rule = layout.rule(index);
-    canvas.drawLine(
-      Offset(layout.at(page, line.left), rule),
-      Offset(layout.at(page, line.right), rule),
-      Paint()
-        ..color = colors.rule
-        ..strokeWidth = .8,
-    );
     for (final word in line.words) {
       if (looks[word]!.tone case final tone?) {
         canvas.drawRRect(

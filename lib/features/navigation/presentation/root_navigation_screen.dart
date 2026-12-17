@@ -14,10 +14,10 @@ import '../../mushaf/presentation/mushaf_trial_index_sheet.dart';
 import '../../mushaf/data/mushaf_full_catalog.dart';
 import '../../khatma/presentation/khatma_screen.dart';
 import '../../khatma/data/khatma_store.dart';
-import '../../library/presentation/library_screens.dart';
 import '../../more/presentation/more_screen.dart';
 import '../../surahs/presentation/recitations_screen.dart';
 import '../../../providers/player_provider.dart';
+import '../../qibla/qibla_screen.dart';
 import '../../tasmee/tasmee_screen.dart';
 import '../../../providers/recitations_provider.dart';
 import '../../../widgets/mini_player.dart';
@@ -371,7 +371,8 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
                     onOpenTarget: (target) => _openReading(target: target),
                     onOpenKhatma: _openKhatma,
                   ),
-                const FavoritesScreen(),
+                // The compass and the location work only while this tab is open.
+                if (_index == 3) const QiblaScreen() else const SizedBox.shrink(),
                 const MoreScreen(),
               ].map((destination) {
                 if (destination is ProfessionalMushafScreen) {
@@ -416,9 +417,9 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
                 selectedIcon: _SelectedNavIcon(Icons.auto_stories_outlined),
                 label: 'المصحف'),
             NavigationDestination(
-                icon: Icon(Icons.favorite_border_rounded),
-                selectedIcon: _SelectedNavIcon(Icons.favorite_border_rounded),
-                label: 'المفضلة'),
+                icon: Icon(Icons.explore_outlined),
+                selectedIcon: _SelectedNavIcon(Icons.explore_outlined),
+                label: 'القبلة'),
             NavigationDestination(
                 icon: Icon(Icons.more_horiz_rounded),
                 selectedIcon: _SelectedNavIcon(Icons.more_horiz_rounded),

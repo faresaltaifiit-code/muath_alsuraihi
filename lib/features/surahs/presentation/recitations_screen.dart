@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../providers/downloads_provider.dart';
+import '../../../providers/player_provider.dart';
 import '../../../providers/recitations_provider.dart';
 import '../../library/presentation/juz_screen.dart';
 import 'surahs_screen.dart';
@@ -14,6 +15,42 @@ class RecitationsScreen extends StatefulWidget {
 
   @override
   State<RecitationsScreen> createState() => _RecitationsScreenState();
+}
+
+/// The last recitation, until one is opened and the mini player shows it.
+class _ResumeTile extends StatelessWidget {
+  const _ResumeTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final player = context.watch<PlayerProvider>();
+    final surah = player.lastSurah;
+    if (surah == null || player.miniPlayerVisible) {
+      return const SizedBox.shrink();
+    }
+    final at = player.lastPosition;
+    String two(int value) => value.remainder(60).toString().padLeft(2, '0');
+    final time = at.inHours > 0
+        ? '${at.inHours}:${two(at.inMinutes)}:${two(at.inSeconds)}'
+        : '${at.inMinutes}:${two(at.inSeconds)}';
+    final name =
+        surah.number > 0 ? 'سورة ${surah.displayName}' : surah.displayName;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Card(
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          leading: const Icon(Icons.play_circle_outline_rounded,
+              color: AppColors.emerald, size: 34),
+          title: Text('تابع الاستماع · $name',
+              maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text('توقفت عند $time'),
+          onTap: player.resumeLast,
+        ),
+      ),
+    );
+  }
 }
 
 class _RecitationsScreenState extends State<RecitationsScreen> {
@@ -50,7 +87,9 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
                 ClipRect(child: Align(heightFactor: _headerVisibility, child:
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
-                  child: Row(
+                  child: Column(children: [
+                  const _ResumeTile(),
+                  Row(
                     children: [
                       Expanded(
                         child: SegmentedButton<int>(
@@ -80,6 +119,7 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
                         ),
                     ],
                   ),
+                  ]),
                 ))),
                 Expanded(
                   child: NotificationListener<ScrollUpdateNotification>(
@@ -123,10 +163,8 @@ class _AudioDownloadSheet extends StatelessWidget {
     final downloads = context.watch<DownloadsProvider>();
     final recitations = context.watch<RecitationsProvider>();
 
-    final available = [
-      ...recitations.surahs,
-      ...recitations.specialRecitations,
-    ].where((item) => item.available).toList();
+    final available =
+        recitations.surahs.where((item) => item.available).toList();
 
     final pending = available.where((item) =>
         !item.isBundled &&

@@ -17,6 +17,7 @@ class MiniPlayer extends StatelessWidget {
     if (surah == null || !player.miniPlayerVisible) {
       return const SizedBox.shrink();
     }
+    if (player.miniPlayerHidden) return const _HiddenMiniPlayer();
     final duration = player.duration;
     final progress = duration > Duration.zero
         ? (player.position.inMilliseconds / duration.inMilliseconds)
@@ -96,7 +97,16 @@ class MiniPlayer extends StatelessWidget {
                         ],
                       ),
                     ),
-                    IconButton(tooltip: 'إخفاء المشغل', onPressed: player.hideMiniPlayer, icon: const Icon(Icons.close_rounded)),
+                    TextButton.icon(
+                      onPressed: () => player.setMiniPlayerHidden(true),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        foregroundColor: theme.textTheme.bodyMedium?.color,
+                      ),
+                      icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 20),
+                      label: const Text('إخفاء'),
+                    ),
+                    const SizedBox(width: 4),
                     IconButton(
                       tooltip: player.isPlaying ? 'إيقاف مؤقت' : 'تشغيل',
                       onPressed: player.togglePlayPause,
@@ -132,6 +142,74 @@ class MiniPlayer extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// What is left of the mini player once hidden: press it to bring it back.
+class _HiddenMiniPlayer extends StatelessWidget {
+  const _HiddenMiniPlayer();
+
+  @override
+  Widget build(BuildContext context) {
+    final player = context.watch<PlayerProvider>();
+    final surah = player.currentSurah!;
+    final theme = Theme.of(context);
+    final shape = StadiumBorder(side: BorderSide(color: theme.dividerColor));
+    return Align(
+      heightFactor: 1,
+      child: Material(
+        color: theme.brightness == Brightness.dark
+            ? AppColors.darkSecondarySurface
+            : AppColors.lightSecondarySurface,
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: InkWell(
+                onTap: () => player.setMiniPlayerHidden(false),
+                child: Semantics(
+                  button: true,
+                  label: 'إظهار المشغل',
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.only(start: 14),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.keyboard_arrow_up_rounded, size: 22),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              surah.number > 0
+                                  ? 'سورة ${surah.displayName}'
+                                  : surah.displayName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyMedium,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: player.isPlaying ? 'إيقاف مؤقت' : 'تشغيل',
+              onPressed: player.togglePlayPause,
+              color: AppColors.goldAccent,
+              icon: Icon(player.isPlaying
+                  ? Icons.pause_rounded
+                  : Icons.play_arrow_rounded),
+            ),
+          ],
         ),
       ),
     );

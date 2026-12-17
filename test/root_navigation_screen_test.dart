@@ -8,6 +8,7 @@ import 'package:muath_alsuraihi/features/khatma/presentation/khatma_screen.dart'
 import 'package:muath_alsuraihi/features/mushaf/presentation/mushaf_hub_screen.dart';
 import 'package:muath_alsuraihi/features/mushaf/presentation/professional_mushaf_screen.dart';
 import 'package:muath_alsuraihi/features/navigation/presentation/root_navigation_screen.dart';
+import 'package:muath_alsuraihi/features/qibla/qibla_screen.dart';
 import 'package:muath_alsuraihi/providers/player_provider.dart';
 import 'package:muath_alsuraihi/providers/recitations_provider.dart';
 
@@ -132,6 +133,30 @@ void main() {
     expect(store.nextPage, nextPage);
     store.dispose();
   }
+
+  testWidgets('the compass works only while its tab is open', (tester) async {
+    final built = <Type>[];
+    final player = FakePlayer()..active = false..playing = false;
+    addTearDown(player.dispose);
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<PlayerProvider>.value(value: player),
+        ChangeNotifierProvider(create: (_) => RecitationsProvider()),
+      ],
+      child: MaterialApp(home: RootNavigationScreen(destinationBuilder: (destination) {
+        built.add(destination.runtimeType);
+        return const SizedBox.shrink();
+      })),
+    ));
+    await tester.pumpAndSettle();
+    expect(built, isNot(contains(QiblaScreen)));
+    await tap(tester, find.text('القبلة'));
+    expect(built, contains(QiblaScreen));
+    built.clear();
+    await tap(tester, find.text('الرئيسية'));
+    expect(built, isNot(contains(QiblaScreen)));
+    expect(find.text('المفضلة'), findsNothing);
+  });
 
   testWidgets(
     'khatma reader returns to its source and refreshes progress',

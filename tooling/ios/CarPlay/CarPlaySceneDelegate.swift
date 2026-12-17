@@ -218,7 +218,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
                 self.navigationRow("\(minutes) دقيقة", detail: nil) { [weak self] in
                     guard let self = self, let snapshot = self.bridge.snapshot else { return }
                     let availableIds = self.networkAvailable
-                        ? snapshot.surahs + snapshot.special + snapshot.downloads
+                        ? snapshot.surahs + snapshot.downloads
                         : snapshot.downloads
                     var seen = Set<String>()
                     let items = availableIds.filter { seen.insert($0).inserted }
@@ -227,7 +227,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
                         .sorted { abs($0.durationSeconds - minutes * 60) < abs($1.durationSeconds - minutes * 60) }
                     let rows = Array(items.prefix(5)).map { track in
                         let collection: CarPlayCollection = snapshot.downloads.contains(track.id)
-                            ? .downloads : snapshot.special.contains(track.id) ? .special : .surahs
+                            ? .downloads : .surahs
                         return self.trackRow(track, collection: collection)
                     }
                     self.controller?.pushTemplate(self.list("مدة المشوار", rows.isEmpty ? [self.status("لا توجد تلاوات متاحة بمدة معروفة")] : rows), animated: true, completion: nil)
@@ -265,8 +265,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         home.append(journeyRow())
         home.append(collectionRow("استمع دون إنترنت", .downloads))
         home.append(collectionRow("المصحف المرتل", .surahs))
-        home.append(collectionRow("التلاوات المختارة", .special))
-        let library = [collectionRow("المصحف المرتل", .surahs), collectionRow("التلاوات المختارة", .special)]
+        let library = [collectionRow("المصحف المرتل", .surahs)]
         let downloads = snapshot.downloads.compactMap { snapshot.track($0) }
         let favorites = snapshot.favorites.compactMap { snapshot.track($0) }
         tabs[0].updateSections([CPListSection(items: pagedRows(home, title: "الرئيسية"))])

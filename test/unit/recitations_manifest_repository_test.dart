@@ -18,8 +18,7 @@ void main() {
       "audio_path": "assets/audio/001_الفاتحة.mp3",
       "available": true
     }
-  ],
-  "special_recitations": []
+  ]
 }
 ''';
 
