@@ -30,15 +30,10 @@ class MushafReviewPageGeometry {
 
 Offset? reviewWordCenter(MushafMarkerPage marker, MushafReviewWordGeometry word,
     Size size, Rect? bounds) {
-  for (final item in marker.markers) {
-    final projected = marker.project(item, size, readingBounds: bounds);
-    if (projected == null || item.pdfRect.width <= 0) continue;
-    final scale = projected.width / item.pdfRect.width;
-    final origin = Offset(projected.left - item.pdfRect.left * scale,
-        projected.top - (marker.media.bottom - item.pdfRect.bottom) * scale);
-    return origin + word.path.getBounds().center * scale;
-  }
-  return null;
+  final place = marker.placement(size, readingBounds: bounds);
+  if (place == null) return null;
+  final center = word.path.getBounds().center;
+  return (place.origin + center * place.scale).translate(0, place.shiftAt(center));
 }
 
 Map<String, dynamic> _decodeReviewPage(Uint8List bytes) =>
@@ -176,24 +171,23 @@ class _ReviewPainter extends CustomPainter {
   final Rect? bounds;
   final Map<MushafReviewWordGeometry, Path> _projected = {};
 
-  Matrix4? get transform {
-    for (final item in marker.markers) {
-      final projected = marker.project(item, size, readingBounds: bounds);
-      if (projected == null || item.pdfRect.width <= 0) continue;
-      final scale = projected.width / item.pdfRect.width;
-      final x = projected.left - item.pdfRect.left * scale;
-      final y = projected.top - (marker.media.bottom - item.pdfRect.bottom) * scale;
-      return Matrix4.identity()..translateByDouble(x, y, 0, 1)..scaleByDouble(scale, scale, 1, 1);
-    }
-    return null;
-  }
+  late final MushafPlacement? _place =
+      marker.placement(size, readingBounds: bounds);
+
+  Path _path(MushafReviewWordGeometry word) => _projected.putIfAbsent(word, () {
+    final place = _place!;
+    final matrix = Matrix4.identity()
+      ..translateByDouble(place.origin.dx,
+          place.origin.dy + place.shiftAt(word.path.getBounds().center), 0, 1)
+      ..scaleByDouble(place.scale, place.scale, 1, 1);
+    return word.path.transform(matrix.storage);
+  });
 
   MushafReviewWordGeometry? hit(Offset point) {
-    final matrix = transform;
-    if (matrix == null) return null;
+    if (_place == null) return null;
     MushafReviewWordGeometry? found;
     for (final word in geometry.words.where((word) => word.verified)) {
-      final path = _projected.putIfAbsent(word, () => word.path.transform(matrix.storage));
+      final path = _path(word);
       if (path.getBounds().contains(point) && path.contains(point)) {
         if (found != null) return null;
         found = word;
@@ -204,13 +198,12 @@ class _ReviewPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final matrix = transform;
-    if (matrix == null) return;
+    if (_place == null) return;
     final colors = {for (final m in marks.where((m) => m.page == geometry.page)) m.id: m.color};
     if (colors.isEmpty) return;
     final projected = <Path>[
       for (final word in geometry.words.where((word) => word.verified))
-        _projected.putIfAbsent(word, () => word.path.transform(matrix.storage)),
+        _path(word),
     ];
     for (final word in geometry.words.where((word) => word.verified)) {
       final color = switch (colors[word.id]) {
@@ -220,7 +213,7 @@ class _ReviewPainter extends CustomPainter {
         null => null,
       };
       if (color != null) {
-        final path = _projected.putIfAbsent(word, () => word.path.transform(matrix.storage));
+        final path = _path(word);
         final area = path.getBounds().inflate(1);
         canvas.saveLayer(area, Paint());
         canvas.drawRRect(RRect.fromRectAndRadius(area, const Radius.circular(3)),

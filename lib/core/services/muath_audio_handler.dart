@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
@@ -10,6 +11,7 @@ import '../constants/adhkar_audio.dart';
 import '../../data/models/surah_model.dart';
 import '../constants/app_strings.dart';
 import 'audio_download_service.dart';
+import 'hifz_repeat.dart';
 import 'shuffle_order.dart';
 
 /// طبقة الصوت الأصلية: قائمة تشغيل محلية تعمل مع شاشة القفل والخلفية.
@@ -22,6 +24,7 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
     _player.positionStream.listen((_) => _broadcastState(_player.playbackEvent));
     _player.durationStream.listen(_publishMeasuredDuration);
     _player.processingStateStream.listen(_handleProcessingState);
+    _player.currentIndexStream.listen(_countHifzTime);
   }
 
   Future<void> Function()? finishTasmeeBeforePlayback;
@@ -35,6 +38,113 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
   int _activePlaylistIndex = 0;
   bool _isAutoAdvancing = false;
   Uri? _artworkUri;
+
+  /// Where the repetition for memorising is, or null when none is running.
+  final hifz = ValueNotifier<HifzState?>(null);
+  HifzSession? _hifz;
+  int _hifzRequest = 0;
+
+  /// Whether the ayah being loaded should play once it is ready.
+  bool _hifzWantsPlay = false;
+  LoopMode _loopBeforeHifz = LoopMode.off;
+
+  Future<void> startHifz(HifzSession session) async {
+    if (_hifz == null) _loopBeforeHifz = _player.loopMode;
+    _hifz = session;
+    _hifzRequest++;
+    _hifzWantsPlay = true;
+    hifz.value = HifzState(ayah: session.ayahs.first, loading: true);
+    await _player.pause();
+    await _player.setLoopMode(LoopMode.off);
+    await _ensureArtworkUri();
+    if (_hifz != session) return;
+    queue.add(const []);
+    await _playHifz(HifzState(ayah: session.ayahs.first), autoplay: _hifzWantsPlay);
+  }
+
+  /// Loads one ayah with its repetitions and silences. The state names the
+  /// ayah at once, so that the page and the controls never lag behind.
+  Future<void> _playHifz(HifzState state, {required bool autoplay}) async {
+    final session = _hifz;
+    if (session == null) return;
+    final request = ++_hifzRequest;
+    _hifzWantsPlay = autoplay;
+    bool stale() => request != _hifzRequest || _hifz != session;
+    hifz.value = state.copyWith(loading: true);
+    try {
+      final clip = await session.clip(state.ayah);
+      final pause = session.plan.pause.after(clip.duration);
+      final silence = pause == Duration.zero ? null : await _silence(pause);
+      if (stale()) return;
+      mediaItem.add(MediaItem(
+        id: 'hifz:${session.plan.surah}:${state.ayah}',
+        title: '${session.plan.name} · الآية ${state.ayah}',
+        artist: AppStrings.reciterName,
+        album: AppStrings.appName,
+        artUri: _artworkUri,
+        duration: clip.duration,
+      ));
+      final times = state.held ? 1 : session.plan.each;
+      await _player.setAudioSource(ConcatenatingAudioSource(children: [
+        for (var time = 0; time < times; time++) ...[
+          AudioSource.uri(clip.uri),
+          if (silence != null) AudioSource.uri(silence),
+        ],
+      ]));
+      if (stale()) return;
+      hifz.value = hifz.value?.copyWith(loading: false);
+      if (_hifzWantsPlay) await play();
+      unawaited(session.prepareAfter(state.ayah));
+    } catch (_) {
+      if (stale()) return;
+      await _player.pause();
+      if (stale()) return;
+      hifz.value = hifz.value?.copyWith(loading: false, failed: true);
+    }
+  }
+
+  Future<Uri> _silence(Duration length) async {
+    final directory = await getTemporaryDirectory();
+    final file = File('${directory.path}${Platform.pathSeparator}silence_${length.inMilliseconds}.wav');
+    final bytes = silentWav(length);
+    if (!await file.exists() || await file.length() != bytes.length) {
+      await file.writeAsBytes(bytes, flush: true);
+    }
+    return file.uri;
+  }
+
+  void _countHifzTime(int? index) {
+    final state = hifz.value, session = _hifz;
+    if (index == null || state == null || session == null || state.loading || state.held) return;
+    final time = index ~/ (session.plan.pause == HifzPause.none ? 1 : 2) + 1;
+    if (time != state.time && time <= session.plan.each) hifz.value = state.copyWith(time: time);
+  }
+
+  Future<void> _advanceHifz() async {
+    final state = hifz.value, session = _hifz;
+    // An ayah chosen while this one ended is already on its way.
+    if (state == null || session == null || state.loading) return;
+    final next = session.after(state);
+    if (next != null) return _playHifz(next, autoplay: true);
+    await _player.pause();
+    if (_hifz == session) hifz.value = hifz.value?.copyWith(done: true);
+  }
+
+  Future<void> stepHifz(int by) async {
+    final state = hifz.value;
+    final next = state == null ? null : _hifz?.step(state, by);
+    if (next != null) await _playHifz(next, autoplay: _player.playing || state!.failed || state.done);
+  }
+
+  void holdHifz(bool held) => hifz.value = hifz.value?.copyWith(held: held);
+
+  Future<void> _endHifz() async {
+    if (_hifz == null) return;
+    _hifz = null;
+    _hifzRequest++;
+    hifz.value = null;
+    await _player.setLoopMode(_loopBeforeHifz);
+  }
 
   Future<void> loadSurah(
     SurahModel surah, {
@@ -50,6 +160,7 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
         (!surah.isBundled && !hasLocalDownload && !_hasRemoteSource(surah))) {
       throw ArgumentError('هذه التلاوة غير متوفرة حاليًا.');
     }
+    await _endHifz();
     _playlist = playlist
         .where((item) => item.available)
         .map((item) => item.audioPath == surah.audioPath ? surah : item)
@@ -154,6 +265,10 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
       unawaited(_player.pause());
       return;
     }
+    if (_hifz != null) {
+      unawaited(_advanceHifz());
+      return;
+    }
     if (!_autoPlayNext) {
       unawaited(_player.pause());
       return;
@@ -253,15 +368,32 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
   @override
   Future<void> play() async {
     await finishTasmeeBeforePlayback?.call();
+    final repeated = hifz.value, session = _hifz;
+    if (repeated != null && repeated.loading) {
+      // The player may still hold something else.
+      _hifzWantsPlay = true;
+      return;
+    }
+    if (repeated != null && session != null && (repeated.failed || repeated.done)) {
+      return _playHifz(
+        repeated.done
+            ? HifzState(ayah: session.ayahs.first)
+            : HifzState(ayah: repeated.ayah, round: repeated.round, held: repeated.held),
+        autoplay: true,
+      );
+    }
     // Playing something that has ended starts it again from its beginning.
     if (_player.processingState == ProcessingState.completed) {
-      await _player.seek(Duration.zero);
+      await _player.seek(Duration.zero, index: _hifz == null ? null : 0);
     }
     // just_audio completes this future only when playback pauses or ends.
     // Waiting for it made a successful resume in the car look like a failure.
     unawaited(_player.play().catchError((Object _) {}));
   }
-  @override Future<void> pause() => _player.pause();
+  @override Future<void> pause() {
+    _hifzWantsPlay = false;
+    return _player.pause();
+  }
   @override Future<void> seek(Duration position) => _player.seek(position);
   @override Future<void> setSpeed(double speed) => _player.setSpeed(speed);
   Future<void> setVolume(double value) => _player.setVolume(value);
@@ -272,6 +404,7 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
   Future<void> setStopAtEnd(bool enabled) async => _stopAtEnd = enabled;
   @override Future<void> setRepeatMode(AudioServiceRepeatMode repeatMode) async { await _player.setLoopMode(repeatMode == AudioServiceRepeatMode.one ? LoopMode.one : LoopMode.off); }
   @override Future<void> skipToNext() async {
+    if (_hifz != null) return stepHifz(1);
     if (_shuffleEnabled) {
       await _playFirstAvailable(_automaticCandidates(), autoplay: _player.playing);
       return;
@@ -284,6 +417,7 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
     }
   }
   @override Future<void> skipToPrevious() async {
+    if (_hifz != null) return stepHifz(-1);
     if (_shuffleEnabled) {
       final previous = _shuffleOrder.previous;
       final index = previous == null ? -1 : _indexOf(previous);
@@ -302,6 +436,6 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
   @override Future<void> rewind() => seek(_safeOffset(const Duration(seconds: -10)));
   @override Future<void> fastForward() => seek(_safeOffset(const Duration(seconds: 10)));
   Duration _safeOffset(Duration amount) { final value = _player.position + amount; if (value < Duration.zero) return Duration.zero; final duration = _player.duration; return duration != null && value > duration ? duration : value; }
-  void _broadcastState(PlaybackEvent event) { final playing = _player.playing; playbackState.add(PlaybackState(controls: [MediaControl.skipToPrevious, if (playing) MediaControl.pause else MediaControl.play, MediaControl.skipToNext, MediaControl.stop], systemActions: const {MediaAction.seek, MediaAction.setSpeed, MediaAction.setShuffleMode}, androidCompactActionIndices: const [0, 1, 2], processingState: switch (_player.processingState) { ProcessingState.idle => AudioProcessingState.idle, ProcessingState.loading => AudioProcessingState.loading, ProcessingState.buffering => AudioProcessingState.buffering, ProcessingState.ready => AudioProcessingState.ready, ProcessingState.completed => AudioProcessingState.completed, }, playing: playing, updatePosition: _player.position, bufferedPosition: _player.bufferedPosition, speed: _player.speed, repeatMode: _player.loopMode == LoopMode.one ? AudioServiceRepeatMode.one : AudioServiceRepeatMode.none, shuffleMode: _shuffleEnabled ? AudioServiceShuffleMode.all : AudioServiceShuffleMode.none, queueIndex: _activePlaylistIndex)); }
-  @override Future<void> stop() async { await _player.stop(); mediaItem.add(null); queue.add([]); return super.stop(); }
+  void _broadcastState(PlaybackEvent event) { final playing = _player.playing; playbackState.add(PlaybackState(controls: [MediaControl.skipToPrevious, if (playing) MediaControl.pause else MediaControl.play, MediaControl.skipToNext, MediaControl.stop], systemActions: const {MediaAction.seek, MediaAction.setSpeed, MediaAction.setShuffleMode}, androidCompactActionIndices: const [0, 1, 2], processingState: switch (_player.processingState) { ProcessingState.idle => AudioProcessingState.idle, ProcessingState.loading => AudioProcessingState.loading, ProcessingState.buffering => AudioProcessingState.buffering, ProcessingState.ready => AudioProcessingState.ready, ProcessingState.completed => AudioProcessingState.completed, }, playing: playing, updatePosition: _player.position, bufferedPosition: _player.bufferedPosition, speed: _player.speed, repeatMode: _player.loopMode == LoopMode.one ? AudioServiceRepeatMode.one : AudioServiceRepeatMode.none, shuffleMode: _shuffleEnabled ? AudioServiceShuffleMode.all : AudioServiceShuffleMode.none, queueIndex: _hifz == null ? _activePlaylistIndex : null)); }
+  @override Future<void> stop() async { await _player.stop(); await _endHifz(); mediaItem.add(null); queue.add([]); return super.stop(); }
 }

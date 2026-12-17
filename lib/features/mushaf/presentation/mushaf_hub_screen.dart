@@ -5,6 +5,8 @@ import '../../../core/constants/app_colors.dart';
 import '../data/mushaf_catalog.dart';
 import '../data/mushaf_full_catalog.dart';
 import '../data/mushaf_appearance.dart';
+import '../data/mushaf_marks.dart';
+import 'mushaf_marks_sheet.dart';
 import 'mushaf_appearance_picker.dart';
 import 'mushaf_download_card.dart';
 import '../data/mushaf_download_controller.dart';
@@ -12,40 +14,6 @@ import '../data/mushaf_remote_store.dart';
 import 'mushaf_trial_index_sheet.dart';
 import '../data/mushaf_reading_position.dart';
 
-
-/// Restores a bookmark without guessing an ambiguous verse.
-/// Invalid verse metadata falls back to its saved page.
-MushafIndexTarget? resolveMushafBookmarkTarget({
-  required int? page,
-  required int? surah,
-  required int? verse,
-}) {
-  if (page == null) return null;
-
-  final entry = fullMushafCatalog.page(page);
-  if (entry == null) return null;
-
-  if (verse == null) {
-    return MushafIndexTarget(page);
-  }
-
-  final matches = entry.ranges.where(
-    (range) =>
-        (surah == null || range.surah == surah) &&
-        verse >= range.firstVerse &&
-        verse <= range.lastVerse,
-  ).toList();
-
-  if (matches.length != 1) {
-    return MushafIndexTarget(page);
-  }
-
-  return MushafIndexTarget(
-    page,
-    surah: matches.single.surah,
-    verse: verse,
-  );
-}
 
 class MushafHubScreen extends StatelessWidget {
   const MushafHubScreen({super.key, required this.onResume,
@@ -190,25 +158,19 @@ class MushafHubScreen extends StatelessWidget {
         _HubTile(icon: Icons.find_in_page_outlined, title: 'الانتقال إلى صفحة', subtitle: 'من 1 إلى 604', onTap: () => _page(context)),
         const SizedBox(height: 12),
         FutureBuilder<SharedPreferences>(initialData: readyPreferences, future: SharedPreferences.getInstance(), builder: (context, snapshot) {
-          final page = snapshot.data?.getInt('qcf4_bookmark_page');
-          final target = resolveMushafBookmarkTarget(
-            page: page,
-            surah: snapshot.data?.getInt('mushaf_bookmark_surah'),
-            verse: snapshot.data?.getInt('qcf4_bookmark_verse'),
-          );
-          final entry = target == null
-              ? null
-              : fullMushafCatalog.page(target.page);
-          final verse = target?.verse;
-          final matching = entry?.ranges.where(
-            (range) => range.surah == target?.surah,
-          );
-          final name = matching != null && matching.isNotEmpty
-              ? matching.first.name
-              : entry?.ranges.first.name;
-          return _HubTile(icon: Icons.bookmark_border, title: 'العلامة المرجعية',
-            subtitle: entry == null ? 'احفظ موضعك من داخل المصحف' : 'سورة $name · صفحة $page${verse == null ? '' : ' · الآية $verse'}',
-            onTap: target == null ? null : () {
+          final prefs = snapshot.data;
+          final placed = prefs == null ? const <MushafMark>[] : [
+            for (final mark in MushafMark.values)
+              if (mark.read(prefs, fullMushafCatalog) != null) mark];
+          return _HubTile(icon: Icons.bookmark_border, title: 'فواصل المصحف',
+            subtitle: placed.isEmpty ? 'ضع فواصلك من داخل المصحف'
+                : placed.length == 1
+                    ? '${placed.single.label(prefs!)}: ${describeMushafPlace(fullMushafCatalog, placed.single.read(prefs, fullMushafCatalog)!)}'
+                    : placed.map((mark) => mark.label(prefs!)).join('، '),
+            onTap: placed.isEmpty ? null : () async {
+              final target = (await showMushafMarks(context,
+                  prefs: prefs!, catalog: fullMushafCatalog))?.place;
+              if (target == null || !context.mounted) return;
               if (onOpenTarget != null) {
                 onOpenTarget!(target);
               } else {

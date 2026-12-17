@@ -1,0 +1,285 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+// ignore: depend_on_referenced_packages
+import 'package:just_audio_platform_interface/just_audio_platform_interface.dart';
+import 'package:muath_alsuraihi/core/services/hifz_repeat.dart';
+import 'package:muath_alsuraihi/core/services/muath_audio_handler.dart';
+
+const _minute = Duration(minutes: 1);
+
+HifzPlan _plan({int first = 1, int last = 2, int each = 1, int rounds = HifzPlan.endless,
+        HifzPause pause = HifzPause.none}) =>
+    HifzPlan(surah: 67, name: 'الملك', first: first, last: last, each: each, rounds: rounds, pause: pause);
+
+HifzSession _session(HifzPlan plan, {Future<HifzClip> Function(int)? find, List<int>? ayahs}) =>
+    HifzSession(plan, ayahs ?? [for (var i = plan.first; i <= plan.last; i++) i],
+        find ?? (ayah) async => (uri: Uri.file('/ayah$ayah.mp3'), duration: const Duration(seconds: 3)));
+
+class _Platform extends JustAudioPlatform {
+  final players = <_Player>[];
+  @override
+  Future<AudioPlayerPlatform> init(InitRequest request) async {
+    final player = _Player(request.id);
+    players.add(player);
+    return player;
+  }
+
+  @override
+  Future<DisposePlayerResponse> disposePlayer(DisposePlayerRequest request) async => DisposePlayerResponse();
+}
+
+class _Player extends AudioPlayerPlatform {
+  _Player(super.id);
+  final _events = StreamController<PlaybackEventMessage>.broadcast();
+  final loads = <List<String>>[];
+  bool playing = false;
+
+  void emit(ProcessingStateMessage state, int index) => _events.add(PlaybackEventMessage(
+      processingState: state, updateTime: DateTime.now(), updatePosition: Duration.zero,
+      bufferedPosition: Duration.zero, duration: const Duration(seconds: 3), icyMetadata: null,
+      currentIndex: index, androidAudioSessionId: null));
+
+  @override
+  Stream<PlaybackEventMessage> get playbackEventMessageStream => _events.stream;
+
+  @override
+  Future<LoadResponse> load(LoadRequest request) async {
+    List<String> uris(AudioSourceMessage source) => switch (source) {
+      ConcatenatingAudioSourceMessage(:final children) => [for (final child in children) ...uris(child)],
+      UriAudioSourceMessage(:final uri) => [Uri.parse(uri).pathSegments.last],
+      _ => const [],
+    };
+    loads.add(uris(request.audioSourceMessage));
+    emit(ProcessingStateMessage.ready, 0);
+    return LoadResponse(duration: const Duration(seconds: 3));
+  }
+
+  @override
+  Future<PlayResponse> play(PlayRequest request) async {
+    playing = true;
+    return PlayResponse();
+  }
+
+  @override
+  Future<PauseResponse> pause(PauseRequest request) async {
+    playing = false;
+    return PauseResponse();
+  }
+
+  @override
+  Future<SeekResponse> seek(SeekRequest request) async => SeekResponse();
+  @override
+  Future<SetVolumeResponse> setVolume(SetVolumeRequest request) async => SetVolumeResponse();
+  @override
+  Future<SetSpeedResponse> setSpeed(SetSpeedRequest request) async => SetSpeedResponse();
+  @override
+  Future<SetPitchResponse> setPitch(SetPitchRequest request) async => SetPitchResponse();
+  @override
+  Future<SetSkipSilenceResponse> setSkipSilence(SetSkipSilenceRequest request) async => SetSkipSilenceResponse();
+  @override
+  Future<SetLoopModeResponse> setLoopMode(SetLoopModeRequest request) async => SetLoopModeResponse();
+  @override
+  Future<SetShuffleModeResponse> setShuffleMode(SetShuffleModeRequest request) async => SetShuffleModeResponse();
+  @override
+  Future<SetShuffleOrderResponse> setShuffleOrder(SetShuffleOrderRequest request) async => SetShuffleOrderResponse();
+  @override
+  Future<DisposeResponse> dispose(DisposeRequest request) async => DisposeResponse();
+}
+
+void main() {
+  group('order', () {
+    test('every ayah, then the next round, without end', () {
+      final session = _session(_plan());
+      var state = const HifzState(ayah: 1);
+      final heard = <(int, int)>[];
+      for (var i = 0; i < 5; i++) {
+        heard.add((state.ayah, state.round));
+        state = session.after(state)!;
+      }
+      expect(heard, [(1, 1), (2, 1), (1, 2), (2, 2), (1, 3)]);
+    });
+
+    test('stops after the chosen rounds', () {
+      final session = _session(_plan(rounds: 2));
+      expect(session.after(const HifzState(ayah: 2, round: 1))!.round, 2);
+      expect(session.after(const HifzState(ayah: 2, round: 2)), isNull);
+    });
+
+    test('a held ayah stays', () {
+      final next = _session(_plan(rounds: 1)).after(const HifzState(ayah: 2, held: true))!;
+      expect((next.ayah, next.held), (2, true));
+    });
+
+    test('ayahs without a recording are passed over', () {
+      final session = _session(_plan(first: 1, last: 3), ayahs: [1, 3]);
+      expect(session.after(const HifzState(ayah: 1))!.ayah, 3);
+      expect(session.step(const HifzState(ayah: 3), -1)!.ayah, 1);
+      expect(session.step(const HifzState(ayah: 3), 1), isNull);
+    });
+
+    test('an ayah is fetched once, and again after a failure', () async {
+      var calls = 0;
+      final session = _session(_plan(), find: (_) async {
+        if (++calls == 1) throw StateError('offline');
+        return (uri: Uri.file('/a.mp3'), duration: _minute);
+      });
+      await expectLater(session.clip(1), throwsStateError);
+      await session.clip(1);
+      await session.clip(1);
+      expect(calls, 2);
+    });
+  });
+
+  test('silence is a valid WAV of the asked length', () {
+    final bytes = silentWav(const Duration(milliseconds: 1500));
+    final data = ByteData.sublistView(bytes);
+    expect(String.fromCharCodes(bytes.sublist(0, 4)), 'RIFF');
+    expect(data.getUint32(4, Endian.little), bytes.length - 8);
+    expect(data.getUint32(40, Endian.little), bytes.length - 44);
+    // Two bytes a sample, 8000 samples a second.
+    expect((bytes.length - 44) / 16000, 1.5);
+    expect(bytes.skip(44).every((byte) => byte == 0), isTrue);
+  });
+
+  group('player', () {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    late _Platform platform;
+    late Directory directory;
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    const audio = MethodChannel('com.ryanheise.audio_session');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+
+    Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 80));
+
+    setUp(() {
+      platform = _Platform();
+      JustAudioPlatform.instance = platform;
+      directory = Directory.systemTemp.createTempSync('hifz');
+      messenger.setMockMethodCallHandler(paths, (_) async => directory.path);
+      messenger.setMockMethodCallHandler(audio, (_) async => null);
+    });
+    tearDown(() {
+      messenger.setMockMethodCallHandler(paths, null);
+      messenger.setMockMethodCallHandler(audio, null);
+      directory.deleteSync(recursive: true);
+    });
+
+    Future<(MuathAudioHandler, _Player)> start(HifzSession session) async {
+      final handler = MuathAudioHandler();
+      await handler.startHifz(session);
+      await settle();
+      return (handler, platform.players.last);
+    }
+
+    Future<void> end(_Player player, int index) async {
+      player.emit(ProcessingStateMessage.completed, index);
+      await settle();
+    }
+
+    test('repeats each ayah with a silence of its length, then the next', () async {
+      final (handler, player) = await start(_session(_plan(each: 2, rounds: 1, pause: HifzPause.ayah)));
+      expect(player.loads.single,
+          ['ayah1.mp3', 'silence_3000.wav', 'ayah1.mp3', 'silence_3000.wav']);
+      expect(handler.mediaItem.value!.title, 'الملك · الآية 1');
+      expect((handler.hifz.value!.time, handler.hifz.value!.loading), (1, false));
+      player.emit(ProcessingStateMessage.ready, 2);
+      await settle();
+      expect(handler.hifz.value!.time, 2);
+      await end(player, 3);
+      expect(player.loads.last.first, 'ayah2.mp3');
+      expect((handler.hifz.value!.ayah, handler.hifz.value!.time), (2, 1));
+      await end(player, 3);
+      expect(handler.hifz.value!.done, isTrue);
+      expect(handler.playbackState.value.playing, isFalse);
+      // Playing again starts over.
+      await handler.play();
+      await settle();
+      expect((handler.hifz.value!.ayah, handler.hifz.value!.done), (1, false));
+    });
+
+    test('the lock screen buttons move between ayahs', () async {
+      final (handler, player) = await start(_session(_plan()));
+      await handler.skipToNext();
+      await settle();
+      expect(handler.hifz.value!.ayah, 2);
+      await handler.skipToNext();
+      await settle();
+      expect((handler.hifz.value!.ayah, player.loads.length), (2, 2));
+      await handler.skipToPrevious();
+      await settle();
+      expect(handler.hifz.value!.ayah, 1);
+    });
+
+    test('holding an ayah repeats it until released', () async {
+      final (handler, player) = await start(_session(_plan()));
+      handler.holdHifz(true);
+      await end(player, 0);
+      expect((handler.hifz.value!.ayah, player.loads.length), (1, 2));
+      handler.holdHifz(false);
+      await end(player, 0);
+      expect(handler.hifz.value!.ayah, 2);
+    });
+
+    test('a failed ayah stops and is asked again when played', () async {
+      var offline = true;
+      final (handler, _) = await start(_session(_plan(), find: (ayah) async {
+        if (ayah == 2 && offline) throw const SocketException('offline');
+        return (uri: Uri.file('/ayah$ayah.mp3'), duration: _minute);
+      }));
+      await handler.skipToNext();
+      await settle();
+      expect((handler.hifz.value!.ayah, handler.hifz.value!.failed), (2, true));
+      expect(handler.playbackState.value.playing, isFalse);
+      offline = false;
+      await handler.play();
+      await settle();
+      expect((handler.hifz.value!.ayah, handler.hifz.value!.failed), (2, false));
+      expect(handler.playbackState.value.playing, isTrue);
+    });
+
+    test('pausing while an ayah loads is kept, and playing waits for it', () async {
+      final waiting = Completer<HifzClip>();
+      final (handler, player) = await start(_session(_plan(),
+          find: (ayah) => ayah == 2 ? waiting.future : Future.value((uri: Uri.file('/a.mp3'), duration: _minute))));
+      unawaited(handler.skipToNext());
+      await settle();
+      await handler.pause();
+      waiting.complete((uri: Uri.file('/b.mp3'), duration: _minute));
+      await settle();
+      expect((handler.hifz.value!.loading, handler.playbackState.value.playing), (false, false));
+      expect(player.loads.last.single, 'b.mp3');
+
+      final first = Completer<HifzClip>();
+      unawaited(handler.startHifz(_session(_plan(), find: (_) => first.future)));
+      await settle();
+      await handler.play();
+      expect(handler.playbackState.value.playing, isFalse);
+      first.complete((uri: Uri.file('/c.mp3'), duration: _minute));
+      await settle();
+      expect(handler.playbackState.value.playing, isTrue);
+    });
+
+    test('stopping ends the repetition, and a new one can start', () async {
+      final (handler, player) = await start(_session(_plan()));
+      await handler.stop();
+      expect(handler.hifz.value, isNull);
+      expect(handler.mediaItem.value, isNull);
+      await end(player, 0);
+      expect(player.loads, hasLength(1));
+      await handler.startHifz(_session(_plan(first: 5, last: 6)));
+      await settle();
+      expect(handler.hifz.value!.ayah, 5);
+    });
+
+    test('a new range replaces the running one', () async {
+      final (handler, _) = await start(_session(_plan()));
+      await handler.startHifz(_session(_plan(first: 9, last: 9)));
+      await settle();
+      expect((handler.hifz.value!.ayah, handler.mediaItem.value!.title), (9, 'الملك · الآية 9'));
+    });
+  });
+}

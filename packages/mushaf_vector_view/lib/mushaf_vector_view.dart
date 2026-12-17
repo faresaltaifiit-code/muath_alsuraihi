@@ -16,6 +16,9 @@ class MushafVectorView extends StatefulWidget {
       this.transformation,
       this.appearance = 'daytime',
       this.readingBounds,
+      this.lineCuts,
+      this.frameSides,
+      this.tajweed = false,
       this.localOriginalPath,
       this.localAppearancePath,
       this.strictRemoteFiles = false,
@@ -28,6 +31,17 @@ class MushafVectorView extends StatefulWidget {
   final TransformationController? transformation;
   final String appearance;
   final Rect? readingBounds;
+
+  /// Where the lines can move apart to fill a tall screen, as `x, y` pairs in
+  /// PDF points from the top left of the page. Used with [readingBounds] only.
+  final List<List<double>>? lineCuts;
+
+  /// The inner edges of the page frame, left then right. Negative on a side
+  /// without it. The frame is drawn on between the lines.
+  final List<double>? frameSides;
+
+  /// Shows the tajweed colours on the letters.
+  final bool tajweed;
   final VoidCallback? onFirstDraw;
 
   /// Draws a page that is open in another fit, before it is shown that way.
@@ -77,6 +91,17 @@ class _MushafVectorViewState extends State<MushafVectorView> {
     }
     if (oldWidget.appearance != widget.appearance) _notifyAppearance();
     if (oldWidget.readingBounds != widget.readingBounds) _notifyBounds();
+    if (oldWidget.tajweed != widget.tajweed) _notifyTajweed();
+  }
+
+  void _notifyTajweed() {
+    final channel = _channel;
+    if (channel == null) return;
+    unawaited(channel
+        .invokeMethod<void>('setTajweed', widget.tajweed)
+        .catchError((Object error) {
+      debugPrint('Mushaf tajweed update failed: $error');
+    }));
   }
 
   void _notifyBounds() {
@@ -124,6 +149,7 @@ class _MushafVectorViewState extends State<MushafVectorView> {
   Widget _iosPage(Size size) {
     final initialAppearance = widget.appearance;
     final initialBounds = widget.readingBounds;
+    final initialTajweed = widget.tajweed;
     return UiKitView(
       viewType: 'mushaf_vector_view/page',
       creationParams: <String, Object?>{
@@ -133,6 +159,9 @@ class _MushafVectorViewState extends State<MushafVectorView> {
         'strictRemoteFiles': widget.strictRemoteFiles,
         'appearance': initialAppearance,
         'readingBounds': MushafVectorView.encodeBounds(initialBounds),
+        'lineCuts': widget.lineCuts,
+        'frameSides': widget.frameSides,
+        'tajweed': initialTajweed,
         // A nearby page is drawn before it appears, when iOS has no size yet.
         if (size.isFinite) 'viewSize': <double>[size.width, size.height],
       },
@@ -149,6 +178,7 @@ class _MushafVectorViewState extends State<MushafVectorView> {
         }
         if (widget.appearance != initialAppearance) _notifyAppearance();
         if (widget.readingBounds != initialBounds) _notifyBounds();
+        if (widget.tajweed != initialTajweed) _notifyTajweed();
       },
     );
   }

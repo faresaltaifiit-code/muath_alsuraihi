@@ -5,7 +5,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/services/hifz_repeat.dart';
 import '../../home/presentation/home_screen.dart';
+import '../../mushaf/hifz/hifz_card.dart';
 import '../../mushaf/presentation/professional_mushaf_screen.dart';
 import '../../mushaf/presentation/mushaf_hub_screen.dart';
 import '../../mushaf/presentation/mushaf_trial_index_sheet.dart';
@@ -124,6 +126,14 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
     }
   }
 
+  Future<String?> _repeatAyahs(HifzPlan plan) async {
+    final recitations = context.read<RecitationsProvider>();
+    final player = context.read<PlayerProvider>();
+    final matches = recitations.surahs.where((item) => item.number == plan.surah && item.available);
+    if (matches.isEmpty) return 'تلاوة هذه السورة غير متوفرة حاليًا.';
+    return player.startHifz(matches.first, plan);
+  }
+
   Future<void> _openKhatmaReader(
     BuildContext sourceContext, int page,
   ) async {
@@ -177,6 +187,7 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
               catalog: fullMushafCatalog,
               pageBuilder: widget.readerPageBuilder,
               onListen: _listenToSurah,
+              onRepeat: _repeatAyahs,
               initialKhatmaRangeStart: initialRangeStart,
               initialKhatmaPage: page,
 
@@ -339,6 +350,7 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
                     pageBuilder: widget.readerPageBuilder,
                     onExit: _closeReader,
                     onListen: _listenToSurah,
+                    onRepeat: _repeatAyahs,
                     initialIndexTarget: _readerTarget,
                   )
                 else
@@ -359,6 +371,8 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
               }).toList(),
             ),
           ),
+          if (player.hifz.value != null && !_readerOpen)
+            const HifzCard(compact: true),
           if (showMiniPlayer && !_readerOpen)
             const Padding(
               padding: EdgeInsetsDirectional.fromSTEB(12, 8, 12, 8),

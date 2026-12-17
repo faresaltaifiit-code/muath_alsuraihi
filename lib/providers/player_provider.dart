@@ -7,10 +7,12 @@ import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/services/hifz_repeat.dart';
 import '../core/services/muath_audio_handler.dart';
 import '../core/constants/adhan_content.dart';
 import '../core/constants/adhkar_audio.dart';
 import '../data/models/surah_model.dart';
+import '../features/tasmee/ayah_audio.dart';
 
 class PlayerProvider extends ChangeNotifier {
   static const _lastPlaybackKey = 'last_playback';
@@ -66,6 +68,15 @@ class PlayerProvider extends ChangeNotifier {
   double _speed = 1;
   AudioServiceRepeatMode _repeatMode = AudioServiceRepeatMode.none;
   String? _error;
+
+  /// The repetition for memorising, apart from the recitation being listened
+  /// to: only one of them exists at a time.
+  final hifz = ValueNotifier<HifzState?>(null);
+  HifzPlan? _hifzPlan;
+  HifzPlan? get hifzPlan => _hifzPlan;
+  bool get hifzPlaying => _isPlaying && hifz.value != null;
+  Future<AyahTimes>? _ayahTimes;
+  final _ayahRecordings = AyahRecordings();
 
   SurahModel? get currentSurah => _currentSurah;
   SurahModel? get lastSurah => _lastSurah;
@@ -165,6 +176,7 @@ class PlayerProvider extends ChangeNotifier {
       ),
     );
     _listenToHandler();
+    (_handler! as MuathAudioHandler).hifz.addListener(_followHifz);
     _isReady = true;
     await _removeRetiredListeningStats();
     await _restoreLastPlayback();
@@ -174,7 +186,15 @@ class PlayerProvider extends ChangeNotifier {
 
   void _listenToHandler() {
     _playbackSubscription = _handler!.playbackState.listen((state) {
-      if (_closingPlayback || _currentSurah == null) return;
+      if (_closingPlayback) return;
+      if (hifz.value != null) {
+        if (_isPlaying == state.playing && _speed == state.speed) return;
+        _isPlaying = state.playing;
+        _speed = state.speed;
+        notifyListeners();
+        return;
+      }
+      if (_currentSurah == null) return;
       final paused = _isPlaying && !state.playing;
       if (_sourceReady) _position = state.updatePosition;
       _isPlaying = state.playing;
@@ -187,7 +207,7 @@ class PlayerProvider extends ChangeNotifier {
     });
     _mediaItemSubscription = _handler!.mediaItem.listen((item) {
       if (_closingPlayback) return;
-      if (item == null) return;
+      if (item == null || hifz.value != null) return;
       _duration = item.duration ?? _duration;
       final active = _playlist.where((surah) => surah.audioPath == item.id);
       if (!_replacingSource && active.isNotEmpty && active.first.audioPath != _currentSurah?.audioPath) {
@@ -344,6 +364,60 @@ class PlayerProvider extends ChangeNotifier {
     final handler = _handler;
     if (handler is MuathAudioHandler) handler.finishTasmeeBeforePlayback = null;
   }
+
+  /// Repeats the ayahs of [plan]. Returns what the listener should know: that
+  /// it could not start, or which ayahs have no recording of their own.
+  Future<String?> startHifz(SurahModel surah, HifzPlan plan) async {
+    final AyahTimes times;
+    try {
+      await initialize();
+      times = await (_ayahTimes ??= AyahTimes.load());
+    } catch (_) {
+      _ayahTimes = null;
+      return 'تعذر بدء التكرار. حاول مرة أخرى.';
+    }
+    final range = [for (var ayah = plan.first; ayah <= plan.last; ayah++) ayah];
+    final heard = range.where((ayah) => times.clipFor(surah, ayah) != null).toList();
+    if (heard.isEmpty) return 'لا يوجد صوت مستقل لهذه الآيات. اختر آيات أخرى.';
+    // The recitation keeps its place, to be resumed later.
+    await savePosition();
+    _saveTimer?.cancel();
+    _currentSurah = null;
+    _sourceReady = false;
+    _hasPlaybackInSession = false;
+    _error = null;
+    _hifzPlan = plan;
+    final session = HifzSession(plan, heard, (ayah) async {
+      final clip = times.clipFor(surah, ayah)!;
+      return (uri: await _ayahRecordings.find(clip, surah), duration: clip.duration);
+    });
+    unawaited((_handler! as MuathAudioHandler).startHifz(session));
+    final silent = range.where((ayah) => !heard.contains(ayah)).toList();
+    if (silent.isEmpty) return null;
+    return silent.length == 1
+        ? 'الآية ${silent.single} ليس لها صوت مستقل، وسنتجاوزها.'
+        : 'الآيات ${silent.join('، ')} ليس لها صوت مستقل، وسنتجاوزها.';
+  }
+
+  void _followHifz() {
+    final state = (_handler! as MuathAudioHandler).hifz.value;
+    if (state == null) {
+      _hifzPlan = null;
+      if (_currentSurah == null) _isPlaying = false;
+    }
+    hifz.value = state;
+    notifyListeners();
+  }
+
+  Future<void> toggleHifz() async =>
+      _isPlaying ? await _handler?.pause() : await _handler?.play();
+
+  Future<void> stepHifz(int by) async =>
+      (_handler as MuathAudioHandler?)?.stepHifz(by);
+
+  void holdHifz(bool held) => (_handler as MuathAudioHandler?)?.holdHifz(held);
+
+  Future<void> stopHifz() async => _handler?.stop();
 
   Future<void> togglePlayPause() async {
     if (_handler == null || _currentSurah == null) return;
@@ -610,6 +684,8 @@ class PlayerProvider extends ChangeNotifier {
     _saveTimer?.cancel();
     _playbackSubscription?.cancel();
     _mediaItemSubscription?.cancel();
+    final handler = _handler;
+    if (handler is MuathAudioHandler) handler.hifz.removeListener(_followHifz);
     super.dispose();
   }
 }

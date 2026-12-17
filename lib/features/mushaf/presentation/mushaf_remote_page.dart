@@ -13,11 +13,17 @@ class MushafRemotePage extends StatefulWidget {
       required this.appearance,
       this.transformation,
       this.readingBounds,
+      this.lineCuts,
+      this.frameSides,
+      this.tajweed = false,
       this.onFirstDraw});
   final int page;
   final String appearance;
   final TransformationController? transformation;
   final Rect? readingBounds;
+  final List<List<double>>? lineCuts;
+  final List<double>? frameSides;
+  final bool tajweed;
   final VoidCallback? onFirstDraw;
   @override
   State<MushafRemotePage> createState() => _MushafRemotePageState();
@@ -116,7 +122,10 @@ class _MushafRemotePageState extends State<MushafRemotePage> {
             onFirstDraw: widget.onFirstDraw,
             appearance: widget.appearance,
             transformation: widget.transformation,
-            readingBounds: widget.readingBounds);
+            readingBounds: widget.readingBounds,
+            lineCuts: widget.lineCuts,
+            frameSides: widget.frameSides,
+            tajweed: widget.tajweed);
       });
 }
 

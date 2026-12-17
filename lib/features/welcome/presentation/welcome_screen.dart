@@ -68,20 +68,21 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     ]),
     _WelcomePageData(icon: Icons.menu_book_rounded, title: 'المصحف والختمة', points: [
       (Icons.search_rounded, 'ابحث عن أي آية وانتقل إليها'),
-      (Icons.border_color_rounded, 'قلم التظليل لمواضع المراجعة'),
-      (Icons.fit_screen_rounded, 'تكبير النص وملاءمته، وألوان للصفحة'),
+      (Icons.fit_screen_rounded, '«ملاءمة النص»: الصفحة تملأ شاشة جوالك'),
+      (Icons.palette_rounded, 'تلوين التجويد مع دليل للألوان'),
+      (Icons.bookmarks_rounded, 'أربعة فواصل ملونة، وقلم للتظليل'),
       (Icons.event_available_rounded, 'خطة ختمة وورد يومي مع تذكير'),
     ]),
-    _WelcomePageData(icon: Icons.mic_rounded, title: 'تسميع الحفظ', points: [
+    _WelcomePageData(icon: Icons.mic_rounded, title: 'الحفظ والتسميع', points: [
+      (Icons.repeat_rounded, '«كرّر للحفظ»: يعيد لك الآيات بصوت القارئ معاذ السريحي'),
       (Icons.record_voice_over_rounded, 'يتابعك كلمة بكلمة، ويلقّنك إذا توقفت'),
       (Icons.notifications_active_rounded, 'جرس عند الخطأ، وتختار: تكمل أو تعيد الكلمة'),
-      (Icons.menu_book_rounded, 'ترى أخطاءك في مكانها على المصحف'),
-      (Icons.quiz_rounded, '«اختبرني»: أسئلة تختبر حفظك'),
+      (Icons.quiz_rounded, 'ترى أخطاءك على المصحف، و«اختبرني» يختبر حفظك'),
       (Icons.lock_rounded, 'صوتك يبقى على جهازك'),
     ]),
     _WelcomePageData(icon: Icons.favorite_rounded, title: 'زاد المسلم', points: [
       (Icons.wb_twilight, 'أذكار الصباح والمساء والنوم وبعد الصلاة'),
-      (Icons.touch_app_rounded, 'عداد يتابع تقدمك'),
+      (Icons.touch_app_rounded, 'عداد يتابع تقدمك، وسرعة الصوت حتى ×2'),
       (Icons.headphones_rounded, 'أذكار الصباح والمساء بصوت راشد الحليبة'),
       (Icons.menu_book_rounded, 'أدعية من القرآن والسنة'),
     ]),

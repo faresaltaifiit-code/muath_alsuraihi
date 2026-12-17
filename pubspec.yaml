@@ -46,6 +46,7 @@ flutter:
   assets:
     - assets/mushaf-preview/
     - assets/mushaf-vector/
+    - assets/mushaf-tajweed/
     - assets/mushaf-review-words/
     - assets/tasmee-page-words/
     - assets/data/

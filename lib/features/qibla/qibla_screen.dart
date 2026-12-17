@@ -68,7 +68,9 @@ class QiblaAlignmentGate {
       _timer?.cancel(); _timer = null; return;
     }
     if (delta.abs() > 5) { _armed = true; _timer?.cancel(); _timer = null; return; }
-    if (delta.abs() > 3 || !_armed) { _timer?.cancel(); _timer = null; return; }
+    // A hand is never quite still: the wait starts within three degrees, and
+    // goes on unless the phone turns past five.
+    if (!_armed || _timer == null && delta.abs() > 3) { _timer?.cancel(); _timer = null; return; }
     _timer ??= Timer(stability, () { _timer = null; _armed = false; onAligned(); });
   }
   void dispose() { _timer?.cancel(); _timer = null; }
@@ -91,7 +93,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
   bool _loading = true, _aligned = false;
   bool _starting = false, _active = true;
   int _generation = 0;
-  Timer? _helpTimer;
+  Timer? _helpTimer, _lostTimer;
   bool _needsHelp = false;
   late final QiblaAlignmentGate _alignment = QiblaAlignmentGate(() {
     if (!mounted || !_active) return;
@@ -103,11 +105,12 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
   @override void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
       _active = false; _generation++;
+      _lostTimer?.cancel(); _lostTimer = null;
       _alignment.update(null, null);
       unawaited(_subscription?.cancel()); _subscription = null;
     } else if (state == AppLifecycleState.resumed) { _active = true; if (_subscription == null && !_starting) unawaited(_start()); }
   }
-  @override void dispose() { _helpTimer?.cancel(); _alignment.dispose(); WidgetsBinding.instance.removeObserver(this); unawaited(_subscription?.cancel()); super.dispose(); }
+  @override void dispose() { _helpTimer?.cancel(); _lostTimer?.cancel(); _alignment.dispose(); WidgetsBinding.instance.removeObserver(this); unawaited(_subscription?.cancel()); super.dispose(); }
 
   Future<void> _start() async {
     if (_subscription != null || _starting || !_active) return;
@@ -182,13 +185,22 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
       final heading = qiblaTrueHeading(event, _declination);
       if (heading == null) {
         _alignment.update(null, null);
-        setState(() { _heading = null; _accuracy = null; _aligned = false; }); return;
+        if (_aligned) setState(() => _aligned = false);
+        // A short interruption must not take the dial away.
+        if (_heading != null) {
+          _lostTimer ??= Timer(const Duration(seconds: 3), () {
+            _lostTimer = null;
+            if (mounted) setState(() { _heading = null; _accuracy = null; _needsHelp = true; });
+          });
+        }
+        return;
       }
+      _lostTimer?.cancel(); _lostTimer = null;
       final accuracy = (event['accuracy'] as num).toDouble();
       final delta = qiblaRelativeAngle(_bearing!, heading).abs();
       _alignment.update(delta, accuracy);
-      setState(() { _heading = heading; _accuracy = accuracy; _aligned = delta <= 3 && accuracy <= qiblaReliableAccuracy && _alignment.confirmed; });
-    }, onError: (Object _) { unawaited(_subscription?.cancel()); _subscription = null; if (mounted) setState(() { _heading = null; _noCompass = true; }); });
+      setState(() { _heading = heading; _accuracy = accuracy; _aligned = delta <= 5 && accuracy <= qiblaReliableAccuracy && _alignment.confirmed; });
+    }, onError: (Object _) { unawaited(_subscription?.cancel()); _subscription = null; _lostTimer?.cancel(); _lostTimer = null; if (mounted) setState(() { _heading = null; _noCompass = true; }); });
   }
 
   @override Widget build(BuildContext context) {

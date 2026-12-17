@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../data/mushaf_ayah_geometry.dart';
@@ -63,22 +62,10 @@ class _AyahPainter extends CustomPainter {
   final int? surah, ayah;
   final bool dark;
 
-  late final ({double scale, Offset origin})? _transform = _makeTransform();
+  late final MushafPlacement? _transform =
+      markers.placement(size, readingBounds: readingBounds);
   late final Rect? _clip = _makeClip();
   final Map<MushafAyahShape, Path?> _paths = {};
-
-  ({double scale, Offset origin})? _makeTransform() {
-    for (final marker in markers.markers) {
-      final projected = markers.project(marker, size, readingBounds: readingBounds);
-      if (projected == null || marker.pdfRect.width <= 0) continue;
-      final scale = projected.width / marker.pdfRect.width;
-      return (scale: scale, origin: Offset(
-        projected.left - marker.pdfRect.left * scale,
-        projected.top - (markers.media.bottom - marker.pdfRect.bottom) * scale,
-      ));
-    }
-    return null;
-  }
 
   Path? _path(MushafAyahShape shape) => _paths.putIfAbsent(shape, () => _makePath(shape));
 
@@ -89,7 +76,8 @@ class _AyahPainter extends CustomPainter {
     for (final polygon in shape.rings) {
       for (final ring in polygon) {
         for (var i = 0; i < ring.length; i++) {
-          final p = transform.origin + ring[i] * transform.scale;
+          final p = (transform.origin + ring[i] * transform.scale)
+              .translate(0, transform.smoothShift(ring[i].dy));
           if (i == 0) { result.moveTo(p.dx, p.dy); } else { result.lineTo(p.dx, p.dy); }
         }
         result.close();
@@ -101,14 +89,12 @@ class _AyahPainter extends CustomPainter {
   Rect? _makeClip() {
     final transform = _transform;
     if (transform == null) return null;
-    final full = markers.art.inflate(2).intersect(markers.media);
-    final requested = readingBounds?.intersect(full);
-    final rect = readingBounds == null ? full :
-      (markers.body ?? ((requested == null || requested.isEmpty) ? full : requested));
+    final rect = transform.source;
     if (rect.isEmpty) return null;
     final topLeft = transform.origin + Offset(rect.left, markers.media.bottom - rect.bottom) * transform.scale;
-    return Rect.fromLTWH(topLeft.dx, topLeft.dy,
-      math.max(0, rect.width * transform.scale), math.max(0, rect.height * transform.scale));
+    final added = transform.extra * transform.scale / 2;
+    return Rect.fromLTRB(topLeft.dx, topLeft.dy - added,
+      topLeft.dx + rect.width * transform.scale, topLeft.dy + rect.height * transform.scale + added);
   }
 
   MushafAyahShape? _singleAt(Offset point) {

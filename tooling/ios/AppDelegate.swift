@@ -402,7 +402,9 @@ private final class QiblaHeadingHandler: NSObject, FlutterStreamHandler, CLLocat
       return FlutterError(code: "heading_unavailable", message: "البوصلة غير متوفرة على هذا الجهاز", details: nil)
     }
     sink = events
-    UIDevice.current.beginGeneratingDeviceOrientationNotifications()
+    // The dial is drawn for the screen, so north is measured from the top of the
+    // screen, which stays upright however the phone is tilted.
+    manager.headingOrientation = Self.screenOrientation
     manager.delegate = self
     manager.headingFilter = 1
     manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
@@ -416,18 +418,29 @@ private final class QiblaHeadingHandler: NSObject, FlutterStreamHandler, CLLocat
   func onCancel(withArguments arguments: Any?) -> FlutterError? {
     manager.stopUpdatingHeading()
     manager.stopUpdatingLocation()
-    UIDevice.current.endGeneratingDeviceOrientationNotifications()
     sink = nil
     return nil
   }
 
+  /// The side of the phone that is the top of the screen. The names for left and
+  /// right are swapped between a screen and the phone that shows it.
+  private static var screenOrientation: CLDeviceOrientation {
+    let scene = UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }.first
+    switch scene?.interfaceOrientation {
+    case .landscapeLeft: return .landscapeRight
+    case .landscapeRight: return .landscapeLeft
+    case .portraitUpsideDown: return .portraitUpsideDown
+    default: return .portrait
+    }
+  }
+
   func locationManager(_ manager: CLLocationManager, didUpdateHeading heading: CLHeading) {
-    switch UIDevice.current.orientation {
-    case .landscapeLeft: manager.headingOrientation = .landscapeLeft
-    case .landscapeRight: manager.headingOrientation = .landscapeRight
-    case .portraitUpsideDown: manager.headingOrientation = .portraitUpsideDown
-    case .portrait: manager.headingOrientation = .portrait
-    default: break
+    let screen = Self.screenOrientation
+    if manager.headingOrientation != screen {
+      // This reading was still measured from another side of the phone.
+      manager.headingOrientation = screen
+      return
     }
     guard heading.headingAccuracy >= 0 else {
       sink?(["ready": false, "accuracy": heading.headingAccuracy])
