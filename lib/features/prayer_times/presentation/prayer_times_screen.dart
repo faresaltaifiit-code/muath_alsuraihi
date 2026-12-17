@@ -104,6 +104,38 @@ class _PrayerTimesHomeStripState extends State<PrayerTimesHomeStrip> {
       );
     }
 
+    final now = DateTime.now();
+    final today = prayers.today;
+    final hijri = today != null && DateUtils.isSameDay(today.date, now)
+        ? today.hijriDate
+        : null;
+    final weekday = const ['الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'][now.weekday - 1];
+    final gregorian = '${now.day} ${westernDigits(MaterialLocalizations.of(context).formatMonthYear(now))} م';
+    Widget date(String text) => Expanded(child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(text, style: const TextStyle(
+              color: ink, fontSize: 13, fontWeight: FontWeight.w500)),
+        ));
+    final dates = Container(
+      key: const ValueKey('home-dates'),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: ink.withValues(alpha: .10),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(children: hijri == null
+          ? [date('$weekday، $gregorian')]
+          : [
+              date('$weekday، $hijri'),
+              Container(
+                width: 1, height: 16,
+                margin: const EdgeInsets.symmetric(horizontal: 8),
+                color: ink.withValues(alpha: .25),
+              ),
+              date(gregorian),
+            ]),
+    );
+
     final prayerInfo = Row(
       children: [
         Container(
@@ -194,6 +226,8 @@ class _PrayerTimesHomeStripState extends State<PrayerTimesHomeStrip> {
 
                   return Column(
                     children: [
+                      dates,
+                      const SizedBox(height: 12),
                       if (compact) ...[
                         prayerInfo,
                         const SizedBox(height: 12),

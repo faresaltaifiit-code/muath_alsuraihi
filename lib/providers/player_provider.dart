@@ -11,6 +11,7 @@ import '../core/services/hifz_repeat.dart';
 import '../core/services/muath_audio_handler.dart';
 import '../core/constants/adhan_content.dart';
 import '../core/constants/adhkar_audio.dart';
+import '../core/constants/retired_audio.dart';
 import '../data/models/surah_model.dart';
 import '../features/tasmee/ayah_audio.dart';
 
@@ -58,7 +59,7 @@ class PlayerProvider extends ChangeNotifier {
   bool _replacingSource = false;
   bool _isPlaying = false;
   bool _hasPlaybackInSession = false;
-  String? _hiddenMiniPlayerPath;
+  bool _miniPlayerHidden = false;
   bool _closingPlayback = false;
   bool _isReady = false;
   bool _autoPlayNext = true;
@@ -95,8 +96,16 @@ class PlayerProvider extends ChangeNotifier {
 
   /// True only after the user starts or resumes playback in this app session.
   bool get hasPlaybackInSession => _hasPlaybackInSession;
-  bool get miniPlayerVisible => _currentSurah != null && _hasPlaybackInSession && _hiddenMiniPlayerPath != _currentSurah!.audioPath;
-  void hideMiniPlayer() { _hiddenMiniPlayerPath = _currentSurah?.audioPath; notifyListeners(); }
+  bool get miniPlayerVisible => _currentSurah != null && _hasPlaybackInSession;
+
+  /// Hidden, the mini player is a small strip that stops, resumes and brings it
+  /// back. It never disappears while a recitation is open.
+  bool get miniPlayerHidden => _miniPlayerHidden;
+  void setMiniPlayerHidden(bool hidden) {
+    _miniPlayerHidden = hidden;
+    notifyListeners();
+  }
+
   bool get isReady => _isReady;
   bool get autoPlayNext => _autoPlayNext;
   bool get shuffleEnabled => _shuffleEnabled;
@@ -302,16 +311,13 @@ class PlayerProvider extends ChangeNotifier {
         : Duration.zero;
     notifyListeners();
     try {
-      // Special recitations use number 0, but they can still be part of a
-      // user playlist such as Favorites. Keep that explicit queue whenever it
-      // contains the item; otherwise a stand-alone special recitation stays
-      // as a one-item queue.
+      // Keep an explicit queue whenever it contains the item; otherwise a
+      // stand-alone item, such as the adhkar, stays as a one-item queue.
       final sourceList = _playlist.any(
         (item) => item.audioPath == surah.audioPath,
       )
           ? _playlist
           : <SurahModel>[surah];
-      // A stand-alone special recitation is not part of the surah catalog.
       // Keep the provider queue aligned with the queue sent to audio_service,
       // so the "Up next" screen always describes the audio that is playing.
       _playlist = sourceList;
@@ -683,6 +689,7 @@ class PlayerProvider extends ChangeNotifier {
               listenedAt: DateTime.fromMillisecondsSinceEpoch(0),
             );
           })
+          .where((entry) => !kRetiredAudioIds.contains(entry.surah.id))
           .take(_recentLimit)
           .toList();
     } catch (_) {
@@ -696,7 +703,12 @@ class PlayerProvider extends ChangeNotifier {
     if (value == null) return;
     try {
       final json = jsonDecode(value) as Map<String, dynamic>;
-      _lastSurah = SurahModel.fromJson(json['surah'] as Map<String, dynamic>);
+      final surah = SurahModel.fromJson(json['surah'] as Map<String, dynamic>);
+      if (kRetiredAudioIds.contains(surah.id)) {
+        await preferences.remove(_lastPlaybackKey);
+        return;
+      }
+      _lastSurah = surah;
       _lastPosition =
           Duration(milliseconds: (json['position_ms'] as num?)?.toInt() ?? 0);
     } catch (_) {

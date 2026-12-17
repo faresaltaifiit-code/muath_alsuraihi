@@ -33,12 +33,12 @@ class MoreScreen extends StatelessWidget {
     final settings = context.watch<SettingsProvider>();
     final downloads = context.watch<DownloadsProvider>();
     final recitations = context.watch<RecitationsProvider>();
-    final pending = [...recitations.surahs, ...recitations.specialRecitations]
+    final pending = recitations.surahs
         .where((item) => item.available && !item.isBundled &&
             item.remoteAudioUrl?.isNotEmpty == true && !downloads.isDownloaded(item))
         .toList();
     final pendingSize = pending.fold<int>(0, (sum, item) => sum + item.fileSizeBytes);
-    final pendingLabel = !downloads.isReady || (recitations.surahs.isEmpty && recitations.specialRecitations.isEmpty)
+    final pendingLabel = !downloads.isReady || recitations.surahs.isEmpty
         ? 'جار تحديد الحجم'
         : pending.isEmpty ? 'لا توجد تلاوات متبقية للتحميل'
         : pending.any((item) => item.fileSizeBytes <= 0) ? 'الحجم غير متاح لبعض التلاوات'
@@ -97,7 +97,7 @@ class MoreScreen extends StatelessWidget {
             child: ListTile(
               leading: const Icon(Icons.search_rounded),
               title: const Text('البحث'),
-              subtitle: const Text('السور والتلاوات المختارة'),
+              subtitle: const Text('اسم السورة أو رقمها'),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(

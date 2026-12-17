@@ -167,7 +167,17 @@ void main() {
     // The surah itself would be the answer.
     expect(find.text('سورة'), findsNothing);
     await tap(tester, find.text('الجزء 30'));
+    // Several ajza can be asked about together.
     await tap(tester, find.text('الجزء 29'));
+    await tap(tester, find.text('تم · جزآن'));
+    expect(find.text('الجزآن 29، 30'), findsOneWidget);
+    await tap(tester, find.text('الجزآن 29، 30'));
+    await tap(tester, find.text('تحديد الكل'));
+    await tap(tester, find.text('إلغاء الكل'));
+    expect(tester.widget<FilledButton>(find.ancestor(of: find.text('اختر جزءًا'),
+        matching: find.byType(FilledButton))).onPressed, isNull);
+    await tap(tester, find.text('الجزء 29'));
+    await tap(tester, find.text('تم · جزء واحد'));
     expect(find.text('الجزء 29'), findsOneWidget);
     await tap(tester, find.text('ابدأ الاختبار'));
     expect(find.text('من أي سورة هذه الآية؟'), findsOneWidget);

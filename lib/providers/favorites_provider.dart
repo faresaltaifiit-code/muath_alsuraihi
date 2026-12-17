@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/constants/adhkar_audio.dart';
+import '../core/constants/retired_audio.dart';
 import '../data/models/surah_model.dart';
 
 class FavoritesProvider extends ChangeNotifier {
@@ -22,6 +23,7 @@ class FavoritesProvider extends ChangeNotifier {
     for (final value in preferences.getStringList(_key) ?? []) {
       try {
         final surah = SurahModel.fromJson(jsonDecode(value) as Map<String, dynamic>);
+        if (kRetiredAudioIds.contains(surah.id)) continue;
         _favorites[_keyFor(surah)] = surah;
       } catch (_) {}
     }

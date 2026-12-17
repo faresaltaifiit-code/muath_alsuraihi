@@ -109,17 +109,15 @@ class RecitationsRepository {
       }
     }
 
-    List<dynamic> mergeList(List<dynamic>? localItems, bool isSurah) {
+    List<dynamic> mergeList(List<dynamic>? localItems) {
       return (localItems ?? []).map((item) {
         final local = Map<String, dynamic>.from(item as Map<String, dynamic>);
         final localAudioId = (local['audio_path'] as String? ?? '')
             .split('/')
             .last
             .replaceFirst(RegExp(r'\.mp3$'), '');
-        final remote = isSurah
-            ? remoteBySurahNumber[(local['number'] as num?)?.toInt()] ??
-                remoteByAudioId[localAudioId]
-            : remoteByAudioId[local['id'] as String? ?? ''] ??
+        final remote =
+            remoteBySurahNumber[(local['number'] as num?)?.toInt()] ??
                 remoteByAudioId[localAudioId];
         if (remote == null) return local;
 
@@ -145,9 +143,7 @@ class RecitationsRepository {
 
     return {
       ...fallbackRoot,
-      'surahs': mergeList(fallbackRoot['surahs'] as List<dynamic>?, true),
-      'special_recitations': mergeList(
-          fallbackRoot['special_recitations'] as List<dynamic>?, false),
+      'surahs': mergeList(fallbackRoot['surahs'] as List<dynamic>?),
     };
   }
 
@@ -167,23 +163,12 @@ class RecitationsRepository {
         .map((item) => SurahModel.fromJson(item as Map<String, dynamic>))
         .toList()
       ..sort((a, b) => a.number.compareTo(b.number));
-    final rawSpecial = root['special_recitations'] as List<dynamic>? ?? [];
-    final specialRecitations = rawSpecial
-        .map((item) => SurahModel.fromJson(item as Map<String, dynamic>))
-        .toList();
-    return RecitationsCatalog(
-      surahs: surahs,
-      specialRecitations: specialRecitations,
-    );
+    return RecitationsCatalog(surahs: surahs);
   }
 }
 
 class RecitationsCatalog {
-  const RecitationsCatalog({
-    required this.surahs,
-    required this.specialRecitations,
-  });
+  const RecitationsCatalog({required this.surahs});
 
   final List<SurahModel> surahs;
-  final List<SurahModel> specialRecitations;
 }

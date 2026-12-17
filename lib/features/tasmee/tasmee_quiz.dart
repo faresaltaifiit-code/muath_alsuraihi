@@ -48,6 +48,34 @@ Set<WeakAyah> recitedAyahs(List<String> entries, List<WeakAyah> weak) => {
 };
 
 /// The ayahs of a juz, in order.
+String juzCountLabel(int count) => switch (count) {
+  1 => 'جزء واحد',
+  2 => 'جزآن',
+  <= 10 => '$count أجزاء',
+  _ => '$count جزءًا',
+};
+
+/// «الجزء 4», «الأجزاء 1 إلى 3، 7» or the whole Quran.
+String juzSetLabel(Set<int> juzs) {
+  if (juzs.length == 1) return 'الجزء ${juzs.single}';
+  if (juzs.length == 30) return 'القرآن كاملًا';
+  final sorted = juzs.toList()..sort();
+  final runs = <String>[];
+  for (var i = 0; i < sorted.length;) {
+    var end = i;
+    while (end + 1 < sorted.length && sorted[end + 1] == sorted[end] + 1) {
+      end++;
+    }
+    if (end - i >= 2) {
+      runs.add('${sorted[i]} إلى ${sorted[end]}');
+    } else {
+      runs.addAll([for (var k = i; k <= end; k++) '${sorted[k]}']);
+    }
+    i = end + 1;
+  }
+  return '${juzs.length == 2 ? 'الجزآن' : 'الأجزاء'} ${runs.join('، ')}';
+}
+
 List<WeakAyah> juzAyahs(TasmeeQuran quran, int juz) {
   final (surah, ayah) = mushafJuzStarts[juz - 1];
   final end = juz == 30 ? (115, 1) : mushafJuzStarts[juz];

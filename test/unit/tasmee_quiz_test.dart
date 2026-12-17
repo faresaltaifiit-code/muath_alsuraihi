@@ -160,4 +160,21 @@ void main() {
     wrong.dismiss(wrong.errors.values.single);
     expect(wrong.outcome, QuizOutcome.right);
   });
+
+  test('several ajza are named and asked together', () {
+    expect(juzSetLabel({4}), 'الجزء 4');
+    expect(juzSetLabel({30, 2}), 'الجزآن 2، 30');
+    expect(juzSetLabel({7, 3, 1, 2, 30}), 'الأجزاء 1 إلى 3، 7، 30');
+    expect(juzSetLabel({for (var j = 1; j <= 30; j++) j}), 'القرآن كاملًا');
+    final quran = TasmeeQuran(
+      File('assets/data/quran-uthmani.txt').readAsBytesSync(),
+      File('assets/data/tasmee-word-index.json').readAsStringSync(),
+    );
+    final scope = [...juzAyahs(quran, 1), ...juzAyahs(quran, 30)];
+    final asked = QuizMaker(quran, Random(1)).make(QuizKind.next, scope, 20);
+    expect(asked, hasLength(20));
+    expect(asked.map((q) => q.shown.surah).every((s) => s <= 2 || s >= 78), isTrue);
+    expect(asked.any((q) => q.shown.surah <= 2) && asked.any((q) => q.shown.surah >= 78), isTrue);
+    expect({for (var j = 1; j <= 30; j++) ...juzAyahs(quran, j)}, hasLength(6236));
+  });
 }

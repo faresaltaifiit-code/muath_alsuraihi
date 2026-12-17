@@ -12,7 +12,7 @@ struct CarPlayCatalogTests {
         let fatiha = CarPlayTrack(id: "fatiha", title: "الفاتحة", durationSeconds: 45)
         let kahf = CarPlayTrack(id: "kahf", title: "الكهف", durationSeconds: 1600)
         func sample(tracks: [CarPlayTrack] = [fatiha, kahf], downloads: [String] = ["fatiha"], recent: [String] = ["kahf"], version: Int = 1, position: Int = 50, resume: String? = "kahf") -> CarPlaySnapshot {
-            CarPlaySnapshot(version: version, tracks: tracks, surahs: ["fatiha", "kahf"], special: [], downloads: downloads, favorites: ["kahf"], recent: recent, resumeId: resume, resumePositionSeconds: position, currentId: nil, kahfId: "kahf", playing: false, shuffle: true)
+            CarPlaySnapshot(version: version, tracks: tracks, surahs: ["fatiha", "kahf"], downloads: downloads, favorites: ["kahf"], recent: recent, resumeId: resume, resumePositionSeconds: position, currentId: nil, kahfId: "kahf", playing: false, shuffle: true)
         }
         let valid = sample()
         check(valid.valid, "valid snapshot")

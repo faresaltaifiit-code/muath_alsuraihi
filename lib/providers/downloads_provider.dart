@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'dart:io';
 
 import '../core/services/audio_download_service.dart';
+import '../core/constants/retired_audio.dart';
 import '../data/models/surah_model.dart';
 
 class DownloadsProvider extends ChangeNotifier {
@@ -58,6 +59,14 @@ class DownloadsProvider extends ChangeNotifier {
 
   Future<void> load() async {
     _downloadedIds = await AudioDownloadService.downloadedAudioIds();
+    for (final id in kRetiredAudioIds.intersection(_downloadedIds)) {
+      try {
+        await AudioDownloadService.delete(id);
+      } catch (_) {
+        /* Its space is freed at a later launch. */
+      }
+      _downloadedIds = {..._downloadedIds}..remove(id);
+    }
     _storageBytes = await AudioDownloadService.storageUsageBytes();
     _ready = true;
     notifyListeners();

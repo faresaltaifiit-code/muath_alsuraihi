@@ -62,7 +62,8 @@ class _TasmeeQuizScreenState extends State<TasmeeQuizScreen> {
 
   late _Scope _scope = _recited.isEmpty ? _Scope.surah : _Scope.memorized;
   late int _surah = lastSessions(widget.history).keys.firstOrNull ?? 67;
-  int _juz = 30, _count = 5;
+  Set<int> _juzs = {30};
+  int _count = 5;
   QuizKind _kind = QuizKind.recite;
   bool _modelReady = false;
   String? _note;
@@ -108,7 +109,7 @@ class _TasmeeQuizScreenState extends State<TasmeeQuizScreen> {
       for (var a = 1; a <= widget.quran.verseCount(_surah); a++)
         (surah: _surah, ayah: a),
     ],
-    _Scope.juz => juzAyahs(widget.quran, _juz),
+    _Scope.juz => [for (final juz in _juzs) ...juzAyahs(widget.quran, juz)],
   };
 
   void _start() {
@@ -336,7 +337,7 @@ class _TasmeeQuizScreenState extends State<TasmeeQuizScreen> {
             if (_recited.isNotEmpty) scope(_Scope.memorized, 'حفظي'),
             // The surah itself is then the answer.
             if (_kind != QuizKind.surah) scope(_Scope.surah, 'سورة'),
-            scope(_Scope.juz, 'جزء'),
+            scope(_Scope.juz, 'أجزاء'),
           ],
         ),
         const SizedBox(height: 10),
@@ -350,7 +351,7 @@ class _TasmeeQuizScreenState extends State<TasmeeQuizScreen> {
             clipBehavior: Clip.antiAlias,
             child: ListTile(
               title: Text(
-                _scope == _Scope.surah ? _name(_surah) : 'الجزء $_juz',
+                _scope == _Scope.surah ? _name(_surah) : juzSetLabel(_juzs),
               ),
               trailing: const Icon(Icons.expand_more),
               onTap: _pickScope,
@@ -409,22 +410,34 @@ class _TasmeeQuizScreenState extends State<TasmeeQuizScreen> {
   }
 
   Future<void> _pickScope() async {
-    final surahs = _scope == _Scope.surah;
-    final selected = surahs ? _surah : _juz;
+    if (_scope == _Scope.juz) {
+      final picked = await showModalBottomSheet<Set<int>>(
+        context: context,
+        showDragHandle: true,
+        isScrollControlled: true,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        builder: (_) => _JuzSheet(selected: _juzs),
+      );
+      if (picked == null || picked.isEmpty || !mounted) return;
+      return setState(() {
+        _juzs = picked;
+        _note = null;
+      });
+    }
     final picked = await showModalBottomSheet<int>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       builder: (_) => _NumberSheet(
-        count: surahs ? 114 : 30,
-        selected: selected,
-        label: surahs ? _name : (juz) => 'الجزء $juz',
+        count: 114,
+        selected: _surah,
+        label: _name,
       ),
     );
     if (picked == null || !mounted) return;
     setState(() {
-      surahs ? _surah = picked : _juz = picked;
+      _surah = picked;
       _note = null;
     });
   }
@@ -913,6 +926,103 @@ class _NumberSheetState extends State<_NumberSheet> {
       ),
     ),
   );
+}
+
+/// Any number of ajza at once. Nothing changes until the reader presses done.
+class _JuzSheet extends StatefulWidget {
+  const _JuzSheet({required this.selected});
+  final Set<int> selected;
+  @override
+  State<_JuzSheet> createState() => _JuzSheetState();
+}
+
+class _JuzSheetState extends State<_JuzSheet> {
+  static const _rowHeight = 58.0;
+  late final _chosen = {...widget.selected};
+  late final _scroll = ScrollController(
+    initialScrollOffset:
+        (widget.selected.reduce((a, b) => a < b ? a : b) - 3).clamp(0, 30) *
+        _rowHeight,
+  );
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final all = _chosen.length == 30;
+    return SafeArea(
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * .75,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(20, 0, 12, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'اختر جزءًا أو أكثر',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() {
+                      _chosen.clear();
+                      if (!all) _chosen.addAll([for (var j = 1; j <= 30; j++) j]);
+                    }),
+                    child: Text(all ? 'إلغاء الكل' : 'تحديد الكل'),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView.builder(
+                controller: _scroll,
+                itemExtent: _rowHeight,
+                itemCount: 30,
+                itemBuilder: (context, index) {
+                  final juz = index + 1, chosen = _chosen.contains(juz);
+                  return Semantics(
+                    selected: chosen,
+                    child: ListTile(
+                      leading: StarNumberBadge(number: juz, size: 38),
+                      title: Text('الجزء $juz'),
+                      trailing: Icon(
+                        chosen
+                            ? Icons.check_circle_rounded
+                            : Icons.circle_outlined,
+                        color: chosen
+                            ? AppColors.emerald
+                            : Theme.of(context).dividerColor,
+                      ),
+                      onTap: () => setState(() =>
+                          chosen ? _chosen.remove(juz) : _chosen.add(juz)),
+                    ),
+                  );
+                },
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+              child: FilledButton(
+                style: tasmeePrimaryStyle,
+                onPressed: _chosen.isEmpty
+                    ? null
+                    : () => Navigator.pop(context, _chosen),
+                child: Text(
+                  _chosen.isEmpty ? 'اختر جزءًا' : 'تم · ${juzCountLabel(_chosen.length)}',
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _AyahCard extends StatelessWidget {

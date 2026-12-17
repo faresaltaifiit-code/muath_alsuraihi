@@ -12,7 +12,7 @@ SurahModel track(int number, {bool bundled = false, bool available = true, int d
 void main() {
   test('includes all 114 tracks, preserves order, and resolves Kahf', () {
     final surahs = List.generate(114, (index) => track(index + 1));
-    final snapshot = buildCarPlaySnapshot(surahs: surahs, special: [], favorites: [], recent: [], isDownloaded: (_) => false);
+    final snapshot = buildCarPlaySnapshot(surahs: surahs, favorites: [], recent: [], isDownloaded: (_) => false);
     expect((snapshot['surahs'] as List).length, 114);
     expect((snapshot['tracks'] as List).length, 114 + 2);
     expect((snapshot['surahs'] as List).first, 'track_1');
@@ -27,7 +27,7 @@ void main() {
     final remote = track(3);
     final unavailable = track(4, available: false);
     final snapshot = buildCarPlaySnapshot(
-      surahs: [bundled, downloaded, remote, unavailable], special: [],
+      surahs: [bundled, downloaded, remote, unavailable],
       favorites: [downloaded, unavailable, downloaded], recent: [remote, downloaded, remote],
       isDownloaded: (item) => item.id == downloaded.id,
     );
@@ -40,7 +40,7 @@ void main() {
 
   test('restores saved position and keeps unknown durations unknown', () {
     final item = track(1, duration: 0);
-    final snapshot = buildCarPlaySnapshot(surahs: [item], special: [], favorites: [], recent: [],
+    final snapshot = buildCarPlaySnapshot(surahs: [item], favorites: [], recent: [],
       isDownloaded: (_) => false, last: item, lastPosition: const Duration(seconds: 42));
     expect(snapshot['resumeId'], item.id);
     expect(snapshot['resumePositionSeconds'], 42);

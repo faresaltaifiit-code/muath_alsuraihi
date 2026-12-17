@@ -14,8 +14,7 @@ void main() {
       "available": true,
       "bundled": true
     }
-  ],
-  "special_recitations": []
+  ]
 }
 ''';
     final repository = RecitationsRepository(

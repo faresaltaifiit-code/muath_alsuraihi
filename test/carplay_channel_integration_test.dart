@@ -15,8 +15,6 @@ final _surah = SurahModel.fromJson({'id': 'kahf', 'number': 18, 'name': 'الك�
 class _Catalog extends RecitationsProvider {
   @override
   List<SurahModel> get surahs => [_surah, _remote];
-  @override
-  List<SurahModel> get specialRecitations => [];
 }
 
 class _Player extends PlayerProvider {

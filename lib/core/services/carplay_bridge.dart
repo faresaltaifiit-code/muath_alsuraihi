@@ -15,7 +15,6 @@ import '../../providers/recitations_provider.dart';
 @visibleForTesting
 Map<String, Object?> buildCarPlaySnapshot({
   required List<SurahModel> surahs,
-  required List<SurahModel> special,
   required List<SurahModel> favorites,
   required List<SurahModel> recent,
   required bool Function(SurahModel) isDownloaded,
@@ -26,7 +25,7 @@ Map<String, Object?> buildCarPlaySnapshot({
   bool shuffle = false,
 }) {
   final byId = <String, SurahModel>{};
-  for (final item in [...surahs, ...special, ...favorites, ...recent, ...kAdhkarAudio, if (last != null) last, if (current != null) current]) {
+  for (final item in [...surahs, ...favorites, ...recent, ...kAdhkarAudio, if (last != null) last, if (current != null) current]) {
     if (item.available && item.id.isNotEmpty && item.displayName.isNotEmpty) {
       byId.putIfAbsent(item.id, () => item);
     }
@@ -41,7 +40,6 @@ Map<String, Object?> buildCarPlaySnapshot({
     'version': 1,
     'tracks': [for (final item in all) {'id': item.id, 'title': item.displayName, 'durationSeconds': item.durationSeconds < 0 ? 0 : item.durationSeconds}],
     'surahs': ids(surahs),
-    'special': ids(special),
     'downloads': ids(all.where((item) => !adhkar.contains(item.id) && (item.isBundled || isDownloaded(item)))),
     'adhkar': adhkar,
     'favorites': ids(favorites),
@@ -94,7 +92,6 @@ class CarPlayController {
     if (_disposed) return;
     final snapshot = buildCarPlaySnapshot(
       surahs: _catalog.surahs,
-      special: _catalog.specialRecitations,
       favorites: _favorites.favorites,
       recent: _player.recentSurahs,
       isDownloaded: _downloads.isDownloaded,
@@ -114,14 +111,13 @@ class CarPlayController {
   }
 
   List<SurahModel> get _allItems => [
-        ..._catalog.surahs, ..._catalog.specialRecitations,
+        ..._catalog.surahs,
         ..._favorites.favorites, ..._player.recentSurahs,
       ];
 
   List<SurahModel> _collection(Object? name) {
     final items = switch (name) {
       'surahs' => _catalog.surahs,
-      'special' => _catalog.specialRecitations,
       'favorites' => _favorites.favorites,
       'recent' => _player.recentSurahs,
       'adhkar' => kAdhkarAudio,
