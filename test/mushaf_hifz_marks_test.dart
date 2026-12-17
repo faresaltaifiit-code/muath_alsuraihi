@@ -55,7 +55,7 @@ void main() {
           onRepeat: (plan) async {
             plans?.add(plan);
             player.plan = plan;
-            player.show(HifzState(ayah: plan.first));
+            player.show(HifzState(surah: plan.surah, ayah: plan.first));
             return null;
           }))));
     await tester.pumpAndSettle();
@@ -122,20 +122,20 @@ void main() {
   testWidgets('the page follows the recitation until the reader leaves it', (tester) async {
     final player = await open(tester);
     player.plan = _mulk;
-    player.show(const HifzState(ayah: 12));
+    player.show(const HifzState(surah: 67, ayah: 12));
     await tester.pumpAndSettle();
     expect(find.text('page 562'), findsOneWidget);
-    player.show(const HifzState(ayah: 13));
+    player.show(const HifzState(surah: 67, ayah: 13));
     await tester.pumpAndSettle();
     expect(find.text('page 563'), findsOneWidget);
     // Back to the first ayah in the next round.
-    player.show(const HifzState(ayah: 1, round: 2));
+    player.show(const HifzState(surah: 67, ayah: 1, round: 2));
     await tester.pumpAndSettle();
     expect(find.text('page 562'), findsOneWidget);
     await tester.drag(find.byType(PageView), const Offset(300, 0));
     await tester.pumpAndSettle();
     expect(find.text('page 563'), findsOneWidget);
-    player.show(const HifzState(ayah: 2, round: 2));
+    player.show(const HifzState(surah: 67, ayah: 2, round: 2));
     await tester.pumpAndSettle();
     expect(find.text('page 563'), findsOneWidget);
   });
@@ -143,7 +143,7 @@ void main() {
   testWidgets('the card controls the repetition and closes', (tester) async {
     final player = await open(tester);
     player.plan = _mulk;
-    player.show(const HifzState(ayah: 3, time: 2, round: 4));
+    player.show(const HifzState(surah: 67, ayah: 3, time: 2, round: 4));
     await tester.pumpAndSettle();
     expect(find.text('الآية 3 · المرة 2 من 3 · الجولة 4'), findsOneWidget);
     await tap(tester, find.byTooltip('الآية التالية'));
@@ -163,9 +163,9 @@ void main() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final player = await open(tester, size: size, theme: AppTheme.dark);
       player.plan = const HifzPlan(surah: 2, name: 'البقرة', first: 255, last: 286, each: 10, rounds: 10);
-      player.show(const HifzState(ayah: 255, time: 10, round: 10));
+      player.show(const HifzState(surah: 2, ayah: 255, time: 10, round: 10));
       await tester.pumpAndSettle();
-      player.show(const HifzState(ayah: 255, failed: true));
+      player.show(const HifzState(surah: 2, ayah: 255, failed: true));
       await tester.pumpAndSettle();
       await tap(tester, find.byTooltip('فواصل المصحف'));
       Navigator.of(tester.element(find.text('القراءة'))).pop();
@@ -173,47 +173,112 @@ void main() {
       await tap(tester, find.byTooltip('استمع للسورة'));
       await tap(tester, find.text('كرّر للحفظ'));
       await tap(tester, key('hifz-pause-ayah'));
+      Navigator.of(tester.element(find.text('ابدأ'))).pop();
+      await tester.pumpAndSettle();
+      await tap(tester, find.byTooltip('استمع للسورة'));
+      await tap(tester, find.text('استمع لنطاق'));
+      await tap(tester, key('hifz-rounds-3'));
+      Navigator.of(tester.element(find.text('استمع لنطاق'))).pop();
+      await tester.pumpAndSettle();
+      await tap(tester, find.byTooltip('فواصل المصحف'));
+      await tap(tester, key('mushaf-mark-edit-hifz'));
+      await tap(tester, key('mushaf-mark-color-5'));
       expect(tester.takeException(), isNull);
     });
   }
 
-  testWidgets('the fourth marker is named, renamed, opened and deleted', (tester) async {
+  testWidgets('a marker is placed at once, then given a name and a colour', (tester) async {
     await open(tester);
     final prefs = await SharedPreferences.getInstance();
+    Color? shown() => tester.widget<Icon>(find.descendant(of: find.byTooltip('فواصل المصحف'),
+        matching: find.byType(Icon))).color;
     await tap(tester, find.byTooltip('فواصل المصحف'));
     expect(find.text('الاستماع'), findsNothing);
     await tap(tester, key('mushaf-mark-place-custom'));
-    // Leaving the name dialog places nothing.
-    await tap(tester, find.text('إلغاء'));
-    expect(MushafMark.custom.read(prefs, fullMushafCatalog), isNull);
-
-    await tap(tester, find.byTooltip('فواصل المصحف'));
-    await tap(tester, key('mushaf-mark-place-custom'));
-    await tester.enterText(find.byType(TextField), 'ورد الفجر');
-    await tap(tester, find.text('حفظ'));
     expect(MushafMark.custom.read(prefs, fullMushafCatalog)!.page, 562);
     expect(MushafMark.reading.read(prefs, fullMushafCatalog), isNull);
-    expect(tester.widget<Icon>(find.descendant(of: find.byTooltip('فواصل المصحف'),
-        matching: find.byType(Icon))).color, MushafMark.custom.color);
+    expect(shown(), mushafMarkColors[3].$1);
+
+    // Every marker can be changed, and the sheet stays open and shows it.
+    await tap(tester, find.byTooltip('فواصل المصحف'));
+    for (final mark in MushafMark.values) {
+      expect(key('mushaf-mark-edit-${mark.name}'), findsOneWidget);
+    }
+    await tap(tester, key('mushaf-mark-edit-custom'));
+    expect(tester.testTextInput.isVisible, isFalse, reason: 'the keyboard waits for a tap');
+    await tester.enterText(find.byType(TextField), 'ورد الفجر');
+    await tap(tester, key('mushaf-mark-color-4'));
+    await tap(tester, find.text('حفظ'));
+    expect(find.text('ورد الفجر'), findsOneWidget);
+    await tap(tester, key('mushaf-mark-edit-reading'));
+    await tester.enterText(find.byType(TextField), 'وردي');
+    await tap(tester, find.text('إلغاء'));
+    expect(MushafMark.reading.label(prefs), 'القراءة');
+    await tap(tester, key('mushaf-mark-edit-reading'));
+    await tester.enterText(find.byType(TextField), 'وردي');
+    await tap(tester, find.text('حفظ'));
+    expect(MushafMark.reading.label(prefs), 'وردي');
+    Navigator.of(tester.element(find.text('وردي'))).pop();
+    await tester.pumpAndSettle();
+    expect(shown(), mushafMarkColors[4].$1);
 
     await tester.drag(find.byType(PageView), const Offset(300, 0));
     await tester.pumpAndSettle();
     await tap(tester, find.byTooltip('فواصل المصحف'));
-    expect(find.text('ورد الفجر'), findsOneWidget);
     await tap(tester, find.descendant(of: key('mushaf-mark-custom'), matching: find.byIcon(Icons.bookmark)));
     expect(find.text('page 562'), findsOneWidget);
 
+    // An empty name brings back its own.
     await tap(tester, find.byTooltip('فواصل المصحف'));
-    await tap(tester, key('mushaf-mark-more-custom'));
-    await tap(tester, find.text('تغيير الاسم'));
+    await tap(tester, key('mushaf-mark-edit-custom'));
     await tester.enterText(find.byType(TextField), '');
     await tap(tester, find.text('حفظ'));
     expect(MushafMark.custom.label(prefs), 'مخصص');
-
-    await tap(tester, find.byTooltip('فواصل المصحف'));
-    await tap(tester, key('mushaf-mark-more-custom'));
-    await tap(tester, find.text('حذف الفاصل'));
+    await tap(tester, key('mushaf-mark-edit-custom'));
+    await tap(tester, find.text('إزالة الفاصل من موضعه'));
     expect(MushafMark.custom.read(prefs, fullMushafCatalog), isNull);
+  });
+
+  testWidgets('a keyboard over the page does not change its size', (tester) async {
+    await open(tester);
+    final before = tester.getSize(find.byType(PageView));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 330);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(PageView)), before);
+  });
+
+  testWidgets('a range is heard from one surah to another', (tester) async {
+    final plans = <HifzPlan>[];
+    final player = await open(tester, plans: plans);
+    await tap(tester, find.byTooltip('استمع للسورة'));
+    await tap(tester, find.text('استمع لنطاق'));
+    // The end starts at the last ayah of the surah on the page.
+    expect(find.text('30'), findsOneWidget);
+    await tap(tester, key('hifz-last-surah'));
+    expect(find.text('سورة الفاتحة'), findsNothing, reason: 'the end is never before the start');
+    await tap(tester, find.text('سورة القلم'));
+    expect(find.text('52'), findsOneWidget);
+    await tap(tester, key('hifz-last'));
+    await tester.enterText(find.byType(TextField), '10');
+    await tester.pump();
+    await tap(tester, find.widgetWithText(FilledButton, 'تم'));
+    await tap(tester, key('hifz-rounds-3'));
+    await tap(tester, find.widgetWithText(FilledButton, 'استمع'));
+    final plan = plans.single;
+    expect((plan.surah, plan.first, plan.lastSurah, plan.last, plan.rounds, plan.flows), (67, 1, 68, 10, 3, true));
+    expect(find.text('من الملك 1 إلى القلم 10'), findsOneWidget);
+    player.show(const HifzState(surah: 68, ayah: 2, round: 2));
+    await tester.pumpAndSettle();
+    expect(find.text('سورة القلم · الآية 2 · الجولة 2 من 3'), findsOneWidget);
+
+    // Changing it shows the same range; a later start moves the end.
+    await tap(tester, find.byTooltip('تغيير النطاق'));
+    expect(find.text('القلم'), findsOneWidget);
+    await tap(tester, key('hifz-first-surah'));
+    await tester.scrollUntilVisible(find.text('سورة المعارج'), 300, scrollable: find.byType(Scrollable).last);
+    await tap(tester, find.text('سورة المعارج'));
+    await tap(tester, find.widgetWithText(FilledButton, 'استمع'));
+    expect((plans.last.surah, plans.last.first, plans.last.lastSurah, plans.last.last), (70, 1, 70, 44));
   });
 
   test('the bookmark of earlier versions is the reading marker', () async {

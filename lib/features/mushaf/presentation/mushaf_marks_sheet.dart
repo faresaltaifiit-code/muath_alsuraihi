@@ -5,7 +5,7 @@ import '../data/mushaf_catalog.dart';
 import '../data/mushaf_marks.dart';
 import 'mushaf_trial_index_sheet.dart';
 
-enum MushafMarkAction { open, place, delete, rename }
+enum MushafMarkAction { open, place, delete }
 
 typedef MushafMarkChoice = ({MushafMarkAction action, MushafMark mark, MushafIndexTarget? place});
 
@@ -23,10 +23,6 @@ Future<MushafMarkChoice?> showMushafMarks(
   backgroundColor: Theme.of(context).scaffoldBackgroundColor,
   builder: (_) => _MarksSheet(prefs: prefs, catalog: catalog, here: here),
 );
-
-/// Returns the trimmed name, or null when the dialog is dismissed.
-Future<String?> askMushafMarkName(BuildContext context, String current) =>
-    showDialog<String>(context: context, builder: (_) => _NameDialog(current));
 
 class _MarksSheet extends StatefulWidget {
   const _MarksSheet({required this.prefs, required this.catalog, this.here});
@@ -55,6 +51,15 @@ class _MarksSheetState extends State<_MarksSheet> {
         ],
       ])));
     if (verse != null && mounted) setState(() => _here = verse);
+  }
+
+  /// Stays over the sheet, which shows the new name and colour at once.
+  Future<void> _customize(MushafMark mark) async {
+    final delete = await showDialog<bool>(context: context, builder: (_) => _MarkDialog(
+        mark: mark, prefs: widget.prefs,
+        canDelete: widget.here != null && mark.read(widget.prefs, widget.catalog) != null));
+    if (!mounted || delete == null) return;
+    delete ? _close(MushafMarkAction.delete, mark, null) : setState(() {});
   }
 
   void _close(MushafMarkAction action, MushafMark mark, MushafIndexTarget? place) =>
@@ -100,7 +105,7 @@ class _MarksSheetState extends State<_MarksSheet> {
           child: Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(14, 6, 4, 6),
             child: Row(children: [
-              Icon(place == null ? Icons.bookmark_border : Icons.bookmark, color: mark.color, size: 32),
+              Icon(place == null ? Icons.bookmark_border : Icons.bookmark, color: mark.color(widget.prefs), size: 32),
               const SizedBox(width: 12),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(mark.label(widget.prefs), maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -112,18 +117,11 @@ class _MarksSheetState extends State<_MarksSheet> {
                 key: ValueKey('mushaf-mark-place-${mark.name}'),
                 onPressed: () => _close(MushafMarkAction.place, mark, here),
                 child: Text(place == null ? 'ضعه هنا' : 'انقله هنا')),
-              if (here != null && (place != null || mark == MushafMark.custom))
-                PopupMenuButton<MushafMarkAction>(
-                  key: ValueKey('mushaf-mark-more-${mark.name}'),
-                  tooltip: 'خيارات الفاصل',
-                  onSelected: (action) => _close(action, mark, place),
-                  itemBuilder: (_) => [
-                    if (mark == MushafMark.custom) const PopupMenuItem(
-                        value: MushafMarkAction.rename, child: Text('تغيير الاسم')),
-                    if (place != null) const PopupMenuItem(
-                        value: MushafMarkAction.delete, child: Text('حذف الفاصل')),
-                  ])
-              else const SizedBox(width: 10, height: 48),
+              IconButton(
+                key: ValueKey('mushaf-mark-edit-${mark.name}'),
+                tooltip: 'تخصيص الفاصل', iconSize: 22, color: theme.hintColor,
+                onPressed: () => _customize(mark),
+                icon: const Icon(Icons.edit_outlined)),
             ]),
           ),
         ),
@@ -132,15 +130,21 @@ class _MarksSheetState extends State<_MarksSheet> {
   }
 }
 
-class _NameDialog extends StatefulWidget {
-  const _NameDialog(this.current);
-  final String current;
+/// The name and the colour of one marker. Pops false once they are saved, and
+/// true when the marker is to be taken off its page.
+class _MarkDialog extends StatefulWidget {
+  const _MarkDialog({required this.mark, required this.prefs, required this.canDelete});
+  final MushafMark mark;
+  final SharedPreferences prefs;
+  final bool canDelete;
   @override
-  State<_NameDialog> createState() => _NameDialogState();
+  State<_MarkDialog> createState() => _MarkDialogState();
 }
 
-class _NameDialogState extends State<_NameDialog> {
-  late final _name = TextEditingController(text: widget.current);
+class _MarkDialogState extends State<_MarkDialog> {
+  late final _name = TextEditingController(text: widget.mark.label(widget.prefs));
+  late int _color = widget.mark.colorIndex(widget.prefs);
+  bool _failed = false;
 
   @override
   void dispose() {
@@ -148,16 +152,57 @@ class _NameDialogState extends State<_NameDialog> {
     super.dispose();
   }
 
+  Future<void> _save() async {
+    try {
+      await widget.mark.customize(widget.prefs, label: _name.text, color: _color);
+      if (mounted) Navigator.pop(context, false);
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    scrollable: true,
-    title: const Text('اسم الفاصل'),
-    content: TextField(
-      controller: _name, autofocus: true, maxLength: MushafMark.customNameLength,
-      decoration: const InputDecoration(hintText: 'مثل: ورد الفجر'),
-      onSubmitted: (value) => Navigator.pop(context, value.trim())),
-    actions: [
-      TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
-      FilledButton(onPressed: () => Navigator.pop(context, _name.text.trim()), child: const Text('حفظ')),
-    ]);
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AlertDialog(
+      scrollable: true,
+      title: Row(children: [
+        Icon(Icons.bookmark, color: mushafMarkColors[_color].$1, size: 30),
+        const SizedBox(width: 10),
+        const Expanded(child: Text('تخصيص الفاصل')),
+      ]),
+      content: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        // The keyboard waits until the name is tapped.
+        TextField(
+          controller: _name, maxLength: MushafMark.nameLength,
+          decoration: InputDecoration(labelText: 'الاسم', hintText: widget.mark.ownLabel,
+              errorText: _failed ? 'تعذر الحفظ، حاول مرة أخرى.' : null),
+          onSubmitted: (_) => _save()),
+        const SizedBox(height: 4),
+        Text('اللون', style: theme.textTheme.bodyMedium?.copyWith(color: theme.hintColor)),
+        const SizedBox(height: 4),
+        Wrap(alignment: WrapAlignment.spaceBetween, children: [
+          for (final (index, (color, name)) in mushafMarkColors.indexed) Semantics(
+            selected: index == _color, button: true, label: name,
+            child: InkResponse(
+              key: ValueKey('mushaf-mark-color-$index'),
+              radius: 24,
+              onTap: () => setState(() => _color = index),
+              child: SizedBox.square(dimension: 44, child: Center(child: Container(
+                width: 34, height: 34,
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                child: index == _color
+                    ? const Icon(Icons.check_rounded, color: Colors.white, size: 22) : null))))),
+        ]),
+        if (widget.canDelete) TextButton.icon(
+          onPressed: () => Navigator.pop(context, true),
+          style: TextButton.styleFrom(foregroundColor: theme.colorScheme.error),
+          icon: const Icon(Icons.bookmark_remove_outlined, size: 20),
+          label: const Text('إزالة الفاصل من موضعه')),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+        FilledButton(onPressed: _save, child: const Text('حفظ')),
+      ]);
+  }
 }

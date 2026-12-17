@@ -512,10 +512,11 @@ class TasmeeProgress {
   }
 }
 
-/// Both limits were measured on 172 minutes of recitation, correct and with
-/// known mistakes: more mistakes found than at .8, and no more false alerts in
-/// correct recitation (none, but for two in takes with long pauses cut in).
-const minMistakeConfidence = .7;
+/// Measured on 57 ordinary readers and on a professional reciter, whole and
+/// with known mistakes: .65 confirms more wrong words than .7 (144 against 130
+/// of 246, and 48 against 45 of 91) with no more false alerts. At .6 a few
+/// more false ones came up.
+const minMistakeConfidence = .65;
 
 /// Weighted edits per phoneme between what was heard and the tracked place.
 const maxPositionCost = .25;

@@ -49,8 +49,7 @@ void main() {
       expect(place.extra, greaterThan(10), reason: 'page $page');
       expect(place.extra, lessThanOrEqualTo(140));
 
-      final canvas = info.body == null ? place.source.height : info.body!.height + 44;
-      final used = (canvas + place.extra) * place.scale;
+      final used = (place.source.height + place.extra) * place.scale;
       expect(used, lessThanOrEqualTo(phone.height), reason: 'page $page');
       expect(place.scale, closeTo(phone.width / place.source.width, .001),
           reason: 'the width still sets the size of the letters');

@@ -48,18 +48,24 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
   bool _hifzWantsPlay = false;
   LoopMode _loopBeforeHifz = LoopMode.off;
 
+  /// The ayahs of a range handed to the player, in order. More are added
+  /// while it plays, so that one follows the other without a stop.
+  List<HifzState> _flow = const [];
+  ConcatenatingAudioSource? _flowSource;
+  bool _feedingFlow = false;
+
   Future<void> startHifz(HifzSession session) async {
     if (_hifz == null) _loopBeforeHifz = _player.loopMode;
     _hifz = session;
     _hifzRequest++;
     _hifzWantsPlay = true;
-    hifz.value = HifzState(ayah: session.ayahs.first, loading: true);
+    hifz.value = HifzState.at(session.ayahs.first).copyWith(loading: true);
     await _player.pause();
     await _player.setLoopMode(LoopMode.off);
     await _ensureArtworkUri();
     if (_hifz != session) return;
     queue.add(const []);
-    await _playHifz(HifzState(ayah: session.ayahs.first), autoplay: _hifzWantsPlay);
+    await _playHifz(HifzState.at(session.ayahs.first), autoplay: _hifzWantsPlay);
   }
 
   /// Loads one ayah with its repetitions and silences. The state names the
@@ -71,36 +77,83 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
     _hifzWantsPlay = autoplay;
     bool stale() => request != _hifzRequest || _hifz != session;
     hifz.value = state.copyWith(loading: true);
+    _flow = const [];
+    _flowSource = null;
     try {
-      final clip = await session.clip(state.ayah);
+      final clip = await session.clip(state.key);
       final pause = session.plan.pause.after(clip.duration);
       final silence = pause == Duration.zero ? null : await _silence(pause);
       if (stale()) return;
-      mediaItem.add(MediaItem(
-        id: 'hifz:${session.plan.surah}:${state.ayah}',
-        title: '${session.plan.name} · الآية ${state.ayah}',
-        artist: AppStrings.reciterName,
-        album: AppStrings.appName,
-        artUri: _artworkUri,
-        duration: clip.duration,
-      ));
+      _publishHifz(session.plan, state, clip.duration);
       final times = state.held ? 1 : session.plan.each;
-      await _player.setAudioSource(ConcatenatingAudioSource(children: [
+      final source = ConcatenatingAudioSource(children: [
         for (var time = 0; time < times; time++) ...[
           AudioSource.uri(clip.uri),
           if (silence != null) AudioSource.uri(silence),
         ],
-      ]));
+      ]);
+      await _player.setAudioSource(source);
       if (stale()) return;
       hifz.value = hifz.value?.copyWith(loading: false);
+      if (session.plan.flows) {
+        _flow = [state];
+        _flowSource = source;
+      }
       if (_hifzWantsPlay) await play();
-      unawaited(session.prepareAfter(state.ayah));
+      unawaited(session.plan.flows ? _feedFlow() : session.prepareAfter(state.key));
     } catch (_) {
       if (stale()) return;
       await _player.pause();
       if (stale()) return;
       hifz.value = hifz.value?.copyWith(loading: false, failed: true);
     }
+  }
+
+  void _publishHifz(HifzPlan plan, HifzState state, Duration duration) => mediaItem.add(MediaItem(
+        id: 'hifz:${state.surah}:${state.ayah}',
+        title: '${plan.nameOf(state.surah)} · الآية ${state.ayah}',
+        artist: AppStrings.reciterName,
+        album: AppStrings.appName,
+        artUri: _artworkUri,
+        duration: duration,
+      ));
+
+  /// Keeps the next ayahs of a range behind the one playing. An ayah that
+  /// cannot be brought is asked for again, and reported, at its own turn.
+  Future<void> _feedFlow() async {
+    final session = _hifz, source = _flowSource;
+    if (session == null || source == null || _feedingFlow) return;
+    _feedingFlow = true;
+    try {
+      while (_flow.length - (_player.currentIndex ?? 0) <= 3) {
+        final next = session.after(_flow.last.copyWith(held: false));
+        if (next == null) return;
+        final clip = await session.clip(next.key);
+        if (_flowSource != source) return;
+        _flow = [..._flow, next];
+        await source.add(AudioSource.uri(clip.uri));
+        if (_flowSource != source) return;
+      }
+    } catch (_) {
+      // The player ends after what it has, and asks for the rest.
+    } finally {
+      _feedingFlow = false;
+      // Another place was chosen meanwhile.
+      if (_flowSource != null && _flowSource != source) unawaited(_feedFlow());
+    }
+  }
+
+  Future<void> _followFlow(int index) async {
+    final session = _hifz, state = hifz.value;
+    if (session == null || state == null || state.loading || index >= _flow.length) return;
+    final now = _flow[index];
+    if (now.key != state.key || now.round != state.round) {
+      hifz.value = now.copyWith(held: state.held);
+      unawaited(session.clip(now.key).then((clip) {
+        if (hifz.value?.key == now.key) _publishHifz(session.plan, now, clip.duration);
+      }).catchError((Object _) {}));
+    }
+    await _feedFlow();
   }
 
   Future<Uri> _silence(Duration length) async {
@@ -115,6 +168,7 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
 
   void _countHifzTime(int? index) {
     final state = hifz.value, session = _hifz;
+    if (index != null && _flowSource != null) return unawaited(_followFlow(index));
     if (index == null || state == null || session == null || state.loading || state.held) return;
     final time = index ~/ (session.plan.pause == HifzPause.none ? 1 : 2) + 1;
     if (time != state.time && time <= session.plan.each) hifz.value = state.copyWith(time: time);
@@ -136,11 +190,19 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
     if (next != null) await _playHifz(next, autoplay: _player.playing || state!.failed || state.done);
   }
 
-  void holdHifz(bool held) => hifz.value = hifz.value?.copyWith(held: held);
+  void holdHifz(bool held) {
+    hifz.value = hifz.value?.copyWith(held: held);
+    // Others are already queued behind this one.
+    if (_hifz?.plan.flows ?? false) {
+      unawaited(_player.setLoopMode(held ? LoopMode.one : LoopMode.off));
+    }
+  }
 
   Future<void> _endHifz() async {
     if (_hifz == null) return;
     _hifz = null;
+    _flow = const [];
+    _flowSource = null;
     _hifzRequest++;
     hifz.value = null;
     await _player.setLoopMode(_loopBeforeHifz);
@@ -377,8 +439,8 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
     if (repeated != null && session != null && (repeated.failed || repeated.done)) {
       return _playHifz(
         repeated.done
-            ? HifzState(ayah: session.ayahs.first)
-            : HifzState(ayah: repeated.ayah, round: repeated.round, held: repeated.held),
+            ? HifzState.at(session.ayahs.first)
+            : HifzState.at(repeated.key, round: repeated.round, held: repeated.held),
         autoplay: true,
       );
     }

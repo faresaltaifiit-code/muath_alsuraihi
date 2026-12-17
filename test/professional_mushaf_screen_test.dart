@@ -656,9 +656,9 @@ void main() {
     await tester.tap(find.byTooltip('فواصل المصحف'));
     await tester.pumpAndSettle();
     expect(find.text('الفاتحة · صفحة 1'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('mushaf-mark-more-reading')));
+    await tester.tap(find.byKey(const ValueKey('mushaf-mark-edit-reading')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('حذف الفاصل'));
+    await tester.tap(find.text('إزالة الفاصل من موضعه'));
     await tester.pumpAndSettle();
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getInt('qcf4_bookmark_page'), isNull);
@@ -671,7 +671,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('فواصل المصحف'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('mushaf-mark-more-reading')), findsNothing);
+    expect(find.text('لم يوضع بعد'), findsNWidgets(4));
   });
 
   testWidgets('late restoration does not replace a page selected by the reader', (tester) async {

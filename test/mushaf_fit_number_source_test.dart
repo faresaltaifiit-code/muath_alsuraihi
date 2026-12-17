@@ -1,27 +1,37 @@
-import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:muath_alsuraihi/features/mushaf/data/mushaf_safe_fit_bounds.dart';
+import 'package:muath_alsuraihi/features/mushaf/data/mushaf_side_marks.dart';
 
 void main() {
-  test('fit layouts leave one Flutter footer and preserve artwork slots', () {
-    final native = File('packages/mushaf_vector_view/ios/Classes/Mushaf225Layout.swift').readAsStringSync();
-    final bounds = File('lib/features/mushaf/data/mushaf_safe_fit_bounds.dart').readAsStringSync();
-    final layouts = RegExp(r'^\s*(\d+): Mushaf225Layout\(.*footer: \[(.*?)\]\),', multiLine: true)
-        .allMatches(native).toList();
-    expect(layouts.length, 252);
-    final layoutIds = <int>{};
-    for (final layout in layouts) {
-      layoutIds.add(int.parse(layout.group(1)!));
-      final ys = RegExp(r'y: ([0-9.]+)').allMatches(layout.group(2)!).map((m) => double.parse(m.group(1)!)).toList();
-      expect(ys.length, greaterThanOrEqualTo(2));
-      expect(ys.last, inInclusiveRange(32.0, 34.0));
+  test('every page is fitted to its lines only, without the printed header', () {
+    expect(mushafSafeFitBounds.length, 604);
+    for (final MapEntry(key: page, value: lines) in mushafSafeFitBounds.entries) {
+      if (page <= 2) continue;
+      // The header is printed above 495 and the number below 36.
+      expect(lines.top, greaterThan(60), reason: 'page $page');
+      expect(lines.bottom, lessThan(490), reason: 'page $page');
+      expect(lines.height, inInclusiveRange(398, 420), reason: 'page $page');
     }
-    final pages = RegExp(r'(\d+): Rect.fromLTRB\(([^)]+)\)').allMatches(bounds).toList();
-    expect(pages.length, 604);
-    for (final page in pages) {
-      if (!layoutIds.contains(int.parse(page.group(1)!))) {
-        expect(double.parse(page.group(2)!.split(',')[1]), greaterThan(60));
-      }
+  });
+
+  test('the margin marks are named as the Mushaf prints them', () {
+    expect([for (var page = 1; page <= 604; page++) ?mushafSideMark(page)].length, 252);
+    expect(mushafSideMark(1), isNull);
+    expect(mushafSideMark(285), isNull);
+    for (final (page, name) in const [
+      (5, 'ربع الحزب ١'),
+      (11, 'الحزب ٢'),
+      (22, 'الجزء ٢ · الحزب ٣'),
+      (176, 'سجدة'),
+      (272, 'الحزب ٢٨ · سجدة'),
+      (289, 'ثلاثة أرباع الحزب ٢٩'),
+      (293, 'سجدة · سكتة لطيفة على ألف عوجا'),
+      (454, 'ربع الحزب ٤٦ · سجدة'),
+      (519, 'ثلاثة أرباع الحزب ٥٢'),
+      (582, 'الجزء ٣٠ · الحزب ٥٩'),
+      (600, 'ثلاثة أرباع الحزب ٦٠'),
+    ]) {
+      expect(mushafSideMark(page), name, reason: 'page $page');
     }
-    expect(native, contains('if i == layout.footer.count - 1 { continue }'));
   });
 }

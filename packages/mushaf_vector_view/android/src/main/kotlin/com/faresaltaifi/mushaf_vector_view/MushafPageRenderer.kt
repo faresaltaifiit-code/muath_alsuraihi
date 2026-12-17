@@ -31,19 +31,6 @@ internal class Picture(val bitmap: Bitmap, val canvasWidth: Double, val canvasHe
 
 /** Draws one page with the same geometry as PDFDrawingView on iOS. */
 internal class MushafPageRenderer(private val context: Context) {
-    private class Layout(val body: PdfRect, val header: PdfRect, val footer: List<PdfRect>)
-
-    private val layouts: Map<Int, Layout> by lazy {
-        context.resources.openRawResource(R.raw.mushaf_layout).bufferedReader().useLines { lines ->
-            lines.filter { it.isNotBlank() }.associate { line ->
-                val fields = line.trim().split(' ')
-                val rects = fields.drop(1).map { it.toDouble() }.chunked(4)
-                    .map { PdfRect(it[0], it[1], it[2], it[3]) }
-                fields[0].toInt() to Layout(rects[0], rects[1], rects.drop(2))
-            }
-        }
-    }
-
     private fun box(text: String, name: String): PdfRect? {
         val values = Regex("/$name\\s*\\[([^\\]]+)\\]").find(text)?.groupValues?.get(1)
             ?.trim()?.split(Regex("\\s+"))?.mapNotNull { it.toDoubleOrNull() } ?: return null
@@ -103,60 +90,22 @@ internal class MushafPageRenderer(private val context: Context) {
                     return Picture(moved, canvasWidth, canvasHeight)
                 }
 
-                val layout = if (reading == null) null else layouts[page]
-                if (layout != null) {
-                    composed(layout, width, height, ::piece)
-                    val body = layout.body
-                    val scale = min(width / body.width, height / (body.height + 44))
-                    return finish(
-                        bitmap, body.width, body.height + 44, scale,
-                        (width - body.width * scale) / 2 - body.x * scale,
-                        (height - (body.height + 44) * scale) / 2 + (22 - (media.maxY - body.maxY)) * scale,
-                    )
-                } else {
-                    val full = PdfRect(art.x - 2, art.y - 2, art.width + 4, art.height + 4).intersection(media)
-                    val rect = reading?.intersection(full)?.takeUnless { it.isEmpty } ?: full
-                    var canvasWidth = rect.width
-                    var canvasHeight = rect.height
-                    if (reading == null && page > 2) {
-                        canvasWidth = max(canvasWidth, 340.0)
-                        canvasHeight = max(canvasHeight, 493.0)
-                    }
-                    val scale = min(width / canvasWidth, height / canvasHeight)
-                    piece(rect, (width - rect.width * scale) / 2, (height - rect.height * scale) / 2, scale)
-                    return finish(
-                        bitmap, canvasWidth, canvasHeight, scale,
-                        (width - rect.width * scale) / 2 - rect.x * scale,
-                        (height - rect.height * scale) / 2 - (media.maxY - rect.maxY) * scale,
-                    )
+                val full = PdfRect(art.x - 2, art.y - 2, art.width + 4, art.height + 4).intersection(media)
+                val rect = reading?.intersection(full)?.takeUnless { it.isEmpty } ?: full
+                var canvasWidth = rect.width
+                var canvasHeight = rect.height
+                if (reading == null && page > 2) {
+                    canvasWidth = max(canvasWidth, 340.0)
+                    canvasHeight = max(canvasHeight, 493.0)
                 }
+                val scale = min(width / canvasWidth, height / canvasHeight)
+                piece(rect, (width - rect.width * scale) / 2, (height - rect.height * scale) / 2, scale)
+                return finish(
+                    bitmap, canvasWidth, canvasHeight, scale,
+                    (width - rect.width * scale) / 2 - rect.x * scale,
+                    (height - rect.height * scale) / 2 - (media.maxY - rect.maxY) * scale,
+                )
             }
-        }
-    }
-
-    /** Places original page fragments into separate slots. No content is recreated. */
-    private fun composed(
-        layout: Layout, width: Int, height: Int, piece: (PdfRect, Double, Double, Double) -> Unit,
-    ) {
-        val w = layout.body.width
-        val h = layout.body.height + 44
-        val s = min(width / w, height / h)
-        val originX = (width - w * s) / 2
-        val originY = (height - h * s) / 2
-        // Slots are measured from the bottom, as in the Swift layout.
-        fun place(rect: PdfRect, x: Double, y: Double, slotWidth: Double, slotHeight: Double) {
-            if (rect.isEmpty) return
-            val k = min(slotWidth / rect.width, slotHeight / rect.height)
-            val left = x + slotWidth / 2 - rect.width * k / 2
-            val top = h - (y + slotHeight / 2 + rect.height * k / 2)
-            piece(rect, originX + left * s, originY + top * s, k * s)
-        }
-        place(layout.body, 0.0, 22.0, w, layout.body.height)
-        place(layout.header, 2.0, h - 19, w - 4, 17.0)
-        val cell = w / layout.footer.size
-        layout.footer.dropLast(1).forEachIndexed { i, fragment ->
-            // The last fragment is the printed page number; Flutter shows its own.
-            place(fragment, i * cell + 2, 2.0, cell - 4, 17.0)
         }
     }
 

@@ -51,7 +51,7 @@ void main() {
     final hash = mushafRemotePages[1]!.$4;
     final marker = MushafMarker(1, 1, const Rect.fromLTRB(10, 10, 20, 20));
     final page = MushafMarkerPage(page: 1, sha256: hash, media: const Rect.fromLTRB(0, 0, 100, 100),
-      art: const Rect.fromLTRB(0, 0, 100, 100), body: null, markers: [marker]);
+      art: const Rect.fromLTRB(0, 0, 100, 100), markers: [marker]);
     final word = MushafReviewWordGeometry(surah: 1, verse: 1, word: 1,
       path: Path()..addRect(const Rect.fromLTRB(40, 40, 60, 60)), verified: true);
     final geometry = MushafReviewPageGeometry(page: 1, sourceHash: hash, words: [word]);

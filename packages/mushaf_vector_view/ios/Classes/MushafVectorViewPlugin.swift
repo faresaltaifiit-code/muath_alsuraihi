@@ -525,9 +525,7 @@ private final class PDFDrawingView: UIView {
 
   func spreadKey(readingBounds: CGRect?, size: CGSize) -> String {
     guard let rect = readingBounds, let spread = lineSpread, size.width > 1, size.height > 1 else { return "" }
-    let printed = PDFDrawingView.markedLayout(pageID: pageID, readingBounds: rect)
-      .map { CGSize(width: $0.body.width, height: $0.body.height + 44) } ?? rect.size
-    let extra = spread.extra(size: size, canvas: printed)
+    let extra = spread.extra(size: size, canvas: rect.size)
     return extra > 0 ? "|\(Int((extra * 8).rounded())),\(Int(size.width.rounded()))" : ""
   }
 
@@ -684,17 +682,7 @@ private final class PDFDrawingView: UIView {
     return source
   }
 
-  private static func markedLayout(pageID: String, readingBounds: CGRect?) -> Mushaf225Layout? {
-    guard readingBounds != nil, let n = Int(pageID) else { return nil }
-    return Mushaf225Layout.pages[n]
-  }
-
   static func geometry(page: CGPDFPage, pageID: String, readingBounds: CGRect?) -> PageGeometry? {
-    if let layout = markedLayout(pageID: pageID, readingBounds: readingBounds) {
-      // Same extent as drawMushaf225: the text with a slot above and below.
-      let size = CGSize(width: layout.body.width, height: layout.body.height + 44)
-      return PageGeometry(canvas: size, content: size)
-    }
     guard let source = sourceRect(page: page, readingBounds: readingBounds) else { return nil }
     // Fit a common virtual canvas in full-page mode, but clip only to the
     // real original ArtBox. Text-fit geometry and composition are unchanged.
@@ -720,11 +708,6 @@ private final class PDFDrawingView: UIView {
   static func origin(page: CGPDFPage, geometry: PageGeometry, source: PageSource, bounds: CGRect) -> CGPoint? {
     let top = page.getBoxRect(.mediaBox).maxY
     let scale = geometry.scale(in: bounds)
-    let y = bounds.midY - geometry.canvas.height * scale / 2
-    if let layout = markedLayout(pageID: source.pageID, readingBounds: source.readingBounds) {
-      return CGPoint(x: bounds.midX - layout.body.width * scale / 2 - layout.body.minX * scale,
-                     y: y + (22 - (top - layout.body.maxY)) * scale)
-    }
     guard let printed = sourceRect(page: page, readingBounds: source.readingBounds) else { return nil }
     return CGPoint(x: bounds.midX - printed.width * scale / 2 - printed.minX * scale,
                    y: bounds.midY - printed.height * scale / 2 - (top - printed.maxY) * scale)
@@ -783,13 +766,6 @@ private final class PDFDrawingView: UIView {
     context.fill(bounds)
     context.translateBy(x: 0, y: bounds.height)
     context.scaleBy(x: 1, y: -1)
-    // Compose only verified marked pages in text-fit mode. Full mode unchanged.
-    if let layout = markedLayout(pageID: source.pageID, readingBounds: source.readingBounds) {
-      drawMushaf225(layout, page: page, context: context, bounds: bounds) {
-        drawTajweed(page: page, source: source, context: context)
-      }
-      return
-    }
     guard let geometry = geometry,
           let printed = sourceRect(page: page, readingBounds: source.readingBounds)
     else { return }

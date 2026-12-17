@@ -49,7 +49,6 @@ class MushafMarkerPage {
     required this.sha256,
     required this.media,
     required this.art,
-    required this.body,
     required this.markers,
   });
 
@@ -57,7 +56,6 @@ class MushafMarkerPage {
   final String sha256;
   final Rect media;
   final Rect art;
-  final Rect? body;
   final List<MushafMarker> markers;
 
   MushafMarker? find(int surah, int verse) {
@@ -83,21 +81,13 @@ class MushafMarkerPage {
     final full = art.inflate(2).intersect(media);
     if (full.isEmpty) return null;
     var source = full;
-    var canvas = full.size;
-    var top = 0.0;
-    if (readingBounds != null && body != null) {
-      source = body!;
-      canvas = Size(source.width, source.height + 44);
-      top = 22;
-    } else {
-      final candidate = readingBounds?.intersect(full);
-      if (candidate != null && !candidate.isEmpty) source = candidate;
-      canvas = source.size;
-      if (readingBounds == null && page > 2) {
-        canvas = Size(math.max(canvas.width, 340.0), math.max(canvas.height, 493.0));
-      }
-      top = (canvas.height - source.height) / 2;
+    final candidate = readingBounds?.intersect(full);
+    if (candidate != null && !candidate.isEmpty) source = candidate;
+    var canvas = source.size;
+    if (readingBounds == null && page > 2) {
+      canvas = Size(math.max(canvas.width, 340.0), math.max(canvas.height, 493.0));
     }
+    final top = (canvas.height - source.height) / 2;
     final scale =
         math.min(size.width / canvas.width, size.height / canvas.height);
     final lines = readingBounds == null ? null : MushafLines.of(page);
@@ -231,18 +221,13 @@ class MushafMarkerGeometry {
         markers.add(MushafMarker(surah, verse, rect));
       }
 
-      final body = p['body'] == null ? null : _rect(p['body'] as List);
 
-      if (body != null && (!body.isFinite || body.isEmpty)) {
-        throw const FormatException('Invalid body');
-      }
 
       result[number] = MushafMarkerPage(
         page: number,
         sha256: p['sha256'] as String,
         media: media,
         art: art,
-        body: body,
         markers: List.unmodifiable(markers),
       );
     }

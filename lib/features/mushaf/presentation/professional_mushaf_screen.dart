@@ -17,6 +17,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../data/mushaf_appearance.dart';
 import '../data/mushaf_marks.dart';
+import '../data/mushaf_side_marks.dart';
 import '../hifz/hifz_card.dart';
 import '../hifz/hifz_setup_sheet.dart';
 import 'mushaf_marks_sheet.dart';
@@ -30,6 +31,7 @@ import '../data/mushaf_tajweed.dart';
 import '../data/mushaf_safe_fit_bounds.dart';
 import 'mushaf_trial_index_sheet.dart';
 import 'mushaf_audio_controls.dart';
+import '../../../core/constants/app_colors.dart';
 import '../../../core/services/hifz_repeat.dart';
 import '../../../providers/player_provider.dart';
 
@@ -257,28 +259,50 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   double _pageHeight(int page) =>
       _pageArtworkHeight(page) + _landscapeNumberHeight;
 
+  /// The page number, the same on every page, and beside it what the Mushaf
+  /// prints in the margin.
   Widget _fitPageNumber(int page, Color foreground) {
-    final digits = String.fromCharCodes(
-      page.toString().codeUnits.map((digit) => digit + 0x630),
-    );
+    final mark = _fullEdition ? mushafSideMark(page) : null;
     return IgnorePointer(
       child: SizedBox(
         key: ValueKey('mushaf-fit-page-number-$page'),
         height: _orientation == Orientation.landscape
             ? _landscapeNumberHeight : _portraitNumberHeight,
         width: double.infinity,
-        child: Center(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Semantics(
-              label: '\u0635\u0641\u062d\u0629 $page',
-              excludeSemantics: true,
-              child: Text(digits, style: TextStyle(
-                color: foreground, fontFamily: 'Amiri',
-                fontSize: 17, height: 1.2,
-              )),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(children: [
+            Expanded(child: mark == null ? const SizedBox.shrink() : FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Container(
+                key: ValueKey('mushaf-side-mark-$page'),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                decoration: BoxDecoration(
+                  color: AppColors.emerald.withValues(alpha: .22),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(mark, style: TextStyle(
+                  color: foreground, fontFamily: 'Amiri', fontSize: 14.5, height: 1.5,
+                )),
+              ),
+            )),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Semantics(
+                  label: '\u0635\u0641\u062d\u0629 $page',
+                  excludeSemantics: true,
+                  child: Text(arabicDigits(page), style: TextStyle(
+                    color: foreground, fontFamily: 'Amiri',
+                    fontSize: 17, height: 1.2,
+                  )),
+                ),
+              ),
             ),
-          ),
+            const Expanded(child: SizedBox.shrink()),
+          ]),
         ),
       ),
     );
@@ -745,34 +769,26 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
           ? MushafIndexTarget(_page, surah: selected.surah, verse: selected.verse)
           : MushafIndexTarget(_page),
     );
-    if (choice == null || !mounted) return;
+    if (!mounted) return;
+    if (choice == null) {
+      // A marker may have another colour now.
+      setState(() {});
+      return;
+    }
 
     switch (choice.action) {
       case MushafMarkAction.open:
         _openIndexTarget(choice.place!);
       case MushafMarkAction.delete:
         await _writeMark(choice.mark, null);
-      case MushafMarkAction.rename:
-        await _renameCustomMark(prefs);
       case MushafMarkAction.place:
-        // The custom marker is named the first time it is used.
-        if (choice.mark == MushafMark.custom &&
-            !prefs.containsKey(MushafMark.customNameKey) &&
-            !await _renameCustomMark(prefs)) return;
         await _writeMark(choice.mark, choice.place);
     }
   }
 
-  Future<bool> _renameCustomMark(SharedPreferences prefs) async {
-    final name = await askMushafMarkName(
-        context, prefs.getString(MushafMark.customNameKey) ?? '');
-    if (name == null || !mounted) return false;
-    return prefs.setString(MushafMark.customNameKey, name);
-  }
-
   MushafIndexTarget? _hifzPlace() {
     final ayah = _hifzPlayer?.hifz.value?.ayah;
-    final surah = _hifzPlayer?.hifzPlan?.surah;
+    final surah = _hifzPlayer?.hifz.value?.surah;
     if (ayah == null || surah == null) return null;
     for (final entry in _catalog.pages) {
       if (entry.ranges.any((range) => range.surah == surah &&
@@ -797,7 +813,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     _jumpTo(target.page);
   }
 
-  Future<void> _openHifzSetup({int? surah, int? verse, HifzPlan? current}) async {
+  Future<void> _openHifzSetup({int? surah, int? verse, HifzPlan? current, bool listen = false}) async {
     final prefs = _preferences;
     if (prefs == null || widget.onRepeat == null) return;
     final selected = _selectedVerseTarget;
@@ -810,6 +826,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       surah: surah ?? (usesSelected ? selected.surah! : range.surah),
       verse: verse ?? (usesSelected ? selected.verse! : range.firstVerse),
       current: current,
+      listen: listen,
     );
     if (plan == null || !mounted) return;
     _openHifzPage = true;
@@ -1319,7 +1336,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       onPressed: widget.onListen == null ? null : () async {
         final ranges = _entry(_page).ranges;
         final repeat = widget.onRepeat != null && _preferences != null;
-        // Zero stands for repeating ayahs.
+        // Zero stands for repeating ayahs, and -1 for hearing a range.
         final number = ranges.length == 1 && !repeat ? ranges.first.surah :
             await showModalBottomSheet<int>(
               context: context,
@@ -1327,6 +1344,12 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
               builder: (context) => SafeArea(child: ListView(
                 shrinkWrap: true,
                 children: [
+                  if (repeat)
+                    ListTile(
+                      leading: const Icon(Icons.linear_scale_rounded),
+                      title: const Text('استمع لنطاق'),
+                      subtitle: const Text('من أي سورة وآية إلى أي سورة وآية'),
+                      onTap: () => Navigator.pop(context, -1)),
                   if (repeat)
                     ListTile(
                       leading: const Icon(Icons.repeat_rounded),
@@ -1342,7 +1365,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
               )),
             );
         if (!mounted || number == null) return;
-        if (number == 0) return _openHifzSetup();
+        if (number <= 0) return _openHifzSetup(listen: number < 0);
         final error = await widget.onListen!(number);
         if (mounted && error != null) {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
@@ -1392,7 +1415,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       onPressed: _bookmarkBusy || _confirmingRead || _preferences == null ? null : _openMarks,
       // Filled on a page that has a marker, in the colour of that marker.
       icon: Icon(onPage == null ? Icons.bookmark_border : Icons.bookmark,
-          color: onPage?.key.color),
+          color: onPage?.key.color(_preferences!)),
     );
     final look = IconButton(
       tooltip: 'مظهر المصحف',
@@ -2057,7 +2080,8 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         child: HifzCard(
           compact: landscape || !_showControls,
           onSettings: widget.onRepeat == null ? null
-              : () => _openHifzSetup(current: _hifzPlayer?.hifzPlan),
+              : () => _openHifzSetup(current: _hifzPlayer?.hifzPlan,
+                  listen: _hifzPlayer?.hifzPlan?.flows ?? false),
         ),
       ),
       if (confirm != null) confirm,
@@ -2085,6 +2109,8 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Scaffold(
       backgroundColor: paper,
+      // The page must not be drawn again behind a dialog with a keyboard.
+      resizeToAvoidBottomInset: false,
       bottomNavigationBar: _bottomBar(landscape),
       body: AbsorbPointer(
         key: const ValueKey('mushaf_confirmation_lock'),

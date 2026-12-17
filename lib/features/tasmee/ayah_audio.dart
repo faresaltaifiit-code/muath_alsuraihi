@@ -56,6 +56,43 @@ class AyahTimes {
     if (clip == null || clip.asset != null) return clip;
     return surah.checksum?.toLowerCase() == clip.sha256 ? clip : null;
   }
+
+  /// The whole surah in pieces that follow each other as they were recited:
+  /// the first one brings the basmala, and an ayah that was not told apart
+  /// comes with its neighbour. Each piece has the number of its first ayah.
+  List<({int ayah, AyahClip clip})> flow(SurahModel surah) {
+    final known = [
+      for (final (number, ayah) in _clips.keys)
+        if (number == surah.number) ayah,
+    ]..sort();
+    final pieces = <({int ayah, AyahClip clip})>[];
+    var at = 0, expected = 1;
+    for (final (index, ayah) in known.indexed) {
+      final clip = clipFor(surah, ayah);
+      if (clip == null) return const [];
+      AyahClip piece(int start, int end) => (
+        asset: clip.asset,
+        sha256: clip.sha256,
+        size: clip.size,
+        start: start,
+        end: end,
+        duration: clip.duration * ((end - start) / (clip.end - clip.start)),
+      );
+      var start = at == 0 ? 0 : clip.start;
+      // Less than a second holds no ayah.
+      if (ayah > expected && clip.start - at > 20000) {
+        pieces.add((ayah: expected, clip: piece(at, clip.start)));
+        start = clip.start;
+      }
+      final next = index + 1 < known.length && known[index + 1] == ayah + 1
+          ? this.clip(surah.number, ayah + 1)
+          : null;
+      at = next?.start ?? clip.end;
+      pieces.add((ayah: ayah, clip: piece(start, at)));
+      expected = ayah + 1;
+    }
+    return pieces;
+  }
 }
 
 /// Cuts a clip out of the shipped or downloaded recording, or fetches just its
@@ -76,7 +113,7 @@ class AyahRecordings {
   Future<Uri> find(AyahClip clip, SurahModel surah) async {
     final length = clip.end - clip.start;
     final kept = File(
-      '${(await _cache()).path}/ayah_${clip.sha256}_${clip.start}.mp3',
+      '${(await _cache()).path}/ayah_${clip.sha256}_${clip.start}_${clip.end}.mp3',
     );
     if (await kept.exists() && await kept.length() == length) return kept.uri;
     final bytes = await _read(clip, surah);

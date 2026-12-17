@@ -26,7 +26,7 @@ void main() {
     final hash = mushafRemotePages[1]!.$4;
     final marker = MushafMarker(1, 1, const Rect.fromLTRB(10, 10, 20, 20));
     final page = MushafMarkerPage(page: 1, sha256: hash, media: const Rect.fromLTRB(0, 0, 100, 100),
-      art: const Rect.fromLTRB(0, 0, 100, 100), body: null, markers: [marker]);
+      art: const Rect.fromLTRB(0, 0, 100, 100), markers: [marker]);
     final word = MushafReviewWordGeometry(surah: 1, verse: 1, word: 1,
       path: Path()..addRect(const Rect.fromLTRB(10, 80, 20, 90)), verified: true);
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(child: RepaintBoundary(
@@ -68,7 +68,7 @@ void main() {
     final marker = MushafMarker(1, 1, const Rect.fromLTRB(10, 10, 20, 20));
     final page = MushafMarkerPage(page: 1, sha256: hash,
       media: const Rect.fromLTRB(0, 0, 100, 100),
-      art: const Rect.fromLTRB(0, 0, 100, 100), body: null, markers: [marker]);
+      art: const Rect.fromLTRB(0, 0, 100, 100), markers: [marker]);
     var selected = '';
     final word = MushafReviewWordGeometry(surah: 1, verse: 1, word: 1,
       path: Path()..addRect(const Rect.fromLTRB(10, 80, 20, 90)), verified: true);
@@ -98,7 +98,7 @@ void main() {
     final marker = MushafMarker(1, 1, const Rect.fromLTRB(10, 10, 20, 20));
     final page = MushafMarkerPage(page: 1, sha256: hash,
       media: const Rect.fromLTRB(0, 0, 100, 100),
-      art: const Rect.fromLTRB(0, 0, 100, 100), body: null, markers: [marker]);
+      art: const Rect.fromLTRB(0, 0, 100, 100), markers: [marker]);
     final word = MushafReviewWordGeometry(surah: 1, verse: 1, word: 1,
       path: Path()..addRect(const Rect.fromLTRB(10, 80, 20, 90)), verified: true);
     var presses = 0;
@@ -127,7 +127,7 @@ void main() {
     final marker = MushafMarker(1, 1, const Rect.fromLTRB(10, 10, 20, 20));
     final page = MushafMarkerPage(page: 1, sha256: hash,
       media: const Rect.fromLTRB(0, 0, 100, 100),
-      art: const Rect.fromLTRB(0, 0, 100, 100), body: null, markers: [marker]);
+      art: const Rect.fromLTRB(0, 0, 100, 100), markers: [marker]);
     final words = [for (var i = 0; i < 2; i++)
       MushafReviewWordGeometry(surah: 1, verse: 1, word: i + 1, verified: true,
         path: Path()..addRect(Rect.fromLTRB(10 + i * 15, 80, 20 + i * 15, 90)))];
