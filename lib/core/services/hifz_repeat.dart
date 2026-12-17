@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 /// Silence after each ayah, for saying it before the next one.
@@ -106,27 +107,37 @@ class HifzState {
 /// One ayah on the device.
 typedef HifzClip = ({Uri uri, Duration duration});
 
+/// Ayahs of a range as they were recited, uncut, and when each one begins.
+typedef HifzPassage = ({Uri uri, Duration duration, List<(Duration, AyahKey)> marks});
+
 /// A running repetition. [ayahs] are those of the range that have their own
 /// recording, in order.
 class HifzSession {
-  HifzSession(this.plan, this.ayahs, this._find) : assert(ayahs.isNotEmpty);
+  HifzSession(this.plan, this.ayahs, this._find, {Future<HifzPassage> Function(AyahKey from)? passage})
+      : _findPassage = passage, assert(ayahs.isNotEmpty), assert(!plan.flows || passage != null);
 
   final HifzPlan plan;
   final List<AyahKey> ayahs;
   final Future<HifzClip> Function(AyahKey ayah) _find;
+  final Future<HifzPassage> Function(AyahKey from)? _findPassage;
   final _clips = <AyahKey, Future<HifzClip>>{};
+  final _passages = <AyahKey, Future<HifzPassage>>{};
 
   /// Asks for each ayah once, and again only after a failure.
-  Future<HifzClip> clip(AyahKey ayah) => _clips[ayah] ??= _fetch(ayah);
+  Future<HifzClip> clip(AyahKey ayah) => _fetch(_clips, ayah, _find);
 
-  Future<HifzClip> _fetch(AyahKey ayah) async {
-    try {
-      return await _find(ayah);
-    } catch (_) {
-      _clips.remove(ayah);
-      rethrow;
-    }
-  }
+  /// The same for the ayahs of a range that begin with [from].
+  Future<HifzPassage> passage(AyahKey from) => _fetch(_passages, from, _findPassage!);
+
+  static Future<T> _fetch<T>(Map<AyahKey, Future<T>> kept, AyahKey ayah, Future<T> Function(AyahKey) find) =>
+      kept[ayah] ??= () async {
+        try {
+          return await find(ayah);
+        } catch (_) {
+          unawaited(kept.remove(ayah));
+          rethrow;
+        }
+      }();
 
   /// The next ayahs are brought early, so nothing waits between them.
   Future<void> prepareAfter(AyahKey ayah) async {
@@ -135,6 +146,17 @@ class HifzSession {
       for (final next in ayahs.skip(index + 1).take(2)) {
         await clip(next);
       }
+    } catch (_) {
+      // Its own turn asks again.
+    }
+  }
+
+  /// Brings what follows a passage that ends with [last].
+  Future<void> prepareAfterPassage(HifzState last) async {
+    final next = after(last);
+    if (next == null) return;
+    try {
+      await passage(next.key);
     } catch (_) {
       // Its own turn asks again.
     }

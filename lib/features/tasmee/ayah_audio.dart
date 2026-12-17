@@ -9,6 +9,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../core/services/audio_download_service.dart';
+import '../../core/services/mp3_frames.dart';
 import '../../data/models/surah_model.dart';
 
 /// The bytes of one ayah, [start] to [end], within the recording of [size]
@@ -60,12 +61,12 @@ class AyahTimes {
   /// The whole surah in pieces that follow each other as they were recited:
   /// the first one brings the basmala, and an ayah that was not told apart
   /// comes with its neighbour. Each piece has the number of its first ayah.
-  List<({int ayah, AyahClip clip})> flow(SurahModel surah) {
+  List<AyahPiece> flow(SurahModel surah) {
     final known = [
       for (final (number, ayah) in _clips.keys)
         if (number == surah.number) ayah,
     ]..sort();
-    final pieces = <({int ayah, AyahClip clip})>[];
+    final pieces = <AyahPiece>[];
     var at = 0, expected = 1;
     for (final (index, ayah) in known.indexed) {
       final clip = clipFor(surah, ayah);
@@ -94,6 +95,9 @@ class AyahTimes {
     return pieces;
   }
 }
+
+/// One piece of a surah as [AyahTimes.flow] gives it.
+typedef AyahPiece = ({int ayah, AyahClip clip});
 
 /// Cuts a clip out of the shipped or downloaded recording, or fetches just its
 /// bytes, and keeps it for the next time.
@@ -125,7 +129,71 @@ class AyahRecordings {
     return kept.uri;
   }
 
+  /// Passages already on the device, so that a step inside one is immediate.
+  final _passages = <({String sha256, int start, int end, File file})>[];
+
+  static const _shortest = 1000000, _longest = 6000000;
+
+  /// How long the passage after another one may be, by its first byte.
+  final _growth = <(String, int), int>{};
+
+  /// [pieces] of one surah, from the first one on, in a single file that holds
+  /// the recitation as it is: nothing is joined, so nothing can be heard
+  /// between two ayahs. The first passage is short, to start soon; the ones
+  /// after it grow while it plays. [until] is how many pieces it holds.
+  Future<({Uri uri, Duration length, List<Duration> at, int until})> passage(
+    List<AyahPiece> pieces, SurahModel surah) async {
+    final first = pieces.first.clip;
+    final kept = _passages.where((item) => item.sha256 == first.sha256 &&
+        item.start <= first.start && item.end >= first.end).firstOrNull;
+    final size = _growth[(first.sha256, first.start)] ?? _shortest;
+    var until = 1;
+    while (until < pieces.length &&
+        (kept != null ? pieces[until].clip.end <= kept.end : pieces[until - 1].clip.end - first.start < size)) {
+      until++;
+    }
+    final clip = (
+      asset: first.asset, sha256: first.sha256, size: first.size,
+      start: first.start, end: pieces[until - 1].clip.end, duration: Duration.zero,
+    );
+    final file = File('${(await _cache()).path}/range_${clip.sha256}_${clip.start}_${clip.end}.mp3');
+    if (!await file.exists()) {
+      final bytes = await _read(clip, surah);
+      if (bytes.length != clip.end - clip.start) throw const HttpException('Incomplete passage');
+      final partial = File('${file.path}.part');
+      await partial.writeAsBytes(
+          mp3WithIndex(Uint8List.sublistView(bytes, mp3Times(bytes, const []).start)), flush: true);
+      await partial.rename(file.path);
+    }
+    final bytes = await file.readAsBytes();
+    // Counted from the end, which no tag or index has moved.
+    final times = mp3Times(bytes, [
+      for (final piece in pieces.take(until)) bytes.length - (clip.end - piece.clip.start),
+    ]);
+    if (kept == null) {
+      _passages.add((sha256: clip.sha256, start: clip.end - (bytes.length - times.start), end: clip.end, file: file));
+      _growth[(clip.sha256, clip.end)] = (size * 2).clamp(_shortest, _longest);
+    }
+    return (uri: file.uri, length: times.length, at: times.at, until: until);
+  }
+
+  Future<Uint8List> _slice(File source, int start, int length) async {
+    final file = await source.open();
+    try {
+      await file.setPosition(start);
+      return await file.read(length);
+    } finally {
+      await file.close();
+    }
+  }
+
   Future<Uint8List> _read(AyahClip clip, SurahModel surah) async {
+    for (final kept in _passages) {
+      if (kept.sha256 == clip.sha256 && kept.start <= clip.start && kept.end >= clip.end &&
+          await kept.file.exists()) {
+        return _slice(kept.file, await kept.file.length() - (kept.end - clip.start), clip.end - clip.start);
+      }
+    }
     if (clip.asset case final asset?) {
       final data = await rootBundle.load(asset);
       return data.buffer.asUint8List(
@@ -135,13 +203,7 @@ class AyahRecordings {
     }
     final own = await _downloaded(surah.id);
     if (own != null && await own.length() == clip.size) {
-      final file = await own.open();
-      try {
-        await file.setPosition(clip.start);
-        return await file.read(clip.end - clip.start);
-      } finally {
-        await file.close();
-      }
+      return _slice(own, clip.start, clip.end - clip.start);
     }
     final url = surah.remoteAudioUrl;
     if (url == null || url.isEmpty) throw const HttpException('No recording');
@@ -154,7 +216,7 @@ class AyahRecordings {
               HttpHeaders.rangeHeader: 'bytes=${clip.start}-${clip.end - 1}',
             },
           )
-          .timeout(const Duration(seconds: 30));
+          .timeout(Duration(seconds: 30 + (clip.end - clip.start) ~/ 40000));
       final range = response.headers[HttpHeaders.contentRangeHeader];
       if (response.statusCode != HttpStatus.partialContent ||
           range != 'bytes ${clip.start}-${clip.end - 1}/${clip.size}') {

@@ -6,6 +6,7 @@ import 'mushaf_ayah_overlay.dart';
 import 'mushaf_marker_preview.dart';
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'mushaf_remote_page.dart';
 import '../data/mushaf_remote_store.dart';
 import '../data/mushaf_remote_appearance_store.dart';
@@ -20,6 +21,7 @@ import '../data/mushaf_marks.dart';
 import '../data/mushaf_side_marks.dart';
 import '../hifz/hifz_card.dart';
 import '../hifz/hifz_setup_sheet.dart';
+import 'mushaf_ayah_bar.dart';
 import 'mushaf_marks_sheet.dart';
 import 'mushaf_appearance_picker.dart';
 import '../data/mushaf_trial_index.dart';
@@ -45,6 +47,7 @@ class ProfessionalMushafScreen extends StatefulWidget {
     this.preferencesLoader,
     this.onListen,
     this.onRepeat,
+    this.onRecite,
     this.catalog,
     this.onConfirmRead,
     this.onConfirmPartialRead,
@@ -89,6 +92,9 @@ class ProfessionalMushafScreen extends StatefulWidget {
 
   /// Starts repeating a range of ayahs. Returns a message for the reader.
   final Future<String?> Function(HifzPlan plan)? onRepeat;
+
+  /// Opens Tasmee for these ayahs, and comes back to the page.
+  final void Function(int surah, int first, int last)? onRecite;
 
   @override
   State<ProfessionalMushafScreen> createState() =>
@@ -446,6 +452,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     if (_orientation != null && _orientation != orientation) {
       final page = _page;
 
+      MushafVectorView.moving = false;
       _restoringOffset = true;
       _landscapeOffsetPerWidth = null;
       _landscapePointers.clear();
@@ -1237,6 +1244,17 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     }
   }
 
+  /// Tells the pages when they move, so that nothing heavy runs meanwhile.
+  Widget _followMotion(Widget child) => NotificationListener<ScrollNotification>(
+        onNotification: (event) {
+          if (event.depth != 0) return false;
+          if (event is ScrollStartNotification) MushafVectorView.moving = true;
+          if (event is ScrollEndNotification) MushafVectorView.moving = false;
+          return false;
+        },
+        child: child,
+      );
+
   Widget _landscapeGestures(Widget child) {
     return Listener(
       behavior: HitTestBehavior.opaque,
@@ -1372,6 +1390,12 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         }
       },
     );
+    final recite = widget.onRecite == null ? null : IconButton(
+      tooltip: 'سمّع هذه الصفحة',
+      style: button,
+      icon: const Icon(Icons.mic_none_rounded),
+      onPressed: _recitePage,
+    );
     final search = IconButton(
       tooltip: 'البحث والفهرس', style: button, icon: const Icon(Icons.search_rounded),
       onPressed: () async {
@@ -1467,10 +1491,10 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         ),
       ]),
     );
-    final size = capsule(Row(mainAxisSize: MainAxisSize.min, children: [
+    Widget size({bool short = false}) => capsule(Row(mainAxisSize: MainAxisSize.min, children: [
       IconButton(tooltip: 'تصغير', style: button, onPressed: () => _adjustZoom(-0.25),
           icon: const Icon(Icons.remove_rounded)),
-      Tooltip(
+      if (!short) Tooltip(
         message: 'إعادة الحجم',
         child: InkWell(
           onTap: () { _applyZoom(1); _savePreferredZoom(); },
@@ -1508,7 +1532,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         final tools = capsule(Padding(
           padding: const EdgeInsets.symmetric(horizontal: 3),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            listen, if (pen != null) pen, if (!narrow) look,
+            listen, if (recite != null) recite, if (pen != null) pen, if (wide) look,
           ]),
         ));
         return Padding(
@@ -1524,10 +1548,10 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
               const SizedBox(width: 4),
               Expanded(child: Align(alignment: AlignmentDirectional.centerStart, child: place)),
               if (wide && !_reviewPen) ...[
-                tools, const SizedBox(width: 8), size, const SizedBox(width: 8),
+                tools, const SizedBox(width: 8), size(), const SizedBox(width: 8),
                 SizedBox(width: 96, child: fit), const SizedBox(width: 4),
               ],
-              if (narrow) look,
+              if (!wide || _reviewPen) look,
               search,
               bookmark,
             ])),
@@ -1558,7 +1582,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
               if (!wide) Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Row(children: [
-                  tools, const SizedBox(width: 8), size, const SizedBox(width: 8),
+                  tools, const SizedBox(width: 8), size(short: narrow && recite != null), const SizedBox(width: 8),
                   Expanded(child: fit),
                 ]),
               ),
@@ -1759,6 +1783,8 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       entry.value.removeListener(_listeners[entry.key]!);
       entry.value.dispose();
     }
+    MushafVectorView.moving = false;
+    _pagesDrawn.dispose();
     _zoomed.dispose();
     _zoomScale.dispose();
     _pages.dispose();
@@ -1864,35 +1890,70 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     if (!_reviewMarksEnabled || _preferences == null ||
         (widget.pageBuilder != null && widget.reviewGeometryLoader == null)) return child;
     final store = _reviewStore ??= MushafReviewMarkStore(_preferences!);
-    return FutureBuilder<MushafMarkerPage?>(future: widget.reviewMarkerForPage == null
-        ? _markerGeometry.then((geometry) => geometry.pages[page])
-        : Future.value(widget.reviewMarkerForPage!(page)),
+    final marks = store.read();
+    // The shapes of the words are large. Only a page that shows or takes
+    // highlights needs them.
+    final needed = (_reviewPen && page == _page) || marks.any((mark) => mark.page == page);
+    if (!needed) _reviewWords.remove(page);
+    final words = !needed ? null : _reviewWords[page] ??=
+        widget.reviewGeometryLoader?.call(page) ?? ExperimentalReviewGeometryStore.instance.load(page);
+    return FutureBuilder<MushafMarkerGeometry>(future: widget.reviewMarkerForPage == null ? _markerGeometry : null,
       builder: (context, snapshot) => FutureBuilder<MushafReviewPageGeometry?>(
-        future: widget.reviewGeometryLoader?.call(page) ?? ExperimentalReviewGeometryStore.instance.load(page),
+        future: words,
         builder: (context, words) => MushafReviewOverlay(
-          page: page, markerPage: snapshot.data,
-          geometry: words.data, marks: store.read(),
+          page: page,
+          markerPage: widget.reviewMarkerForPage?.call(page) ?? snapshot.data?.pages[page],
+          geometry: words.data, marks: marks,
           readingBounds: _fitBounds(page), penEnabled: _reviewPen && page == _page,
           onStrokeStart: _beginReviewStroke, onStrokeEnd: _endReviewStroke,
           onWord: (word, point) => _markReviewWord(page, word),
           child: child)));
   }
+  final Map<int, Future<MushafReviewPageGeometry?>> _reviewWords = {};
+
   final Set<String> _firstDrawKeys = {};
+
+  /// Changes when a page was drawn, so only the ayah signs are built again.
+  final ValueNotifier<int> _pagesDrawn = ValueNotifier(0);
 
   String _drawKey(BuildContext context, int page) =>
       '$page:${resolveMushafAppearance(_appearance, Theme.of(context).brightness).name}:$_fitText:$_orientation';
 
   void _markFirstDraw(String key, int page) {
     if (!mounted || _firstDrawKeys.contains(key)) return;
-    setState(() {
-      _firstDrawKeys.add(key);
-      if (_firstDrawKeys.length > 8) _firstDrawKeys.remove(_firstDrawKeys.first);
-    });
+    _firstDrawKeys.add(key);
+    if (_firstDrawKeys.length > 8) _firstDrawKeys.remove(_firstDrawKeys.first);
+    _pagesDrawn.value++;
   }
 
   late final Future<MushafMarkerGeometry> _markerGeometry =
       MushafMarkerGeometry.load();
   late final Future<MushafAyahGeometry> _ayahGeometry = MushafAyahGeometry.load();
+
+  /// The ayahs of one surah on the page, or a choice where there are more.
+  Future<void> _recitePage() async {
+    final ranges = _entry(_page).ranges;
+    final range = ranges.length == 1 ? ranges.first : await showModalBottomSheet<MushafVerseRange>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text('سمّع من هذه الصفحة', style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            fontFamily: 'Amiri', fontSize: 24, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 4),
+        Flexible(child: ListView(shrinkWrap: true, children: [
+          for (final range in ranges) ListTile(
+            leading: const Icon(Icons.mic_none_rounded, color: AppColors.emerald),
+            title: Text('سورة ${range.name}'),
+            subtitle: Text(range.firstVerse == range.lastVerse
+                ? 'الآية ${range.firstVerse}' : 'الآيات ${range.firstVerse} إلى ${range.lastVerse}'),
+            onTap: () => Navigator.pop(context, range)),
+        ])),
+        const SizedBox(height: 8),
+      ])),
+    );
+    if (mounted && range != null) widget.onRecite!(range.surah, range.firstVerse, range.lastVerse);
+  }
 
   Future<void> _selectAyah(int page, int surah, int verse) async {
     final target = MushafIndexTarget(
@@ -1901,29 +1962,39 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     if (page != _page || !_validVerseTarget(target) || _bookmarkBusy) return;
     setState(() => _selectedVerseTarget = target);
     _scheduleSave();
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(SnackBar(
+    final messenger = ScaffoldMessenger.of(context)..removeCurrentSnackBar();
+    void then(VoidCallback action) {
+      messenger.hideCurrentSnackBar();
+      if (mounted && _page == page) action();
+    }
+
+    final repeat = widget.onRepeat != null;
+    final bar = _ayahBar = messenger.showSnackBar(SnackBar(
       behavior: SnackBarBehavior.floating,
-      content: widget.onRepeat == null ? Text('الآية $verse') : Row(children: [
-        Expanded(child: Text('الآية $verse')),
-        TextButton(
-          style: TextButton.styleFrom(
-            foregroundColor: Theme.of(context).snackBarTheme.actionTextColor ??
-                Theme.of(context).colorScheme.inversePrimary),
-          onPressed: () {
-            messenger.hideCurrentSnackBar();
-            if (mounted) _openHifzSetup(surah: surah, verse: verse);
-          },
-          child: const Text('كرّر للحفظ')),
-      ]),
-      // With an action, Flutter otherwise leaves it up until it is dismissed.
-      persist: false,
-      action: SnackBarAction(label: 'ضع فاصل', onPressed: () {
-        if (mounted && _page == page) _openMarks();
-      }),
+      backgroundColor: Colors.transparent,
+      clipBehavior: Clip.none,
+      elevation: 0,
+      padding: EdgeInsets.zero,
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      duration: const Duration(seconds: 8),
+      content: MushafAyahBar(
+        surah: _entry(page).ranges.firstWhere((range) => range.surah == surah).name,
+        ayah: verse,
+        onListen: repeat ? () => then(() => _openHifzSetup(surah: surah, verse: verse, listen: true)) : null,
+        onRepeat: repeat ? () => then(() => _openHifzSetup(surah: surah, verse: verse)) : null,
+        onRecite: widget.onRecite == null ? null : () => then(() => widget.onRecite!(surah, verse,
+            _entry(page).ranges.firstWhere((range) => range.surah == surah).lastVerse)),
+        onMark: () => then(_openMarks),
+        onClose: messenger.hideCurrentSnackBar,
+      ),
     ));
+    unawaited(bar.closed.then((_) {
+      if (_ayahBar == bar) _ayahBar = null;
+    }));
   }
+
+  /// The actions of the chosen ayah, while they are on the screen.
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _ayahBar;
 
   Widget _pageContent(BuildContext context, int page) {
     final content = _rawPageContent(context, page);
@@ -1959,7 +2030,10 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       );
     }
 
-    return _withReviewOverlay(MushafMarkerPreview(
+    return _withReviewOverlay(ValueListenableBuilder<int>(
+      valueListenable: _pagesDrawn,
+      child: pageContent,
+      builder: (context, _, pageContent) => MushafMarkerPreview(
       page: page,
       geometry: _markerGeometry,
       surah: selected ? target.surah : null,
@@ -1967,8 +2041,8 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       readingBounds: _fitBounds(page),
       rendererReady: _firstDrawKeys.contains(_drawKey(context, page)),
       onMarkerTap: (marker) => _selectAyah(page, marker.surah, marker.verse),
-      child: pageContent,
-    ), page);
+      child: pageContent!,
+    )), page);
   }
 
   Widget _rawPageContent(BuildContext context, int page) {
@@ -2140,7 +2214,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                   });
                 }
                 if (landscape) {
-                  return _landscapeGestures(ListView.builder(
+                  return _landscapeGestures(_followMotion(ListView.builder(
                     key: const ValueKey('qcf4-landscape'),
                     controller: _vertical,
                     physics: _confirmingRead || _landscapePinching || _reviewPen
@@ -2150,7 +2224,9 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                         ? (index, dimensions) => _pageHeight(index + 1)
                         : null,
                     itemCount: _pageCount,
-                    scrollCacheExtent: ScrollCacheExtent.pixels(box.maxHeight),
+                    // A page is longer than the screen. The whole next one is ready.
+                    scrollCacheExtent: ScrollCacheExtent.pixels(_landscapeZoom > 1.3
+                        ? box.maxHeight : math.max(box.maxHeight, _pageHeight(_page))),
                     padding: EdgeInsets.zero,
                     itemBuilder: (context, index) => GestureDetector(
                       behavior: HitTestBehavior.opaque,
@@ -2183,11 +2259,11 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                         ),
                       ),
                     ),
-                  ));
+                  )));
                 }
                 return ValueListenableBuilder<bool>(
                   valueListenable: _zoomed,
-                  builder: (context, zoomed, _) => PageView.builder(
+                  builder: (context, zoomed, _) => _followMotion(PageView.builder(
                     controller: _pages,
                     allowImplicitScrolling: true,
                     // Two pages on each side are ready for quick turning.
@@ -2196,8 +2272,9 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                     itemCount: _pageCount,
                     physics: _confirmingRead || zoomed || _reviewPen
                         ? const NeverScrollableScrollPhysics()
-                        : const PageScrollPhysics(),
+                        : const MushafPagePhysics(),
                     onPageChanged: (index) {
+                      _ayahBar?.close();
                       if (!_restoringOffset && !_confirmingRead) {
                         _changePage(index + 1);
                       }
@@ -2207,7 +2284,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                         : _KeepReadingPageAlive(
                             child: _portraitPage(index + 1, zoomed),
                           ),
-                  ),
+                  )),
                 );
               })),
               if (_fitText && !landscape)
@@ -2246,6 +2323,20 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       ),
     )));
   }
+}
+
+/// Turns a page as before, but it settles sooner and can be turned again at
+/// once. The usual movement of Flutter is slower than that of a phone.
+class MushafPagePhysics extends PageScrollPhysics {
+  const MushafPagePhysics({super.parent});
+
+  @override
+  MushafPagePhysics applyTo(ScrollPhysics? ancestor) =>
+      MushafPagePhysics(parent: buildParent(ancestor));
+
+  @override
+  SpringDescription get spring =>
+      SpringDescription.withDampingRatio(mass: .5, stiffness: 240, ratio: 1);
 }
 
 // Retain visited native views during portrait paging to avoid recreating them

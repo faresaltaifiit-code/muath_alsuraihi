@@ -377,17 +377,19 @@ class PlayerProvider extends ChangeNotifier {
       return 'تعذر بدء التشغيل. حاول مرة أخرى.';
     }
     final clips = <AyahKey, AyahClip>{};
+    final flow = <int, List<AyahPiece>>{};
     final silent = <String>[];
     for (var number = plan.surah; number <= plan.lastSurah; number++) {
       final surah = surahs[number];
       if (plan.flows) {
-        final pieces = surah == null ? const <({int ayah, AyahClip clip})>[] : times.flow(surah);
+        final pieces = surah == null ? const <AyahPiece>[] : times.flow(surah);
         for (final (index, piece) in pieces.indexed) {
           if (number == plan.lastSurah && piece.ayah > plan.last) break;
           // A piece may hold the chosen ayah behind another one.
           if (number == plan.surah && index + 1 < pieces.length &&
               pieces[index + 1].ayah <= plan.first) continue;
           clips[(number, piece.ayah)] = piece.clip;
+          (flow[number] ??= []).add(piece);
         }
         if (pieces.isEmpty) silent.add('سورة ${plan.nameOf(number)}');
         continue;
@@ -409,6 +411,12 @@ class PlayerProvider extends ChangeNotifier {
     final session = HifzSession(plan, clips.keys.toList(), (ayah) async {
       final clip = clips[ayah]!;
       return (uri: await _ayahRecordings.find(clip, surahs[ayah.$1]!), duration: clip.duration);
+    }, passage: !plan.flows ? null : (from) async {
+      final pieces = flow[from.$1]!.skipWhile((piece) => piece.ayah != from.$2).toList();
+      final passage = await _ayahRecordings.passage(pieces, surahs[from.$1]!);
+      return (uri: passage.uri, duration: passage.length, marks: [
+        for (var i = 0; i < passage.until; i++) (passage.at[i], (from.$1, pieces[i].ayah)),
+      ]);
     });
     unawaited((_handler! as MuathAudioHandler).startHifz(session));
     if (silent.isEmpty) return null;

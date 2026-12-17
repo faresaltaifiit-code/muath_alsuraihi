@@ -18,6 +18,7 @@ import '../../library/presentation/library_screens.dart';
 import '../../more/presentation/more_screen.dart';
 import '../../surahs/presentation/recitations_screen.dart';
 import '../../../providers/player_provider.dart';
+import '../../tasmee/tasmee_screen.dart';
 import '../../../providers/recitations_provider.dart';
 import '../../../widgets/mini_player.dart';
 
@@ -126,6 +127,10 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
     }
   }
 
+  void _recite(int surah, int first, int last) => Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) =>
+          TasmeeScreen(passage: (surah: surah, first: first, last: last))));
+
   Future<String?> _repeatAyahs(HifzPlan plan) async {
     final recitations = context.read<RecitationsProvider>();
     final player = context.read<PlayerProvider>();
@@ -191,6 +196,7 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
               pageBuilder: widget.readerPageBuilder,
               onListen: _listenToSurah,
               onRepeat: _repeatAyahs,
+                    onRecite: _recite,
               initialKhatmaRangeStart: initialRangeStart,
               initialKhatmaPage: page,
 
@@ -355,6 +361,7 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
                     onExit: _closeReader,
                     onListen: _listenToSurah,
                     onRepeat: _repeatAyahs,
+                    onRecite: _recite,
                     initialIndexTarget: _readerTarget,
                   )
                 else

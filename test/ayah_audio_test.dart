@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:muath_alsuraihi/core/services/mp3_frames.dart';
 import 'package:muath_alsuraihi/core/theme/app_theme.dart';
 import 'package:muath_alsuraihi/data/models/surah_model.dart';
 import 'package:muath_alsuraihi/features/tasmee/ayah_audio.dart';
@@ -84,6 +86,51 @@ class _Audio implements AyahAudio {
 void main() {
   setUp(TasmeeEngine.reset);
   setUp(rootBundle.clear);
+
+  test('a range is the shipped recording itself, uncut', () async {
+    final times = AyahTimes(File('assets/data/ayah-times.json').readAsStringSync());
+    final surah = SurahModel.fromJson(const {'number': 67, 'bundled': true});
+    final pieces = times.flow(surah);
+    final source = File(pieces.first.clip.asset!).readAsBytesSync();
+    final cache = Directory.systemTemp.createTempSync('range');
+    addTearDown(() => cache.deleteSync(recursive: true));
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final recordings = AyahRecordings(cache: () async => cache, downloaded: (_) async => null);
+
+    final sound = BytesBuilder();
+    final lengths = <int>[];
+    for (var from = 0; from < pieces.length;) {
+      final passage = await recordings.passage(pieces.sublist(from), surah);
+      final bytes = File.fromUri(passage.uri).readAsBytesSync();
+      final whole = mp3Times(bytes, const []);
+      sound.add(bytes.sublist(whole.start));
+      lengths.add(bytes.length);
+      // The index names the true number of frames.
+      final tag = String.fromCharCodes(bytes.take(200)).indexOf('Xing');
+      expect(tag, greaterThan(0));
+      final frames = ByteData.sublistView(bytes).getUint32(tag + 8);
+      final rate = passage.length.inMicroseconds / frames;
+      expect(rate, anyOf(closeTo(26122, 1), closeTo(24000, 1)));
+      // Each ayah begins where the one before it ends.
+      for (var i = 0; i + 1 < passage.until; i++) {
+        expect((passage.at[i + 1] - passage.at[i]).inMilliseconds,
+            closeTo(times.clip(67, pieces[from + i].ayah)!.duration.inMilliseconds, i == 0 && from == 0 ? 9000 : 120));
+      }
+      from += passage.until;
+    }
+    final start = mp3Times(source, const []).start;
+    expect(sound.toBytes(), source.sublist(start, pieces.last.clip.end));
+    expect(lengths.length, greaterThan(1));
+    expect(lengths[0], lessThan(lengths[1]));
+
+    // A step inside a passage is cut from it, without the recording.
+    final inside = await recordings.passage(pieces.sublist(2),
+        SurahModel.fromJson(const {'number': 67}));
+    final cut = File.fromUri(inside.uri).readAsBytesSync();
+    expect(cut.sublist(mp3Times(cut, const []).start).take(2000),
+        source.skip(pieces[2].clip.start).take(2000));
+    expect(inside.at.first, Duration.zero);
+  });
 
   test('a surah flows in pieces with nothing left out or heard twice', () {
     final source = File('assets/data/ayah-times.json').readAsStringSync();
