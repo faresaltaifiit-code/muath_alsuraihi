@@ -5,34 +5,63 @@ import '../../../core/constants/app_colors.dart';
 import '../presentation/mushaf_trial_index_sheet.dart';
 import 'mushaf_catalog.dart';
 
-/// The four page markers. The first one keeps the place saved by the single
-/// bookmark of earlier versions.
+/// The colours a marker can have.
+const mushafMarkColors = [
+  (AppColors.goldAccent, 'ذهبي'),
+  (AppColors.emerald, 'أخضر'),
+  (AppColors.favoriteRed, 'وردي'),
+  (Color(0xFF4F78A8), 'أزرق'),
+  (Color(0xFF7E5FA8), 'بنفسجي'),
+  (Color(0xFFC4703A), 'برتقالي'),
+];
+
+/// The four page markers. Each can be given another name and colour. The
+/// first one keeps the place saved by the single bookmark of earlier versions.
 enum MushafMark {
-  reading('القراءة', AppColors.goldAccent,
+  reading('القراءة', 0,
       ('qcf4_bookmark_page', 'mushaf_bookmark_surah', 'qcf4_bookmark_verse')),
-  hifz('الحفظ', AppColors.emerald,
+  hifz('الحفظ', 1,
       ('mushaf_mark_hifz_page', 'mushaf_mark_hifz_surah', 'mushaf_mark_hifz_verse')),
-  review('المراجعة', AppColors.favoriteRed,
+  review('المراجعة', 2,
       ('mushaf_mark_review_page', 'mushaf_mark_review_surah', 'mushaf_mark_review_verse')),
-  custom('مخصص', Color(0xFF4F78A8),
+  custom('مخصص', 3,
       ('mushaf_mark_custom_page', 'mushaf_mark_custom_surah', 'mushaf_mark_custom_verse'));
 
-  const MushafMark(this._label, this.color, this._keys);
+  const MushafMark(this._label, this._color, this._keys);
 
-  static const customNameKey = 'mushaf_mark_custom_name';
-  static const customNameLength = 20;
+  static const nameLength = 20;
 
   final String _label;
-  final Color color;
+  final int _color;
+
+  String get _nameKey => 'mushaf_mark_${name}_name';
+  String get _colorKey => 'mushaf_mark_${name}_color';
 
   /// Page, surah and verse.
   final (String, String, String) _keys;
 
-  /// The last one carries the name its owner gave it.
+  /// The name its owner gave it, or its own.
   String label(SharedPreferences prefs) {
-    if (this != custom) return _label;
-    final name = prefs.getString(customNameKey)?.trim() ?? '';
-    return name.isEmpty ? _label : name;
+    final given = prefs.getString(_nameKey)?.trim() ?? '';
+    return given.isEmpty ? _label : given;
+  }
+
+  String get ownLabel => _label;
+
+  /// Its place in [mushafMarkColors].
+  int colorIndex(SharedPreferences prefs) {
+    final saved = prefs.getInt(_colorKey) ?? _color;
+    return saved >= 0 && saved < mushafMarkColors.length ? saved : _color;
+  }
+
+  Color color(SharedPreferences prefs) => mushafMarkColors[colorIndex(prefs)].$1;
+
+  Future<void> customize(SharedPreferences prefs, {required String label, required int color}) async {
+    final given = label.trim();
+    final named = given.isEmpty || given == _label
+        ? await prefs.remove(_nameKey)
+        : await prefs.setString(_nameKey, given);
+    if (!named || !await prefs.setInt(_colorKey, color)) throw StateError('Bookmark storage failed');
   }
 
   MushafIndexTarget? read(SharedPreferences prefs, MushafCatalog catalog) =>

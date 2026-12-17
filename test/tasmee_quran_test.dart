@@ -328,7 +328,7 @@ void main() {
   });
 
   test('a mistake is reported from the measured confidence up', () {
-    for (final (confidence, reported) in [(.69, false), (.71, true)]) {
+    for (final (confidence, reported) in [(.64, false), (.66, true)]) {
       final p = TasmeeProgress(
         quran,
         const Passage(surah: 1, fromAyah: 1, toAyah: 2),

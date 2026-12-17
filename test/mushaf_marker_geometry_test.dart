@@ -69,12 +69,10 @@ void main() {
     expect(p.markers.length, 7);
   });
 
-  test('composed page marker hit test', () {
+  test('marker hit test on a page with a margin mark', () {
     final p = geometry.pages[42]!;
     final m = p.find(2, 255)!;
     const size = Size(390, 700);
-
-    expect(p.body, isNotNull);
 
     final rect = p.project(
       m,

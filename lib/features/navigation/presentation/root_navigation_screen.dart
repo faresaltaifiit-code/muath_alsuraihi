@@ -129,9 +129,12 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
   Future<String?> _repeatAyahs(HifzPlan plan) async {
     final recitations = context.read<RecitationsProvider>();
     final player = context.read<PlayerProvider>();
-    final matches = recitations.surahs.where((item) => item.number == plan.surah && item.available);
-    if (matches.isEmpty) return 'تلاوة هذه السورة غير متوفرة حاليًا.';
-    return player.startHifz(matches.first, plan);
+    final surahs = {
+      for (final item in recitations.surahs.reversed)
+        if (item.available && item.number >= plan.surah && item.number <= plan.lastSurah) item.number: item,
+    };
+    if (surahs.isEmpty) return 'تلاوة هذه السورة غير متوفرة حاليًا.';
+    return player.startHifz(surahs, plan);
   }
 
   Future<void> _openKhatmaReader(
@@ -332,6 +335,7 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
       value: Theme.of(context).brightness == Brightness.dark
           ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Scaffold(
+        resizeToAvoidBottomInset: !_readerOpen,
       body: Column(
         children: [
           Expanded(

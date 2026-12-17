@@ -85,6 +85,30 @@ void main() {
   setUp(TasmeeEngine.reset);
   setUp(rootBundle.clear);
 
+  test('a surah flows in pieces with nothing left out or heard twice', () {
+    final source = File('assets/data/ayah-times.json').readAsStringSync();
+    final times = AyahTimes(source);
+    final json = jsonDecode(source) as Map<String, dynamic>;
+    for (final MapEntry(:key, :value) in json.entries) {
+      final number = int.parse(key);
+      final surah = SurahModel.fromJson({'number': number, 'checksum': value['sha256']});
+      final pieces = times.flow(surah);
+      expect(pieces.first.clip.start, 0, reason: 'surah $number brings its basmala');
+      expect(pieces.first.ayah, number == 1 ? 2 : 1);
+      for (var i = 1; i < pieces.length; i++) {
+        expect(pieces[i].ayah, greaterThan(pieces[i - 1].ayah));
+        expect(pieces[i].clip.start, inInclusiveRange(
+            pieces[i - 1].clip.end - 2000, pieces[i - 1].clip.end), reason: '$number:${pieces[i].ayah}');
+        expect(pieces[i].clip.duration, greaterThan(Duration.zero));
+      }
+      expect(pieces.length, (value['ayahs'] as Map).length +
+          (const {7: 1, 22: 1, 24: 1, 29: 1, 30: 1, 34: 1}[number] ?? 0));
+      expect(pieces.last.clip.end, times.clip(number, pieces.last.ayah)!.end);
+    }
+    // Another recording than the one that was measured.
+    expect(times.flow(SurahModel.fromJson(const {'number': 2, 'checksum': 'other'})), isEmpty);
+  });
+
   test('ayah times belong to the shipped recitations, in order', () {
     final source = File('assets/data/ayah-times.json').readAsStringSync();
     final times = AyahTimes(source);

@@ -15,9 +15,9 @@ HifzPlan _plan({int first = 1, int last = 2, int each = 1, int rounds = HifzPlan
         HifzPause pause = HifzPause.none}) =>
     HifzPlan(surah: 67, name: 'الملك', first: first, last: last, each: each, rounds: rounds, pause: pause);
 
-HifzSession _session(HifzPlan plan, {Future<HifzClip> Function(int)? find, List<int>? ayahs}) =>
-    HifzSession(plan, ayahs ?? [for (var i = plan.first; i <= plan.last; i++) i],
-        find ?? (ayah) async => (uri: Uri.file('/ayah$ayah.mp3'), duration: const Duration(seconds: 3)));
+HifzSession _session(HifzPlan plan, {Future<HifzClip> Function(AyahKey)? find, List<AyahKey>? ayahs}) =>
+    HifzSession(plan, ayahs ?? [for (var i = plan.first; i <= plan.last; i++) (67, i)],
+        find ?? (ayah) async => (uri: Uri.file('/ayah${ayah.$2}.mp3'), duration: const Duration(seconds: 3)));
 
 class _Platform extends JustAudioPlatform {
   final players = <_Player>[];
@@ -36,6 +36,7 @@ class _Player extends AudioPlayerPlatform {
   _Player(super.id);
   final _events = StreamController<PlaybackEventMessage>.broadcast();
   final loads = <List<String>>[];
+  final added = <String>[];
   bool playing = false;
 
   void emit(ProcessingStateMessage state, int index) => _events.add(PlaybackEventMessage(
@@ -56,6 +57,14 @@ class _Player extends AudioPlayerPlatform {
     loads.add(uris(request.audioSourceMessage));
     emit(ProcessingStateMessage.ready, 0);
     return LoadResponse(duration: const Duration(seconds: 3));
+  }
+
+  @override
+  Future<ConcatenatingInsertAllResponse> concatenatingInsertAll(ConcatenatingInsertAllRequest request) async {
+    for (final child in request.children) {
+      added.add(Uri.parse((child as UriAudioSourceMessage).uri).pathSegments.last);
+    }
+    return ConcatenatingInsertAllResponse();
   }
 
   @override
@@ -94,7 +103,7 @@ void main() {
   group('order', () {
     test('every ayah, then the next round, without end', () {
       final session = _session(_plan());
-      var state = const HifzState(ayah: 1);
+      var state = const HifzState(surah: 67, ayah: 1);
       final heard = <(int, int)>[];
       for (var i = 0; i < 5; i++) {
         heard.add((state.ayah, state.round));
@@ -105,20 +114,20 @@ void main() {
 
     test('stops after the chosen rounds', () {
       final session = _session(_plan(rounds: 2));
-      expect(session.after(const HifzState(ayah: 2, round: 1))!.round, 2);
-      expect(session.after(const HifzState(ayah: 2, round: 2)), isNull);
+      expect(session.after(const HifzState(surah: 67, ayah: 2, round: 1))!.round, 2);
+      expect(session.after(const HifzState(surah: 67, ayah: 2, round: 2)), isNull);
     });
 
     test('a held ayah stays', () {
-      final next = _session(_plan(rounds: 1)).after(const HifzState(ayah: 2, held: true))!;
+      final next = _session(_plan(rounds: 1)).after(const HifzState(surah: 67, ayah: 2, held: true))!;
       expect((next.ayah, next.held), (2, true));
     });
 
     test('ayahs without a recording are passed over', () {
-      final session = _session(_plan(first: 1, last: 3), ayahs: [1, 3]);
-      expect(session.after(const HifzState(ayah: 1))!.ayah, 3);
-      expect(session.step(const HifzState(ayah: 3), -1)!.ayah, 1);
-      expect(session.step(const HifzState(ayah: 3), 1), isNull);
+      final session = _session(_plan(first: 1, last: 3), ayahs: [(67, 1), (67, 3)]);
+      expect(session.after(const HifzState(surah: 67, ayah: 1))!.ayah, 3);
+      expect(session.step(const HifzState(surah: 67, ayah: 3), -1)!.ayah, 1);
+      expect(session.step(const HifzState(surah: 67, ayah: 3), 1), isNull);
     });
 
     test('an ayah is fetched once, and again after a failure', () async {
@@ -127,9 +136,9 @@ void main() {
         if (++calls == 1) throw StateError('offline');
         return (uri: Uri.file('/a.mp3'), duration: _minute);
       });
-      await expectLater(session.clip(1), throwsStateError);
-      await session.clip(1);
-      await session.clip(1);
+      await expectLater(session.clip((67, 1)), throwsStateError);
+      await session.clip((67, 1));
+      await session.clip((67, 1));
       expect(calls, 2);
     });
   });
@@ -227,8 +236,8 @@ void main() {
     test('a failed ayah stops and is asked again when played', () async {
       var offline = true;
       final (handler, _) = await start(_session(_plan(), find: (ayah) async {
-        if (ayah == 2 && offline) throw const SocketException('offline');
-        return (uri: Uri.file('/ayah$ayah.mp3'), duration: _minute);
+        if (ayah.$2 == 2 && offline) throw const SocketException('offline');
+        return (uri: Uri.file('/ayah${ayah.$2}.mp3'), duration: _minute);
       }));
       await handler.skipToNext();
       await settle();
@@ -244,7 +253,7 @@ void main() {
     test('pausing while an ayah loads is kept, and playing waits for it', () async {
       final waiting = Completer<HifzClip>();
       final (handler, player) = await start(_session(_plan(),
-          find: (ayah) => ayah == 2 ? waiting.future : Future.value((uri: Uri.file('/a.mp3'), duration: _minute))));
+          find: (ayah) => ayah.$2 == 2 ? waiting.future : Future.value((uri: Uri.file('/a.mp3'), duration: _minute))));
       unawaited(handler.skipToNext());
       await settle();
       await handler.pause();
@@ -273,6 +282,47 @@ void main() {
       await handler.startHifz(_session(_plan(first: 5, last: 6)));
       await settle();
       expect(handler.hifz.value!.ayah, 5);
+    });
+
+    test('a range flows from ayah to ayah without loading again', () async {
+      final ayahs = [(67, 29), (67, 30), (68, 1), (68, 2), (68, 3), (68, 4)];
+      final plan = HifzPlan.range(surah: 67, first: 29, lastSurah: 68, last: 4, names: const {67: 'الملك', 68: 'القلم'});
+      final (handler, player) = await start(_session(plan, ayahs: ayahs));
+      expect(player.loads, [['ayah29.mp3']]);
+      expect(player.added, ['ayah30.mp3', 'ayah1.mp3', 'ayah2.mp3']);
+      for (final (index, (surah, ayah)) in ayahs.indexed.skip(1)) {
+        player.emit(ProcessingStateMessage.ready, index);
+        await settle();
+        expect(handler.hifz.value!.key, (surah, ayah));
+      }
+      expect(handler.mediaItem.value!.title, 'القلم · الآية 4');
+      expect(player.added, hasLength(5));
+      expect(player.loads, hasLength(1));
+      await end(player, 5);
+      expect(handler.hifz.value!.done, isTrue);
+    });
+
+    test('a chosen ayah starts the flow again, and a failed one is reported', () async {
+      var offline = false;
+      final plan = HifzPlan.range(surah: 67, first: 1, lastSurah: 67, last: 6, names: const {67: 'الملك'});
+      final (handler, player) = await start(_session(plan, find: (ayah) async {
+        if (offline) throw const SocketException('offline');
+        return (uri: Uri.file('/ayah${ayah.$2}.mp3'), duration: _minute);
+      }));
+      await handler.skipToNext();
+      await settle();
+      expect(player.loads.last, ['ayah2.mp3']);
+      expect(player.added.skip(3), ['ayah3.mp3', 'ayah4.mp3', 'ayah5.mp3']);
+      offline = true;
+      player.emit(ProcessingStateMessage.ready, 3);
+      await settle();
+      expect(handler.hifz.value!.ayah, 5);
+      await end(player, 3);
+      expect((handler.hifz.value!.ayah, handler.hifz.value!.failed), (6, true));
+      offline = false;
+      await handler.play();
+      await settle();
+      expect((handler.hifz.value!.ayah, handler.hifz.value!.failed), (6, false));
     });
 
     test('a new range replaces the running one', () async {

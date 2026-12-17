@@ -365,20 +365,39 @@ class PlayerProvider extends ChangeNotifier {
     if (handler is MuathAudioHandler) handler.finishTasmeeBeforePlayback = null;
   }
 
-  /// Repeats the ayahs of [plan]. Returns what the listener should know: that
-  /// it could not start, or which ayahs have no recording of their own.
-  Future<String?> startHifz(SurahModel surah, HifzPlan plan) async {
+  /// Plays the ayahs of [plan] from [surahs], by number. Returns what the
+  /// listener should know: that it could not start, or which have no recording.
+  Future<String?> startHifz(Map<int, SurahModel> surahs, HifzPlan plan) async {
     final AyahTimes times;
     try {
       await initialize();
       times = await (_ayahTimes ??= AyahTimes.load());
     } catch (_) {
       _ayahTimes = null;
-      return 'تعذر بدء التكرار. حاول مرة أخرى.';
+      return 'تعذر بدء التشغيل. حاول مرة أخرى.';
     }
-    final range = [for (var ayah = plan.first; ayah <= plan.last; ayah++) ayah];
-    final heard = range.where((ayah) => times.clipFor(surah, ayah) != null).toList();
-    if (heard.isEmpty) return 'لا يوجد صوت مستقل لهذه الآيات. اختر آيات أخرى.';
+    final clips = <AyahKey, AyahClip>{};
+    final silent = <String>[];
+    for (var number = plan.surah; number <= plan.lastSurah; number++) {
+      final surah = surahs[number];
+      if (plan.flows) {
+        final pieces = surah == null ? const <({int ayah, AyahClip clip})>[] : times.flow(surah);
+        for (final (index, piece) in pieces.indexed) {
+          if (number == plan.lastSurah && piece.ayah > plan.last) break;
+          // A piece may hold the chosen ayah behind another one.
+          if (number == plan.surah && index + 1 < pieces.length &&
+              pieces[index + 1].ayah <= plan.first) continue;
+          clips[(number, piece.ayah)] = piece.clip;
+        }
+        if (pieces.isEmpty) silent.add('سورة ${plan.nameOf(number)}');
+        continue;
+      }
+      for (var ayah = plan.first; ayah <= plan.last; ayah++) {
+        final clip = surah == null ? null : times.clipFor(surah, ayah);
+        clip == null ? silent.add('$ayah') : clips[(number, ayah)] = clip;
+      }
+    }
+    if (clips.isEmpty) return 'لا يوجد صوت مستقل لهذه الآيات. اختر آيات أخرى.';
     // The recitation keeps its place, to be resumed later.
     await savePosition();
     _saveTimer?.cancel();
@@ -387,13 +406,13 @@ class PlayerProvider extends ChangeNotifier {
     _hasPlaybackInSession = false;
     _error = null;
     _hifzPlan = plan;
-    final session = HifzSession(plan, heard, (ayah) async {
-      final clip = times.clipFor(surah, ayah)!;
-      return (uri: await _ayahRecordings.find(clip, surah), duration: clip.duration);
+    final session = HifzSession(plan, clips.keys.toList(), (ayah) async {
+      final clip = clips[ayah]!;
+      return (uri: await _ayahRecordings.find(clip, surahs[ayah.$1]!), duration: clip.duration);
     });
     unawaited((_handler! as MuathAudioHandler).startHifz(session));
-    final silent = range.where((ayah) => !heard.contains(ayah)).toList();
     if (silent.isEmpty) return null;
+    if (plan.flows) return 'تلاوة ${silent.join('، ')} غير متوفرة حاليًا، وسنتجاوزها.';
     return silent.length == 1
         ? 'الآية ${silent.single} ليس لها صوت مستقل، وسنتجاوزها.'
         : 'الآيات ${silent.join('، ')} ليس لها صوت مستقل، وسنتجاوزها.';

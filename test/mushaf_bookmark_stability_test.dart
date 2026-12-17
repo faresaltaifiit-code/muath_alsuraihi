@@ -54,7 +54,7 @@ void main() {
       );
 
       expect(
-        find.byKey(const ValueKey('mushaf-mark-more-reading')),
+        find.byKey(const ValueKey('mushaf-mark-edit-reading')),
         findsOneWidget,
       );
     },
@@ -113,9 +113,9 @@ void main() {
 
       await openBookmarks(tester);
 
-      await tester.tap(find.byKey(const ValueKey('mushaf-mark-more-reading')));
+      await tester.tap(find.byKey(const ValueKey('mushaf-mark-edit-reading')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('حذف الفاصل'));
+    await tester.tap(find.text('إزالة الفاصل من موضعه'));
 
       await tester.pumpAndSettle();
 

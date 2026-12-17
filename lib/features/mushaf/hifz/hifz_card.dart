@@ -15,11 +15,12 @@ class HifzCard extends StatelessWidget {
   static const speeds = [0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 
   static String status(HifzPlan plan, HifzState state) {
+    final ayah = [if (plan.lastSurah != plan.surah) 'سورة ${plan.nameOf(state.surah)}', 'الآية ${state.ayah}'].join(' · ');
     if (state.failed) return 'تعذر جلب الآية ${state.ayah}. تأكد من الإنترنت ثم أعد التشغيل.';
-    if (state.done) return 'اكتمل التكرار. اضغط التشغيل لتعيده.';
-    if (state.held) return 'الآية ${state.ayah} · تتكرر حتى توقفها';
+    if (state.done) return '${plan.flows ? 'اكتمل المقطع' : 'اكتمل التكرار'}. اضغط التشغيل لتعيده.';
+    if (state.held) return '$ayah · تتكرر حتى توقفها';
     return [
-      'الآية ${state.ayah}',
+      ayah,
       if (plan.each > 1) 'المرة ${state.time} من ${plan.each}',
       if (plan.rounds == HifzPlan.endless) 'الجولة ${state.round}'
       else if (plan.rounds > 1) 'الجولة ${state.round} من ${plan.rounds}',
@@ -61,16 +62,16 @@ class HifzCard extends StatelessWidget {
       icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded));
   }
 
-  Widget _close(PlayerProvider player) => IconButton(tooltip: 'إنهاء التكرار', color: Colors.white,
+  Widget _close(PlayerProvider player, HifzPlan plan) => IconButton(tooltip: plan.flows ? 'إنهاء الاستماع' : 'إنهاء التكرار', color: Colors.white,
       onPressed: player.stopHifz, icon: const Icon(Icons.close_rounded));
 
   Widget _line(PlayerProvider player, HifzPlan plan, HifzState state) => SizedBox(height: 48, child: Row(children: [
     const SizedBox(width: 6),
     _play(player, 36),
     const SizedBox(width: 8),
-    Expanded(child: Text('${plan.name} · ${status(plan, state)}', maxLines: 1, overflow: TextOverflow.ellipsis,
+    Expanded(child: Text('${plan.lastSurah != plan.surah ? '' : '${plan.name} · '}${status(plan, state)}', maxLines: 1, overflow: TextOverflow.ellipsis,
         style: const TextStyle(fontSize: 14, color: Colors.white))),
-    _close(player),
+    _close(player, plan),
   ]));
 
   Widget _full(PlayerProvider player, HifzPlan plan, HifzState state) => Padding(
@@ -83,9 +84,9 @@ class HifzCard extends StatelessWidget {
           Text(status(plan, state), maxLines: 2, overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 13.5, color: AppColors.softGold)),
         ])),
-        if (onSettings != null) IconButton(tooltip: 'تغيير التكرار', color: Colors.white,
+        if (onSettings != null) IconButton(tooltip: plan.flows ? 'تغيير النطاق' : 'تغيير التكرار', color: Colors.white,
             onPressed: onSettings, icon: const Icon(Icons.tune_rounded)),
-        _close(player),
+        _close(player, plan),
       ]),
       const SizedBox(height: 4),
       Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [

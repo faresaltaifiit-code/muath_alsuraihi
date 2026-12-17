@@ -16,7 +16,11 @@ enum HifzPause {
   };
 }
 
-/// What to hear again and again while memorising.
+/// One ayah: its surah, then its number.
+typedef AyahKey = (int, int);
+
+/// What to hear: ayahs again and again while memorising, or a range from any
+/// ayah to any later one, heard as one recitation.
 class HifzPlan {
   const HifzPlan({
     required this.surah,
@@ -26,25 +30,47 @@ class HifzPlan {
     this.each = 3,
     this.rounds = endless,
     this.pause = HifzPause.ayah,
-  }) : assert(first >= 1 && last >= first && each >= 1 && rounds >= 0);
+  }) : lastSurah = surah, names = const {}, flows = false,
+       assert(first >= 1 && last >= first && each >= 1 && rounds >= 0);
+
+  /// [names] holds every surah from [surah] to [lastSurah].
+  HifzPlan.range({
+    required this.surah,
+    required this.first,
+    required this.lastSurah,
+    required this.last,
+    required this.names,
+    this.rounds = 1,
+  }) : name = names[surah]!, each = 1, pause = HifzPause.none, flows = true,
+       assert(lastSurah > surah || lastSurah == surah && last >= first);
 
   static const endless = 0;
 
-  final int surah;
+  final int surah, lastSurah;
   final String name;
+  final Map<int, String> names;
+
+  /// The first ayah in [surah] and the last one in [lastSurah].
   final int first, last;
+
+  /// The ayahs follow each other without a stop.
+  final bool flows;
 
   /// How many times each ayah is heard, and then the whole range.
   final int each, rounds;
   final HifzPause pause;
 
-  String get title =>
-      first == last ? '$name · الآية $first' : '$name · الآيات $first إلى $last';
+  String nameOf(int surah) => names[surah] ?? name;
+
+  String get title => lastSurah != surah
+      ? 'من $name $first إلى ${nameOf(lastSurah)} $last'
+      : first == last ? '$name · الآية $first' : '$name · الآيات $first إلى $last';
 }
 
 /// Where the repetition is now.
 class HifzState {
   const HifzState({
+    required this.surah,
     required this.ayah,
     this.time = 1,
     this.round = 1,
@@ -54,7 +80,11 @@ class HifzState {
     this.done = false,
   });
 
-  final int ayah, time, round;
+  HifzState.at(AyahKey key, {int round = 1, bool held = false})
+      : this(surah: key.$1, ayah: key.$2, round: round, held: held);
+
+  final int surah, ayah, time, round;
+  AyahKey get key => (surah, ayah);
 
   /// The listener asked to stay on this ayah.
   final bool held;
@@ -62,6 +92,7 @@ class HifzState {
 
   HifzState copyWith({int? time, bool? held, bool? loading, bool? failed, bool? done}) =>
       HifzState(
+        surah: surah,
         ayah: ayah,
         round: round,
         time: time ?? this.time,
@@ -81,14 +112,14 @@ class HifzSession {
   HifzSession(this.plan, this.ayahs, this._find) : assert(ayahs.isNotEmpty);
 
   final HifzPlan plan;
-  final List<int> ayahs;
-  final Future<HifzClip> Function(int ayah) _find;
-  final _clips = <int, Future<HifzClip>>{};
+  final List<AyahKey> ayahs;
+  final Future<HifzClip> Function(AyahKey ayah) _find;
+  final _clips = <AyahKey, Future<HifzClip>>{};
 
   /// Asks for each ayah once, and again only after a failure.
-  Future<HifzClip> clip(int ayah) => _clips[ayah] ??= _fetch(ayah);
+  Future<HifzClip> clip(AyahKey ayah) => _clips[ayah] ??= _fetch(ayah);
 
-  Future<HifzClip> _fetch(int ayah) async {
+  Future<HifzClip> _fetch(AyahKey ayah) async {
     try {
       return await _find(ayah);
     } catch (_) {
@@ -98,7 +129,7 @@ class HifzSession {
   }
 
   /// The next ayahs are brought early, so nothing waits between them.
-  Future<void> prepareAfter(int ayah) async {
+  Future<void> prepareAfter(AyahKey ayah) async {
     final index = ayahs.indexOf(ayah);
     try {
       for (final next in ayahs.skip(index + 1).take(2)) {
@@ -112,23 +143,23 @@ class HifzSession {
   /// What follows [state] once its ayah has been heard; null at the end.
   HifzState? after(HifzState state) {
     if (state.held) {
-      return HifzState(ayah: state.ayah, round: state.round, held: true);
+      return HifzState.at(state.key, round: state.round, held: true);
     }
-    final index = ayahs.indexOf(state.ayah);
+    final index = ayahs.indexOf(state.key);
     if (index + 1 < ayahs.length) {
-      return HifzState(ayah: ayahs[index + 1], round: state.round);
+      return HifzState.at(ayahs[index + 1], round: state.round);
     }
     if (plan.rounds != HifzPlan.endless && state.round >= plan.rounds) {
       return null;
     }
-    return HifzState(ayah: ayahs.first, round: state.round + 1);
+    return HifzState.at(ayahs.first, round: state.round + 1);
   }
 
   /// A step chosen by the listener. It stays within the round.
   HifzState? step(HifzState state, int by) {
-    final index = ayahs.indexOf(state.ayah) + by;
+    final index = ayahs.indexOf(state.key) + by;
     if (index < 0 || index >= ayahs.length) return null;
-    return HifzState(ayah: ayahs[index], round: state.round, held: state.held);
+    return HifzState.at(ayahs[index], round: state.round, held: state.held);
   }
 }
 
