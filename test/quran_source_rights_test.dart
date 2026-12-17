@@ -35,7 +35,7 @@ void main() {
         'Copyright (C) 2007-2021 Tanzil Project',
         'حصن المسلم',
         'Tilawa (tilawa.dev) بترخيص CC BY 4.0',
-        'AlAdhan',
+        'بطريقة تقويم أم القرى',
         'SIL Open Font License 1.1',
       ]) {
         expect(find.textContaining(credit), findsOneWidget, reason: credit);

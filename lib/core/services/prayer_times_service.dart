@@ -1,6 +1,7 @@
-import 'dart:convert';
+import 'dart:math' as math;
 
-import 'package:http/http.dart' as http;
+import '../constants/saudi_cities.dart';
+import 'umm_al_qura.dart';
 
 enum PrayerName { fajr, dhuhr, asr, maghrib, isha }
 
@@ -42,105 +43,46 @@ class PrayerDay {
   final Map<PrayerName, DateTime> times;
 
   DateTime timeFor(PrayerName prayer) => times[prayer]!;
-
-  Map<String, Object?> toJson() => {
-        'date': [date.year, date.month, date.day],
-        'hijri': hijriDate,
-        'sunrise': sunrise?.millisecondsSinceEpoch,
-        for (final entry in times.entries)
-          entry.key.name: entry.value.millisecondsSinceEpoch,
-      };
-
-  factory PrayerDay.fromJson(Map<String, dynamic> json) {
-    DateTime at(Object? value) => DateTime.fromMillisecondsSinceEpoch(value as int);
-    final date = (json['date'] as List).cast<int>();
-    return PrayerDay(
-      date: DateTime(date[0], date[1], date[2]),
-      hijriDate: json['hijri'] as String?,
-      sunrise: json['sunrise'] == null ? null : at(json['sunrise']),
-      times: {for (final prayer in PrayerName.values) prayer: at(json[prayer.name])},
-    );
-  }
 }
 
+/// The Umm al-Qura times of any day and place, worked out on the device. No
+/// server and no connection is involved, so nothing can keep them from showing.
 class PrayerTimesService {
-  PrayerTimesService({http.Client? client}) : _client = client ?? http.Client();
+  const PrayerTimesService();
 
-  final http.Client _client;
+  /// A mosque follows the table of its city, not of its own street. Within this
+  /// distance of a city its times are used, so the app agrees with the adhan.
+  static const _cityRangeKilometres = 30.0;
 
-  /// Fetches a whole month in one request so it can be used without internet.
-  ///
-  /// Two decimals (about one kilometre) are enough for prayer times, so the
-  /// exact location never leaves the device.
-  ///
-  /// No method is named, so the service uses the authority of the country:
-  /// Umm al-Qura in Saudi Arabia, and the local one elsewhere.
-  Future<List<PrayerDay>> fetchMonth({
-    required int year,
-    required int month,
-    required double latitude,
-    required double longitude,
-  }) async {
-    final uri = Uri.https('api.aladhan.com', '/v1/calendar/$year/$month', {
-      'latitude': latitude.toStringAsFixed(2),
-      'longitude': longitude.toStringAsFixed(2),
-      'school': '0',
-      'calendarMethod': 'UAQ',
-      'iso8601': 'true',
-    });
-    final response =
-        await _client.get(uri).timeout(const Duration(seconds: 12));
-    if (response.statusCode != 200) {
-      throw StateError('تعذر جلب مواقيت الصلاة الآن.');
-    }
-    final body = jsonDecode(utf8.decode(response.bodyBytes));
-    final data = body is Map ? body['data'] : null;
-    if (data is! List || data.isEmpty) {
-      throw StateError('بيانات المواقيت غير مكتملة.');
-    }
-    return [for (final day in data) _parseDay(day as Map<String, dynamic>)];
-  }
-
-  PrayerDay _parseDay(Map<String, dynamic> data) {
-    final timings = data['timings'] as Map<String, dynamic>;
-    final dateInfo = data['date'] as Map<String, dynamic>;
-    final gregorian = RegExp(r'^(\d{2})-(\d{2})-(\d{4})$')
-        .firstMatch('${(dateInfo['gregorian'] as Map)['date']}');
-    if (gregorian == null) throw StateError('تعذر قراءة تاريخ المواقيت.');
-
-    // Each value carries the city's own UTC offset. Keeping the exact instant
-    // stays correct when the phone changes its time zone.
-    DateTime parse(String key) => DateTime.parse('${timings[key]}').toLocal();
-
-    final hijri = dateInfo['hijri'];
-    String? hijriDate;
-    if (hijri is Map) {
-      final month = hijri['month'];
-      final day = int.tryParse('${hijri['day']}');
-      final year = int.tryParse('${hijri['year']}');
-      final name = month is Map ? month['ar'] : null;
-
-      if (day != null && day >= 1 && day <= 30 &&
-          year != null && year > 0 &&
-          name is String && name.trim().isNotEmpty) {
-        hijriDate = '$day $name $year هـ';
-      }
-    }
-
-    final maghrib = parse('Maghrib');
-    var isha = parse('Isha');
-    if (isha.isBefore(maghrib)) isha = isha.add(const Duration(days: 1));
+  PrayerDay dayFor(DateTime date, {required double latitude, required double longitude}) {
+    final place = _tablePoint(latitude, longitude);
+    final times = ummAlQuraTimes(date, place.latitude, place.longitude);
     return PrayerDay(
-      date: DateTime(int.parse(gregorian.group(3)!), int.parse(gregorian.group(2)!), int.parse(gregorian.group(1)!)),
-      hijriDate: hijriDate,
-      sunrise: timings['Sunrise'] == null ? null : parse('Sunrise'),
+      date: DateTime(date.year, date.month, date.day),
+      hijriDate: hijriLabelOf(date),
+      sunrise: times.sunrise,
       times: {
-        PrayerName.fajr: parse('Fajr'),
-        PrayerName.dhuhr: parse('Dhuhr'),
-        PrayerName.asr: parse('Asr'),
-        PrayerName.maghrib: maghrib,
-        PrayerName.isha: isha,
+        PrayerName.fajr: times.fajr,
+        PrayerName.dhuhr: times.dhuhr,
+        PrayerName.asr: times.asr,
+        PrayerName.maghrib: times.maghrib,
+        PrayerName.isha: times.isha,
       },
     );
+  }
+
+  static ({double latitude, double longitude}) _tablePoint(double latitude, double longitude) {
+    var nearest = (latitude: latitude, longitude: longitude);
+    var range = _cityRangeKilometres;
+    for (final city in saudiCities) {
+      final north = (city.latitude - latitude) * 111.2;
+      final east = (city.longitude - longitude) * 111.2 * math.cos(latitude * math.pi / 180);
+      final distance = math.sqrt(north * north + east * east);
+      if (distance < range) {
+        range = distance;
+        nearest = (latitude: city.latitude, longitude: city.longitude);
+      }
+    }
+    return nearest;
   }
 }

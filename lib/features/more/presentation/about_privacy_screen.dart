@@ -67,7 +67,7 @@ class AboutPrivacyScreen extends StatelessWidget {
               child: const Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('مواقيت الصلاة: يُرسل موقعك التقريبي (بدقة نحو كيلومتر)، أو موقع المدينة التي تختارها، إلى خدمة AlAdhan لحساب المواقيت. لا يُرسل معه اسمك أو أي معرّف.'),
+                  Text('مواقيت الصلاة: تُحسب على جهازك دون إنترنت، ولا يُرسل موقعك إلى أي خدمة مواقيت.'),
                   SizedBox(height: 10),
                   Text('اسم مدينتك: عند استخدام موقعك الحالي يُعرف اسم المدينة عبر خدمة الخرائط في جهازك.'),
                   SizedBox(height: 10),

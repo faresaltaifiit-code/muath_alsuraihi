@@ -2,6 +2,8 @@
 /// the prostrations and the light pauses. Read from the printed pages.
 library;
 
+import 'mushaf_catalog.dart';
+
 /// The pages with the start of a quarter, in order. The first quarter starts
 /// the Mushaf and has no mark.
 const _quarters = [
@@ -22,6 +24,26 @@ const _quarters = [
   529, 531, 534, 536, 539, 542, 544, 547, 550, 553, 554, 558, 560, 562, 564,
   566, 569, 572, 575, 577, 579, 582, 585, 587, 589, 591, 594, 596, 600,
 ];
+
+/// Where the second hizb of each juz opens, from the quarter signs of the
+/// Tanzil text. The first one opens with its juz.
+const _secondHizbStarts = <(int, int)>[
+  (2, 75), (2, 203), (3, 15), (3, 171), (4, 88), (5, 27), (6, 36), (7, 1),
+  (7, 171), (9, 34), (10, 26), (11, 84), (13, 19), (16, 51), (17, 99), (20, 1),
+  (22, 1), (24, 21), (26, 111), (28, 51), (31, 22), (34, 24), (37, 145), (40, 41),
+  (43, 24), (48, 18), (55, 1), (62, 1), (72, 1), (87, 1),
+];
+
+/// The surah and ayah that open a hizb, from 1 to 60.
+(int, int) mushafHizbStart(int hizb) => hizb.isOdd
+    ? mushafJuzStarts[hizb ~/ 2]
+    : _secondHizbStarts[hizb ~/ 2 - 1];
+
+/// The page of a quarter of a hizb: 0 is its start, 1 to 3 the marks after it.
+int mushafQuarterPage(int hizb, int quarter) {
+  final index = (hizb - 1) * 4 + quarter;
+  return index == 0 ? 1 : _quarters[index - 1];
+}
 
 const _prostration = 'سجدة';
 const _others = {
