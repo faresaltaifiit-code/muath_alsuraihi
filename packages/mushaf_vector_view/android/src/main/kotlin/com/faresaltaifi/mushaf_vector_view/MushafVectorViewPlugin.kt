@@ -3,6 +3,7 @@ package com.faresaltaifi.mushaf_vector_view
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.util.LruCache
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -105,7 +106,10 @@ class MushafVectorViewPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         val bounds = call.argument<List<Double>>("readingBounds")
             ?.takeIf { it.size == 4 && it.all(Double::isFinite) && it[2] > it[0] && it[3] > it[1] }
             ?.let { PdfRect(it[0], it[1], it[2] - it[0], it[3] - it[1]) }
-        val picture = renderer.render(pdf, page.toInt(), shown, bounds, width, height)
+        val lines = call.argument<List<List<Double>>>("lineCuts")?.takeIf { it.isNotEmpty() }
+            ?.let { MushafLineSpread(it, call.argument<List<Double>>("frameSides")) }
+        val colours = if (call.argument<Boolean>("tajweed") == true) tajweed(asset, page) else null
+        val picture = renderer.render(pdf, page.toInt(), shown, bounds, width, height, lines, colours)
         val bitmap = picture.bitmap
         try {
             val buffer = ByteBuffer.allocate(bitmap.byteCount)
@@ -117,6 +121,15 @@ class MushafVectorViewPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         } finally {
             bitmap.recycle()
         }
+    }
+
+    /** The colours of the pages opened last. Used on the drawing thread only. */
+    private val tajweedPages = LruCache<String, MushafTajweed>(8)
+
+    private fun tajweed(asset: String, page: String): MushafTajweed? {
+        tajweedPages.get(page)?.let { return it }
+        val file = bundled(asset.replace("mushaf-vector/", "mushaf-tajweed/").removeSuffix(".aiz") + ".tjw")
+        return file?.let(MushafTajweed::parse)?.also { tajweedPages.put(page, it) }
     }
 
     private fun bundled(asset: String): ByteArray? = try {

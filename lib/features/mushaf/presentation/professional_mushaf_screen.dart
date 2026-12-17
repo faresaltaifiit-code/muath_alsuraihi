@@ -13,17 +13,25 @@ import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mushaf_vector_view/mushaf_vector_view.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../data/mushaf_appearance.dart';
+import '../data/mushaf_marks.dart';
+import '../hifz/hifz_card.dart';
+import '../hifz/hifz_setup_sheet.dart';
+import 'mushaf_marks_sheet.dart';
 import 'mushaf_appearance_picker.dart';
 import '../data/mushaf_trial_index.dart';
 import '../data/mushaf_catalog.dart';
 import '../data/mushaf_verse_search.dart';
 import '../data/mushaf_content_bounds.dart';
+import '../data/mushaf_lines.dart';
+import '../data/mushaf_tajweed.dart';
 import '../data/mushaf_safe_fit_bounds.dart';
 import 'mushaf_trial_index_sheet.dart';
 import 'mushaf_audio_controls.dart';
-import '../../../core/constants/app_colors.dart';
+import '../../../core/services/hifz_repeat.dart';
+import '../../../providers/player_provider.dart';
 
 typedef Qcf4PageBuilder = Widget Function(BuildContext context, int page);
 
@@ -34,6 +42,7 @@ class ProfessionalMushafScreen extends StatefulWidget {
     this.pageBuilder,
     this.preferencesLoader,
     this.onListen,
+    this.onRepeat,
     this.catalog,
     this.onConfirmRead,
     this.onConfirmPartialRead,
@@ -75,6 +84,9 @@ class ProfessionalMushafScreen extends StatefulWidget {
   @visibleForTesting
   final Future<SharedPreferences> Function()? preferencesLoader;
   final Future<String?> Function(int surahNumber)? onListen;
+
+  /// Starts repeating a range of ayahs. Returns a message for the reader.
+  final Future<String?> Function(HifzPlan plan)? onRepeat;
 
   @override
   State<ProfessionalMushafScreen> createState() =>
@@ -202,9 +214,14 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       }
     });
   }
-  int? _bookmark;
-  int? _bookmarkVerse;
-  int? _bookmarkSurah;
+  Map<MushafMark, MushafIndexTarget> _marks = const {};
+
+  /// The ayah being repeated, and its page.
+  PlayerProvider? _hifzPlayer;
+  MushafIndexTarget? _hifzTarget;
+
+  /// Set when a range is chosen here, so that the reader is taken to it.
+  bool _openHifzPage = false;
   bool _bookmarkBusy = false;
   bool _confirmingRead = false;
   int? _khatmaRangeStart;
@@ -221,6 +238,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   bool _showControls = true;
   MushafAppearance _appearance = MushafAppearance.daytime;
   bool _appearanceChanged = false;
+  bool _tajweed = false;
   Orientation? _orientation;
   int _pageRevision = 0;
 
@@ -391,6 +409,13 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final player = context.read<PlayerProvider?>();
+    if (player != _hifzPlayer) {
+      _hifzPlayer?.hifz.removeListener(_followHifz);
+      _hifzPlayer = player?..hifz.addListener(_followHifz);
+      // A repetition already running is shown without moving the reader.
+      _hifzTarget = _hifzPlace();
+    }
 
     final orientation = MediaQuery.orientationOf(context);
 
@@ -491,32 +516,8 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                 ? restoredStart
                 : _page;
       }
-      final savedBookmark = preferences.getInt('qcf4_bookmark_page');
-      _bookmark = savedBookmark != null && savedBookmark >= 1 &&
-          savedBookmark <= _pageCount ? savedBookmark : null;
-      _bookmarkVerse = null;
-      _bookmarkSurah = null;
-
-      final savedVerse =
-          preferences.getInt('qcf4_bookmark_verse');
-
-      final savedSurah =
-          preferences.getInt('mushaf_bookmark_surah');
-
-      if (_bookmark != null && savedVerse != null) {
-        final matches = _entry(_bookmark!).ranges.where(
-          (range) =>
-              (savedSurah == null ||
-                  range.surah == savedSurah) &&
-              savedVerse >= range.firstVerse &&
-              savedVerse <= range.lastVerse,
-        ).toList();
-
-        if (matches.length == 1) {
-          _bookmarkVerse = savedVerse;
-          _bookmarkSurah = matches.single.surah;
-        }
-      }
+      _marks = _readMarks(preferences);
+      _tajweed = preferences.getBool(mushafTajweedKey) ?? false;
       if (!_appearanceChanged) {
         final savedAppearance = migrateMushafAppearanceName(preferences.getString(MushafAppearancePreferences.key));
         _appearance = MushafAppearance.values.firstWhere(
@@ -686,34 +687,12 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     }
   }
 
-  Future<void> _saveBookmark([int? verse, int? surah]) async {
-    final page = _page;
-    int? resolvedSurah;
+  Map<MushafMark, MushafIndexTarget> _readMarks(SharedPreferences prefs) => {
+        for (final mark in MushafMark.values)
+          if (mark.read(prefs, _catalog) case final place?) mark: place,
+      };
 
-    if (verse != null) {
-      final matches = _entry(page).ranges.where(
-        (range) =>
-            (surah == null || range.surah == surah) &&
-            verse >= range.firstVerse &&
-            verse <= range.lastVerse,
-      ).toList();
-
-      if (matches.length != 1) {
-        _bookmarkNotice('تعذر تحديد موضع الآية.');
-        return;
-      }
-
-      resolvedSurah = matches.single.surah;
-    }
-
-    await _writeBookmark(page, verse, resolvedSurah);
-  }
-
-  Future<void> _writeBookmark(
-    int? page,
-    int? verse,
-    int? surah,
-  ) async {
+  Future<void> _writeMark(MushafMark mark, MushafIndexTarget? place) async {
     final prefs = _preferences;
 
     if (!mounted ||
@@ -725,69 +704,27 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
 
     setState(() => _bookmarkBusy = true);
 
-    final previous = <String, int?>{
-      'qcf4_bookmark_page':
-          prefs.getInt('qcf4_bookmark_page'),
-      'qcf4_bookmark_verse':
-          prefs.getInt('qcf4_bookmark_verse'),
-      'mushaf_bookmark_surah':
-          prefs.getInt('mushaf_bookmark_surah'),
-    };
-
-    final updated = <String, int?>{
-      'qcf4_bookmark_verse': verse,
-      'mushaf_bookmark_surah': surah,
-      'qcf4_bookmark_page': page,
-    };
-
-    Future<void> write(String key, int? value) async {
-      final success = value == null
-          ? await prefs.remove(key)
-          : await prefs.setInt(key, value);
-
-      if (!success) {
-        throw StateError('Bookmark storage failed');
-      }
-    }
-
     try {
-      for (final entry in updated.entries) {
-        await write(entry.key, entry.value);
-      }
+      await mark.write(prefs, place);
 
       if (!mounted) return;
 
+      final onPage = !_isKhatmaReader && place?.page == _page && place?.verse != null;
       setState(() {
-        _bookmark = page;
-        _bookmarkVerse = verse;
-        _bookmarkSurah = surah;
-        if (!_isKhatmaReader && page != null && page == _page && verse != null && surah != null) {
-          _selectedVerseTarget = MushafIndexTarget(page, surah: surah, verse: verse);
-        }
+        _marks = _readMarks(prefs);
+        if (onPage) _selectedVerseTarget = place;
       });
 
-      if (!_isKhatmaReader && page != null && page == _page && verse != null && surah != null) {
-        _saveReadingPosition();
-      }
+      if (onPage) _saveReadingPosition();
 
       _bookmarkNotice(
-        page == null
-            ? 'تم حذف العلامة'
-            : 'تم حفظ العلامة',
+        place == null
+            ? 'حُذف فاصل ${mark.label(prefs)}'
+            : 'وُضع فاصل ${mark.label(prefs)}',
       );
     } catch (_) {
-      for (final entry in previous.entries) {
-        try {
-          await write(entry.key, entry.value);
-        } catch (_) {
-          // Best-effort rollback.
-        }
-      }
-
       if (mounted) {
-        _bookmarkNotice(
-          'تعذر حفظ تغيير العلامة، حاول مرة أخرى.',
-        );
+        _bookmarkNotice('تعذر حفظ الفاصل، حاول مرة أخرى.');
       }
     } finally {
       if (mounted) {
@@ -796,12 +733,89 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     }
   }
 
-  String _bookmarkName(int page) {
-    final ranges = _entry(page).ranges;
-    for (final range in ranges) {
-      if (range.surah == _bookmarkSurah) return range.name;
+  Future<void> _openMarks() async {
+    final prefs = _preferences;
+    if (prefs == null) return;
+    final selected = _selectedVerseTarget;
+    final choice = await showMushafMarks(
+      context,
+      prefs: prefs,
+      catalog: _catalog,
+      here: selected != null && selected.page == _page && _validVerseTarget(selected)
+          ? MushafIndexTarget(_page, surah: selected.surah, verse: selected.verse)
+          : MushafIndexTarget(_page),
+    );
+    if (choice == null || !mounted) return;
+
+    switch (choice.action) {
+      case MushafMarkAction.open:
+        _openIndexTarget(choice.place!);
+      case MushafMarkAction.delete:
+        await _writeMark(choice.mark, null);
+      case MushafMarkAction.rename:
+        await _renameCustomMark(prefs);
+      case MushafMarkAction.place:
+        // The custom marker is named the first time it is used.
+        if (choice.mark == MushafMark.custom &&
+            !prefs.containsKey(MushafMark.customNameKey) &&
+            !await _renameCustomMark(prefs)) return;
+        await _writeMark(choice.mark, choice.place);
     }
-    return ranges.first.name;
+  }
+
+  Future<bool> _renameCustomMark(SharedPreferences prefs) async {
+    final name = await askMushafMarkName(
+        context, prefs.getString(MushafMark.customNameKey) ?? '');
+    if (name == null || !mounted) return false;
+    return prefs.setString(MushafMark.customNameKey, name);
+  }
+
+  MushafIndexTarget? _hifzPlace() {
+    final ayah = _hifzPlayer?.hifz.value?.ayah;
+    final surah = _hifzPlayer?.hifzPlan?.surah;
+    if (ayah == null || surah == null) return null;
+    for (final entry in _catalog.pages) {
+      if (entry.ranges.any((range) => range.surah == surah &&
+          ayah >= range.firstVerse && ayah <= range.lastVerse)) {
+        return MushafIndexTarget(entry.page, surah: surah, verse: ayah, highlightText: true);
+      }
+    }
+    return null;
+  }
+
+  /// Turns the page with the recitation, unless the reader has left it.
+  void _followHifz() {
+    if (!mounted) return;
+    final before = _hifzTarget;
+    final target = _hifzPlace();
+    if (!_openHifzPage && before?.surah == target?.surah && before?.verse == target?.verse) return;
+    final follow = _openHifzPage || before == null || before.page == _page;
+    _openHifzPage = false;
+    setState(() => _hifzTarget = target);
+    if (target == null || target.page == _page || _confirmingRead || !follow) return;
+    _changePage(target.page, discontinuous: target.page != _page + 1);
+    _jumpTo(target.page);
+  }
+
+  Future<void> _openHifzSetup({int? surah, int? verse, HifzPlan? current}) async {
+    final prefs = _preferences;
+    if (prefs == null || widget.onRepeat == null) return;
+    final selected = _selectedVerseTarget;
+    final range = _entry(_page).ranges.first;
+    final usesSelected = selected != null && selected.page == _page && _validVerseTarget(selected);
+    final plan = await showHifzSetup(
+      context,
+      catalog: _catalog,
+      prefs: prefs,
+      surah: surah ?? (usesSelected ? selected.surah! : range.surah),
+      verse: verse ?? (usesSelected ? selected.verse! : range.firstVerse),
+      current: current,
+    );
+    if (plan == null || !mounted) return;
+    _openHifzPage = true;
+    final message = await widget.onRepeat!(plan);
+    _openHifzPage = false;
+    if (mounted && message != null) _bookmarkNotice(message);
   }
 
   bool get _isKhatmaReader =>
@@ -1062,28 +1076,6 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       ..showSnackBar(SnackBar(content: Text(message), duration: const Duration(seconds: 2), behavior: SnackBarBehavior.floating));
   }
 
-  Future<void> _deleteBookmark() =>
-      _writeBookmark(null, null, null);
-
-  Future<void> _chooseBookmarkVerse() async {
-    final current = _page;
-    final ranges = _entry(current).ranges;
-    final selection = await showModalBottomSheet<(int, int)>(context: context, showDragHandle: true,
-      builder: (context) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text('حفظ موضع القراءة · سورة ${ranges.first.name}', style: Theme.of(context).textTheme.titleLarge),
-        Flexible(child: ListView(shrinkWrap: true, children: [
-          for (final range in ranges) ...[
-            if (ranges.length > 1) ListTile(title: Text('سورة ${range.name}')),
-            for (var n = range.firstVerse; n <= range.lastVerse; n++)
-              ListTile(title: Text('الآية $n'), onTap: () => Navigator.pop(context, (range.surah, n))),
-          ],
-        ])),
-      ])));
-    if (selection != null && mounted && _page == current) {
-      await _saveBookmark(selection.$2, selection.$1);
-    }
-  }
-
   void _toggleZoom(int page) {
     if (page != _page ||
         _confirmingRead ||
@@ -1326,20 +1318,31 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       icon: const MushafAudioIcon(),
       onPressed: widget.onListen == null ? null : () async {
         final ranges = _entry(_page).ranges;
-        final number = ranges.length == 1 ? ranges.first.surah :
+        final repeat = widget.onRepeat != null && _preferences != null;
+        // Zero stands for repeating ayahs.
+        final number = ranges.length == 1 && !repeat ? ranges.first.surah :
             await showModalBottomSheet<int>(
               context: context,
               showDragHandle: true,
               builder: (context) => SafeArea(child: ListView(
                 shrinkWrap: true,
                 children: [
+                  if (repeat)
+                    ListTile(
+                      leading: const Icon(Icons.repeat_rounded),
+                      title: const Text('كرّر للحفظ'),
+                      subtitle: const Text('اختر الآيات واسمعها أكثر من مرة'),
+                      onTap: () => Navigator.pop(context, 0)),
                   for (final range in ranges)
-                    ListTile(title: Text('سورة ${range.name}'),
+                    ListTile(
+                      leading: repeat ? const Icon(Icons.headphones_outlined) : null,
+                      title: Text('${repeat ? 'استمع إلى ' : ''}سورة ${range.name}'),
                       onTap: () => Navigator.pop(context, range.surah)),
                 ],
               )),
             );
         if (!mounted || number == null) return;
+        if (number == 0) return _openHifzSetup();
         final error = await widget.onListen!(number);
         if (mounted && error != null) {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
@@ -1382,54 +1385,21 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
           }
         }),
       );
-    final bookmark = PopupMenuButton<String>(
-      enabled: !_bookmarkBusy &&
-          !_confirmingRead &&
-          _preferences != null,
-      tooltip: 'العلامة المرجعية',
+    final onPage = _marks.entries.where((mark) => mark.value.page == _page).firstOrNull;
+    final bookmark = IconButton(
+      tooltip: 'فواصل المصحف',
       style: button,
-      icon: Icon(_bookmark == null ? Icons.bookmark_border : Icons.bookmark,
-          color: _bookmark == null ? foreground : AppColors.goldAccent),
-      onSelected: (action) {
-        if (action == 'save') {
-          _saveBookmark();
-        } else if (action == 'verse') {
-          _chooseBookmarkVerse();
-        } else if (action == 'open' && _bookmark != null) {
-          final page = _bookmark!;
-          final target = MushafIndexTarget(
-            page,
-            surah: _bookmarkSurah,
-            verse: _bookmarkVerse,
-          );
-
-          if (_validVerseTarget(target)) {
-            _openIndexTarget(target);
-          } else {
-            _openIndexTarget(
-              MushafIndexTarget(page),
-            );
-          }
-        } else if (action == 'delete') {
-          _deleteBookmark();
-        }
-      },
-      itemBuilder: (context) => [
-        if (_bookmark != null)
-          PopupMenuItem(enabled: false, child: Text('سورة ${_bookmarkName(_bookmark!)} · صفحة $_bookmark${_bookmarkVerse == null ? '' : ' · الآية $_bookmarkVerse'}')),
-        if (_bookmark != null)
-          const PopupMenuItem(value: 'open', child: Row(children: [Icon(Icons.bookmark_added_outlined), SizedBox(width: 8), Expanded(child: Text('الانتقال للعلامة'))])),
-        const PopupMenuItem(value: 'save', child: Row(children: [Icon(Icons.bookmark_add_outlined), SizedBox(width: 8), Expanded(child: Text('حفظ علامة الصفحة'))])),
-        const PopupMenuItem(value: 'verse', child: Row(children: [Icon(Icons.format_list_numbered), SizedBox(width: 8), Expanded(child: Text('حفظ عند آية محددة'))])),
-        if (_bookmark != null)
-          const PopupMenuItem(value: 'delete', child: Row(children: [Icon(Icons.delete_outline, color: Colors.red), SizedBox(width: 8), Expanded(child: Text('حذف العلامة المرجعية', style: TextStyle(color: Colors.red)))])),
-      ],
+      onPressed: _bookmarkBusy || _confirmingRead || _preferences == null ? null : _openMarks,
+      // Filled on a page that has a marker, in the colour of that marker.
+      icon: Icon(onPage == null ? Icons.bookmark_border : Icons.bookmark,
+          color: onPage?.key.color),
     );
     final look = IconButton(
       tooltip: 'مظهر المصحف',
       style: button,
       onPressed: () async {
-        final selected = await showMushafAppearancePicker(context, _appearance);
+        final selected = await showMushafAppearancePicker(context, _appearance,
+            tajweed: _tajweed, onTajweed: _setTajweed);
         if (selected == null || !mounted) return;
         setState(() { _appearanceChanged = true; _appearance = selected; });
         _prefetchReadingPage(_page);
@@ -1594,7 +1564,45 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       return;
     }
 
-    setState(() => _showControls = !_showControls);
+    if (_nextControls) return;
+    void apply() => setState(() => _showControls = !_showControls);
+    final drawing = _prepareControls();
+    if (drawing == null) {
+      apply();
+      return;
+    }
+    _nextControls = true;
+    // The lines take their new places in the same frame as the toolbar.
+    unawaited(drawing
+        .timeout(const Duration(milliseconds: 700), onTimeout: () {})
+        .whenComplete(() {
+      _nextControls = false;
+      if (mounted) apply();
+    }));
+  }
+
+  bool _nextControls = false;
+
+  /// The height left for the page, as last seen with each set of controls.
+  final Map<String, double> _knownHeights = {};
+  String _heightKey(bool controls) =>
+      '$controls:$_fitText:${_hifzTarget != null}:$_pageWidth';
+
+  Future<void>? _prepareControls() {
+    final bounds = _fitBounds(_page);
+    if (bounds == null || _orientation == Orientation.landscape ||
+        _pageWidth <= 1 || MushafLines.of(_page) == null) return null;
+    final height = _knownHeights[_heightKey(!_showControls)] ??
+        _viewportHeight + (_showControls ? 1 : -1) * (_toolbarHeight - 24);
+    return MushafVectorView.prepare(
+      'assets/mushaf-vector/${_page.toString().padLeft(3, '0')}.aiz',
+      readingBounds: bounds, size: Size(_pageWidth, height));
+  }
+
+  void _setTajweed(bool value) {
+    if (!mounted || _tajweed == value) return;
+    setState(() => _tajweed = value);
+    unawaited(_preferences?.setBool(mushafTajweedKey, value));
   }
 
   Future<void> _savePreferredZoom() async {
@@ -1723,6 +1731,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     }
 
     WidgetsBinding.instance.removeObserver(this);
+    _hifzPlayer?.hifz.removeListener(_followHifz);
     for (final entry in _transforms.entries) {
       entry.value.removeListener(_listeners[entry.key]!);
       entry.value.dispose();
@@ -1873,11 +1882,22 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(SnackBar(
       behavior: SnackBarBehavior.floating,
-      content: Text('الآية $verse'),
+      content: widget.onRepeat == null ? Text('الآية $verse') : Row(children: [
+        Expanded(child: Text('الآية $verse')),
+        TextButton(
+          style: TextButton.styleFrom(
+            foregroundColor: Theme.of(context).snackBarTheme.actionTextColor ??
+                Theme.of(context).colorScheme.inversePrimary),
+          onPressed: () {
+            messenger.hideCurrentSnackBar();
+            if (mounted) _openHifzSetup(surah: surah, verse: verse);
+          },
+          child: const Text('كرّر للحفظ')),
+      ]),
       // With an action, Flutter otherwise leaves it up until it is dismissed.
       persist: false,
-      action: SnackBarAction(label: 'حفظ العلامة', onPressed: () {
-        if (mounted && _page == page) _saveBookmark(verse, surah);
+      action: SnackBarAction(label: 'ضع فاصل', onPressed: () {
+        if (mounted && _page == page) _openMarks();
       }),
     ));
   }
@@ -1891,11 +1911,12 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       return _withReviewOverlay(content, page);
     }
 
-    final target = _selectedVerseTarget;
+    final repeated = _hifzTarget?.page == page;
+    final target = repeated ? _hifzTarget : _selectedVerseTarget;
 
     final selected = target != null &&
         target.page == page &&
-        page == _page &&
+        (repeated || page == _page) &&
         _validVerseTarget(target);
 
     Widget pageContent = content;
@@ -1940,6 +1961,8 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
             key: ValueKey('remote-page-$page'), page: page,
             transformation: _orientation == Orientation.landscape ? null : _transform(page),
             readingBounds: _fitBounds(page),
+            lineCuts: MushafLines.of(page)?.cuts, frameSides: MushafLines.of(page)?.frame,
+            tajweed: _tajweed,
             appearance: resolveMushafAppearance(_appearance, Theme.of(context).brightness).name,
              onFirstDraw: (_markerPreviewEnabled || _ayahHighlightEnabled) ? onFirstDraw : null,
           )
@@ -1948,6 +1971,8 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         asset: 'assets/mushaf-vector/${page.toString().padLeft(3, '0')}.aiz',
         transformation: _orientation == Orientation.landscape ? null : _transform(page),
         readingBounds: _fitBounds(page),
+        lineCuts: MushafLines.of(page)?.cuts, frameSides: MushafLines.of(page)?.frame,
+        tajweed: _tajweed,
         appearance: resolveMushafAppearance(_appearance, Theme.of(context).brightness).name,
         onFirstDraw: (_markerPreviewEnabled || _ayahHighlightEnabled) ? onFirstDraw : null,
       ));
@@ -1999,6 +2024,46 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         ),
       );
 
+  /// The repetition controls, then the khatma button.
+  Widget? _bottomBar(bool landscape) {
+    final confirm = !_showControls || widget.onConfirmRead == null ? null : SafeArea(
+          top: false,
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: landscape ? 2 : 6,
+            ),
+            child: FilledButton.icon(
+              key: const ValueKey('khatma_record_progress'),
+              style: FilledButton.styleFrom(
+                minimumSize: Size.fromHeight(
+                  landscape ? 40 : 48,
+                ),
+              ),
+              onPressed: _confirmingRead ||
+                      _khatmaRangeStart == null
+                  ? null
+                  : _confirmRead,
+              icon: const Icon(Icons.check_circle_outline),
+              label: Text('تسجيل تقدمي · صفحة $_page'),
+            ),
+          ),
+        );
+    if (_hifzTarget == null) return confirm;
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      SafeArea(
+        top: false,
+        bottom: confirm == null,
+        child: HifzCard(
+          compact: landscape || !_showControls,
+          onSettings: widget.onRepeat == null ? null
+              : () => _openHifzSetup(current: _hifzPlayer?.hifzPlan),
+        ),
+      ),
+      if (confirm != null) confirm,
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final landscape =
@@ -2020,32 +2085,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Scaffold(
       backgroundColor: paper,
-      bottomNavigationBar:
-          _showControls && widget.onConfirmRead != null
-              ? SafeArea(
-                  top: false,
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: landscape ? 2 : 6,
-                    ),
-                    child: FilledButton.icon(
-                      key: const ValueKey('khatma_record_progress'),
-                      style: FilledButton.styleFrom(
-                        minimumSize: Size.fromHeight(
-                          landscape ? 40 : 48,
-                        ),
-                      ),
-                      onPressed: _confirmingRead ||
-                              _khatmaRangeStart == null
-                          ? null
-                          : _confirmRead,
-                      icon: const Icon(Icons.check_circle_outline),
-                      label: Text('تسجيل تقدمي · صفحة $_page'),
-                    ),
-                  ),
-                )
-              : null,
+      bottomNavigationBar: _bottomBar(landscape),
       body: AbsorbPointer(
         key: const ValueKey('mushaf_confirmation_lock'),
         absorbing: _confirmingRead,
@@ -2061,6 +2101,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                     (_viewportHeight - box.maxHeight).abs() > 0.5;
                 _pageWidth = box.maxWidth;
                 _viewportHeight = box.maxHeight;
+                _knownHeights[_heightKey(_showControls)] = box.maxHeight;
                 if (resized && !landscape && _transforms.containsKey(_page)) {
                   WidgetsBinding.instance.addPostFrameCallback((_) {
                     if (!mounted || _orientation != Orientation.portrait) return;

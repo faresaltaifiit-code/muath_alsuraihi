@@ -1,6 +1,8 @@
 import 'dart:ui';
 import 'dart:math' as math;
 
+import 'mushaf_lines.dart';
+
 /// PDF-space bounds of Quran Text and Aya No. form XObjects, expanded by
 /// eight PDF points for diacritics and verse ornaments. Y is PDF-space.
 /// The separate ArtBox bounds match the native renderer's 2-point margin.
@@ -629,22 +631,30 @@ Size mushafFullPageCanvas(int page) {
 
 /// Mirrors the native renderer: ArtBox centered on a fitted canvas, PDF Y flipped.
 class MushafPageGeometry {
-  MushafPageGeometry(int page, this.viewport, {Rect? source})
-      : art = source ?? mushafArtBounds[page]!,
+  MushafPageGeometry(this.page, this.viewport, {Rect? source})
+      : _fitText = source != null,
+        art = source ?? mushafArtBounds[page]!,
         content = source ?? mushafContentBounds[page] ?? mushafArtBounds[page]!,
         canvas = source?.size ?? mushafFullPageCanvas(page);
 
+  final int page;
+  final bool _fitText;
   final Size viewport;
   final Rect art;
   final Rect content;
   final Size canvas;
 
   double get fit => math.min(viewport.width / canvas.width, viewport.height / canvas.height);
+
+  /// The height added between the lines of a page that fills the screen.
+  late final double _added = _fitText
+      ? (MushafLines.of(page)?.extra(viewport, fit, canvas.height) ?? 0) * fit
+      : 0;
   Rect get renderedArt => Rect.fromLTWH(
       (viewport.width - art.width * fit) / 2,
-      (viewport.height - art.height * fit) / 2,
-      art.width * fit, art.height * fit);
-  Rect get renderedContent => Rect.fromLTRB(
+      (viewport.height - art.height * fit - _added) / 2,
+      art.width * fit, art.height * fit + _added);
+  Rect get renderedContent => _fitText ? renderedArt : Rect.fromLTRB(
       renderedArt.left + (content.left - art.left) * fit,
       renderedArt.top + (art.bottom - content.bottom) * fit,
       renderedArt.left + (content.right - art.left) * fit,

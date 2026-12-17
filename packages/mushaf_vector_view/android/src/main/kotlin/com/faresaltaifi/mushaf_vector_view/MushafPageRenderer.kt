@@ -53,6 +53,7 @@ internal class MushafPageRenderer(private val context: Context) {
 
     fun render(
         pdf: ByteArray, page: Int, appearance: String, reading: PdfRect?, width: Int, height: Int,
+        lines: MushafLineSpread?, tajweed: MushafTajweed?,
     ): Picture {
         val text = String(pdf, Charsets.ISO_8859_1)
         val media = requireNotNull(box(text, "MediaBox")) { "No MediaBox" }
@@ -88,10 +89,30 @@ internal class MushafPageRenderer(private val context: Context) {
                     if (!clip.isEmpty) source.render(bitmap, clip, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                 }
 
+                /** The top left corner of the PDF page is at [originX], [originY]. */
+                fun finish(
+                    drawn: Bitmap, canvasWidth: Double, canvasHeight: Double, scale: Double,
+                    originX: Double, originY: Double,
+                ): Picture {
+                    tajweed?.draw(drawn, originX, originY, scale, appearance == "emerald" || appearance == "black")
+                    val spread = if (reading == null) null else lines
+                    val extra = spread?.extra(height, scale, canvasHeight) ?: 0.0
+                    if (spread == null || extra <= 0) return Picture(drawn, canvasWidth, canvasHeight)
+                    val moved = spread.apply(drawn, background(appearance), originX, originY, scale, extra)
+                    drawn.recycle()
+                    return Picture(moved, canvasWidth, canvasHeight)
+                }
+
                 val layout = if (reading == null) null else layouts[page]
                 if (layout != null) {
                     composed(layout, width, height, ::piece)
-                    return Picture(bitmap, layout.body.width, layout.body.height + 44)
+                    val body = layout.body
+                    val scale = min(width / body.width, height / (body.height + 44))
+                    return finish(
+                        bitmap, body.width, body.height + 44, scale,
+                        (width - body.width * scale) / 2 - body.x * scale,
+                        (height - (body.height + 44) * scale) / 2 + (22 - (media.maxY - body.maxY)) * scale,
+                    )
                 } else {
                     val full = PdfRect(art.x - 2, art.y - 2, art.width + 4, art.height + 4).intersection(media)
                     val rect = reading?.intersection(full)?.takeUnless { it.isEmpty } ?: full
@@ -103,7 +124,11 @@ internal class MushafPageRenderer(private val context: Context) {
                     }
                     val scale = min(width / canvasWidth, height / canvasHeight)
                     piece(rect, (width - rect.width * scale) / 2, (height - rect.height * scale) / 2, scale)
-                    return Picture(bitmap, canvasWidth, canvasHeight)
+                    return finish(
+                        bitmap, canvasWidth, canvasHeight, scale,
+                        (width - rect.width * scale) / 2 - rect.x * scale,
+                        (height - rect.height * scale) / 2 - (media.maxY - rect.maxY) * scale,
+                    )
                 }
             }
         }

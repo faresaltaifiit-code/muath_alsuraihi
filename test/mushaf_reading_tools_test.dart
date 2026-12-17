@@ -54,7 +54,7 @@ void main() {
 
         expect(reader, findsOneWidget);
         expect(find.byTooltip('البحث والفهرس'), findsOneWidget);
-        expect(find.byTooltip('العلامة المرجعية'), findsOneWidget);
+        expect(find.byTooltip('فواصل المصحف'), findsOneWidget);
         expect(find.byTooltip('مظهر المصحف'), findsOneWidget);
 
         final visibleHeight = tester.getSize(reader).height;
@@ -69,7 +69,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byTooltip('البحث والفهرس'), findsNothing);
-        expect(find.byTooltip('العلامة المرجعية'), findsNothing);
+        expect(find.byTooltip('فواصل المصحف'), findsNothing);
         expect(find.byTooltip('مظهر المصحف'), findsNothing);
 
         expect(

@@ -9,7 +9,7 @@ import 'package:muath_alsuraihi/features/welcome/presentation/welcome_screen.dar
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test('new welcome shows once to existing users without changing other settings', () async {
-    SharedPreferences.setMockInitialValues({'has_seen_welcome': true, 'welcome_version': 5, 'theme_mode': 'dark', 'prayer_alerts_enabled': true});
+    SharedPreferences.setMockInitialValues({'has_seen_welcome': true, 'welcome_version': 6, 'theme_mode': 'dark', 'prayer_alerts_enabled': true});
     final first = SettingsProvider();
     await first.load();
     expect(first.hasSeenWelcome, isFalse);
@@ -33,12 +33,15 @@ void main() {
     for (var i = 0; i < 5; i++) {
       if (i == 1) {
         expect(find.textContaining('ابحث عن أي آية'), findsOneWidget);
-        expect(find.textContaining('قلم التظليل'), findsOneWidget);
+        expect(find.textContaining('للتظليل'), findsOneWidget);
+        expect(find.textContaining('تملأ شاشة جوالك'), findsOneWidget);
+        expect(find.textContaining('تلوين التجويد'), findsOneWidget);
       }
       if (i == 2) {
-        expect(find.text('تسميع الحفظ'), findsOneWidget);
+        expect(find.text('الحفظ والتسميع'), findsOneWidget);
         expect(find.textContaining('تكمل أو تعيد الكلمة'), findsOneWidget);
         expect(find.textContaining('اختبرني'), findsOneWidget);
+        expect(find.textContaining('كرّر للحفظ'), findsOneWidget);
       }
       if (i == 3) expect(find.textContaining('راشد الحليبة'), findsOneWidget);
       if (i == 4) {

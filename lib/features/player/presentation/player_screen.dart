@@ -308,7 +308,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       showDragHandle: true,
       builder: (context) => _OptionsSheet(
         title: 'سرعة القراءة',
-        options: const [0.75, 1.0, 1.25, 1.5],
+        options: const [0.75, 1.0, 1.25, 1.5, 1.75, 2.0],
         label: (value) => '×$value',
       ),
     );

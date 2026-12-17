@@ -44,6 +44,12 @@ private final class VectorPageFactory: NSObject, FlutterPlatformViewFactory {
       }),
       initialAppearance: (args as? [String: Any])?["appearance"] as? String ?? "daytime",
       initialBounds: readingRect((args as? [String: Any])?["readingBounds"]),
+      lineSpread: MushafLineSpread((args as? [String: Any])?["lineCuts"],
+                                   frame: (args as? [String: Any])?["frameSides"]),
+      tajweedKey: registrar.lookupKey(forAsset: asset
+        .replacingOccurrences(of: "mushaf-vector/", with: "mushaf-tajweed/")
+        .replacingOccurrences(of: ".aiz", with: ".tjw")),
+      tajweed: (args as? [String: Any])?["tajweed"] as? Bool ?? false,
       expectedSize: viewSize(from: (args as? [String: Any])?["viewSize"]),
       viewId: viewId,
       messenger: registrar.messenger()
@@ -79,8 +85,8 @@ private final class VectorPage: NSObject, FlutterPlatformView {
   private let pageView: PDFDrawingView
   private let container: PageContainerView
   private let channel: FlutterMethodChannel
-  init(frame: CGRect, assetKey: String, localOriginalPath: String?, localAppearancePath: String?, strictRemoteFiles: Bool, deltaKeys: [String: String], initialAppearance: String, initialBounds: CGRect?, expectedSize: CGSize, viewId: Int64, messenger: FlutterBinaryMessenger) {
-    pageView = PDFDrawingView(frame: frame, assetKey: assetKey, localOriginalPath: localOriginalPath, localAppearancePath: localAppearancePath, strictRemoteFiles: strictRemoteFiles, deltaKeys: deltaKeys, initialAppearance: initialAppearance, initialBounds: initialBounds)
+  init(frame: CGRect, assetKey: String, localOriginalPath: String?, localAppearancePath: String?, strictRemoteFiles: Bool, deltaKeys: [String: String], initialAppearance: String, initialBounds: CGRect?, lineSpread: MushafLineSpread?, tajweedKey: String, tajweed: Bool, expectedSize: CGSize, viewId: Int64, messenger: FlutterBinaryMessenger) {
+    pageView = PDFDrawingView(frame: frame, assetKey: assetKey, localOriginalPath: localOriginalPath, localAppearancePath: localAppearancePath, strictRemoteFiles: strictRemoteFiles, deltaKeys: deltaKeys, initialAppearance: initialAppearance, initialBounds: initialBounds, lineSpread: lineSpread, tajweedKey: tajweedKey, tajweed: tajweed)
     container = PageContainerView(frame: frame, drawing: pageView, expectedSize: expectedSize)
     channel = FlutterMethodChannel(name: "mushaf_vector_view/page/\(viewId)", binaryMessenger: messenger)
     super.init()
@@ -105,6 +111,11 @@ private final class VectorPage: NSObject, FlutterPlatformView {
       }
       if call.method == "setReadingBounds" {
         view?.setReadingBounds(readingRect(call.arguments))
+        result(nil)
+        return
+      }
+      if call.method == "setTajweed" {
+        view?.setTajweed(call.arguments as? Bool ?? false)
         result(nil)
         return
       }
@@ -133,6 +144,8 @@ private struct PageGeometry {
   let canvas: CGSize
   /// The printed part, centred in the canvas.
   let content: CGSize
+  /// Height added between the lines, in PDF points, for one size of the view.
+  var extra: CGFloat = 0
 
   func scale(in bounds: CGRect) -> CGFloat {
     return min(bounds.width / canvas.width, bounds.height / canvas.height)
@@ -141,7 +154,7 @@ private struct PageGeometry {
   func frame(in bounds: CGRect) -> CGRect {
     let factor = scale(in: bounds)
     let width = content.width * factor
-    let height = content.height * factor
+    let height = (content.height + extra) * factor
     return CGRect(x: bounds.midX - width / 2, y: bounds.midY - height / 2, width: width, height: height)
   }
 }
@@ -166,6 +179,10 @@ private struct PageSource {
   let appearance: String
   let readingBounds: CGRect?
   let pageID: String
+  /// Null where the lines keep their printed places.
+  let lineSpread: MushafLineSpread?
+  /// The tajweed colours, when the reader wants them.
+  let tajweedURL: URL?
   /// A PDF document must not be drawn by two threads at the same time.
   let pdfLock: NSLock
 
@@ -173,8 +190,10 @@ private struct PageSource {
     pdfLock.lock()
     defer { pdfLock.unlock() }
     guard let page = document.page(at: 1),
-          let geometry = PDFDrawingView.geometry(page: page, pageID: pageID, readingBounds: readingBounds)
+          let printed = PDFDrawingView.geometry(page: page, pageID: pageID, readingBounds: readingBounds)
     else { return nil }
+    var geometry = printed
+    geometry.extra = lineSpread?.extra(size: bounds.size, canvas: printed.canvas) ?? 0
     let frame = geometry.frame(in: bounds)
     guard frame.width > 1, frame.height > 1 else { return nil }
     let format = UIGraphicsImageRendererFormat()
@@ -182,9 +201,44 @@ private struct PageSource {
     // Enough for every pixel of a phone in portrait, about 14 MB for one page.
     let largest: CGFloat = 3_500_000
     format.scale = min(screenScale, (largest / (frame.width * frame.height)).squareRoot())
-    let image = UIGraphicsImageRenderer(size: frame.size, format: format).image { output in
+    let renderer = UIGraphicsImageRenderer(size: frame.size, format: format)
+    var image = renderer.image { output in
       output.cgContext.translateBy(x: -frame.minX, y: -frame.minY)
-      PDFDrawingView.draw(page: page, geometry: geometry, source: self, context: output.cgContext, bounds: bounds)
+      PDFDrawingView.drawPrinted(page: page, geometry: printed, source: self, context: output.cgContext, bounds: bounds)
+    }
+    if geometry.extra > 0, let spread = lineSpread,
+       let origin = PDFDrawingView.origin(page: page, geometry: printed, source: self, bounds: bounds) {
+      // The page was drawn once. Its lines are now copied to their new places.
+      let area = CGRect(origin: .zero, size: frame.size)
+      let corner = CGPoint(x: origin.x - frame.minX, y: origin.y - frame.minY)
+      let gaps = spread.gaps(origin: corner, scale: printed.scale(in: bounds), extra: geometry.extra,
+                             bounds: area, pixels: format.scale)
+      let bands = spread.bands(
+        origin: corner,
+        scale: printed.scale(in: bounds), extra: geometry.extra, bounds: area, pixels: format.scale)
+      let whole = image
+      image = renderer.image { output in
+        let context = output.cgContext
+        context.setFillColor(PDFDrawingView.paper(appearance).cgColor)
+        context.fill(area)
+        for band in bands {
+          let areas = band.areas.map { $0.intersection(area) }.filter { !$0.isNull && !$0.isEmpty }
+          if areas.isEmpty { continue }
+          context.saveGState()
+          context.translateBy(x: 0, y: band.shift)
+          context.clip(to: areas)
+          whole.draw(at: .zero)
+          context.restoreGState()
+        }
+        context.interpolationQuality = .none
+        for gap in gaps {
+          let left = (gap.area.minX * format.scale).rounded()
+          let right = (gap.area.maxX * format.scale).rounded()
+          let row = CGRect(x: left, y: (gap.row * format.scale).rounded() - 1, width: right - left, height: 1)
+          guard let strip = whole.cgImage?.cropping(to: row) else { continue }
+          UIImage(cgImage: strip).draw(in: gap.area)
+        }
+      }
     }
     return PagePicture(image: image, geometry: geometry, width: frame.width, paper: PDFDrawingView.paper(appearance))
   }
@@ -207,6 +261,7 @@ private final class PageContainerView: UIView {
   private let backdrop = UIImageView()
   private var picture: PagePicture?
   private var shownKey: String?
+  private var shownLook: String?
   private var pendingKey: String?
   private var pendingIsVisible = false
   /// A look without a picture falls back to the tiles alone.
@@ -238,18 +293,26 @@ private final class PageContainerView: UIView {
   }
 
   private var hasSize: Bool { bounds.width > 1 && bounds.height > 1 }
+  private var area: CGRect { hasSize ? bounds : CGRect(origin: .zero, size: expectedSize) }
+
+  /// The look of the page and, where its lines move apart, how far they move.
+  private func currentKey(in area: CGRect) -> String {
+    return drawing.contentKey + drawing.spreadKey(size: area.size)
+  }
 
   /// Tiles of a look that is not complete yet are never shown.
   private func updateTiles() {
-    let key = drawing.contentKey
+    let key = currentKey(in: area)
     let hide = shownKey != key && failedKey != key && !drawing.hasFailed
     if drawing.isHidden != hide { drawing.isHidden = hide }
   }
 
   /// Draws another fit into the store, so it can replace this one at once.
   func prepareLook(bounds: CGRect?, size: CGSize, zoom: CGAffineTransform, done: @escaping () -> Void) {
-    let key = drawing.contentKey(readingBounds: bounds)
-    leavingZoom = zoom
+    let look = drawing.contentKey(readingBounds: bounds)
+    let key = look + drawing.spreadKey(readingBounds: bounds, size: size)
+    // Only another look fades. The same look in another size changes at once.
+    leavingZoom = look == shownLook ? .identity : zoom
     guard size.width > 1, size.height > 1,
           PageContainerView.pictures.object(forKey: key as NSString) == nil,
           let source = drawing.pageSource(readingBounds: bounds)
@@ -294,12 +357,16 @@ private final class PageContainerView: UIView {
   }
 
   private func show(_ next: PagePicture, key: String?) {
-    if let key = key, let shown = shownKey, shown != key { fadeOutCurrent() }
+    let look = drawing.contentKey
+    if key != nil, let shown = shownLook, shown != look { fadeOutCurrent() }
     if picture !== next {
       picture = next
       backdrop.image = next.image
     }
-    if let key = key { shownKey = key }
+    if let key = key {
+      shownKey = key
+      shownLook = look
+    }
     guard hasSize else { return }
     let target = next.geometry.frame(in: bounds)
     if backdrop.frame != target { backdrop.frame = target }
@@ -307,9 +374,9 @@ private final class PageContainerView: UIView {
 
   private func refresh() {
     defer { updateTiles() }
-    let area = hasSize ? bounds : CGRect(origin: .zero, size: expectedSize)
+    let area = self.area
     guard area.width > 1, area.height > 1 else { return }
-    let key = drawing.contentKey
+    let key = currentKey(in: area)
     if let ready = PageContainerView.pictures.object(forKey: key as NSString) {
       show(ready, key: key)
       // Good enough unless the page became clearly larger, as in landscape.
@@ -344,7 +411,7 @@ private final class PageContainerView: UIView {
       return
     }
     PageContainerView.store(made, key: key)
-    if drawing.contentKey == key { show(made, key: key) }
+    if currentKey(in: area) == key { show(made, key: key) }
   }
 }
 
@@ -361,6 +428,8 @@ private final class PDFDrawingView: UIView {
   private var document: CGPDFDocument?
   private var showingAppearance = "daytime"
   private let drawingLock = NSLock()
+  /// Read on the main thread, before the first tile is drawn.
+  private static let screenScale = UIScreen.main.scale
   private let pdfLock = NSLock()
   /// Called on the main thread when the page, colours or fit have changed.
   var onContentChange: (() -> Void)?
@@ -370,11 +439,17 @@ private final class PDFDrawingView: UIView {
   private var requestedAppearance: String?
   private var loading = true
   private var readingBounds: CGRect?
+  private let lineSpread: MushafLineSpread?
+  private let tajweedURL: URL?
+  private var tajweed: Bool
   var onFirstDraw: (() -> Void)?
   private var firstDrawSent = false
   private var drawRevision = 0
-  init(frame: CGRect, assetKey: String, localOriginalPath: String?, localAppearancePath: String?, strictRemoteFiles: Bool, deltaKeys: [String: String], initialAppearance: String, initialBounds: CGRect?) {
+  init(frame: CGRect, assetKey: String, localOriginalPath: String?, localAppearancePath: String?, strictRemoteFiles: Bool, deltaKeys: [String: String], initialAppearance: String, initialBounds: CGRect?, lineSpread: MushafLineSpread?, tajweedKey: String, tajweed: Bool) {
     readingBounds = initialBounds
+    self.lineSpread = lineSpread
+    self.tajweed = tajweed
+    tajweedURL = Bundle.main.url(forResource: tajweedKey, withExtension: nil)
     self.strictRemoteFiles = strictRemoteFiles
 
     let localURL = localOriginalPath.map { URL(fileURLWithPath: $0) }
@@ -399,6 +474,7 @@ private final class PDFDrawingView: UIView {
     isOpaque = false
     isUserInteractionEnabled = false
     contentMode = .redraw
+    _ = PDFDrawingView.screenScale
     if let tiles = layer as? CATiledLayer {
       tiles.tileSize = CGSize(width: 512, height: 512)
       tiles.levelsOfDetail = 1
@@ -426,6 +502,35 @@ private final class PDFDrawingView: UIView {
       onContentChange?()
     }
   }
+  func setTajweed(_ value: Bool) {
+    drawingLock.lock()
+    let changed = tajweed != value
+    tajweed = value
+    if changed { firstDrawSent = false; drawRevision += 1 }
+    drawingLock.unlock()
+    if changed {
+      setNeedsDisplay()
+      onContentChange?()
+    }
+  }
+
+  /// Names how far the lines move apart in a view of this size. Empty when
+  /// they stay in their printed places, whatever the size is.
+  func spreadKey(size: CGSize) -> String {
+    drawingLock.lock()
+    let rect = readingBounds
+    drawingLock.unlock()
+    return spreadKey(readingBounds: rect, size: size)
+  }
+
+  func spreadKey(readingBounds: CGRect?, size: CGSize) -> String {
+    guard let rect = readingBounds, let spread = lineSpread, size.width > 1, size.height > 1 else { return "" }
+    let printed = PDFDrawingView.markedLayout(pageID: pageID, readingBounds: rect)
+      .map { CGSize(width: $0.body.width, height: $0.body.height + 44) } ?? rect.size
+    let extra = spread.extra(size: size, canvas: printed)
+    return extra > 0 ? "|\(Int((extra * 8).rounded())),\(Int(size.width.rounded()))" : ""
+  }
+
   private func isCurrentLoad(_ revision: Int) -> Bool {
     requestLock.lock()
     defer { requestLock.unlock() }
@@ -505,7 +610,7 @@ private final class PDFDrawingView: UIView {
     let appearance = document == nil ? (requestedAppearance ?? "daytime") : showingAppearance
     var fit = "full"
     if let rect = readingBounds { fit = "\(rect.minX),\(rect.minY),\(rect.width),\(rect.height)" }
-    return "\(originalURL?.path ?? pageID)|\(appearance)|\(fit)"
+    return "\(originalURL?.path ?? pageID)|\(appearance)|\(fit)\(tajweed ? "|tajweed" : "")"
   }
 
   /// The page could not be opened, so its message must be seen.
@@ -526,7 +631,9 @@ private final class PDFDrawingView: UIView {
     drawingLock.lock()
     defer { drawingLock.unlock() }
     guard let opened = document else { return nil }
-    return PageSource(document: opened, appearance: showingAppearance, readingBounds: readingBounds, pageID: pageID, pdfLock: pdfLock)
+    return PageSource(document: opened, appearance: showingAppearance, readingBounds: readingBounds, pageID: pageID,
+                      lineSpread: readingBounds == nil ? nil : lineSpread,
+                      tajweedURL: tajweed ? tajweedURL : nil, pdfLock: pdfLock)
   }
 
   override func draw(_ rect: CGRect) {
@@ -609,8 +716,65 @@ private final class PDFDrawingView: UIView {
     }
   }
 
-  /// Draws the whole page for `bounds`. The caller holds the PDF lock.
+  /// Where the top left corner of the PDF page lies inside `bounds`.
+  static func origin(page: CGPDFPage, geometry: PageGeometry, source: PageSource, bounds: CGRect) -> CGPoint? {
+    let top = page.getBoxRect(.mediaBox).maxY
+    let scale = geometry.scale(in: bounds)
+    let y = bounds.midY - geometry.canvas.height * scale / 2
+    if let layout = markedLayout(pageID: source.pageID, readingBounds: source.readingBounds) {
+      return CGPoint(x: bounds.midX - layout.body.width * scale / 2 - layout.body.minX * scale,
+                     y: y + (22 - (top - layout.body.maxY)) * scale)
+    }
+    guard let printed = sourceRect(page: page, readingBounds: source.readingBounds) else { return nil }
+    return CGPoint(x: bounds.midX - printed.width * scale / 2 - printed.minX * scale,
+                   y: bounds.midY - printed.height * scale / 2 - (top - printed.maxY) * scale)
+  }
+
+  /// Draws the page as the reader sees it: its lines fill the height.
   static func draw(page: CGPDFPage, geometry: PageGeometry?, source: PageSource, context: CGContext, bounds: CGRect) {
+    guard let geometry = geometry, let spread = source.lineSpread,
+          let corner = origin(page: page, geometry: geometry, source: source, bounds: bounds)
+    else {
+      drawPrinted(page: page, geometry: geometry, source: source, context: context, bounds: bounds)
+      return
+    }
+    let extra = spread.extra(size: bounds.size, canvas: geometry.canvas)
+    guard extra > 0 else {
+      drawPrinted(page: page, geometry: geometry, source: source, context: context, bounds: bounds)
+      return
+    }
+    let tile = context.boundingBoxOfClipPath
+    context.setFillColor(paper(source.appearance).cgColor)
+    context.fill(tile)
+    // Same whole pixels as the picture that lies under the tiles.
+    let bands = spread.bands(origin: corner, scale: geometry.scale(in: bounds), extra: extra,
+                             bounds: bounds, pixels: screenScale)
+    for band in bands {
+      let areas = band.areas.map { $0.offsetBy(dx: 0, dy: band.shift).intersection(tile) }
+        .filter { !$0.isNull && !$0.isEmpty }
+      if areas.isEmpty { continue }
+      context.saveGState()
+      context.clip(to: areas)
+      context.translateBy(x: 0, y: band.shift)
+      drawPrinted(page: page, geometry: geometry, source: source, context: context, bounds: bounds)
+      context.restoreGState()
+    }
+    for gap in spread.gaps(origin: corner, scale: geometry.scale(in: bounds), extra: extra,
+                           bounds: bounds, pixels: screenScale) where gap.area.intersects(tile) {
+      let thin: CGFloat = 0.2
+      context.saveGState()
+      context.clip(to: gap.area)
+      context.translateBy(x: 0, y: gap.area.minY)
+      context.scaleBy(x: 1, y: gap.area.height / thin)
+      context.translateBy(x: 0, y: thin - gap.row)
+      drawPrinted(page: page, geometry: geometry, source: source, context: context, bounds: bounds)
+      context.restoreGState()
+    }
+  }
+
+  /// Draws the page with its lines where they were printed.
+  /// The caller holds the PDF lock.
+  static func drawPrinted(page: CGPDFPage, geometry: PageGeometry?, source: PageSource, context: CGContext, bounds: CGRect) {
     context.saveGState()
     defer { context.restoreGState() }
     // The source PDF has transparent areas. Fill the page itself according
@@ -621,7 +785,9 @@ private final class PDFDrawingView: UIView {
     context.scaleBy(x: 1, y: -1)
     // Compose only verified marked pages in text-fit mode. Full mode unchanged.
     if let layout = markedLayout(pageID: source.pageID, readingBounds: source.readingBounds) {
-      drawMushaf225(layout, page: page, context: context, bounds: bounds)
+      drawMushaf225(layout, page: page, context: context, bounds: bounds) {
+        drawTajweed(page: page, source: source, context: context)
+      }
       return
     }
     guard let geometry = geometry,
@@ -635,5 +801,12 @@ private final class PDFDrawingView: UIView {
     context.translateBy(x: -printed.minX, y: -printed.minY)
     context.clip(to: printed)
     context.drawPDFPage(page)
+    drawTajweed(page: page, source: source, context: context)
+  }
+
+  private static func drawTajweed(page: CGPDFPage, source: PageSource, context: CGContext) {
+    guard let url = source.tajweedURL, let colours = MushafTajweed.load(url) else { return }
+    colours.draw(in: context, top: page.getBoxRect(.mediaBox).maxY,
+                 dark: source.appearance == "emerald" || source.appearance == "black")
   }
 }

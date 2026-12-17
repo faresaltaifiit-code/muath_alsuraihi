@@ -37,6 +37,16 @@ void main() {
     await tester.pump(); await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(QiblaCompass), findsOneWidget);
     expect(find.textContaining('اتجه يمينًا'), findsOneWidget);
+    // A moment without a reading keeps the dial; a longer one asks for help.
+    compass.success({'ready': false, 'accuracy': -1.0});
+    await tester.pump(); await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(QiblaCompass), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.byType(QiblaCompass), findsNothing);
+    expect(find.textContaining('لا تصل قراءة من البوصلة'), findsOneWidget);
+    compass.success({'ready': true, 'heading': 200.0, 'accuracy': 8.0});
+    await tester.pump(); await tester.pump();
+    expect(find.byType(QiblaCompass), findsOneWidget);
     compass.error(code: 'heading_unavailable');
     await tester.pump(); await tester.pump();
     expect(find.text('لا توجد بوصلة في هذا الجهاز'), findsOneWidget);

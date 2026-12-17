@@ -25,7 +25,7 @@ void main() {
         onListen: (surah) async { requests.add(surah); return null; },
       ))));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('العلامة المرجعية'), findsOneWidget);
+    expect(find.byTooltip('فواصل المصحف'), findsOneWidget);
     await tester.tapAt(const Offset(195, 400));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
@@ -180,7 +180,7 @@ void main() {
     await tester.tapAt(const Offset(195, 400));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('العلامة المرجعية'), findsOneWidget);
+    expect(find.byTooltip('فواصل المصحف'), findsOneWidget);
     expect(tester.getTopLeft(find.byType(InteractiveViewer).first).dy, greaterThan(before.dy));
     expect(tester.getTopLeft(find.byKey(const ValueKey('reading-page-1'))).dy,
         greaterThanOrEqualTo(tester.getBottomLeft(find.byTooltip('إعادة الحجم')).dy));
@@ -455,13 +455,13 @@ void main() {
     await tester.tapAt(const Offset(422, 200));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('العلامة المرجعية'), findsOneWidget);
+    expect(find.byTooltip('فواصل المصحف'), findsOneWidget);
     expect(tester.getTopLeft(page).dy, greaterThan(before.dy));
     expect(tester.getTopLeft(page).dy, greaterThanOrEqualTo(tester.getBottomLeft(find.byTooltip('إعادة الحجم')).dy));
     await tester.tapAt(const Offset(422, 200));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('العلامة المرجعية'), findsNothing);
+    expect(find.byTooltip('فواصل المصحف'), findsNothing);
     expect(tester.getTopLeft(page), before);
     await tester.dragFrom(const Offset(422, 300), const Offset(0, -200));
     await tester.pumpAndSettle();
@@ -496,13 +496,13 @@ void main() {
     await tester.tapAt(const Offset(195, 400));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('العلامة المرجعية'), findsOneWidget);
+    expect(find.byTooltip('فواصل المصحف'), findsOneWidget);
     tester.view.physicalSize = const Size(844, 390);
     await tester.pumpAndSettle();
     await tester.tapAt(const Offset(422, 200));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('العلامة المرجعية'), findsNothing);
+    expect(find.byTooltip('فواصل المصحف'), findsNothing);
     tester.view.physicalSize = const Size(390, 844);
     await tester.pumpAndSettle();
     tester.view.physicalSize = const Size(844, 390);
@@ -510,7 +510,7 @@ void main() {
     await tester.tapAt(const Offset(422, 200));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('العلامة المرجعية'), findsOneWidget);
+    expect(find.byTooltip('فواصل المصحف'), findsOneWidget);
   });
 
   testWidgets('bookmark and last page persist across reopen', (tester) async {
@@ -520,20 +520,20 @@ void main() {
     await tester.tapAt(const Offset(195, 400));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('العلامة المرجعية'));
+    await tester.tap(find.byTooltip('فواصل المصحف'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('حفظ علامة الصفحة'));
+    await tester.tap(find.byKey(const ValueKey('mushaf-mark-place-reading')));
     await tester.pumpAndSettle();
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getInt('qcf4_bookmark_page'), 2);
     expect(prefs.getInt('qcf4_last_page'), 2);
-    expect(find.byTooltip('العلامة المرجعية'), findsOneWidget);
+    expect(find.byTooltip('فواصل المصحف'), findsOneWidget);
     await tester.dragFrom(const Offset(60, 400), const Offset(280, 0));
     await tester.pumpAndSettle();
     expect(find.text('mock page 3'), findsOneWidget);
-    await tester.tap(find.byTooltip('العلامة المرجعية'));
+    await tester.tap(find.byTooltip('فواصل المصحف'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('الانتقال للعلامة'));
+    await tester.tap(find.descendant(of: find.byKey(const ValueKey('mushaf-mark-reading')), matching: find.byIcon(Icons.bookmark)));
     await tester.pumpAndSettle();
     expect(find.text('mock page 2'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
@@ -614,13 +614,15 @@ void main() {
     await tester.tapAt(const Offset(195, 400));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('العلامة المرجعية'));
+    await tester.tap(find.byTooltip('فواصل المصحف'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('حفظ عند آية محددة'));
+    await tester.tap(find.text('اختر آية'));
     await tester.pumpAndSettle();
     expect(find.text('الآية 7'), findsOneWidget);
     expect(find.text('الآية 8'), findsNothing);
     await tester.tap(find.text('الآية 7'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('mushaf-mark-place-reading')));
     await tester.pumpAndSettle();
     await tester.dragFrom(const Offset(60, 400), const Offset(280, 0));
     await tester.pumpAndSettle();
@@ -644,17 +646,19 @@ void main() {
     await tester.tapAt(const Offset(195, 400));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('العلامة المرجعية'));
+    await tester.tap(find.byTooltip('فواصل المصحف'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('حفظ علامة الصفحة'));
+    await tester.tap(find.byKey(const ValueKey('mushaf-mark-place-reading')));
     await tester.pumpAndSettle();
     await tester.dragFrom(const Offset(60, 400), const Offset(280, 0));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.byTooltip('العلامة المرجعية'));
+    await tester.tap(find.byTooltip('فواصل المصحف'));
     await tester.pumpAndSettle();
-    expect(find.text('سورة الفاتحة · صفحة 1'), findsOneWidget);
-    await tester.tap(find.text('حذف العلامة المرجعية'));
+    expect(find.text('الفاتحة · صفحة 1'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('mushaf-mark-more-reading')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('حذف الفاصل'));
     await tester.pumpAndSettle();
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getInt('qcf4_bookmark_page'), isNull);
@@ -665,9 +669,9 @@ void main() {
     await tester.tapAt(const Offset(195, 400));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('العلامة المرجعية'));
+    await tester.tap(find.byTooltip('فواصل المصحف'));
     await tester.pumpAndSettle();
-    expect(find.text('حذف العلامة المرجعية'), findsNothing);
+    expect(find.byKey(const ValueKey('mushaf-mark-more-reading')), findsNothing);
   });
 
   testWidgets('late restoration does not replace a page selected by the reader', (tester) async {

@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 
+import 'mushaf_lines.dart';
+
 /// Candidate geometry for verse-end markers only.
 /// PDF coordinates have a bottom-left origin.
 class MushafMarker {
@@ -11,6 +13,34 @@ class MushafMarker {
   final int surah;
   final int verse;
   final Rect pdfRect;
+}
+
+class MushafPlacement {
+  const MushafPlacement({
+    required this.scale,
+    required this.origin,
+    required this.source,
+    required this.lines,
+    required this.extra,
+  });
+
+  final double scale;
+  final Offset origin;
+
+  /// The part of the page that is shown, with the origin at the bottom.
+  final Rect source;
+  final MushafLines? lines;
+
+  /// Height added between the lines, in PDF points.
+  final double extra;
+
+  /// The move of one piece of ink, in pixels.
+  double shiftAt(Offset point) =>
+      extra > 0 ? lines!.shiftAt(point, extra) * scale : 0;
+
+  /// The move of a colour behind the lines, in pixels.
+  double smoothShift(double y) =>
+      extra > 0 ? lines!.smoothShift(y, extra) * scale : 0;
 }
 
 class MushafMarkerPage {
@@ -45,6 +75,45 @@ class MushafMarkerPage {
       inner.right <= outer.right &&
       inner.bottom <= outer.bottom;
 
+  /// Where the page sits before its lines move apart, as the native renderer
+  /// places it: a point `p` from the top left of the PDF page is drawn at
+  /// `origin + p * scale`, then moved by its line.
+  MushafPlacement? placement(Size size, {Rect? readingBounds}) {
+    if (!size.isFinite || size.isEmpty) return null;
+    final full = art.inflate(2).intersect(media);
+    if (full.isEmpty) return null;
+    var source = full;
+    var canvas = full.size;
+    var top = 0.0;
+    if (readingBounds != null && body != null) {
+      source = body!;
+      canvas = Size(source.width, source.height + 44);
+      top = 22;
+    } else {
+      final candidate = readingBounds?.intersect(full);
+      if (candidate != null && !candidate.isEmpty) source = candidate;
+      canvas = source.size;
+      if (readingBounds == null && page > 2) {
+        canvas = Size(math.max(canvas.width, 340.0), math.max(canvas.height, 493.0));
+      }
+      top = (canvas.height - source.height) / 2;
+    }
+    final scale =
+        math.min(size.width / canvas.width, size.height / canvas.height);
+    final lines = readingBounds == null ? null : MushafLines.of(page);
+    return MushafPlacement(
+      scale: scale,
+      origin: Offset(
+        (size.width - source.width * scale) / 2 - source.left * scale,
+        (size.height - canvas.height * scale) / 2 +
+            (top - (media.bottom - source.bottom)) * scale,
+      ),
+      source: source,
+      lines: lines,
+      extra: lines?.extra(size, scale, canvas.height) ?? 0,
+    );
+  }
+
   /// Matches the native renderer's PDF-to-view projection.
   /// Returns null when a marker is clipped or unavailable.
   Rect? project(
@@ -57,58 +126,17 @@ class MushafMarkerPage {
     }
 
     final rect = marker.pdfRect;
+    final place = placement(size, readingBounds: readingBounds);
+    if (place == null || !_inside(place.source, rect)) return null;
 
-    if (readingBounds != null && body != null) {
-      final source = body!;
-      if (!_inside(source, rect)) return null;
-
-      final canvasHeight = source.height + 44;
-      final scale = math.min(
-        size.width / source.width,
-        size.height / canvasHeight,
-      );
-
-      final x = (size.width - source.width * scale) / 2;
-      final y = (size.height - canvasHeight * scale) / 2 + 22 * scale;
-
-      return Rect.fromLTRB(
-        x + (rect.left - source.left) * scale,
-        y + (source.bottom - rect.bottom) * scale,
-        x + (rect.right - source.left) * scale,
-        y + (source.bottom - rect.top) * scale,
-      );
-    }
-
-    final full = art.inflate(2).intersect(media);
-    if (full.isEmpty) return null;
-
-    final candidate = readingBounds?.intersect(full);
-    final source = candidate == null || candidate.isEmpty ? full : candidate;
-
-    if (!_inside(source, rect)) return null;
-
-    var width = source.width;
-    var height = source.height;
-
-    if (readingBounds == null && page > 2) {
-      width = math.max(width, 340.0);
-      height = math.max(height, 493.0);
-    }
-
-    final scale = math.min(
-      size.width / width,
-      size.height / height,
-    );
-
-    final x = (size.width - source.width * scale) / 2;
-    final y = (size.height - source.height * scale) / 2;
-
+    final drawn = Rect.fromLTRB(rect.left, media.bottom - rect.bottom,
+        rect.right, media.bottom - rect.top);
     return Rect.fromLTRB(
-      x + (rect.left - source.left) * scale,
-      y + (source.bottom - rect.bottom) * scale,
-      x + (rect.right - source.left) * scale,
-      y + (source.bottom - rect.top) * scale,
-    );
+      place.origin.dx + drawn.left * place.scale,
+      place.origin.dy + drawn.top * place.scale,
+      place.origin.dx + drawn.right * place.scale,
+      place.origin.dy + drawn.bottom * place.scale,
+    ).translate(0, place.shiftAt(drawn.center));
   }
 
   /// Exact hit testing. Never guesses the nearest verse.

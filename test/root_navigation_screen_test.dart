@@ -293,12 +293,9 @@ void main() {
       await moveTo(tester, 2);
       await moveTo(tester, 3);
 
-      await tap(tester, find.byTooltip('العلامة المرجعية'));
+      await tap(tester, find.byTooltip('فواصل المصحف'));
 
-      await tap(tester, find.byWidgetPredicate(
-        (widget) => widget is PopupMenuItem<String> &&
-            widget.value == 'open',
-      ));
+      await tap(tester, find.descendant(of: find.byKey(const ValueKey('mushaf-mark-reading')), matching: find.byIcon(Icons.bookmark)));
 
       expect(find.text('mock page 9'), findsOneWidget);
 

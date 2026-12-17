@@ -30,7 +30,7 @@ Future<void> mountReader(WidgetTester tester) async {
 }
 
 Future<void> openBookmarks(WidgetTester tester) async {
-  await tester.tap(find.byTooltip('العلامة المرجعية'));
+  await tester.tap(find.byTooltip('فواصل المصحف'));
   await tester.pumpAndSettle();
 }
 
@@ -54,7 +54,7 @@ void main() {
       );
 
       expect(
-        find.text('الانتقال للعلامة'),
+        find.byKey(const ValueKey('mushaf-mark-more-reading')),
         findsOneWidget,
       );
     },
@@ -74,12 +74,14 @@ void main() {
       await openBookmarks(tester);
 
       await tester.tap(
-        find.text('حفظ عند آية محددة'),
+        find.text('اختر آية'),
       );
 
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('الآية 2'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('mushaf-mark-place-reading')));
       await tester.pumpAndSettle();
 
       expect(prefs.getInt('qcf4_bookmark_page'), 1);
@@ -103,7 +105,7 @@ void main() {
         findsOneWidget,
       );
 
-      await tester.tap(find.text('الانتقال للعلامة'));
+      await tester.tap(find.descendant(of: find.byKey(const ValueKey('mushaf-mark-reading')), matching: find.byIcon(Icons.bookmark)));
       await tester.pumpAndSettle();
 
       expect(find.text('mock page 1'), findsOneWidget);
@@ -111,9 +113,9 @@ void main() {
 
       await openBookmarks(tester);
 
-      await tester.tap(
-        find.text('حذف العلامة المرجعية'),
-      );
+      await tester.tap(find.byKey(const ValueKey('mushaf-mark-more-reading')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('حذف الفاصل'));
 
       await tester.pumpAndSettle();
 

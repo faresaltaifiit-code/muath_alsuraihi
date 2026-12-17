@@ -262,7 +262,9 @@ struct Mushaf225Layout {
 }
 
 // Render original PDF fragments into separate slots. No content is recreated.
-func drawMushaf225(_ layout: Mushaf225Layout, page: CGPDFPage, context: CGContext, bounds: CGRect) {
+/// `overBody` draws in the space of the PDF page, on top of the text.
+func drawMushaf225(_ layout: Mushaf225Layout, page: CGPDFPage, context: CGContext, bounds: CGRect,
+                   overBody: () -> Void) {
   let w = layout.body.width
   let h = layout.body.height + 44
   let s = min(bounds.width / w, bounds.height / h)
@@ -271,7 +273,7 @@ func drawMushaf225(_ layout: Mushaf225Layout, page: CGPDFPage, context: CGContex
   defer { context.restoreGState() }
   context.translateBy(x: (bounds.width - w*s)/2, y: (bounds.height - h*s)/2)
   context.scaleBy(x: s, y: s)
-  func piece(_ src: CGRect, _ slot: CGRect) {
+  func piece(_ src: CGRect, _ slot: CGRect, over: () -> Void = {}) {
     guard src.width > 0, src.height > 0 else { return }
     let k = min(slot.width/src.width, slot.height/src.height)
     context.saveGState()
@@ -280,9 +282,10 @@ func drawMushaf225(_ layout: Mushaf225Layout, page: CGPDFPage, context: CGContex
     context.translateBy(x: -src.minX, y: -src.minY)
     context.clip(to: src)
     context.drawPDFPage(page)
+    over()
     context.restoreGState()
   }
-  piece(layout.body, CGRect(x: 0, y: 22, width: w, height: layout.body.height))
+  piece(layout.body, CGRect(x: 0, y: 22, width: w, height: layout.body.height), over: overBody)
   piece(layout.header, CGRect(x: 2, y: h-19, width: w-4, height: 17))
   let count = CGFloat(layout.footer.count)
   for (i, fragment) in layout.footer.enumerated() {

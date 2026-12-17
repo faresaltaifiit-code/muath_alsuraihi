@@ -20,6 +20,9 @@ class MushafAndroidPage extends StatefulWidget {
     this.localOriginalPath,
     this.localAppearancePath,
     this.readingBounds,
+    this.lineCuts,
+    this.frameSides,
+    this.tajweed = false,
     this.transformation,
     this.onFirstDraw,
   });
@@ -30,6 +33,9 @@ class MushafAndroidPage extends StatefulWidget {
   final String? localOriginalPath;
   final String? localAppearancePath;
   final List<double>? readingBounds;
+  final List<List<double>>? lineCuts;
+  final List<double>? frameSides;
+  final bool tajweed;
   final TransformationController? transformation;
   final VoidCallback? onFirstDraw;
 
@@ -39,11 +45,12 @@ class MushafAndroidPage extends StatefulWidget {
 
 /// One finished picture of a page, and the fit and size it was drawn for.
 class _Look {
-  _Look(this.image, this.bounds, this.appearance, this.size, this.detail,
-      this.canvas);
+  _Look(this.image, this.bounds, this.appearance, this.tajweed, this.size,
+      this.detail, this.canvas);
   final ui.Image image;
   final List<double>? bounds;
   final String appearance;
+  final bool tajweed;
   final Size size;
   final double detail;
 
@@ -101,6 +108,7 @@ class _MushafAndroidPageState extends State<MushafAndroidPage>
     }
     if (old.asset != widget.asset ||
         old.appearance != widget.appearance ||
+        old.tajweed != widget.tajweed ||
         old.localOriginalPath != widget.localOriginalPath ||
         old.localAppearancePath != widget.localAppearancePath ||
         !_sameBounds(old.readingBounds, widget.readingBounds)) {
@@ -109,8 +117,7 @@ class _MushafAndroidPageState extends State<MushafAndroidPage>
       _prepared = null;
       if (ready != null &&
           old.asset == widget.asset &&
-          ready.appearance == widget.appearance &&
-          _sameBounds(ready.bounds, widget.readingBounds)) {
+          _wanted(ready)) {
         _size = ready.size;
         _show(ready, from: _preparedFrom);
         _announce(_revision);
@@ -120,6 +127,15 @@ class _MushafAndroidPageState extends State<MushafAndroidPage>
       }
     }
   }
+
+  /// Whether a picture has the fit and the colours asked for now.
+  bool _wanted(_Look look) =>
+      look.appearance == widget.appearance &&
+      look.tajweed == widget.tajweed &&
+      _sameBounds(look.bounds, widget.readingBounds);
+
+  static bool _sameSize(Size a, Size b) =>
+      (a.width - b.width).abs() < .5 && (a.height - b.height).abs() < .5;
 
   static bool _sameBounds(List<double>? a, List<double>? b) {
     if (a == null || b == null) return a == b;
@@ -159,11 +175,15 @@ class _MushafAndroidPageState extends State<MushafAndroidPage>
   }
 
   void _layout(Size size, double ratio) {
-    if ((size.width - _size.width).abs() < .5 &&
-        (size.height - _size.height).abs() < .5 &&
-        ratio == _ratio) return;
+    if (_sameSize(size, _size) && ratio == _ratio) return;
     _size = size;
     _ratio = ratio;
+    final ready = _prepared;
+    if (ready != null && _wanted(ready) && _sameSize(ready.size, size)) {
+      _prepared = null;
+      setState(() => _show(ready));
+      return;
+    }
     unawaited(_render());
   }
 
@@ -187,6 +207,7 @@ class _MushafAndroidPageState extends State<MushafAndroidPage>
     _failed = false;
     if (previous == null) return;
     if (previous.appearance == next.appearance &&
+        previous.tajweed == next.tajweed &&
         _sameBounds(previous.bounds, next.bounds)) {
       _discard(previous.image);
       return;
@@ -246,6 +267,7 @@ class _MushafAndroidPageState extends State<MushafAndroidPage>
   Future<_Look?> _draw(
       int revision, List<double>? bounds, Size size, double detail) async {
     final appearance = widget.appearance;
+    final tajweed = widget.tajweed;
     final pixelLimit =
         math.sqrt(_maxPixels / (size.width * size.height * _ratio * _ratio));
     final scale = _ratio * math.min(detail, pixelLimit * .99);
@@ -260,6 +282,9 @@ class _MushafAndroidPageState extends State<MushafAndroidPage>
       'strictRemoteFiles': widget.strictRemoteFiles,
       'appearance': appearance,
       'readingBounds': bounds,
+      'lineCuts': bounds == null ? null : widget.lineCuts,
+      'frameSides': widget.frameSides,
+      'tajweed': tajweed,
       'width': width,
       'height': height,
     });
@@ -274,7 +299,7 @@ class _MushafAndroidPageState extends State<MushafAndroidPage>
       image.dispose();
       return null;
     }
-    return _Look(image, bounds, appearance, size, detail, canvas);
+    return _Look(image, bounds, appearance, tajweed, size, detail, canvas);
   }
 
   @override
@@ -290,7 +315,15 @@ class _MushafAndroidPageState extends State<MushafAndroidPage>
             child: Text('تعذّر فتح صفحة المصحف',
                 style: TextStyle(color: Colors.red)));
       }
-      final look = _look;
+      // The page for a new size may be ready before the size changes.
+      final ready = _prepared;
+      final look = ready != null &&
+              _look != null &&
+              _wanted(_look!) &&
+              _wanted(ready) &&
+              _sameSize(ready.size, size)
+          ? ready
+          : _look;
       if (look == null) return const SizedBox.expand();
       final page = RawImage(
           image: look.image,

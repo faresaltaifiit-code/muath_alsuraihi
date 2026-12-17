@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import '../data/mushaf_appearance.dart';
+import '../data/mushaf_tajweed.dart';
 
 Future<MushafAppearance?> showMushafAppearancePicker(
-        BuildContext context, MushafAppearance selected) =>
+        BuildContext context, MushafAppearance selected,
+        {bool tajweed = false, ValueChanged<bool>? onTajweed}) =>
     showModalBottomSheet<MushafAppearance>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (context) => SafeArea(
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -33,7 +37,80 @@ Future<MushafAppearance?> showMushafAppearancePicker(
                     : null,
                 onTap: () => Navigator.pop(context, item),
               ),
+            if (onTajweed != null) ...[
+              const Divider(height: 12),
+              _TajweedChoice(value: tajweed, onChanged: onTajweed),
+            ],
           ]),
         ),
       ),
     );
+
+/// The switch, then the meaning of each colour while it is on.
+class _TajweedChoice extends StatefulWidget {
+  const _TajweedChoice({required this.value, required this.onChanged});
+
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  State<_TajweedChoice> createState() => _TajweedChoiceState();
+}
+
+class _TajweedChoiceState extends State<_TajweedChoice> {
+  late bool _on = widget.value;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Column(children: [
+      SwitchListTile(
+        key: const ValueKey('mushaf-tajweed-switch'),
+        title: const Text('تلوين التجويد'),
+        subtitle: const Text('الحروف نفسها، واللون يدلّك على الحكم'),
+        value: _on,
+        onChanged: (value) {
+          setState(() => _on = value);
+          widget.onChanged(value);
+        },
+      ),
+      AnimatedSize(
+        duration: const Duration(milliseconds: 200),
+        alignment: Alignment.topCenter,
+        child: !_on
+            ? const SizedBox(width: double.infinity)
+            : Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                child: LayoutBuilder(
+                  builder: (context, box) => Wrap(
+                    key: const ValueKey('mushaf-tajweed-legend'),
+                    spacing: 12,
+                    runSpacing: 10,
+                    children: [
+                      for (final rule in MushafTajweedRule.values)
+                        SizedBox(
+                          width: (box.maxWidth - 12) / 2,
+                          child: Row(children: [
+                            Container(
+                              width: 16,
+                              height: 16,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: dark ? rule.onDark : rule.onLight,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                                child: Text(rule.label,
+                                    style: const TextStyle(
+                                        fontSize: 14, height: 1.4))),
+                          ]),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+      ),
+    ]);
+  }
+}
