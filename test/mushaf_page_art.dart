@@ -1,17 +1,7 @@
 import 'dart:ui';
-import 'dart:math' as math;
 
-import 'mushaf_lines.dart';
-
-/// PDF-space bounds of Quran Text and Aya No. form XObjects, expanded by
-/// eight PDF points for diacritics and verse ornaments. Y is PDF-space.
-/// The separate ArtBox bounds match the native renderer's 2-point margin.
-const mushafContentBounds = <int, Rect>{
-  1: Rect.fromLTRB(103.314, 193.481, 279.662, 414.886),
-  2: Rect.fromLTRB(103.138, 193.133, 279.363, 415.076),
-  3: Rect.fromLTRB(37.4478, 66.0264, 298.86, 481.504),
-  4: Rect.fromLTRB(83.5156, 64.3281, 345.65, 481.899),
-};
+/// The whole drawing of each original page, in PDF points: nothing that the app
+/// shows may reach outside it.
 const mushafArtBounds = <int, Rect>{
   1: Rect.fromLTRB(83.1103, 121.925, 299.567, 425.161),
   2: Rect.fromLTRB(83.1101, 121.925, 299.567, 425.161),
@@ -618,80 +608,3 @@ const mushafArtBounds = <int, Rect>{
   603: Rect.fromLTRB(19.480500, 31.182600, 316.709000, 520.529000),
   604: Rect.fromLTRB(65.968300, 31.182600, 363.197000, 520.463000),
 };
-
-/// A common full-page canvas keeps the original print scale consistent on
-/// normal pages, including pages with external marks. No PDF crop is changed.
-/// Opening pages keep their special proportions; exceptional larger ArtBoxes
-/// expand the canvas rather than clipping their content.
-Size mushafFullPageCanvas(int page) {
-  final art = mushafArtBounds[page]!;
-  if (page <= 2) return art.size;
-  return Size(math.max(art.width, 340.0), math.max(art.height, 493.0));
-}
-
-/// Mirrors the native renderer: ArtBox centered on a fitted canvas, PDF Y flipped.
-class MushafPageGeometry {
-  MushafPageGeometry(this.page, this.viewport, {Rect? source})
-      : _fitText = source != null,
-        art = source ?? mushafArtBounds[page]!,
-        content = source ?? mushafContentBounds[page] ?? mushafArtBounds[page]!,
-        canvas = source?.size ?? mushafFullPageCanvas(page);
-
-  final int page;
-  final bool _fitText;
-  final Size viewport;
-  final Rect art;
-  final Rect content;
-  final Size canvas;
-
-  double get fit => math.min(viewport.width / canvas.width, viewport.height / canvas.height);
-
-  /// The height added between the lines of a page that fills the screen.
-  late final double _added = _fitText
-      ? (MushafLines.of(page)?.extra(viewport, fit, canvas.height) ?? 0) * fit
-      : 0;
-  Rect get renderedArt => Rect.fromLTWH(
-      (viewport.width - art.width * fit) / 2,
-      (viewport.height - art.height * fit - _added) / 2,
-      art.width * fit, art.height * fit + _added);
-  Rect get renderedContent => _fitText ? renderedArt : Rect.fromLTRB(
-      renderedArt.left + (content.left - art.left) * fit,
-      renderedArt.top + (art.bottom - content.bottom) * fit,
-      renderedArt.left + (content.right - art.left) * fit,
-      renderedArt.top + (art.bottom - content.top) * fit);
-
-  double get contentFitZoom =>
-      (math.max(1.0, viewport.width - 2) / renderedContent.width).clamp(1.0, 3.0);
-
-  /// Fit the complete text in both dimensions without cropping diacritics.
-  double get immersiveZoom => math.min(contentFitZoom,
-      math.max(1.0, viewport.height - 2) / renderedContent.height).clamp(1.0, 3.0);
-
-  /// Translation that centers the complete content after scaling.
-  Offset immersiveOffset(double zoom) => Offset(
-      viewport.width / 2 - renderedContent.center.dx * zoom,
-      viewport.height / 2 - renderedContent.center.dy * zoom);
-
-  double keepContentHorizontallyVisible(double zoom, double x) {
-    final lower = math.max(viewport.width * (1 - zoom), -renderedContent.left * zoom);
-    final upper = math.min(0.0, viewport.width - renderedContent.right * zoom);
-    return lower <= upper ? x.clamp(lower, upper) : x;
-  }
-
-  /// Keep the entire original page reachable, including header and page number.
-  double constrainPageY(double zoom, double y) {
-    final a = -renderedArt.top * zoom;
-    final b = viewport.height - renderedArt.bottom * zoom;
-    final lower = math.max(viewport.height * (1 - zoom), math.min(a, b));
-    final upper = math.min(0.0, math.max(a, b));
-    return lower <= upper ? y.clamp(lower, upper) : y.clamp(viewport.height * (1 - zoom), 0.0);
-  }
-
-  double centerContentY(double zoom) =>
-      constrainPageY(zoom, viewport.height / 2 - renderedContent.center.dy * zoom);
-
-  /// Start at the first line if the content is taller than the viewport.
-  double preferredContentY(double zoom) => renderedContent.height * zoom > viewport.height
-      ? constrainPageY(zoom, -renderedContent.top * zoom)
-      : centerContentY(zoom);
-}

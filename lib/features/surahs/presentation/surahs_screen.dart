@@ -17,9 +17,8 @@ enum _SurahFilter { all, downloaded, favorite, short }
 enum _SurahSort { mushaf, alphabetical, longest, shortest }
 
 class SurahsScreen extends StatefulWidget {
-  const SurahsScreen({super.key, this.focusSearch = false, this.juzNumber});
+  const SurahsScreen({super.key, this.juzNumber});
 
-  final bool focusSearch;
   final int? juzNumber;
 
   @override
@@ -28,32 +27,14 @@ class SurahsScreen extends StatefulWidget {
 
 class _SurahsScreenState extends State<SurahsScreen> {
   final _searchController = TextEditingController();
-  final _searchFocusNode = FocusNode();
   String _query = '';
   _SurahFilter _filter = _SurahFilter.all;
   _SurahSort _sort = _SurahSort.mushaf;
   double _toolsVisibility = 1;
 
   @override
-  void initState() {
-    super.initState();
-    if (widget.focusSearch) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _searchFocusNode.requestFocus());
-    }
-  }
-
-  @override
-  void didUpdateWidget(covariant SurahsScreen oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.focusSearch && !oldWidget.focusSearch) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _searchFocusNode.requestFocus());
-    }
-  }
-
-  @override
   void dispose() {
     _searchController.dispose();
-    _searchFocusNode.dispose();
     super.dispose();
   }
 
@@ -89,7 +70,6 @@ class _SurahsScreenState extends State<SurahsScreen> {
               const SizedBox(height: 16),
               _SearchField(
                 controller: _searchController,
-                focusNode: _searchFocusNode,
                 query: _query,
                 onChanged: (value) => setState(() => _query = value.trim()),
                 onCleared: () {
@@ -234,14 +214,12 @@ class _SortPill extends StatelessWidget {
 class _SearchField extends StatelessWidget {
   const _SearchField({
     required this.controller,
-    required this.focusNode,
     required this.query,
     required this.onChanged,
     required this.onCleared,
   });
 
   final TextEditingController controller;
-  final FocusNode focusNode;
   final String query;
   final ValueChanged<String> onChanged;
   final VoidCallback onCleared;
@@ -249,7 +227,6 @@ class _SearchField extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TextField(
         controller: controller,
-        focusNode: focusNode,
         onChanged: onChanged,
         textInputAction: TextInputAction.search,
         decoration: InputDecoration(

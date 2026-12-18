@@ -44,7 +44,6 @@ void main() {
                           children: [
                             Text('page ${target.page}'),
                             Text('verse ${target.surah}:${target.verse}'),
-                            Text('highlight ${target.highlightText}'),
                           ],
                         ),
                       ),
@@ -136,7 +135,6 @@ void main() {
         expect(find.byType(TextField), findsNothing);
         expect(find.text('page 42'), findsOneWidget);
         expect(find.text('verse 2:255'), findsOneWidget);
-        expect(find.text('highlight true'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );
@@ -187,7 +185,6 @@ void main() {
 
       expect(find.text('page 42'), findsOneWidget);
       expect(find.text('verse 2:255'), findsOneWidget);
-      expect(find.text('highlight true'), findsOneWidget);
     },
   );
 

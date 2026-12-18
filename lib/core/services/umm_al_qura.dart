@@ -16,7 +16,9 @@ typedef UmmAlQuraTimes = ({
 });
 
 /// The times of the civil day [date] at a place, as exact instants.
-UmmAlQuraTimes ummAlQuraTimes(DateTime date, double latitude, double longitude) {
+/// Isha waits longer in [ramadan].
+UmmAlQuraTimes ummAlQuraTimes(DateTime date, double latitude, double longitude,
+    {required bool ramadan}) {
   final midnight = DateTime.utc(date.year, date.month, date.day);
   final day = midnight.millisecondsSinceEpoch / 86400000 + 2440587.5 - longitude / 360;
   // Beyond this the sun may not rise or set at all, so the nearest place where
@@ -51,7 +53,7 @@ UmmAlQuraTimes ummAlQuraTimes(DateTime date, double latitude, double longitude) 
     dhuhr: at(noon.ceil()),
     asr: at(asr.ceil()),
     maghrib: at(sunset),
-    isha: at(sunset + (hijriDateOf(date)?.month == 9 ? 120 : 90)),
+    isha: at(sunset + (ramadan ? 120 : 90)),
   );
 }
 
@@ -115,23 +117,52 @@ const _hijriYears = [
   0xD65, 0xD4A,
 ];
 
-/// The Umm al-Qura date of a civil day, or null outside the years known.
-HijriDate? hijriDateOf(DateTime date) {
-  var days = DateTime.utc(date.year, date.month, date.day).difference(_hijriStart).inDays;
-  if (days < 0) return null;
-  for (final (index, months) in _hijriYears.indexed) {
-    for (var month = 0; month < 12; month++) {
-      final length = 29 + (months >> month & 1);
-      if (days < length) return (year: 1445 + index, month: month + 1, day: days + 1);
-      days -= length;
-    }
-  }
-  return null;
-}
+/// The Umm al-Qura calendar, with the months that were announced on another day.
+///
+/// The calendar is printed years ahead, while Ramadan and the two Eids follow
+/// the sighting of the moon, which at times falls a day apart from it.
+class HijriCalendar {
+  const HijriCalendar([this.announced = const {}]);
 
-String? hijriLabelOf(DateTime date) {
-  final hijri = hijriDateOf(date);
-  return hijri == null
-      ? null
-      : '${hijri.day} ${_hijriMonths[hijri.month - 1]} ${hijri.year} هـ';
+  /// How many days late (1) or early (-1) a month of [monthKey] was announced.
+  final Map<int, int> announced;
+
+  static int monthKey(int year, int month) => (year - 1445) * 12 + month - 1;
+
+  /// The printed first day of a month, or null outside the years known.
+  static DateTime? printedStart(int year, int month) {
+    final key = monthKey(year, month);
+    if (key < 0 || key >= _hijriYears.length * 12) return null;
+    var days = 0;
+    for (var index = 0; index < key; index++) {
+      days += _printedLength(index);
+    }
+    final start = _hijriStart.add(Duration(days: days));
+    return DateTime(start.year, start.month, start.day);
+  }
+
+  static int _printedLength(int key) => 29 + (_hijriYears[key ~/ 12] >> key % 12 & 1);
+
+  /// The date of a civil day, or null outside the years known.
+  HijriDate? dateOf(DateTime date) {
+    final day = DateTime.utc(date.year, date.month, date.day).difference(_hijriStart).inDays;
+    if (day < 0) return null;
+    var printed = 0, start = 0;
+    for (var key = 0; key < _hijriYears.length * 12; key++) {
+      printed += _printedLength(key);
+      // A month has twenty-nine days or thirty, whatever was announced. One
+      // that began late may so delay the next one too.
+      final next = (printed + (announced[key + 1] ?? 0)).clamp(start + 29, start + 30);
+      if (day < next) return (year: 1445 + key ~/ 12, month: key % 12 + 1, day: day - start + 1);
+      start = next;
+    }
+    return null;
+  }
+
+  String? labelOf(DateTime date) {
+    final hijri = dateOf(date);
+    return hijri == null
+        ? null
+        : '${hijri.day} ${_hijriMonths[hijri.month - 1]} ${hijri.year} هـ';
+  }
 }

@@ -8,9 +8,7 @@ import '../../library/presentation/juz_screen.dart';
 import 'surahs_screen.dart';
 
 class RecitationsScreen extends StatefulWidget {
-  const RecitationsScreen({super.key, this.focusSearch = false});
-
-  final bool focusSearch;
+  const RecitationsScreen({super.key});
 
   @override
   State<RecitationsScreen> createState() => _RecitationsScreenState();
@@ -19,14 +17,6 @@ class RecitationsScreen extends StatefulWidget {
 class _RecitationsScreenState extends State<RecitationsScreen> {
   int _tab = 0;
   double _headerVisibility = 1;
-
-  @override
-  void didUpdateWidget(covariant RecitationsScreen oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.focusSearch && !oldWidget.focusSearch) {
-      _tab = 0;
-    }
-  }
 
   Future<void> _showDownloads() async {
     FocusManager.instance.primaryFocus?.unfocus();
@@ -94,9 +84,7 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
                   child: IndexedStack(
                     index: _tab,
                     children: [
-                      SurahsScreen(
-                        focusSearch: _tab == 0 && widget.focusSearch,
-                      ),
+                      const SurahsScreen(),
                       const JuzScreen(embedded: true),
                     ],
                   )),

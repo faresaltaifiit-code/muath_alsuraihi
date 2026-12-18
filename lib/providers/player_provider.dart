@@ -7,7 +7,9 @@ import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/services/clip_repeat.dart';
 import '../core/services/hifz_repeat.dart';
+export '../core/services/clip_repeat.dart' show ClipRepeat;
 import '../core/services/muath_audio_handler.dart';
 import '../core/constants/adhan_content.dart';
 import '../core/constants/adhkar_audio.dart';
@@ -23,7 +25,7 @@ class PlayerProvider extends ChangeNotifier {
   static const _recentLimit = 10;
   /// At most this much listening is lost if iOS closes the app suddenly.
   static const _savePeriod = Duration(seconds: 10);
-  static final _prayerAudioIds = {kAdhanAudio.id, kNafisAdhanAudio.id, for (final item in kAdhkarAudio) item.id};
+  static final _prayerAudioIds = {kAdhanAudio.id, kNafisAdhanAudio.id, for (final item in kAdhkarAudio) item.id, kSakinahAudio.id};
   PlayerProvider();
   @visibleForTesting
   PlayerProvider.forTesting({required AudioHandler handler, required SurahModel surah, required Duration position, List<SurahModel> playlist = const [], bool listen = false}) {
@@ -68,6 +70,7 @@ class PlayerProvider extends ChangeNotifier {
   bool _sleepEndFadeStarted = false;
   double _speed = 1;
   AudioServiceRepeatMode _repeatMode = AudioServiceRepeatMode.none;
+  ClipRepeat _clipRepeat = noClipRepeat;
   String? _error;
 
   /// The repetition for memorising, apart from the recitation being listened
@@ -111,6 +114,9 @@ class PlayerProvider extends ChangeNotifier {
   bool get shuffleEnabled => _shuffleEnabled;
   double get speed => _speed;
   AudioServiceRepeatMode get repeatMode => _repeatMode;
+
+  /// The repetition of «آيات السكينة», apart from that of the recitations.
+  ClipRepeat get clipRepeat => _clipRepeat;
   bool get hasSleepTimer => _sleepTimer?.isActive ?? false;
   bool get sleepAtEnd => _sleepAtEnd;
   String? get error => _error;
@@ -185,7 +191,9 @@ class PlayerProvider extends ChangeNotifier {
       ),
     );
     _listenToHandler();
-    (_handler! as MuathAudioHandler).hifz.addListener(_followHifz);
+    (_handler! as MuathAudioHandler)
+      ..hifz.addListener(_followHifz)
+      ..clipRepeat.addListener(_followClip);
     _isReady = true;
     await _removeRetiredListeningStats();
     await _restoreLastPlayback();
@@ -432,6 +440,20 @@ class PlayerProvider extends ChangeNotifier {
         : 'الآيات ${silent.join('، ')} ليس لها صوت مستقل، وسنتجاوزها.';
   }
 
+  void _followClip() {
+    _clipRepeat = (_handler! as MuathAudioHandler).clipRepeat.value;
+    notifyListeners();
+  }
+
+  /// Counts from the hearing now playing. See [ClipRepeat] for [times].
+  Future<void> setClipRepeat(int times) async {
+    await initialize();
+    _clipRepeat = (times: times, time: 1);
+    notifyListeners();
+    final handler = _handler;
+    if (handler is MuathAudioHandler) handler.clipRepeat.value = _clipRepeat;
+  }
+
   void _followHifz() {
     final state = (_handler! as MuathAudioHandler).hifz.value;
     if (state == null) {
@@ -482,8 +504,13 @@ class PlayerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> changeSpeed(double value) =>
-      _handler?.setSpeed(value) ?? Future.value();
+  Future<void> changeSpeed(double value) async {
+    // Chosen before anything was played, it is kept for what will be.
+    await initialize();
+    await _handler?.setSpeed(value);
+    _speed = value;
+    notifyListeners();
+  }
 
   Future<void> cycleRepeatMode() async {
     final next = switch (_repeatMode) {
@@ -724,7 +751,10 @@ class PlayerProvider extends ChangeNotifier {
     _playbackSubscription?.cancel();
     _mediaItemSubscription?.cancel();
     final handler = _handler;
-    if (handler is MuathAudioHandler) handler.hifz.removeListener(_followHifz);
+    if (handler is MuathAudioHandler) {
+      handler.hifz.removeListener(_followHifz);
+      handler.clipRepeat.removeListener(_followClip);
+    }
     super.dispose();
   }
 }

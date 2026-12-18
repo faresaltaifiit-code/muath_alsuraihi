@@ -40,7 +40,7 @@ Map<String, Object?> buildCarPlaySnapshot({
     'version': 1,
     'tracks': [for (final item in all) {'id': item.id, 'title': item.displayName, 'durationSeconds': item.durationSeconds < 0 ? 0 : item.durationSeconds}],
     'surahs': ids(surahs),
-    'downloads': ids(all.where((item) => !adhkar.contains(item.id) && (item.isBundled || isDownloaded(item)))),
+    'downloads': ids(all.where((item) => adhkarAudioIcon(item.id) == null && (item.isBundled || isDownloaded(item)))),
     'adhkar': adhkar,
     'favorites': ids(favorites),
     'recent': ids(recent),

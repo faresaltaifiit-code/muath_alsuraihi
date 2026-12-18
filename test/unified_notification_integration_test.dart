@@ -151,15 +151,30 @@ void main() {
     expect(byId[45200]!.time.minute, 30);
     final fri = dates.firstWhere((d) => d.date.weekday == DateTime.friday);
     final thu = dates.firstWhere((d) => d.date.weekday == DateTime.thursday);
-    expect(byId[45101]!.time, thu.timeFor(PrayerName.maghrib).add(const Duration(minutes: 30)));
+    // They come every week, so this week's may still be ahead.
+    void expectWeekly(int id, DateTime next) => expect(byId[id]!.time.isAtSameMomentAs(next) ||
+        byId[id]!.time.isAtSameMomentAs(DateTime(next.year, next.month, next.day - 7, next.hour, next.minute)),
+        isTrue, reason: '$id: ${byId[id]!.time}, not $next');
+    expectWeekly(45101, thu.timeFor(PrayerName.maghrib).add(const Duration(minutes: 30)));
     expect(byId[45201]!.time.hour, 22);
-    expect(byId[45202]!.time, fri.timeFor(PrayerName.fajr).add(PrayerName.fajr.defaultIqamaDelay).add(const Duration(minutes: 30)));
+    expectWeekly(45202, fri.timeFor(PrayerName.fajr).add(PrayerName.fajr.defaultIqamaDelay).add(const Duration(minutes: 30)));
     expect(byId[45203]!.time.hour, 10);
-    expect(byId[45204]!.time, fri.timeFor(PrayerName.dhuhr).add(PrayerName.dhuhr.defaultIqamaDelay).add(const Duration(hours: 1)));
-    expect(byId[45205]!.time, fri.timeFor(PrayerName.maghrib).subtract(const Duration(minutes: 30)));
-    expect(byId[45102]!.time, fri.timeFor(PrayerName.maghrib).subtract(const Duration(hours: 1)));
-    expect(active.any((c) => c.time == dates.first.timeFor(PrayerName.fajr).add(PrayerName.fajr.defaultIqamaDelay).add(const Duration(hours: 1)) && c.payload?.startsWith('open_azkar_morning') == true), isTrue);
-    expect(active.any((c) => c.time == dates.first.timeFor(PrayerName.maghrib).subtract(const Duration(hours: 1)) && c.payload?.startsWith('open_azkar_evening') == true), isTrue);
+    expectWeekly(45204, fri.timeFor(PrayerName.dhuhr).add(PrayerName.dhuhr.defaultIqamaDelay).add(const Duration(hours: 1)));
+    expectWeekly(45205, fri.timeFor(PrayerName.maghrib).subtract(const Duration(minutes: 30)));
+    expectWeekly(45102, fri.timeFor(PrayerName.maghrib).subtract(const Duration(hours: 1)));
+    expect(active.any((c) => c.time.isAtSameMomentAs(dates.first.timeFor(PrayerName.fajr).add(PrayerName.fajr.defaultIqamaDelay).add(const Duration(hours: 1))) && c.payload?.startsWith('open_azkar_morning') == true), isTrue);
+    // The evening hour may still be ahead today.
+    final evening = active.singleWhere((c) => c.payload?.startsWith('open_azkar_evening') == true);
+    expect((evening.time.hour, evening.time.minute), (17, 0));
+    // These come again by themselves, so closing the app for weeks ends none.
+    for (final (id, recurrence) in [(44000, 'daily'), (44001, 'daily'), (45200, 'daily'), (42000, 'daily'),
+        for (final id in [45000, 45101, 45102, 45201, 45202, 45203, 45204, 45205]) (id, 'weekly')]) {
+      expect(byId[id]!.recurrence, recurrence, reason: '$id');
+      expect(pending[id]!['matchDateTimeComponents'],
+          recurrence == 'daily' ? DateTimeComponents.time.index : DateTimeComponents.dayOfWeekAndTime.index, reason: '$id');
+    }
+    // Those bound to the sun each day keep their own dates.
+    expect(active.where((c) => c.family == NotificationFamily.prayer).every((c) => !c.repeats), isTrue);
     expect(peak, lessThanOrEqualTo(64));
     await (await SharedPreferences.getInstance()).setBool('unified_notifications_v255', false);
     await unified.cancelPrayerNotifications();

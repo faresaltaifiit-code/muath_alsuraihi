@@ -13,6 +13,7 @@ const _repeated = {
 
 void main() {
   const service = PrayerTimesService();
+  const calendar = HijriCalendar();
   PrayerCity city(String name) => saudiCities.firstWhere((city) => city.name == name);
   int minute(DateTime time) {
     final riyadh = time.toUtc().add(const Duration(hours: 3));
@@ -34,7 +35,7 @@ void main() {
       // The published table can still be catching up on the day that follows.
       final afterRepeated = _repeated.contains(
           DateTime(date.year, date.month, date.day - 1).toString().substring(0, 10));
-      final hijri = hijriDateOf(date)!;
+      final hijri = calendar.dateOf(date)!;
       expect('${hijri.year}-${hijri.month}-${hijri.day}', parts[1]);
       final day = service.dayFor(date, latitude: place.latitude, longitude: place.longitude);
       final ours = [
@@ -72,7 +73,7 @@ void main() {
       final day = service.dayFor(date, latitude: 21.5, longitude: 39.17);
       return day.timeFor(PrayerName.isha).difference(day.timeFor(PrayerName.maghrib));
     }
-    expect(hijriLabelOf(DateTime(2027, 2, 8)), '1 رَمَضان 1448 هـ');
+    expect(calendar.labelOf(DateTime(2027, 2, 8)), '1 رَمَضان 1448 هـ');
     expect(wait(DateTime(2027, 2, 7)), const Duration(minutes: 90));
     expect(wait(DateTime(2027, 2, 8)), const Duration(minutes: 120));
     expect(wait(DateTime(2027, 3, 8)), const Duration(minutes: 120));
@@ -98,9 +99,9 @@ void main() {
   });
 
   test('Hijri dates are known for decades and never invented', () {
-    expect(hijriLabelOf(DateTime(2026, 12, 17)), '8 رَجَب 1448 هـ');
-    expect(hijriDateOf(DateTime(2077, 11, 16)), (year: 1500, month: 12, day: 30));
-    expect(hijriDateOf(DateTime(2077, 11, 17)), isNull);
-    expect(hijriDateOf(DateTime(2023, 7, 18)), isNull);
+    expect(calendar.labelOf(DateTime(2026, 12, 17)), '8 رَجَب 1448 هـ');
+    expect(calendar.dateOf(DateTime(2077, 11, 16)), (year: 1500, month: 12, day: 30));
+    expect(calendar.dateOf(DateTime(2077, 11, 17)), isNull);
+    expect(calendar.dateOf(DateTime(2023, 7, 18)), isNull);
   });
 }

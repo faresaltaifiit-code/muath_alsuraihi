@@ -95,6 +95,38 @@ class MushafVerseResult {
   }
 }
 
+/// The text of the ayahs in [ranges], for showing. The basmala written before
+/// the first ayah of a surah is not part of that ayah, so it is left out.
+Future<Map<(int, int), String>> loadAyahTexts(
+  Iterable<MushafVerseRange> ranges, {
+  AssetBundle? bundle,
+}) async {
+  final source = await (bundle ?? rootBundle).loadString(
+    MushafVerseSearchIndex.uthmaniAsset,
+    cache: false,
+  );
+  final texts = <(int, int), String>{};
+  for (final range in ranges) {
+    var at = source.indexOf('\n${range.surah}|${range.firstVerse}|') + 1;
+    // Only the very first line of the file has no line before it.
+    for (var ayah = range.firstVerse; ayah <= range.lastVerse; ayah++) {
+      final start = '${range.surah}|$ayah|';
+      if (!source.startsWith(start, at)) break;
+      final end = source.indexOf('\n', at);
+      var text = source.substring(at + start.length, end).trim();
+      if (ayah == 1 && range.surah != 1 && range.surah != 9) {
+        text = text.split(' ').skip(4).join(' ');
+      }
+      texts[(range.surah, ayah)] = text.replaceAllMapped(
+        _stopSign,
+        (sign) => sign[1]!,
+      );
+      at = end + 1;
+    }
+  }
+  return texts;
+}
+
 class MushafVerseSearchIndex {
   MushafVerseSearchIndex._(this.verses);
 

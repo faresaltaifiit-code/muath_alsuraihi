@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/constants/app_colors.dart';
 import '../data/mushaf_catalog.dart';
 import '../data/mushaf_marks.dart';
+import '../data/mushaf_verse_search.dart';
 import 'mushaf_trial_index_sheet.dart';
 
 enum MushafMarkAction { open, place, delete }
@@ -39,17 +41,22 @@ class _MarksSheetState extends State<_MarksSheet> {
   Future<void> _chooseVerse() async {
     final page = _here!.page;
     final ranges = widget.catalog.page(page)!.ranges;
+    Map<(int, int), String> texts;
+    try {
+      texts = await loadAyahTexts(ranges);
+    } catch (_) {
+      // The numbers are still enough to choose by.
+      texts = const {};
+    }
+    if (!mounted) return;
     final verse = await showModalBottomSheet<MushafIndexTarget>(
-      context: context, showDragHandle: true,
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      builder: (context) => SafeArea(child: ListView(shrinkWrap: true, children: [
-        for (final range in ranges) ...[
-          if (ranges.length > 1) ListTile(title: Text('سورة ${range.name}')),
-          for (var n = range.firstVerse; n <= range.lastVerse; n++)
-            ListTile(title: Text('الآية $n'), onTap: () => Navigator.pop(context,
-                MushafIndexTarget(page, surah: range.surah, verse: n))),
-        ],
-      ])));
+      builder: (_) => _AyahPicker(page: page, ranges: ranges, texts: texts, current: _here),
+    );
     if (verse != null && mounted) setState(() => _here = verse);
   }
 
@@ -123,6 +130,109 @@ class _MarksSheetState extends State<_MarksSheet> {
                 onPressed: () => _customize(mark),
                 icon: const Icon(Icons.edit_outlined)),
             ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The ayahs of the page with their text, opened at the one chosen.
+class _AyahPicker extends StatefulWidget {
+  const _AyahPicker({required this.page, required this.ranges, required this.texts, this.current});
+  final int page;
+  final List<MushafVerseRange> ranges;
+  final Map<(int, int), String> texts;
+  final MushafIndexTarget? current;
+  @override
+  State<_AyahPicker> createState() => _AyahPickerState();
+}
+
+class _AyahPickerState extends State<_AyahPicker> {
+  final _chosen = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_chosen.currentContext case final chosen?) {
+        Scrollable.ensureVisible(chosen, alignment: .3);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final single = widget.ranges.length == 1;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .72),
+      child: SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text('اختر الآية', style: theme.textTheme.titleLarge?.copyWith(fontFamily: 'Amiri', fontSize: 25)),
+        Text('${single ? 'سورة ${widget.ranges.single.name} · ' : ''}صفحة ${widget.page}',
+            style: theme.textTheme.bodyMedium?.copyWith(color: theme.hintColor)),
+        const SizedBox(height: 8),
+        Flexible(child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            for (final range in widget.ranges) ...[
+              if (!single) Padding(
+                padding: const EdgeInsets.fromLTRB(4, 12, 4, 2),
+                child: Text('سورة ${range.name}',
+                    style: theme.textTheme.titleMedium?.copyWith(fontFamily: 'Amiri', fontSize: 20))),
+              for (var n = range.firstVerse; n <= range.lastVerse; n++) _card(theme, range.surah, n),
+            ],
+          ]),
+        )),
+      ])),
+    );
+  }
+
+  Widget _card(ThemeData theme, int surah, int ayah) {
+    final chosen = widget.current?.surah == surah && widget.current?.verse == ayah;
+    final dark = theme.brightness == Brightness.dark;
+    final text = widget.texts[(surah, ayah)];
+    return Padding(
+      key: chosen ? _chosen : null,
+      padding: const EdgeInsets.only(top: 8),
+      child: Semantics(
+        button: true, selected: chosen,
+        child: Material(
+          color: chosen
+              ? Color.alphaBlend(AppColors.goldAccent.withValues(alpha: .2), theme.colorScheme.surface)
+              : theme.colorScheme.surface,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(
+              color: chosen ? AppColors.goldAccent : theme.dividerColor, width: chosen ? 1.5 : 1)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            key: ValueKey('mushaf-ayah-$surah-$ayah'),
+            onTap: () => Navigator.pop(context, MushafIndexTarget(widget.page, surah: surah, verse: ayah)),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
+              child: Row(children: [
+                Container(
+                  width: 38, height: 38, padding: const EdgeInsets.all(6), alignment: Alignment.center,
+                  decoration: BoxDecoration(shape: BoxShape.circle,
+                      color: chosen ? AppColors.goldAccent : AppColors.emerald.withValues(alpha: .13)),
+                  child: FittedBox(child: Text('$ayah', semanticsLabel: 'الآية $ayah', style: TextStyle(
+                      fontSize: 14, fontWeight: FontWeight.w700,
+                      color: chosen ? Colors.white : dark ? AppColors.softGold : AppColors.forestGreen))),
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: text == null
+                    ? Text('الآية $ayah')
+                    : Text.rich(TextSpan(children: [
+                        // A stop sign may stand above other marks, higher than
+                        // the line: without this room the first line cuts it.
+                        const WidgetSpan(
+                            alignment: PlaceholderAlignment.aboveBaseline, baseline: TextBaseline.alphabetic,
+                            child: SizedBox(height: 39)),
+                        TextSpan(text: text),
+                      ]), maxLines: 2, overflow: TextOverflow.ellipsis, textDirection: TextDirection.rtl,
+                        style: TextStyle(fontFamily: 'Amiri', fontSize: 20, height: 1.95,
+                            color: theme.colorScheme.onSurface))),
+              ]),
+            ),
           ),
         ),
       ),

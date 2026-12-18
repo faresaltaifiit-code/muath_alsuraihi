@@ -11,6 +11,7 @@ import '../constants/adhkar_audio.dart';
 import '../../data/models/surah_model.dart';
 import '../constants/app_strings.dart';
 import 'audio_download_service.dart';
+import 'clip_repeat.dart';
 import 'hifz_repeat.dart';
 import 'shuffle_order.dart';
 
@@ -54,6 +55,35 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
   /// When each ayah begins in the passage being played. Empty unless a range
   /// is heard as one recitation.
   List<(Duration, AyahKey)> _marks = const [];
+
+  /// How often «آيات السكينة» is heard, and which hearing this is.
+  final clipRepeat = ValueNotifier<ClipRepeat>(noClipRepeat);
+
+  /// The repetition of the recitations, put aside while the clip is loaded.
+  LoopMode? _loopBeforeClip;
+
+  bool get _clipLoaded => _hifz == null && _playlist.isNotEmpty &&
+      repeatsAsClip(_playlist[_activePlaylistIndex]);
+
+  /// Starts a chosen repetition again from its first hearing.
+  void _countClipAgain() =>
+      clipRepeat.value = (times: clipRepeat.value.times, time: 1);
+
+  Future<void> _useLoopModeOf(SurahModel audio) async {
+    if (repeatsAsClip(audio)) {
+      _loopBeforeClip ??= _player.loopMode;
+      await _player.setLoopMode(LoopMode.off);
+      _countClipAgain();
+    } else if (_loopBeforeClip case final loop?) {
+      _loopBeforeClip = null;
+      await _player.setLoopMode(loop);
+    }
+  }
+
+  Future<void> _hearClipAgain(ClipRepeat next) async {
+    clipRepeat.value = next;
+    await _player.seek(Duration.zero);
+  }
 
   Future<void> startHifz(HifzSession session) async {
     if (_hifz == null) _loopBeforeHifz = _player.loopMode;
@@ -205,6 +235,7 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
       throw ArgumentError('هذه التلاوة غير متوفرة حاليًا.');
     }
     await _endHifz();
+    await _useLoopModeOf(surah);
     _playlist = playlist
         .where((item) => item.available)
         .map((item) => item.audioPath == surah.audioPath ? surah : item)
@@ -311,6 +342,11 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
     }
     if (_hifz != null) {
       unawaited(_advanceHifz());
+      return;
+    }
+    if (_clipLoaded) {
+      final next = nextClipHearing(clipRepeat.value);
+      unawaited(next == null ? _player.pause() : _hearClipAgain(next));
       return;
     }
     if (!_autoPlayNext) {
@@ -428,6 +464,7 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
     }
     // Playing something that has ended starts it again from its beginning.
     if (_player.processingState == ProcessingState.completed) {
+      if (_clipLoaded) _countClipAgain();
       await _player.seek(Duration.zero, index: _hifz == null ? null : 0);
     }
     // just_audio completes this future only when playback pauses or ends.
@@ -439,7 +476,10 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
     return _player.pause();
   }
   @override Future<void> seek(Duration position) => _player.seek(position);
-  @override Future<void> setSpeed(double speed) => _player.setSpeed(speed);
+  @override Future<void> setSpeed(double speed) async {
+    await _player.setSpeed(speed);
+    _broadcastState(_player.playbackEvent);
+  }
   Future<void> setVolume(double value) => _player.setVolume(value);
   Future<void> setAutoPlayNext(bool enabled) async {
     _autoPlayNext = enabled;

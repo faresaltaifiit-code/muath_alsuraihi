@@ -98,7 +98,7 @@ class RightsSourcesScreen extends StatelessWidget {
             const _Source(
               icon: Icons.favorite_rounded,
               title: 'الأذكار والأدعية',
-              text: 'من القرآن الكريم وكتب السنة، ومصدر كل ذكر مكتوب معه. وترتيب أذكار الصباح والمساء على ترتيب كتاب «حصن المسلم».',
+              text: 'من القرآن الكريم وكتب السنة، ومصدر كل ذكر مكتوب معه. وكلام أذكار الصباح والمساء وترتيبها على تسجيلها الصوتي في التطبيق.',
             ),
             const _Source(
               icon: Icons.mic_rounded,
@@ -112,8 +112,9 @@ class RightsSourcesScreen extends StatelessWidget {
             const _Source(
               icon: Icons.schedule_rounded,
               title: 'مواقيت الصلاة',
-              text: 'تُحسب المواقيت والتاريخ الهجري على جهازك بطريقة تقويم أم القرى. وضُبط الحساب على جداول التقويم المنشورة بالاستفادة من مشروع umm-alqura-prayer-times بترخيص MIT.',
+              text: 'تُحسب المواقيت والتاريخ الهجري على جهازك بطريقة تقويم أم القرى. وضُبط الحساب على جداول التقويم المنشورة بالاستفادة من مشروع umm-alqura-prayer-times بترخيص MIT.\n\nوتُعدَّل بداية الشهر الهجري تلقائيًا حسب الإعلان في السعودية من خدمة AlAdhan.',
               links: {
+                'aladhan.com': 'https://aladhan.com/',
                 'تقويم أم القرى': 'https://www.ummulqura.org.sa/',
                 'umm-alqura-prayer-times': 'https://github.com/sultan-algarbi/umm-alqura-prayer-times',
               },

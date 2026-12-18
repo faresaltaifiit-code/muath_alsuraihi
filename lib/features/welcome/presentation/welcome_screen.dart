@@ -68,7 +68,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     ]),
     _WelcomePageData(icon: Icons.menu_book_rounded, title: 'المصحف والختمة', points: [
       (Icons.search_rounded, 'ابحث عن أي آية وانتقل إليها'),
-      (Icons.fit_screen_rounded, '«ملاءمة النص»: الصفحة تملأ شاشة جوالك'),
+      (Icons.fit_screen_rounded, 'الصفحة تملأ شاشة جوالك دائمًا'),
       (Icons.palette_rounded, 'تلوين التجويد مع دليل للألوان'),
       (Icons.bookmarks_rounded, 'أربعة فواصل ملونة، وقلم للتظليل'),
       (Icons.event_available_rounded, 'خطة ختمة وورد يومي مع تذكير'),

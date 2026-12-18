@@ -33,7 +33,7 @@ void main() {
         'مجمع الملك فهد لطباعة المصحف الشريف',
         'Quran.ws بترخيص CC BY 4.0',
         'Copyright (C) 2007-2021 Tanzil Project',
-        'حصن المسلم',
+        'وترتيبها على تسجيلها الصوتي في التطبيق',
         'Tilawa (tilawa.dev) بترخيص CC BY 4.0',
         'بطريقة تقويم أم القرى',
         'SIL Open Font License 1.1',

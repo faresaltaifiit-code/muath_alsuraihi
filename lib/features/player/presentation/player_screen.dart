@@ -16,6 +16,7 @@ import '../../../providers/downloads_provider.dart';
 import '../../../providers/favorites_provider.dart';
 import '../../../providers/player_provider.dart';
 import '../../../widgets/app_design_widgets.dart';
+import '../../azkar/sakinah_screen.dart';
 
 class PlayerScreen extends StatefulWidget {
   const PlayerScreen({
@@ -63,6 +64,7 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (widget.surah.id == kSakinahAudio.id) return const SakinahScreen();
     final player = context.watch<PlayerProvider>();
     final downloads = context.watch<DownloadsProvider>();
     final favorites = context.watch<FavoritesProvider>();

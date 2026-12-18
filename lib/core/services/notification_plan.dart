@@ -37,8 +37,8 @@ class NotificationCandidate {
 
 /// Prayer events are allocated first. Other enabled families receive one slot
 /// per round, ordered by their next due event, until the device budget is full.
-List<NotificationCandidate> allocateNotificationPlan({required Iterable<NotificationCandidate> candidates, required int externalPending, DateTime? now, int? protectedPrayerCount}) {
-  if (externalPending < 0 || externalPending > 64) throw ArgumentError('Invalid pending count');
+List<NotificationCandidate> allocateNotificationPlan({required Iterable<NotificationCandidate> candidates, required int externalPending, DateTime? now, int? protectedPrayerCount, int capacity = 64}) {
+  if (externalPending < 0 || externalPending > capacity) throw ArgumentError('Invalid pending count');
   final instant = now ?? DateTime.now();
   final all = candidates.where((candidate) => candidate.time.isAfter(instant)).toList();
   if (all.map((candidate) => candidate.id).toSet().length != all.length) throw ArgumentError('Duplicate notification ID');
@@ -46,7 +46,7 @@ List<NotificationCandidate> allocateNotificationPlan({required Iterable<Notifica
     for (final family in NotificationFamily.values) family: all.where((candidate) => candidate.family == family).toList()..sort((a, b) => a.time.compareTo(b.time)),
   };
   final result = <NotificationCandidate>[];
-  final limit = 64 - externalPending;
+  final limit = capacity - externalPending;
   final prayers = groups[NotificationFamily.prayer]!;
   final protected = protectedPrayerCount ?? limit;
   if (protected < 0) throw ArgumentError('Invalid protected prayer count');

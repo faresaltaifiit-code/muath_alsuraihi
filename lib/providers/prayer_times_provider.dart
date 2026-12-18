@@ -8,17 +8,21 @@ import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/constants/saudi_cities.dart';
+import '../core/services/hijri_announcements.dart';
 import '../core/services/prayer_notifications_service.dart';
 import '../core/services/prayer_times_service.dart';
+import '../core/services/umm_al_qura.dart';
 
 class PrayerTimesProvider extends ChangeNotifier {
   PrayerTimesProvider({
     PrayerTimesService? prayerTimesService,
     PrayerNotificationsService? notificationsService,
+    HijriAnnouncements? announcements,
     @visibleForTesting DateTime Function()? clock,
   })  : _prayerTimesService = prayerTimesService ?? const PrayerTimesService(),
         _notificationsService =
             notificationsService ?? prayerNotificationsService,
+        _announcements = announcements ?? HijriAnnouncements(),
         _clock = clock ?? DateTime.now;
 
   static const _alertsKey = 'prayer_alerts_enabled';
@@ -35,6 +39,9 @@ class PrayerTimesProvider extends ChangeNotifier {
 
   final PrayerTimesService _prayerTimesService;
   final PrayerNotificationsService _notificationsService;
+  final HijriAnnouncements _announcements;
+  HijriCalendar _calendar = const HijriCalendar();
+  bool _disposed = false;
   final DateTime Function() _clock;
   /// Days already worked out for the present place, by date. The app, the
   /// notifications and the widget all read these.
@@ -58,6 +65,17 @@ class PrayerTimesProvider extends ChangeNotifier {
   PrayerDay? get today => _dayAt(0);
   PrayerDay? get tomorrow => _dayAt(1);
   PrayerDay? get yesterday => _dayAt(-1);
+  /// From maghrib on Thursday, when the night of Friday begins, to the adhan of
+  /// maghrib on Friday. Six o'clock stands for it until a city is known.
+  bool get isKahfTime {
+    final now = _clock();
+    final maghrib = today?.timeFor(PrayerName.maghrib) ?? DateTime(now.year, now.month, now.day, 18);
+    return switch (now.weekday) {
+      DateTime.thursday => !now.isBefore(maghrib),
+      DateTime.friday => now.isBefore(maghrib),
+      _ => false,
+    };
+  }
   bool get hasLocation => _latitude != null && _longitude != null;
   bool get usesManualCity => _manualLocation;
   bool get isLoaded => _isLoaded;
@@ -67,7 +85,7 @@ class PrayerTimesProvider extends ChangeNotifier {
   String? get error => _error;
   DateTime? get testNotificationScheduledAt => _testNotificationScheduledAt;
   int get preAdhanReminderMinutes => _preAdhanReminderMinutes;
-  int get scheduledDaysCount => 6; // maximum candidate horizon, not guaranteed coverage
+  int get scheduledDaysCount => Platform.isAndroid ? 7 : 6; // maximum candidate horizon, not guaranteed coverage
 
   int iqamaDelayMinutesFor(PrayerName prayer) =>
       _iqamaDelayMinutes[prayer] ?? prayer.defaultIqamaDelay.inMinutes;
@@ -105,6 +123,7 @@ class PrayerTimesProvider extends ChangeNotifier {
     _longitude = preferences.getDouble(_longitudeKey);
     _locationLabel = preferences.getString(_locationLabelKey);
     _manualLocation = preferences.getBool(_manualLocationKey) ?? false;
+    _calendar = await _announcements.saved();
     _days.clear();
     await preferences.remove(_oldCacheKey);
     _preAdhanReminderMinutes =
@@ -126,7 +145,7 @@ class PrayerTimesProvider extends ChangeNotifier {
 
   PrayerDay? _dayAt(int offset) => hasLocation
       ? _days.putIfAbsent(_dateAt(offset), () => _prayerTimesService.dayFor(
-          _dateAt(offset), latitude: _latitude!, longitude: _longitude!))
+          _dateAt(offset), latitude: _latitude!, longitude: _longitude!, calendar: _calendar))
       : null;
 
   /// Brings the widget and the notifications up to the present day and place.
@@ -152,6 +171,27 @@ class PrayerTimesProvider extends ChangeNotifier {
       _isRefreshing = false;
       notifyListeners();
     }
+    unawaited(_followAnnouncements());
+  }
+
+  /// Corrects the Hijri date, and the wait for Isha in Ramadan, once a month is
+  /// announced on another day than the printed calendar has it.
+  Future<void> _followAnnouncements() async {
+    try {
+      final corrected = await _announcements.refresh(_calendar, _clock());
+      if (corrected == null || _disposed) return;
+      _calendar = corrected;
+      _days.clear();
+      notifyListeners();
+      await _updatePrayerWidget();
+      await _scheduleUpcomingAlerts();
+    } catch (_) { /* The next opening of the app tries again. */ }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 
   /// Uses a city the listener picked, without any location permission.

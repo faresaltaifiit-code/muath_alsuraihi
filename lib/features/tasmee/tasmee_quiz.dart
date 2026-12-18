@@ -136,6 +136,16 @@ class QuizMaker {
         _unique(ref);
   }
 
+  /// The ayahs that can be shown: the one before each ayah of [known].
+  List<WeakAyah> _askable(QuizKind kind, Set<WeakAyah> known) => {
+    for (final ref in known)
+      kind == QuizKind.surah ? ref : (surah: ref.surah, ayah: ref.ayah - 1),
+  }.where((ref) => _canAsk(kind, ref, known)).toList();
+
+  /// How many different questions [scope] has.
+  int available(QuizKind kind, Iterable<WeakAyah> scope) =>
+      _askable(kind, scope.toSet()).length;
+
   /// Up to [count] questions on [scope]. Up to half of them are on the ayahs
   /// of [first], which the reader missed before.
   List<QuizQuestion> make(
@@ -145,11 +155,7 @@ class QuizMaker {
     Iterable<WeakAyah> first = const [],
   }) {
     final known = scope.toSet();
-    // The ayah before one in the scope can ask for it.
-    final shown = {
-      for (final ref in known)
-        kind == QuizKind.surah ? ref : (surah: ref.surah, ayah: ref.ayah - 1),
-    }.where((ref) => _canAsk(kind, ref, known)).toList()..shuffle(_random);
+    final shown = _askable(kind, known)..shuffle(_random);
     final missed = {
       for (final ref in first)
         kind == QuizKind.surah ? ref : (surah: ref.surah, ayah: ref.ayah - 1),

@@ -27,7 +27,6 @@ import 'mushaf_appearance_picker.dart';
 import '../data/mushaf_trial_index.dart';
 import '../data/mushaf_catalog.dart';
 import '../data/mushaf_verse_search.dart';
-import '../data/mushaf_content_bounds.dart';
 import '../data/mushaf_lines.dart';
 import '../data/mushaf_tajweed.dart';
 import '../data/mushaf_safe_fit_bounds.dart';
@@ -104,29 +103,7 @@ class ProfessionalMushafScreen extends StatefulWidget {
 class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> with WidgetsBindingObserver {
   final PageController _pages = PageController();
   final ScrollController _vertical = ScrollController();
-  final Map<int, ScrollController> _reviewHorizontal = {};
-  final Map<int, TransformationController> _transforms = {};
-  final Map<int, VoidCallback> _listeners = {};
-  final ValueNotifier<bool> _zoomed = ValueNotifier(false);
-  final ValueNotifier<double> _zoomScale = ValueNotifier(1);
-  double _preferredZoom = 1;
-  double _landscapeZoom = 1;
-
-  final Map<int, Offset> _landscapePointers = {};
-  bool _landscapePinching = false;
-  double _pinchStartDistance = 0;
-  double _pinchStartZoom = 1;
-  double? _pendingPinchZoom;
-  bool _pinchFrameQueued = false;
-  bool _pinchSavePending = false;
-  bool _portraitPinchChanged = false;
-  bool _landscapePinchChanged = false;
-  double _portraitPinchStartZoom = 1;
-  static const double _temporaryPinchLimit = 1.25;
-  bool _fitText = false;
-  bool _modeChanged = false;
-  static const _modeKey = 'mushaf_reading_fit_text_v224';
-  Rect? _fitBounds(int page) => _fitText ? mushafSafeFitBounds[page] : null;
+  Rect _fitBounds(int page) => mushafSafeFitBounds[page]!;
   MushafCatalog get _catalog => widget.catalog ?? trialCatalog;
   int get _pageCount => _catalog.pages.length;
   bool get _fullEdition => _pageCount > 4;
@@ -198,28 +175,14 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     if (marker == null || candidates.length != 1) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _page != target.page) return;
-      final landscape = _orientation == Orientation.landscape;
-      final size = landscape ? Size(_pageWidth * _landscapeZoom, _pageArtworkHeight(target.page))
-          : Size(_pageWidth, _viewportHeight);
+      // Upright, the whole page is already on the screen.
+      if (_orientation != Orientation.landscape || !_vertical.hasClients) return;
+      final size = Size(_pageWidth, _pageArtworkHeight(target.page));
       final center = reviewWordCenter(marker, candidates.single, size, _fitBounds(target.page));
       if (center == null) return;
-      if (landscape && _vertical.hasClients) {
-        final top = (_pageOffset(target.page) + center.dy - _viewportHeight / 2)
-            .clamp(0.0, _vertical.position.maxScrollExtent);
-        _vertical.jumpTo(top);
-        final horizontal = _reviewHorizontal[target.page];
-        if (horizontal != null && horizontal.hasClients) {
-          horizontal.jumpTo((center.dx - _pageWidth / 2).clamp(0.0, horizontal.position.maxScrollExtent));
-        }
-      } else if (!landscape) {
-        final controller = _transform(target.page);
-        final scale = controller.value.getMaxScaleOnAxis();
-        if (scale <= 1.001) return;
-        controller.value = controller.value.clone()..setTranslationRaw(
-            _pageWidth / 2 - center.dx * scale,
-            _viewportHeight / 2 - center.dy * scale, 0);
-        _keepLinesVisible(target.page, panning: true);
-      }
+      final top = (_pageOffset(target.page) + center.dy - _viewportHeight / 2)
+          .clamp(0.0, _vertical.position.maxScrollExtent);
+      _vertical.jumpTo(top);
     });
   }
   Map<MushafMark, MushafIndexTarget> _marks = const {};
@@ -252,15 +215,12 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
 
   List<double>? _cachedPageOffsets;
   double? _cachedOffsetWidth;
-  double? _cachedOffsetZoom;
-  bool? _cachedOffsetFitText;
   MushafCatalog? _cachedOffsetCatalog;
 
-  // Reserve a separate footer only in text-fit mode. The landscape
-  // extent scales with width and zoom, just like the original artwork.
+  // The footer of the page number. In landscape it grows with the width, just
+  // like the page above it.
   static const double _portraitNumberHeight = 26;
-  double get _landscapeNumberHeight =>
-      _fitText ? _pageWidth * _landscapeZoom * 0.035 : 0;
+  double get _landscapeNumberHeight => _pageWidth * 0.035;
 
   double _pageHeight(int page) =>
       _pageArtworkHeight(page) + _landscapeNumberHeight;
@@ -329,37 +289,8 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   }
 
   double _pageArtworkHeight(int page) {
-    final canvas = _fitBounds(page)?.size ?? mushafFullPageCanvas(page);
-    return _pageWidth * _landscapeZoom * canvas.height / canvas.width;
-  }
-
-  double _contentFitZoom(int page) {
-    if (_pageWidth <= 1 || _viewportHeight <= 0) return 1;
-    return _geometry(page).contentFitZoom;
-  }
-
-  MushafPageGeometry _geometry(int page) => MushafPageGeometry(
-      page, Size(_pageWidth, _viewportHeight), source: _fitBounds(page));
-
-  void _keepLinesVisible(int page, {bool scaling = false, bool panning = false}) {
-    if (_orientation != Orientation.portrait) return;
-    final controller = _transform(page);
-    final matrix = controller.value;
-    final scale = matrix.getMaxScaleOnAxis();
-    final position = matrix.getTranslation();
-    if (scale <= 1.001) return;
-    final geometry = _geometry(page);
-    // One-finger panning may reveal the original page edges and header.
-    final x = panning ? position.x : geometry.keepContentHorizontallyVisible(scale, position.x);
-    var y = geometry.constrainPageY(scale, position.y);
-    if (scaling && geometry.renderedContent.height * scale <= _viewportHeight) {
-      final range = geometry.contentFitZoom - 1;
-      final progress = range <= 0 ? 0.0 : ((scale - 1) / range).clamp(0.0, 1.0);
-      y = geometry.constrainPageY(scale, y + (geometry.centerContentY(scale) - y) * progress);
-    }
-    if ((x - position.x).abs() > 0.01 || (y - position.y).abs() > 0.01) {
-      controller.value = matrix.clone()..setTranslationRaw(x, y, position.z);
-    }
+    final canvas = _fitBounds(page).size;
+    return _pageWidth * canvas.height / canvas.width;
   }
 
   List<double> _pageOffsets() {
@@ -368,8 +299,6 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
 
     if (cached != null &&
         _cachedOffsetWidth == _pageWidth &&
-        _cachedOffsetZoom == _landscapeZoom &&
-        _cachedOffsetFitText == _fitText &&
         identical(_cachedOffsetCatalog, catalog)) {
       return cached;
     }
@@ -381,8 +310,6 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     }
 
     _cachedOffsetWidth = _pageWidth;
-    _cachedOffsetZoom = _landscapeZoom;
-    _cachedOffsetFitText = _fitText;
     _cachedOffsetCatalog = catalog;
     _cachedPageOffsets = offsets;
 
@@ -413,21 +340,6 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     return low;
   }
 
-  TransformationController _transform(int page) =>
-      _transforms.putIfAbsent(page, () {
-        final controller = TransformationController();
-        void listener() {
-          if (page == _page) {
-            final scale = controller.value.getMaxScaleOnAxis();
-            _zoomed.value = scale > 1.01;
-            _zoomScale.value = scale;
-          }
-        }
-        _listeners[page] = listener;
-        controller.addListener(listener);
-        return controller;
-      });
-
   @override
   void initState() {
     super.initState();
@@ -455,23 +367,10 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       MushafVectorView.moving = false;
       _restoringOffset = true;
       _landscapeOffsetPerWidth = null;
-      _landscapePointers.clear();
-      _landscapePinching = false;
-      _pendingPinchZoom = null;
-      _pinchSavePending = false;
-
-      for (final controller in _transforms.values) {
-        controller.value = Matrix4.identity();
-      }
-
-      _landscapeZoom = _preferredZoom;
-      _zoomed.value = false;
-
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || _orientation != orientation) return;
 
         _jumpTo(page);
-        _applyZoom(_preferredZoom);
 
         if (orientation == Orientation.landscape &&
             _vertical.hasClients &&
@@ -486,6 +385,19 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     }
 
     _orientation = orientation;
+  }
+
+  // The page was once shown whole or larger than the screen as the reader chose.
+  static const _oldFitKey = 'mushaf_reading_fit_text_v224';
+  static const _oldZoomKey = 'mushaf_preferred_zoom';
+
+  /// Where the reader was in landscape. A place kept on a page of another size
+  /// would be wrong on this one: the reader is then taken to the page itself.
+  double? _savedOffset(SharedPreferences preferences, Map<String, dynamic>? position) {
+    final fitted = position?['fitFooterVersion'] == 2 ||
+        preferences.getBool(_oldFitKey) == true &&
+            (preferences.getDouble(_oldZoomKey) ?? 1) <= 1.001;
+    return fitted ? (position?['landscapeOffsetPerWidth'] as num?)?.toDouble() : null;
   }
 
   Future<void> _restoreReading() async {
@@ -505,18 +417,10 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         : ((position?['page'] as num?)?.toInt() ??
             preferences.getInt('qcf4_last_page') ??
             1)).clamp(1, _pageCount);
-    final savedOffset = _isKhatmaReader
-        ? null
-        : (position?['landscapeOffsetPerWidth'] as num?)?.toDouble();
+    final savedOffset = _isKhatmaReader ? null : _savedOffset(preferences, position);
     _landscapeOffsetPerWidth = savedOffset;
-    if (!_modeChanged) {
-      _fitText = preferences.getBool(_modeKey) ?? false;
-      // Do not inherit the old reader's accidental immersive zoom on upgrade.
-      _preferredZoom = preferences.containsKey(_modeKey)
-          ? (preferences.getDouble('mushaf_preferred_zoom') ?? 1).clamp(1.0, 3.0)
-          : 1.0;
-      _landscapeZoom = _preferredZoom;
-    }
+    unawaited(preferences.remove(_oldFitKey));
+    unawaited(preferences.remove(_oldZoomKey));
     if (!mounted) return;
     setState(() {
       if (_pageRevision == revision) {
@@ -566,7 +470,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         if (_orientation == Orientation.landscape && savedOffset != null && savedOffset.isFinite && savedOffset >= 0 && _vertical.hasClients) {
           _restoringOffset = true;
           final storedPixels = savedOffset * _pageWidth;
-          final restoredPixels = _fitText && position?['fitFooterVersion'] != 1
+          final restoredPixels = position?['fitFooterVersion'] == null
               ? _legacyFitOffset(storedPixels) : storedPixels;
           _vertical.jumpTo(restoredPixels.clamp(0, _vertical.position.maxScrollExtent));
           if (_pageWidth > 0) {
@@ -576,7 +480,6 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         } else {
           _jumpTo(saved);
         }
-        _applyZoom(_preferredZoom);
         _saveKhatmaSession();
       }
     });
@@ -610,20 +513,12 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       return;
     }
     _pageRevision++;
-    if (_orientation != Orientation.landscape) {
-      _transform(_page).value = Matrix4.identity();
-      _transform(page).value = Matrix4.identity();
-    }
     setState(() {
       _page = page;
       _selectedVerseTarget = null;
     });
     if (MushafRemoteStore.pilotEnabled && widget.pageBuilder == null) {
       _prefetchReadingPage(page);
-    }
-    if (_orientation != Orientation.landscape) {
-      _zoomed.value = false;
-      _applyZoom(_preferredZoom);
     }
     _scheduleSave();
     _saveKhatmaSession();
@@ -700,7 +595,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     }
     if (_orientation == Orientation.landscape && _landscapeOffsetPerWidth != null) {
       position['landscapeOffsetPerWidth'] = _landscapeOffsetPerWidth!;
-      position['fitFooterVersion'] = 1;
+      position['fitFooterVersion'] = 2;
     }
     prefs.setString('mushaf_reading_position', jsonEncode(position));
     prefs.setInt('qcf4_last_page', _page);
@@ -800,7 +695,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     for (final entry in _catalog.pages) {
       if (entry.ranges.any((range) => range.surah == surah &&
           ayah >= range.firstVerse && ayah <= range.lastVerse)) {
-        return MushafIndexTarget(entry.page, surah: surah, verse: ayah, highlightText: true);
+        return MushafIndexTarget(entry.page, surah: surah, verse: ayah);
       }
     }
     return null;
@@ -1100,150 +995,6 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       ..showSnackBar(SnackBar(content: Text(message), duration: const Duration(seconds: 2), behavior: SnackBarBehavior.floating));
   }
 
-  void _toggleZoom(int page) {
-    if (page != _page ||
-        _confirmingRead ||
-        _restoringOffset ||
-        _landscapePinching) return;
-    _setFitText(!_fitText);
-  }
-
-  void _queueReadingFit(int page, Orientation orientation) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted ||
-          _page != page ||
-          _orientation != orientation ||
-          _confirmingRead ||
-          _landscapePinching) return;
-
-      if (!_fitText) {
-        _setFitText(true);
-      } else {
-        _applyZoom(1);
-        unawaited(_savePreferredZoom());
-      }
-    });
-    WidgetsBinding.instance.ensureVisualUpdate();
-  }
-
-  double _pinchDistance() {
-    if (_landscapePointers.length < 2) return 0;
-
-    final points =
-        _landscapePointers.values.take(2).toList();
-
-    return (points[0] - points[1]).distance;
-  }
-
-  void _landscapePointerDown(PointerEvent event) {
-    if (_confirmingRead ||
-        _orientation != Orientation.landscape) {
-      return;
-    }
-
-    _landscapePointers[event.pointer] = event.position;
-
-    if (_landscapePointers.length == 2) {
-      _pinchStartDistance = _pinchDistance();
-      _pinchStartZoom = _landscapeZoom;
-      _landscapePinchChanged = false;
-
-      setState(() => _landscapePinching = true);
-
-      if (_vertical.hasClients) {
-        _vertical.jumpTo(_vertical.offset);
-      }
-    }
-  }
-
-  void _landscapePointerMove(PointerEvent event) {
-    if (!_landscapePointers.containsKey(event.pointer)) {
-      return;
-    }
-
-    _landscapePointers[event.pointer] = event.position;
-
-    if (!_landscapePinching ||
-        _confirmingRead ||
-        _pinchStartDistance <= 0) {
-      return;
-    }
-
-    final scale = _pinchDistance() / _pinchStartDistance;
-
-    if ((scale - 1).abs() > 0.03) {
-      _landscapePinchChanged = true;
-    }
-
-    if (!_landscapePinchChanged) return;
-
-    final limit = _pinchStartZoom.clamp(
-        _temporaryPinchLimit, 3.0);
-
-    _pendingPinchZoom =
-        (_pinchStartZoom * scale).clamp(1.0, limit);
-
-    if (_pinchFrameQueued) return;
-
-    _pinchFrameQueued = true;
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _pinchFrameQueued = false;
-
-      if (!mounted) return;
-
-      final target = _pendingPinchZoom;
-      _pendingPinchZoom = null;
-
-      if (_orientation == Orientation.landscape &&
-          !_confirmingRead) {
-        if (target != null) {
-          _applyZoom(target);
-        }
-
-        if (_pinchSavePending) {
-          unawaited(_savePreferredZoom());
-        }
-      }
-
-      _pinchSavePending = false;
-    });
-
-    WidgetsBinding.instance.ensureVisualUpdate();
-  }
-
-  void _landscapePointerEnd(
-      PointerEvent event, {bool cancelled = false}) {
-    _landscapePointers.remove(event.pointer);
-
-    if (!_landscapePinching) return;
-
-    if (_landscapePointers.length >= 2) {
-      _pinchStartDistance = _pinchDistance();
-      _pinchStartZoom =
-          _pendingPinchZoom ?? _landscapeZoom;
-      return;
-    }
-
-    setState(() => _landscapePinching = false);
-
-    final shouldFit = _landscapePinchChanged && !cancelled;
-    _landscapePinchChanged = false;
-
-    if (shouldFit) {
-      _pendingPinchZoom = null;
-      _pinchSavePending = false;
-      _queueReadingFit(_page, Orientation.landscape);
-      return;
-    }
-
-    if (_pinchFrameQueued) {
-      _pinchSavePending = true;
-    } else if (!_confirmingRead) {
-      unawaited(_savePreferredZoom());
-    }
-  }
-
   /// Tells the pages when they move, so that nothing heavy runs meanwhile.
   Widget _followMotion(Widget child) => NotificationListener<ScrollNotification>(
         onNotification: (event) {
@@ -1255,87 +1006,8 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         child: child,
       );
 
-  Widget _landscapeGestures(Widget child) {
-    return Listener(
-      behavior: HitTestBehavior.opaque,
-      onPointerDown: _landscapePointerDown,
-      onPointerMove: _landscapePointerMove,
-      onPointerUp: _landscapePointerEnd,
-      onPointerCancel: (event) =>
-          _landscapePointerEnd(event, cancelled: true),
-      child: child,
-    );
-  }
-
-  void _applyZoom(double scale, {Offset? focus}) {
-    const maxZoom = 3.0;
-    final bounded = scale.clamp(1.0, maxZoom);
-    if (_orientation == Orientation.landscape) {
-      if ((_landscapeZoom - bounded).abs() < 0.001) {
-        _zoomScale.value = bounded;
-        return;
-      }
-      final ratio = bounded / _landscapeZoom;
-      final previous = _vertical.hasClients
-          ? _vertical.offset
-          : _pageOffset(_page);
-
-      final viewportCenter = _viewportHeight / 2;
-
-      final anchoredOffset =
-          (previous + viewportCenter) * ratio -
-          viewportCenter;
-      _restoringOffset = true;
-      setState(() => _landscapeZoom = bounded);
-      _zoomScale.value = bounded;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        if (_vertical.hasClients) {
-          _vertical.jumpTo(
-            anchoredOffset.clamp(
-              0.0,
-              _vertical.position.maxScrollExtent,
-            ),
-          );
-          _landscapeOffsetPerWidth = _vertical.offset / _pageWidth;
-        }
-        _restoringOffset = false;
-        _scheduleSave();
-      });
-      return;
-    }
-    if (bounded == 1) {
-      _zoomScale.value = 1;
-      _zoomed.value = false;
-      _transform(_page).value = Matrix4.identity();
-      return;
-    }
-    final focusY = _orientation == Orientation.landscape && _vertical.hasClients
-        ? (_vertical.offset - _pageOffset(_page) + _viewportHeight / 2)
-            .clamp(0.0, _pageHeight(_page))
-        : _viewportHeight / 2;
-    final viewportPoint = focus ?? Offset(_pageWidth / 2, focusY);
-    final scenePoint = _transform(_page).toScene(viewportPoint);
-    final height = _orientation == Orientation.landscape ? _pageHeight(_page) : _viewportHeight;
-    var x = (viewportPoint.dx - scenePoint.dx * bounded).clamp(_pageWidth * (1 - bounded), 0.0);
-    if (_orientation != Orientation.landscape) x = _geometry(_page).keepContentHorizontallyVisible(bounded, x);
-    var y = (viewportPoint.dy - scenePoint.dy * bounded).clamp(height * (1 - bounded), 0.0);
-    if (_orientation != Orientation.landscape) {
-      final geometry = _geometry(_page);
-      y = geometry.constrainPageY(bounded, y);
-      {
-        final range = geometry.contentFitZoom - 1;
-        final progress = range <= 0 ? 0.0 : ((bounded - 1) / range).clamp(0.0, 1.0);
-        y = geometry.constrainPageY(bounded, y + (geometry.preferredContentY(bounded) - y) * progress);
-      }
-    }
-    _transform(_page).value = Matrix4.identity()
-      ..translateByDouble(x, y, 0, 1)
-      ..scaleByDouble(bounded, bounded, 1, 1);
-  }
-
   /// The reading tools: the place and its own actions first, then listening,
-  /// marking, colours and size, then what is playing.
+  /// reciting and highlighting, then what is playing.
   Widget _toolbar(Color paper, Color foreground, bool dark) {
     final button = IconButton.styleFrom(
       foregroundColor: foreground,
@@ -1347,10 +1019,29 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     );
     final line = foreground.withValues(alpha: .14);
-    final listen = IconButton(
-      tooltip: 'استمع للسورة',
-      style: button,
-      icon: const MushafAudioIcon(),
+    final tool = TextButton.styleFrom(
+      foregroundColor: foreground,
+      disabledForegroundColor: foreground.withValues(alpha: .35),
+      backgroundColor: dark ? const Color(0x12ffffff) : const Color(0xbfffffff),
+      minimumSize: const Size(0, 44),
+      maximumSize: const Size.fromHeight(44),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: line),
+      ),
+    );
+    Widget toolChild(Widget icon, String text) => FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
+        IconTheme.merge(data: const IconThemeData(size: 22), child: icon),
+        Text(text, style: TextStyle(fontSize: 14.5, color: foreground)),
+      ]),
+    );
+    final listen = Tooltip(message: 'استمع للسورة', child: TextButton(
+      style: tool,
+      child: toolChild(const MushafAudioIcon(), 'استمع'),
       onPressed: widget.onListen == null ? null : () async {
         final ranges = _entry(_page).ranges;
         final repeat = widget.onRepeat != null && _preferences != null;
@@ -1389,13 +1080,12 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
         }
       },
-    );
-    final recite = widget.onRecite == null ? null : IconButton(
-      tooltip: 'سمّع هذه الصفحة',
-      style: button,
-      icon: const Icon(Icons.mic_none_rounded),
+    ));
+    final recite = widget.onRecite == null ? null : Tooltip(message: 'سمّع هذه الصفحة', child: TextButton(
+      style: tool,
       onPressed: _recitePage,
-    );
+      child: toolChild(const Icon(Icons.mic_none_rounded), 'سمّع'),
+    ));
     final search = IconButton(
       tooltip: 'البحث والفهرس', style: button, icon: const Icon(Icons.search_rounded),
       onPressed: () async {
@@ -1413,10 +1103,9 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         }
       },
     );
-    final pen = !_reviewMarksEnabled ? null : IconButton(
-        tooltip: 'قلم التظليل',
-      style: button,
-        icon: Icon(Icons.edit_outlined, color: _reviewPen ? const Color(0xffb98a2e) : foreground),
+    final pen = !_reviewMarksEnabled ? null : Tooltip(message: 'قلم التظليل', child: TextButton(
+        style: tool,
+        child: toolChild(const Icon(Icons.edit_outlined), 'ظلّل'),
         onPressed: _preferences == null ? null : () => setState(() {
           _reviewPen = !_reviewPen;
           _reviewEraser = false;
@@ -1431,7 +1120,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
             };
           }
         }),
-      );
+      ));
     final onPage = _marks.entries.where((mark) => mark.value.page == _page).firstOrNull;
     final bookmark = IconButton(
       tooltip: 'فواصل المصحف',
@@ -1454,19 +1143,6 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       },
       icon: const Icon(Icons.palette_outlined),
     );
-    Widget capsule(Widget child) => Material(
-          color: dark ? const Color(0x12ffffff) : const Color(0xbfffffff),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: BorderSide(color: line),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: SizedBox(height: 44, child: child),
-        );
-    Widget label(String text) => FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(text, style: TextStyle(fontSize: 13, color: foreground)),
-        );
     final target = _selectedVerseTarget;
     final verse = target != null && target.page == _page && _validVerseTarget(target)
         ? target.verse
@@ -1491,31 +1167,6 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         ),
       ]),
     );
-    Widget size({bool short = false}) => capsule(Row(mainAxisSize: MainAxisSize.min, children: [
-      IconButton(tooltip: 'تصغير', style: button, onPressed: () => _adjustZoom(-0.25),
-          icon: const Icon(Icons.remove_rounded)),
-      if (!short) Tooltip(
-        message: 'إعادة الحجم',
-        child: InkWell(
-          onTap: () { _applyZoom(1); _savePreferredZoom(); },
-          child: SizedBox(width: 40, height: 44, child: Center(
-            child: ValueListenableBuilder<double>(
-              valueListenable: _zoomScale,
-              builder: (context, scale, _) => label('${(scale * 100).round()}٪'),
-            ),
-          )),
-        ),
-      ),
-      IconButton(tooltip: 'تكبير', style: button, onPressed: () => _adjustZoom(0.25),
-          icon: const Icon(Icons.add_rounded)),
-    ]));
-    final fit = capsule(InkWell(
-      onTap: () => _setFitText(!_fitText),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6),
-        child: Center(child: label(_fitText ? 'صفحة كاملة' : 'ملاءمة النص')),
-      ),
-    ));
     return Material(
       key: _toolbarKey,
       color: paper,
@@ -1527,14 +1178,11 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         side: dark ? BorderSide(color: line) : BorderSide.none,
       ),
       child: LayoutBuilder(builder: (context, box) {
-        final narrow = box.maxWidth < 370;
         final wide = box.maxWidth >= 720;
-        final tools = capsule(Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 3),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            listen, if (recite != null) recite, if (pen != null) pen, if (wide) look,
-          ]),
-        ));
+        final tools = Row(spacing: 8, children: [
+          for (final item in [listen, recite, pen])
+            if (item != null) Expanded(child: item),
+        ]);
         return Padding(
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 0),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -1548,10 +1196,9 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
               const SizedBox(width: 4),
               Expanded(child: Align(alignment: AlignmentDirectional.centerStart, child: place)),
               if (wide && !_reviewPen) ...[
-                tools, const SizedBox(width: 8), size(), const SizedBox(width: 8),
-                SizedBox(width: 96, child: fit), const SizedBox(width: 4),
+                SizedBox(width: 330, child: tools), const SizedBox(width: 8),
               ],
-              if (!wide || _reviewPen) look,
+              look,
               search,
               bookmark,
             ])),
@@ -1581,10 +1228,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
             else ...[
               if (!wide) Padding(
                 padding: const EdgeInsets.only(bottom: 10),
-                child: Row(children: [
-                  tools, const SizedBox(width: 8), size(short: narrow && recite != null), const SizedBox(width: 8),
-                  Expanded(child: fit),
-                ]),
+                child: tools,
               ),
               const MushafAudioControls(),
             ],
@@ -1606,8 +1250,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
 
   void _toggleControls() {
     if (_confirmingRead ||
-        _restoringOffset ||
-        _landscapePinching) {
+        _restoringOffset) {
       return;
     }
 
@@ -1633,11 +1276,11 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   /// The height left for the page, as last seen with each set of controls.
   final Map<String, double> _knownHeights = {};
   String _heightKey(bool controls) =>
-      '$controls:$_fitText:${_hifzTarget != null}:$_pageWidth';
+      '$controls:${_hifzTarget != null}:$_pageWidth';
 
   Future<void>? _prepareControls() {
     final bounds = _fitBounds(_page);
-    if (bounds == null || _orientation == Orientation.landscape ||
+    if (_orientation == Orientation.landscape ||
         _pageWidth <= 1 || MushafLines.of(_page) == null) return null;
     final height = _knownHeights[_heightKey(!_showControls)] ??
         _viewportHeight + (_showControls ? 1 : -1) * (_toolbarHeight - 24);
@@ -1650,116 +1293,6 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     if (!mounted || _tajweed == value) return;
     setState(() => _tajweed = value);
     unawaited(_preferences?.setBool(mushafTajweedKey, value));
-  }
-
-  Future<void> _savePreferredZoom() async {
-    _preferredZoom = (_orientation == Orientation.landscape
-        ? _landscapeZoom : _transform(_page).value.getMaxScaleOnAxis()).clamp(1.0, 3.0);
-    final preferences = _preferences ?? await SharedPreferences.getInstance();
-    await preferences.setBool(_modeKey, _fitText);
-    await preferences.setDouble('mushaf_preferred_zoom', _preferredZoom);
-  }
-
-  void _adjustZoom(double delta) {
-    final step = _orientation == Orientation.landscape || _fitText
-        ? delta : delta * (_contentFitZoom(_page) - 1).clamp(0.25, 2.0);
-    _applyZoom((_zoomScale.value + step).clamp(1, 3));
-    _savePreferredZoom();
-  }
-
-  /// The fit being drawn, before the page changes to it.
-  bool? _nextFit;
-
-  void _setFitText(bool value) {
-    if ((_nextFit ?? _fitText) == value) return;
-    final drawing = _prepareFit(value);
-    if (drawing == null) {
-      _applyFitText(value);
-      return;
-    }
-    _nextFit = value;
-    // The page stays as it is until everything can change at once.
-    unawaited(drawing
-        .timeout(const Duration(milliseconds: 1500), onTimeout: () {})
-        .whenComplete(() {
-      if (!mounted || _nextFit != value) return;
-      _nextFit = null;
-      _applyFitText(value);
-    }));
-  }
-
-  Future<void>? _prepareFit(bool value) {
-    if (_pageWidth <= 1) return null;
-    final landscape = _orientation == Orientation.landscape;
-    final waiting = <Future<void>>[];
-    for (final page in landscape ? [_page, _page + 1, _page - 1] : [_page]) {
-      if (page < 1 || page > _pageCount) continue;
-      final bounds = value ? mushafSafeFitBounds[page] : null;
-      final canvas = bounds?.size ?? mushafFullPageCanvas(page);
-      final drawing = MushafVectorView.prepare(
-        'assets/mushaf-vector/${page.toString().padLeft(3, '0')}.aiz',
-        readingBounds: bounds,
-        size: Size(_pageWidth, landscape
-            ? _pageWidth * canvas.height / canvas.width
-            : _viewportHeight + (value ? -_portraitNumberHeight : _portraitNumberHeight)),
-      );
-      if (drawing != null) waiting.add(drawing);
-    }
-    return waiting.isEmpty ? null : Future.wait(waiting).then<void>((_) {});
-  }
-
-  void _applyFitText(bool value) {
-    if (_fitText == value) return;
-    final page = _page;
-
-    final viewportAnchor = _viewportHeight / 2;
-    final landscapeAnchor =
-        _orientation == Orientation.landscape &&
-                _vertical.hasClients &&
-                _pageWidth > 0 &&
-                _pageHeight(page) > 0
-            ? ((_vertical.offset + viewportAnchor -
-                        _pageOffset(page)) /
-                    _pageArtworkHeight(page))
-                .clamp(0.0, 1.0)
-            : null;
-
-    _modeChanged = true;
-    _restoringOffset = true;
-    setState(() { _fitText = value; _landscapeZoom = 1; });
-    if (landscapeAnchor != null && _fullEdition) {
-      // The list must not show one frame at the place of the earlier fit.
-      _vertical.position.correctPixels((_pageOffset(page) +
-          landscapeAnchor * _pageArtworkHeight(page) - viewportAnchor)
-          .clamp(0.0, double.infinity));
-    }
-    for (final controller in _transforms.values) {
-      controller.value = Matrix4.identity();
-    }
-    _zoomed.value = false;
-    _zoomScale.value = 1;
-    _preferredZoom = 1;
-    unawaited(_savePreferredZoom());
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (_orientation == Orientation.landscape) {
-        if (landscapeAnchor != null && _vertical.hasClients) {
-          final offset = _pageOffset(page) +
-              landscapeAnchor * _pageArtworkHeight(page) -
-              viewportAnchor;
-
-          _vertical.jumpTo(offset.clamp(
-              0.0, _vertical.position.maxScrollExtent));
-        } else {
-          _jumpTo(page);
-        }
-      }
-      if (_vertical.hasClients && _orientation == Orientation.landscape) {
-        _landscapeOffsetPerWidth = _vertical.offset / _pageWidth;
-      }
-      _restoringOffset = false;
-      _scheduleSave();
-    });
   }
 
   @override
@@ -1779,18 +1312,11 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
 
     WidgetsBinding.instance.removeObserver(this);
     _hifzPlayer?.hifz.removeListener(_followHifz);
-    for (final entry in _transforms.entries) {
-      entry.value.removeListener(_listeners[entry.key]!);
-      entry.value.dispose();
-    }
     MushafVectorView.moving = false;
     _pagesDrawn.dispose();
-    _zoomed.dispose();
-    _zoomScale.dispose();
     _pages.dispose();
     _vertical.removeListener(_trackVerticalPage);
     _vertical.dispose();
-    for (final controller in _reviewHorizontal.values) { controller.dispose(); }
     super.dispose();
   }
 
@@ -1917,7 +1443,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   final ValueNotifier<int> _pagesDrawn = ValueNotifier(0);
 
   String _drawKey(BuildContext context, int page) =>
-      '$page:${resolveMushafAppearance(_appearance, Theme.of(context).brightness).name}:$_fitText:$_orientation';
+      '$page:${resolveMushafAppearance(_appearance, Theme.of(context).brightness).name}:$_orientation';
 
   void _markFirstDraw(String key, int page) {
     if (!mounted || _firstDrawKeys.contains(key)) return;
@@ -1985,7 +1511,10 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         onRecite: widget.onRecite == null ? null : () => then(() => widget.onRecite!(surah, verse,
             _entry(page).ranges.firstWhere((range) => range.surah == surah).lastVerse)),
         onMark: () => then(_openMarks),
-        onClose: messenger.hideCurrentSnackBar,
+        onClose: () => then(() {
+          setState(() => _selectedVerseTarget = null);
+          _scheduleSave();
+        }),
       ),
     ));
     unawaited(bar.closed.then((_) {
@@ -2023,8 +1552,8 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         // Internal experiment: tile readiness and polygon accuracy require iOS validation.
         ready: _ayahHighlightEnabled,
         readingBounds: _fitBounds(page),
-        surah: selected && target.highlightText ? target.surah : null,
-        ayah: selected && target.highlightText ? target.verse : null,
+        surah: selected ? target.surah : null,
+        ayah: selected ? target.verse : null,
         dark: appearance == MushafAppearance.emerald || appearance == MushafAppearance.black,
         child: content,
       );
@@ -2056,7 +1585,6 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       (MushafRemoteStore.pilotEnabled
         ? MushafRemotePage(
             key: ValueKey('remote-page-$page'), page: page,
-            transformation: _orientation == Orientation.landscape ? null : _transform(page),
             readingBounds: _fitBounds(page),
             lineCuts: MushafLines.of(page)?.cuts, frameSides: MushafLines.of(page)?.frame,
             tajweed: _tajweed,
@@ -2066,7 +1594,6 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         : MushafVectorView(
         key: ValueKey('vector-page-$page'),
         asset: 'assets/mushaf-vector/${page.toString().padLeft(3, '0')}.aiz',
-        transformation: _orientation == Orientation.landscape ? null : _transform(page),
         readingBounds: _fitBounds(page),
         lineCuts: MushafLines.of(page)?.cuts, frameSides: MushafLines.of(page)?.frame,
         tajweed: _tajweed,
@@ -2075,50 +1602,10 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       ));
   }
 
-  Widget _portraitPage(int page, bool zoomed) => GestureDetector(
+  Widget _portraitPage(int page) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: _reviewPen ? null : _toggleControls,
-        onDoubleTap: _reviewPen ? null : () => _toggleZoom(page),
-        child: InteractiveViewer(
-          transformationController: _transform(page),
-          minScale: 1,
-          maxScale: 3,
-          panEnabled: zoomed && !_reviewPen,
-          onInteractionStart: (_) {
-            _portraitPinchChanged = false;
-            _portraitPinchStartZoom =
-                _transform(page).value.getMaxScaleOnAxis();
-          },
-          onInteractionUpdate: (details) {
-            if (page == _page && details.pointerCount > 1) {
-              if ((details.scale - 1).abs() > 0.03) {
-                _portraitPinchChanged = true;
-              }
-
-              final limit = _portraitPinchStartZoom.clamp(
-                  _temporaryPinchLimit, 3.0);
-
-              if (_transform(page).value.getMaxScaleOnAxis() >
-                  limit) {
-                _applyZoom(limit, focus: details.localFocalPoint);
-              }
-            }
-
-            _keepLinesVisible(page,
-                scaling: details.pointerCount > 1,
-                panning: details.pointerCount == 1);
-          },
-          onInteractionEnd: (_) {
-            final shouldFit = _portraitPinchChanged;
-            _portraitPinchChanged = false;
-
-            if (shouldFit && page == _page) {
-              _queueReadingFit(page, Orientation.portrait);
-            } else {
-              unawaited(_savePreferredZoom());
-            }
-          },
-          child: SizedBox.expand(child: _pageContent(context, page)),
-        ),
+        child: SizedBox.expand(child: _pageContent(context, page)),
       );
 
   /// The repetition controls, then the khatma button.
@@ -2194,30 +1681,17 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
           children: [
             Positioned(
               top: _showControls ? _toolbarHeight : 24,
-              bottom: _fitText && !landscape ? _portraitNumberHeight : 0,
+              bottom: landscape ? 0 : _portraitNumberHeight,
               left: 0, right: 0,
               child: LayoutBuilder(builder: (context, box) {
-                final resized = (_pageWidth - box.maxWidth).abs() > 0.5 ||
-                    (_viewportHeight - box.maxHeight).abs() > 0.5;
                 _pageWidth = box.maxWidth;
                 _viewportHeight = box.maxHeight;
                 _knownHeights[_heightKey(_showControls)] = box.maxHeight;
-                if (resized && !landscape && _transforms.containsKey(_page)) {
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (!mounted || _orientation != Orientation.portrait) return;
-                    final scale = _transform(_page).value.getMaxScaleOnAxis();
-                    if (scale > 3.001) {
-                      _applyZoom(3);
-                    } else {
-                      _keepLinesVisible(_page);
-                    }
-                  });
-                }
                 if (landscape) {
-                  return _landscapeGestures(_followMotion(ListView.builder(
+                  return _followMotion(ListView.builder(
                     key: const ValueKey('qcf4-landscape'),
                     controller: _vertical,
-                    physics: _confirmingRead || _landscapePinching || _reviewPen
+                    physics: _confirmingRead || _reviewPen
                         ? const NeverScrollableScrollPhysics()
                         : null,
                     itemExtentBuilder: _fullEdition
@@ -2225,52 +1699,33 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                         : null,
                     itemCount: _pageCount,
                     // A page is longer than the screen. The whole next one is ready.
-                    scrollCacheExtent: ScrollCacheExtent.pixels(_landscapeZoom > 1.3
-                        ? box.maxHeight : math.max(box.maxHeight, _pageHeight(_page))),
+                    scrollCacheExtent: ScrollCacheExtent.pixels(
+                        math.max(box.maxHeight, _pageHeight(_page))),
                     padding: EdgeInsets.zero,
                     itemBuilder: (context, index) => GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: _reviewPen ? null : _toggleControls,
-                      onDoubleTap: _reviewPen ? null : () => _toggleZoom(_page),
                       child: SizedBox(
                         width: box.maxWidth,
                         height: _pageHeight(index + 1),
                         child: Column(
                           children: [
-                            Expanded(child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          controller: _reviewMarksEnabled
-                              ? _reviewHorizontal.putIfAbsent(index + 1, ScrollController.new)
-                              : null,
-                          physics: !_landscapePinching &&
-                                  !_confirmingRead &&
-                                  !_reviewPen &&
-                                  _landscapeZoom > 1.001
-                              ? const ClampingScrollPhysics()
-                              : const NeverScrollableScrollPhysics(),
-                          child: SizedBox(
-                            width: box.maxWidth * _landscapeZoom,
-                            height: _pageArtworkHeight(index + 1),
-                            child: _pageContent(context, index + 1),
-                          ),
-                            )),
-                            if (_fitText) _fitPageNumber(index + 1, foreground),
+                            Expanded(child: _pageContent(context, index + 1)),
+                            _fitPageNumber(index + 1, foreground),
                           ],
                         ),
                       ),
                     ),
-                  )));
+                  ));
                 }
-                return ValueListenableBuilder<bool>(
-                  valueListenable: _zoomed,
-                  builder: (context, zoomed, _) => _followMotion(PageView.builder(
+                return _followMotion(PageView.builder(
                     controller: _pages,
                     allowImplicitScrolling: true,
                     // Two pages on each side are ready for quick turning.
                     scrollCacheExtent: ScrollCacheExtent.viewport(_fullEdition ? 2 : 1),
                     reverse: false,
                     itemCount: _pageCount,
-                    physics: _confirmingRead || zoomed || _reviewPen
+                    physics: _confirmingRead || _reviewPen
                         ? const NeverScrollableScrollPhysics()
                         : const MushafPagePhysics(),
                     onPageChanged: (index) {
@@ -2280,14 +1735,13 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                       }
                     },
                     itemBuilder: (context, index) => _fullEdition
-                        ? _portraitPage(index + 1, zoomed)
+                        ? _portraitPage(index + 1)
                         : _KeepReadingPageAlive(
-                            child: _portraitPage(index + 1, zoomed),
+                            child: _portraitPage(index + 1),
                           ),
-                  )),
-                );
+                ));
               })),
-              if (_fitText && !landscape)
+              if (!landscape)
                 Positioned(
                   bottom: 0, left: 0, right: 0,
                   child: _fitPageNumber(_page, foreground),
@@ -2298,11 +1752,11 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                   child: IgnorePointer(child: SizedBox(height: 24, child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(_fullEdition ? 'الجزء ${_entry(_page).juz}' : 'الجزء ١', style: TextStyle(color: foreground, fontSize: _fitText ? 13 : 12)),
+                      Text(_fullEdition ? 'الجزء ${_entry(_page).juz}' : 'الجزء ١', style: TextStyle(color: foreground, fontSize: 13)),
                       const SizedBox(width: 12),
                       // A page with several surahs has a long heading.
                       Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(_readingHeading,
-                          style: TextStyle(color: foreground, fontSize: _fitText ? 13 : 12)))),
+                          style: TextStyle(color: foreground, fontSize: 13)))),
                     ],
                   ))),
                 ),
