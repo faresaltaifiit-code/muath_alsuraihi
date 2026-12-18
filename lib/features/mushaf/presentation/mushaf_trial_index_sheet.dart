@@ -23,13 +23,12 @@ enum MushafIndexTab {
 }
 
 class MushafIndexTarget {
-  const MushafIndexTarget(this.page, {this.surah, this.verse, this.word, this.highlightText = false});
+  const MushafIndexTarget(this.page, {this.surah, this.verse, this.word});
 
   final int page;
   final int? surah;
   final int? verse;
   final int? word;
-  final bool highlightText;
 }
 
 Future<int?> showTrialIndex(
@@ -49,6 +48,7 @@ Future<MushafIndexTarget?> showMushafIndex(
   Future<MushafVerseSearchIndex> Function(MushafCatalog)? verseLoader,
   List<MushafReviewMark> reviewMarks = const [],
   MushafIndexTab tab = MushafIndexTab.surahs,
+  bool focusSearch = false,
 }) =>
     showModalBottomSheet<MushafIndexTarget>(
       context: context,
@@ -65,6 +65,7 @@ Future<MushafIndexTarget?> showMushafIndex(
           verseLoader: verseLoader,
           reviewMarks: reviewMarks,
           tab: tab,
+          focusSearch: focusSearch,
         ),
       ),
     );
@@ -75,9 +76,11 @@ class _TrialIndex extends StatefulWidget {
     this.verseLoader,
     this.reviewMarks = const [],
     this.tab = MushafIndexTab.surahs,
+    this.focusSearch = false,
   });
 
   final MushafIndexTab tab;
+  final bool focusSearch;
 
   final MushafCatalog catalog;
   final List<MushafReviewMark> reviewMarks;
@@ -314,7 +317,6 @@ class _TrialIndexState extends State<_TrialIndex> {
                 page.page,
                 surah: surah,
                 verse: verse,
-                highlightText: true,
               ),
             ));
           }
@@ -388,7 +390,6 @@ class _TrialIndexState extends State<_TrialIndex> {
 
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
-    final ink = theme.textTheme.bodyLarge?.color;
     final green = dark
         ? Color.lerp(AppColors.emerald, Colors.white, .35)!
         : AppColors.emerald;
@@ -445,6 +446,7 @@ class _TrialIndexState extends State<_TrialIndex> {
                   Expanded(
                     child: TextField(
                       controller: _field,
+                      autofocus: widget.focusSearch,
                       onChanged: _onQueryChanged,
                       textInputAction: TextInputAction.search,
                       decoration: InputDecoration(
@@ -571,15 +573,12 @@ class _TrialIndexState extends State<_TrialIndex> {
                                 ),
                                 verse: verse,
                                 query: query,
-                                ink: ink,
                                 green: green,
-                                strong: dark ? green : AppColors.forestGreen,
                                 onTap: () => _selectResult(
                                   MushafIndexTarget(
                                     verse.page,
                                     surah: verse.surah,
                                     verse: verse.verse,
-                                    highlightText: true,
                                   ),
                                 ),
                               );
@@ -957,22 +956,17 @@ class _VerseTile extends StatelessWidget {
     super.key,
     required this.verse,
     required this.query,
-    required this.ink,
     required this.green,
-    required this.strong,
     required this.onTap,
   });
 
   final MushafVerseResult verse;
   final String query;
-  final Color? ink;
-  final Color green, strong;
+  final Color green;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final words = verse.displayWords;
-    final matched = verse.matchedWords(query);
     final style = Theme.of(context).textTheme.bodyMedium;
     return InkWell(
       onTap: onTap,
@@ -1003,34 +997,53 @@ class _VerseTile extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 10),
-            Text.rich(
-              TextSpan(
-                children: [
-                  for (final (i, word) in words.indexed) ...[
-                    if (i > 0) const TextSpan(text: ' '),
-                    TextSpan(
-                      text: word,
-                      style: matched.contains(i)
-                          ? TextStyle(
-                              color: strong,
-                              fontWeight: FontWeight.w700,
-                            )
-                          : null,
-                    ),
-                  ],
-                ],
-              ),
-              textDirection: TextDirection.rtl,
-              style: TextStyle(
-                fontFamily: 'Amiri',
-                fontSize: 21,
-                // Room for the stop signs, which stand high above their word.
-                height: 2.1,
-                color: matched.isEmpty ? ink : ink?.withValues(alpha: .66),
-              ),
-            ),
+            MushafFoundVerse(verse: verse, query: query),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The text of an ayah, with the words of [query] standing out in it.
+class MushafFoundVerse extends StatelessWidget {
+  const MushafFoundVerse({
+    super.key,
+    required this.verse,
+    required this.query,
+    this.fontSize = 21,
+  });
+  final MushafVerseResult verse;
+  final String query;
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ink = theme.textTheme.bodyLarge?.color;
+    final matched = verse.matchedWords(query);
+    final strong = TextStyle(
+      color: theme.brightness == Brightness.dark
+          ? Color.lerp(AppColors.emerald, Colors.white, .35)
+          : AppColors.forestGreen,
+      fontWeight: FontWeight.w700,
+    );
+    return Text.rich(
+      TextSpan(
+        children: [
+          for (final (i, word) in verse.displayWords.indexed) ...[
+            if (i > 0) const TextSpan(text: ' '),
+            TextSpan(text: word, style: matched.contains(i) ? strong : null),
+          ],
+        ],
+      ),
+      textDirection: TextDirection.rtl,
+      style: TextStyle(
+        fontFamily: 'Amiri',
+        fontSize: fontSize,
+        // Room for the stop signs, which stand high above their word.
+        height: 2.1,
+        color: matched.isEmpty ? ink : ink?.withValues(alpha: .66),
       ),
     );
   }

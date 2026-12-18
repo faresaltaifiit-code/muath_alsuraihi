@@ -5,7 +5,6 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muath_alsuraihi/features/mushaf/data/mushaf_appearance.dart';
-import 'package:muath_alsuraihi/features/mushaf/data/mushaf_content_bounds.dart';
 import 'package:muath_alsuraihi/features/mushaf/data/mushaf_lines.dart';
 import 'package:muath_alsuraihi/features/mushaf/data/mushaf_marker_geometry.dart';
 import 'package:muath_alsuraihi/features/mushaf/data/mushaf_safe_fit_bounds.dart';
@@ -78,15 +77,6 @@ void main() {
       last = near;
       expect((near - lines.shiftAt(Offset(150, y), extra)).abs(), lessThan(6));
     }
-  });
-
-  test('the zoomed page can still be moved to its first and last line', () {
-    final geometry = MushafPageGeometry(3, phone, source: mushafSafeFitBounds[3]);
-    expect(geometry.renderedArt.top, greaterThanOrEqualTo(0));
-    expect(geometry.renderedArt.height, greaterThan(phone.height * .95));
-    // The full printed page is not changed.
-    final full = MushafPageGeometry(3, phone);
-    expect(full.renderedArt.height, closeTo(full.art.height * full.fit, .001));
   });
 
   test('each page has its verified tajweed file', () {

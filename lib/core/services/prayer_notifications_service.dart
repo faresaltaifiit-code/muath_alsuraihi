@@ -293,8 +293,22 @@ List<NotificationCandidate> buildNafilaCandidates({required int index, required 
   return result;
 }
 
+/// The same reminder, repeated by the phone itself at the hour it has now. Each
+/// opening of the app sets the hour again from the prayer times.
+NotificationCandidate _lasting(NotificationCandidate candidate, String recurrence, {int? id, String? payload}) =>
+    NotificationCandidate(
+      id: id ?? candidate.id, time: candidate.time, family: candidate.family,
+      title: candidate.title, body: candidate.body, payload: payload ?? candidate.payload,
+      sound: candidate.sound, repeats: true, recurrence: recurrence,
+    );
+
 class PrayerNotificationsService {
-  PrayerNotificationsService({bool? useNativeTransactions}) : _useNativeTransactions = useNativeTransactions ?? Platform.isIOS;
+  PrayerNotificationsService({bool? useNativeTransactions, int? capacity})
+      : _useNativeTransactions = useNativeTransactions ?? Platform.isIOS,
+        _capacity = capacity ?? (Platform.isAndroid ? 200 : 64);
+
+  /// iOS keeps no more than 64 requests. Android has room for a whole week.
+  final int _capacity;
   final bool _useNativeTransactions;
 
   static const _notificationIdBase = 41000;
@@ -394,6 +408,9 @@ class PrayerNotificationsService {
       category: name == null
           ? AndroidNotificationCategory.reminder
           : AndroidNotificationCategory.alarm,
+      // Android shows no more than fifty of one app, then drops the new ones,
+      // the adhan too. What is never cleared by hand leaves after half a day.
+      timeoutAfter: const Duration(hours: 12).inMilliseconds,
     );
   }
 
@@ -555,6 +572,8 @@ class PrayerNotificationsService {
   Future<List<NotificationCandidate>> _reconcile(
       Map<String, List<NotificationCandidate>> changes) async {
     await initialize();
+    // A traveller may have landed in another zone since the app was opened.
+    tz.setLocalLocation(phoneTimeZone());
     final prefs = await SharedPreferences.getInstance();
     final oldRaw = prefs.getString(_catalogKey);
     final catalog = NotificationCatalog.decode(oldRaw);
@@ -581,13 +600,13 @@ class PrayerNotificationsService {
     final external = actualIds.length - managed.length;
     final now = DateTime.now();
     final desired = catalog.future(now).toList();
-    final khatma = unifiedOn ? desired.where((c) => c.family == NotificationFamily.khatma).take(64 - external).toList() : <NotificationCandidate>[];
+    final khatma = unifiedOn ? desired.where((c) => c.family == NotificationFamily.khatma).take(_capacity - external).toList() : <NotificationCandidate>[];
     final reserved = external + khatma.length;
-    final reserveRenewal = unifiedOn && reserved < 63 &&
+    final reserveRenewal = unifiedOn && reserved < _capacity - 1 &&
         desired.any((c) => c.family == NotificationFamily.prayer);
     final plan = [...khatma, ...allocateNotificationPlan(
       candidates: desired.where((c) => !khatma.contains(c)), externalPending: reserved + (reserveRenewal ? 1 : 0), now: now,
-      protectedPrayerCount: 40,
+      protectedPrayerCount: 40, capacity: _capacity,
     )];
     if (reserveRenewal) {
       final last = plan.where((c) => c.family == NotificationFamily.prayer).last.time;
@@ -629,7 +648,7 @@ class PrayerNotificationsService {
             ? (await _plugin.pendingNotificationRequests()).map((r) => r.id.toString()).toSet()
             : rows.map((r) => r.identifier).toSet();
         final expected = plan.where((c) => c.time.isAfter(DateTime.now())).map((c) => c.id.toString()).toSet();
-        if (afterIds.length > 64 || !afterIds.containsAll(expected) || afterIds.any((raw) {
+        if (afterIds.length > _capacity || !afterIds.containsAll(expected) || afterIds.any((raw) {
           final id = int.tryParse(raw);
           return id != null && catalog.owns(id) && !target.containsKey(id);
         })) {
@@ -829,6 +848,7 @@ class PrayerNotificationsService {
     required int preAdhanReminderMinutes,
   }) => _serialize(() async {
     await initialize();
+    tz.setLocalLocation(phoneTimeZone());
     final prefs = await SharedPreferences.getInstance();
     final now = DateTime.now();
     final catalog = NotificationCatalog.decode(prefs.getString(_catalogKey));
@@ -879,20 +899,38 @@ class PrayerNotificationsService {
     // the partial response. Disabled events are always cleared.
     for (final entry in friday.entries) {
       final on = switch (entry.key) {'firstAdhan' => firstEnabled, 'fridayEvening' => eveningEnabled, _ => lastEnabled};
-      if (!on || completeCalendar || entry.value.isNotEmpty || !hasOldScope(entry.key)) changes[entry.key] = entry.value;
+      if (!on || completeCalendar || entry.value.isNotEmpty || !hasOldScope(entry.key)) {
+        changes[entry.key] = entry.key == 'firstAdhan' ? entry.value : [for (final c in entry.value) _lasting(c, 'weekly')];
+      }
     }
     final kahf = unified == null ? prefs.getInt('friday_kahf_minutes') : enabled ? 540 : null;
     changes['kahf'] = kahf == null ? [] : [_kahf(kahf)];
     final morning = unified ?? prefs.getBool('azkar_reminder_morning') ?? false;
     final evening = unified ?? prefs.getBool('azkar_reminder_evening') ?? false;
+    final completed = (prefs.getStringList('azkar_completed_v1') ?? []).toSet();
+    final dhikrDelay = unified != null ? 60 : (prefs.getInt('azkar_reminder_delay') ?? 10).clamp(0, 120).toInt();
     final dhikr = buildDhikrCandidates(days: days, fajrIqama: iqamaDelays[PrayerName.fajr] ?? PrayerName.fajr.defaultIqamaDelay,
       asrIqama: iqamaDelays[PrayerName.asr] ?? PrayerName.asr.defaultIqamaDelay,
-      delayMinutes: unified != null ? 60 : (prefs.getInt('azkar_reminder_delay') ?? 10).clamp(0, 120).toInt(),
-      morning: morning, evening: evening, completed: (prefs.getStringList('azkar_completed_v1') ?? []).toSet(),
+      delayMinutes: dhikrDelay,
+      morning: morning, evening: evening, completed: completed,
       now: now, stableCalendarIds: true);
+    // One request that repeats keeps coming however long the app stays closed.
+    // Only a day whose adhkar are done before their time needs dated ones.
+    bool skipsToday(bool isMorning) => days.isNotEmpty &&
+        days.first.date == DateTime(now.year, now.month, now.day) &&
+        completed.contains('${_dateKey(now)}|${isMorning ? 'الصباح' : 'المساء'}') &&
+        dhikrReminderTime(days.first, morning: isMorning,
+          iqama: iqamaDelays[PrayerName.fajr] ?? PrayerName.fajr.defaultIqamaDelay,
+          delayMinutes: dhikrDelay).isAfter(now);
     for (final entry in dhikr.entries) {
       final on = entry.key == 'dhikrMorning' ? morning : evening;
-      if (!on || completeCalendar || !hasOldScope(entry.key)) changes[entry.key] = entry.value;
+      if (!on || completeCalendar || !hasOldScope(entry.key)) {
+        final isMorning = entry.key == 'dhikrMorning';
+        changes[entry.key] = entry.value.isEmpty || skipsToday(isMorning) ? entry.value : [
+          _lasting(entry.value.first, 'daily', id: isMorning ? 44000 : 44001,
+            payload: 'open_azkar_${isMorning ? 'morning' : 'evening'}|daily'),
+        ];
+      }
     }
     // Migrate previously recurring fixed-hour nawafil to calculated times;
     // retain pending one-shot reminders and persist their exact dates.
@@ -934,11 +972,10 @@ class PrayerNotificationsService {
             _ => day.timeFor(PrayerName.maghrib).subtract(const Duration(minutes: 30)),
           };
           if (!time.isAfter(now)) continue;
-          final fixed = slot == 1 || slot == 3;
           final message = devotionalMessage(Devotion.salawat, day.date, fridaySlot: slot);
           changes[scope] = [NotificationCandidate(id: 45200 + slot, time: time,
             family: NotificationFamily.friday, title: message.title,
-            body: message.body, repeats: fixed, recurrence: fixed ? 'weekly' : null)];
+            body: message.body, repeats: true, recurrence: 'weekly')];
           break;
         }
       }

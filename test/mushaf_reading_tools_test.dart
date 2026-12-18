@@ -87,8 +87,8 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byTooltip('البحث والفهرس'), findsOneWidget);
-        expect(find.byTooltip('تكبير'), findsOneWidget);
-        expect(find.byTooltip('تصغير'), findsOneWidget);
+        expect(find.byTooltip('استمع للسورة'), findsOneWidget);
+        expect(find.byTooltip('استمع للسورة'), findsOneWidget);
 
         expect(
           find.text('صفحة 1'),

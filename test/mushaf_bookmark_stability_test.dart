@@ -77,9 +77,10 @@ void main() {
         find.text('اختر آية'),
       );
 
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 400)));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('الآية 2'));
+      await tester.tap(find.byKey(const ValueKey('mushaf-ayah-1-2')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('mushaf-mark-place-reading')));
       await tester.pumpAndSettle();

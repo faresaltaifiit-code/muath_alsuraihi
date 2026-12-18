@@ -45,3 +45,14 @@ int? lastMushafReadingPage(SharedPreferences? preferences) {
   }
   return null;
 }
+
+/// Where reading resumes: the chosen ayah, or the one its page opens with.
+({String name, String ayah})? lastMushafReadingAyah(
+    SharedPreferences? preferences) {
+  final page = lastMushafReadingPage(preferences);
+  if (page == null) return null;
+  final verse = lastMushafReadingVerse(preferences);
+  if (verse != null) return (name: verse.name, ayah: 'الآية ${verse.verse}');
+  final first = fullMushafCatalog.page(page)!.ranges.first;
+  return (name: first.name, ayah: 'من الآية ${first.firstVerse}');
+}

@@ -10,10 +10,12 @@ import '../../core/services/prayer_notifications_service.dart';
 import '../prayer_times/presentation/prayer_times_screen.dart';
 import '../../core/constants/app_colors.dart';
 import '../../widgets/app_design_widgets.dart';
+import '../player/presentation/player_screen.dart';
 import '../../core/constants/adhkar_audio.dart';
 import '../../data/models/surah_model.dart';
 import 'adhkar_listen_card.dart';
 import 'azkar_progress_store.dart';
+import '../../providers/player_provider.dart';
 import '../../providers/prayer_times_provider.dart';
 import 'package:provider/provider.dart';
 
@@ -33,8 +35,6 @@ const dhikrItems = <Dhikr>[
   Dhikr('wake', 'الْحَمْدُ لِلَّهِ الَّذِي أَحْيَانَا بَعْدَمَا أَمَاتَنَا وَإِلَيْهِ النُّشُورُ', 'صحيح البخاري ٦٣١٢', ['الاستيقاظ']),
   Dhikr('istighfar', 'أَسْتَغْفِرُ اللَّهَ', 'صحيح مسلم ٥٩١', ['بعد الصلاة'], repetitions: 3),
   Dhikr('guidance', 'اللَّهُمَّ إِنِّي أَسْأَلُكَ الْهُدَى وَالتُّقَى وَالْعَفَافَ وَالْغِنَى', 'صحيح مسلم ٢٧٢١', ['أدعية السنة']),
-  Dhikr('praise_daily', 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ', 'صحيح مسلم ٢٦٩٢', ['الصباح'], repetitions: 100),
-  Dhikr('praise_evening', 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ', 'صحيح مسلم ٢٦٩٢', ['المساء'], repetitions: 100),
   Dhikr('prayer_tasbih', 'سُبْحَانَ اللَّهِ', 'صحيح مسلم ٥٩٧', ['بعد الصلاة'], repetitions: 33),
   Dhikr('prayer_hamd', 'الْحَمْدُ لِلَّهِ', 'صحيح مسلم ٥٩٧', ['بعد الصلاة'], repetitions: 33),
   Dhikr('prayer_takbir', 'اللَّهُ أَكْبَرُ', 'صحيح مسلم ٥٩٧', ['بعد الصلاة'], repetitions: 33),
@@ -46,17 +46,18 @@ const dhikrItems = <Dhikr>[
   Dhikr('morning_alive', 'اللَّهُمَّ بِكَ أَصْبَحْنَا، وَبِكَ أَمْسَيْنَا، وَبِكَ نَحْيَا، وَبِكَ نَمُوتُ، وَإِلَيْكَ النُّشُورُ', 'سنن أبي داود ٥٠٦٨', ['الصباح']),
   Dhikr('evening_alive', 'اللَّهُمَّ بِكَ أَمْسَيْنَا، وَبِكَ أَصْبَحْنَا، وَبِكَ نَحْيَا، وَبِكَ نَمُوتُ، وَإِلَيْكَ الْمَصِيرُ', 'الأدب المفرد ١١٩٩', ['المساء']),
   Dhikr('morning_creation_praise', 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، عَدَدَ خَلْقِهِ، وَرِضَا نَفْسِهِ، وَزِنَةَ عَرْشِهِ، وَمِدَادَ كَلِمَاتِهِ', 'صحيح مسلم ٢٧٢٦', ['الصباح'], repetitions: 3),
-  Dhikr('morning_knowledge_refuge', 'اللَّهُمَّ فَاطِرَ السَّمَاوَاتِ وَالْأَرْضِ، عَالِمَ الْغَيْبِ وَالشَّهَادَةِ، رَبَّ كُلِّ شَيْءٍ وَمَلِيكَهُ، أَشْهَدُ أَنْ لَا إِلَٰهَ إِلَّا أَنْتَ، أَعُوذُ بِكَ مِنْ شَرِّ نَفْسِي، وَمِنْ شَرِّ الشَّيْطَانِ وَشِرْكِهِ، وَأَنْ أَقْتَرِفَ عَلَى نَفْسِي سُوءًا أَوْ أَجُرَّهُ إِلَى مُسْلِمٍ', 'سنن أبي داود ٥٠٦٧ · سنن الترمذي ٣٥٢٩', ['الصباح']),
-  Dhikr('evening_knowledge_refuge', 'اللَّهُمَّ فَاطِرَ السَّمَاوَاتِ وَالْأَرْضِ، عَالِمَ الْغَيْبِ وَالشَّهَادَةِ، رَبَّ كُلِّ شَيْءٍ وَمَلِيكَهُ، أَشْهَدُ أَنْ لَا إِلَٰهَ إِلَّا أَنْتَ، أَعُوذُ بِكَ مِنْ شَرِّ نَفْسِي، وَمِنْ شَرِّ الشَّيْطَانِ وَشِرْكِهِ، وَأَنْ أَقْتَرِفَ عَلَى نَفْسِي سُوءًا أَوْ أَجُرَّهُ إِلَى مُسْلِمٍ', 'سنن أبي داود ٥٠٦٧ · سنن الترمذي ٣٥٢٩', ['المساء']),
-  Dhikr('morning_wellbeing', 'اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَفْوَ وَالْعَافِيَةَ فِي الدُّنْيَا وَالْآخِرَةِ، اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَفْوَ وَالْعَافِيَةَ فِي دِينِي وَدُنْيَايَ وَأَهْلِي وَمَالِي، اللَّهُمَّ اسْتُرْ عَوْرَاتِي وَآمِنْ رَوْعَاتِي، اللَّهُمَّ احْفَظْنِي مِنْ بَيْنِ يَدَيَّ وَمِنْ خَلْفِي وَعَنْ يَمِينِي وَعَنْ شِمَالِي وَمِنْ فَوْقِي، وَأَعُوذُ بِعَظَمَتِكَ أَنْ أُغْتَالَ مِنْ تَحْتِي', 'سنن أبي داود ٥٠٧٤ · سنن ابن ماجه ٣٨٧١', ['الصباح']),
-  Dhikr('evening_wellbeing', 'اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَفْوَ وَالْعَافِيَةَ فِي الدُّنْيَا وَالْآخِرَةِ، اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَفْوَ وَالْعَافِيَةَ فِي دِينِي وَدُنْيَايَ وَأَهْلِي وَمَالِي، اللَّهُمَّ اسْتُرْ عَوْرَاتِي وَآمِنْ رَوْعَاتِي، اللَّهُمَّ احْفَظْنِي مِنْ بَيْنِ يَدَيَّ وَمِنْ خَلْفِي وَعَنْ يَمِينِي وَعَنْ شِمَالِي وَمِنْ فَوْقِي، وَأَعُوذُ بِعَظَمَتِكَ أَنْ أُغْتَالَ مِنْ تَحْتِي', 'سنن أبي داود ٥٠٧٤ · سنن ابن ماجه ٣٨٧١', ['المساء']),
+  Dhikr('evening_creation_praise', 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، عَدَدَ خَلْقِهِ، وَرِضَا نَفْسِهِ، وَزِنَةَ عَرْشِهِ، وَمِدَادَ كَلِمَاتِهِ', 'صحيح مسلم ٢٧٢٦', ['المساء']),
+  Dhikr('morning_knowledge_refuge', 'اللَّهُمَّ فَاطِرَ السَّمَاوَاتِ وَالْأَرْضِ، عَالِمَ الْغَيْبِ وَالشَّهَادَةِ، لَا إِلَٰهَ إِلَّا أَنْتَ، رَبَّ كُلِّ شَيْءٍ وَمَلِيكَهُ، أَعُوذُ بِكَ مِنْ شَرِّ نَفْسِي، وَمِنْ شَرِّ الشَّيْطَانِ وَشِرْكِهِ، وَأَنْ أَقْتَرِفَ عَلَى نَفْسِي سُوءًا أَوْ أَجُرَّهُ إِلَى مُسْلِمٍ', 'سنن أبي داود ٥٠٦٧ · سنن الترمذي ٣٥٢٩', ['الصباح']),
+  Dhikr('evening_knowledge_refuge', 'اللَّهُمَّ فَاطِرَ السَّمَاوَاتِ وَالْأَرْضِ، عَالِمَ الْغَيْبِ وَالشَّهَادَةِ، لَا إِلَٰهَ إِلَّا أَنْتَ، رَبَّ كُلِّ شَيْءٍ وَمَلِيكَهُ، أَعُوذُ بِكَ مِنْ شَرِّ نَفْسِي، وَمِنْ شَرِّ الشَّيْطَانِ وَشِرْكِهِ، وَأَنْ أَقْتَرِفَ عَلَى نَفْسِي سُوءًا أَوْ أَجُرَّهُ إِلَى مُسْلِمٍ', 'سنن أبي داود ٥٠٦٧ · سنن الترمذي ٣٥٢٩', ['المساء']),
+  Dhikr('morning_wellbeing', 'اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَافِيَةَ فِي الدُّنْيَا وَالْآخِرَةِ، اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَفْوَ وَالْعَافِيَةَ فِي دِينِي وَدُنْيَايَ وَأَهْلِي وَمَالِي، اللَّهُمَّ اسْتُرْ عَوْرَاتِي وَآمِنْ رَوْعَاتِي، اللَّهُمَّ احْفَظْنِي مِنْ بَيْنِ يَدَيَّ وَمِنْ خَلْفِي وَعَنْ يَمِينِي وَعَنْ شِمَالِي وَمِنْ فَوْقِي، وَأَعُوذُ بِعَظَمَتِكَ أَنْ أُغْتَالَ مِنْ تَحْتِي', 'سنن أبي داود ٥٠٧٤ · سنن ابن ماجه ٣٨٧١', ['الصباح']),
+  Dhikr('evening_wellbeing', 'اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَافِيَةَ فِي الدُّنْيَا وَالْآخِرَةِ، اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَفْوَ وَالْعَافِيَةَ فِي دِينِي وَدُنْيَايَ وَأَهْلِي وَمَالِي، اللَّهُمَّ اسْتُرْ عَوْرَاتِي وَآمِنْ رَوْعَاتِي، اللَّهُمَّ احْفَظْنِي مِنْ بَيْنِ يَدَيَّ وَمِنْ خَلْفِي وَعَنْ يَمِينِي وَعَنْ شِمَالِي وَمِنْ فَوْقِي، وَأَعُوذُ بِعَظَمَتِكَ أَنْ أُغْتَالَ مِنْ تَحْتِي', 'سنن أبي داود ٥٠٧٤ · سنن ابن ماجه ٣٨٧١', ['المساء']),
   Dhikr('evening_refuge', 'أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ مِنْ شَرِّ مَا خَلَقَ', 'صحيح مسلم ٢٧٠٩ · مسند أحمد ٧٨٩٨', ['المساء'], repetitions: 3),
-  Dhikr('morning_master_forgiveness', 'اللَّهُمَّ أَنْتَ رَبِّي لَا إِلَٰهَ إِلَّا أَنْتَ، خَلَقْتَنِي وَأَنَا عَبْدُكَ، وَأَنَا عَلَى عَهْدِكَ وَوَعْدِكَ مَا اسْتَطَعْتُ، أَعُوذُ بِكَ مِنْ شَرِّ مَا صَنَعْتُ، أَبُوءُ لَكَ بِنِعْمَتِكَ عَلَيَّ، وَأَبُوءُ بِذَنْبِي، فَاغْفِرْ لِي، فَإِنَّهُ لَا يَغْفِرُ الذُّنُوبَ إِلَّا أَنْتَ', 'صحيح البخاري ٦٣٠٦', ['الصباح']),
-  Dhikr('evening_master_forgiveness', 'اللَّهُمَّ أَنْتَ رَبِّي لَا إِلَٰهَ إِلَّا أَنْتَ، خَلَقْتَنِي وَأَنَا عَبْدُكَ، وَأَنَا عَلَى عَهْدِكَ وَوَعْدِكَ مَا اسْتَطَعْتُ، أَعُوذُ بِكَ مِنْ شَرِّ مَا صَنَعْتُ، أَبُوءُ لَكَ بِنِعْمَتِكَ عَلَيَّ، وَأَبُوءُ بِذَنْبِي، فَاغْفِرْ لِي، فَإِنَّهُ لَا يَغْفِرُ الذُّنُوبَ إِلَّا أَنْتَ', 'صحيح البخاري ٦٣٠٦', ['المساء']),
+  Dhikr('morning_master_forgiveness', 'اللَّهُمَّ أَنْتَ رَبِّي لَا إِلَٰهَ إِلَّا أَنْتَ، خَلَقْتَنِي وَأَنَا عَبْدُكَ، وَأَنَا عَلَى عَهْدِكَ وَوَعْدِكَ مَا اسْتَطَعْتُ، أَعُوذُ بِكَ مِنْ شَرِّ مَا صَنَعْتُ، أَبُوءُ لَكَ بِنِعْمَتِكَ عَلَيَّ، وَأَبُوءُ لَكَ بِذَنْبِي، فَاغْفِرْ لِي، فَإِنَّهُ لَا يَغْفِرُ الذُّنُوبَ إِلَّا أَنْتَ', 'صحيح البخاري ٦٣٠٦', ['الصباح']),
+  Dhikr('evening_master_forgiveness', 'اللَّهُمَّ أَنْتَ رَبِّي لَا إِلَٰهَ إِلَّا أَنْتَ، خَلَقْتَنِي وَأَنَا عَبْدُكَ، وَأَنَا عَلَى عَهْدِكَ وَوَعْدِكَ مَا اسْتَطَعْتُ، أَعُوذُ بِكَ مِنْ شَرِّ مَا صَنَعْتُ، أَبُوءُ لَكَ بِنِعْمَتِكَ عَلَيَّ، وَأَبُوءُ لَكَ بِذَنْبِي، فَاغْفِرْ لِي، فَإِنَّهُ لَا يَغْفِرُ الذُّنُوبَ إِلَّا أَنْتَ', 'صحيح البخاري ٦٣٠٦', ['المساء']),
   Dhikr('morning_kingdom', 'أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ، وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ، رَبِّ أَسْأَلُكَ خَيْرَ مَا فِي هَذَا الْيَوْمِ وَخَيْرَ مَا بَعْدَهُ، وَأَعُوذُ بِكَ مِنْ شَرِّ مَا فِي هَذَا الْيَوْمِ وَشَرِّ مَا بَعْدَهُ، رَبِّ أَعُوذُ بِكَ مِنَ الْكَسَلِ وَسُوءِ الْكِبَرِ، رَبِّ أَعُوذُ بِكَ مِنْ عَذَابٍ فِي النَّارِ وَعَذَابٍ فِي الْقَبْرِ', 'صحيح مسلم ٢٧٢٣', ['الصباح']),
   Dhikr('evening_kingdom', 'أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ، وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ، رَبِّ أَسْأَلُكَ خَيْرَ مَا فِي هَذِهِ اللَّيْلَةِ وَخَيْرَ مَا بَعْدَهَا، وَأَعُوذُ بِكَ مِنْ شَرِّ مَا فِي هَذِهِ اللَّيْلَةِ وَشَرِّ مَا بَعْدَهَا، رَبِّ أَعُوذُ بِكَ مِنَ الْكَسَلِ وَسُوءِ الْكِبَرِ، رَبِّ أَعُوذُ بِكَ مِنْ عَذَابٍ فِي النَّارِ وَعَذَابٍ فِي الْقَبْرِ', 'صحيح مسلم ٢٧٢٣', ['المساء']),
   Dhikr('morning_witness', 'اللَّهُمَّ إِنِّي أَصْبَحْتُ أُشْهِدُكَ، وَأُشْهِدُ حَمَلَةَ عَرْشِكَ، وَمَلَائِكَتَكَ، وَجَمِيعَ خَلْقِكَ، أَنَّكَ أَنْتَ اللَّهُ لَا إِلَٰهَ إِلَّا أَنْتَ وَحْدَكَ لَا شَرِيكَ لَكَ، وَأَنَّ مُحَمَّدًا عَبْدُكَ وَرَسُولُكَ', 'سنن أبي داود ٥٠٧٨', ['الصباح'], repetitions: 4),
-  Dhikr('evening_witness', 'اللَّهُمَّ إِنِّي أَمْسَيْتُ أُشْهِدُكَ، وَأُشْهِدُ حَمَلَةَ عَرْشِكَ، وَمَلَائِكَتَكَ، وَجَمِيعَ خَلْقِكَ، أَنَّكَ أَنْتَ اللَّهُ لَا إِلَٰهَ إِلَّا أَنْتَ وَحْدَكَ لَا شَرِيكَ لَكَ، وَأَنَّ مُحَمَّدًا عَبْدُكَ وَرَسُولُكَ', 'سنن أبي داود ٥٠٧٨', ['المساء'], repetitions: 4),
+  Dhikr('evening_witness', 'اللَّهُمَّ إِنِّي أَمْسَيْتُ أُشْهِدُكَ، وَأُشْهِدُ حَمَلَةَ عَرْشِكَ، وَمَلَائِكَتَكَ، وَجَمِيعَ خَلْقِكَ، أَنَّكَ أَنْتَ اللَّهُ لَا إِلَٰهَ إِلَّا أَنْتَ، وَأَنَّ مُحَمَّدًا عَبْدُكَ وَرَسُولُكَ', 'سنن أبي داود ٥٠٧٨', ['المساء'], repetitions: 4),
   Dhikr('morning_blessing', 'اللَّهُمَّ مَا أَصْبَحَ بِي مِنْ نِعْمَةٍ أَوْ بِأَحَدٍ مِنْ خَلْقِكَ فَمِنْكَ وَحْدَكَ لَا شَرِيكَ لَكَ، فَلَكَ الْحَمْدُ وَلَكَ الشُّكْرُ', 'سنن أبي داود ٥٠٧٣', ['الصباح']),
   Dhikr('evening_blessing', 'اللَّهُمَّ مَا أَمْسَى بِي مِنْ نِعْمَةٍ أَوْ بِأَحَدٍ مِنْ خَلْقِكَ فَمِنْكَ وَحْدَكَ لَا شَرِيكَ لَكَ، فَلَكَ الْحَمْدُ وَلَكَ الشُّكْرُ', 'سنن أبي داود ٥٠٧٣', ['المساء']),
   Dhikr('morning_health', 'اللَّهُمَّ عَافِنِي فِي بَدَنِي، اللَّهُمَّ عَافِنِي فِي سَمْعِي، اللَّهُمَّ عَافِنِي فِي بَصَرِي، لَا إِلَٰهَ إِلَّا أَنْتَ، اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ الْكُفْرِ وَالْفَقْرِ، وَأَعُوذُ بِكَ مِنْ عَذَابِ الْقَبْرِ، لَا إِلَٰهَ إِلَّا أَنْتَ', 'سنن أبي داود ٥٠٩٠', ['الصباح'], repetitions: 3),
@@ -67,12 +68,9 @@ const dhikrItems = <Dhikr>[
   Dhikr('evening_contentment', 'رَضِيتُ بِاللَّهِ رَبًّا، وَبِالْإِسْلَامِ دِينًا، وَبِمُحَمَّدٍ ﷺ نَبِيًّا', 'سنن الترمذي ٣٣٨٩', ['المساء'], repetitions: 3),
   Dhikr('morning_ever_living', 'يَا حَيُّ يَا قَيُّومُ، بِرَحْمَتِكَ أَسْتَغِيثُ، أَصْلِحْ لِي شَأْنِي كُلَّهُ، وَلَا تَكِلْنِي إِلَى نَفْسِي طَرْفَةَ عَيْنٍ', 'المستدرك للحاكم ١/٥٤٥', ['الصباح']),
   Dhikr('evening_ever_living', 'يَا حَيُّ يَا قَيُّومُ، بِرَحْمَتِكَ أَسْتَغِيثُ، أَصْلِحْ لِي شَأْنِي كُلَّهُ، وَلَا تَكِلْنِي إِلَى نَفْسِي طَرْفَةَ عَيْنٍ', 'المستدرك للحاكم ١/٥٤٥', ['المساء']),
-  Dhikr('morning_day_good', 'أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ رَبِّ الْعَالَمِينَ، اللَّهُمَّ إِنِّي أَسْأَلُكَ خَيْرَ هَذَا الْيَوْمِ: فَتْحَهُ، وَنَصْرَهُ، وَنُورَهُ، وَبَرَكَتَهُ، وَهُدَاهُ، وَأَعُوذُ بِكَ مِنْ شَرِّ مَا فِيهِ وَشَرِّ مَا بَعْدَهُ', 'سنن أبي داود ٥٠٨٤', ['الصباح']),
-  Dhikr('evening_day_good', 'أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ رَبِّ الْعَالَمِينَ، اللَّهُمَّ إِنِّي أَسْأَلُكَ خَيْرَ هَذِهِ اللَّيْلَةِ: فَتْحَهَا، وَنَصْرَهَا، وَنُورَهَا، وَبَرَكَتَهَا، وَهُدَاهَا، وَأَعُوذُ بِكَ مِنْ شَرِّ مَا فِيهَا وَشَرِّ مَا بَعْدَهَا', 'سنن أبي داود ٥٠٨٤', ['المساء']),
-  Dhikr('morning_fitrah', 'أَصْبَحْنَا عَلَى فِطْرَةِ الْإِسْلَامِ، وَعَلَى كَلِمَةِ الْإِخْلَاصِ، وَعَلَى دِينِ نَبِيِّنَا مُحَمَّدٍ ﷺ، وَعَلَى مِلَّةِ أَبِينَا إِبْرَاهِيمَ، حَنِيفًا مُسْلِمًا وَمَا كَانَ مِنَ الْمُشْرِكِينَ', 'مسند أحمد ١٥٣٦٠', ['الصباح']),
-  Dhikr('evening_fitrah', 'أَمْسَيْنَا عَلَى فِطْرَةِ الْإِسْلَامِ، وَعَلَى كَلِمَةِ الْإِخْلَاصِ، وَعَلَى دِينِ نَبِيِّنَا مُحَمَّدٍ ﷺ، وَعَلَى مِلَّةِ أَبِينَا إِبْرَاهِيمَ، حَنِيفًا مُسْلِمًا وَمَا كَانَ مِنَ الْمُشْرِكِينَ', 'مسند أحمد ١٥٣٦٠', ['المساء']),
+  Dhikr('morning_fitrah', 'أَصْبَحْنَا عَلَى فِطْرَةِ الْإِسْلَامِ، وَكَلِمَةِ الْإِخْلَاصِ، وَدِينِ نَبِيِّنَا مُحَمَّدٍ ﷺ، وَمِلَّةِ أَبِينَا إِبْرَاهِيمَ، حَنِيفًا مُسْلِمًا وَمَا كَانَ مِنَ الْمُشْرِكِينَ', 'مسند أحمد ١٥٣٦٠', ['الصباح']),
+  Dhikr('evening_fitrah', 'أَمْسَيْنَا عَلَى فِطْرَةِ الْإِسْلَامِ، وَكَلِمَةِ الْإِخْلَاصِ، وَدِينِ نَبِيِّنَا مُحَمَّدٍ ﷺ، وَمِلَّةِ أَبِينَا إِبْرَاهِيمَ، حَنِيفًا مُسْلِمًا وَمَا كَانَ مِنَ الْمُشْرِكِينَ', 'مسند أحمد ١٥٣٦٠', ['المساء']),
   Dhikr('morning_knowledge', 'اللَّهُمَّ إِنِّي أَسْأَلُكَ عِلْمًا نَافِعًا، وَرِزْقًا طَيِّبًا، وَعَمَلًا مُتَقَبَّلًا', 'سنن ابن ماجه ٩٢٥', ['الصباح']),
-  Dhikr('evening_knowledge', 'اللَّهُمَّ إِنِّي أَسْأَلُكَ عِلْمًا نَافِعًا، وَرِزْقًا طَيِّبًا، وَعَمَلًا مُتَقَبَّلًا', 'سنن ابن ماجه ٩٢٥', ['المساء']),
   Dhikr('morning_salawat', 'اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ', 'الطبراني · صحيح الترغيب والترهيب ١/٢٧٣', ['الصباح'], repetitions: 10),
   Dhikr('evening_salawat', 'اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ', 'الطبراني · صحيح الترغيب والترهيب ١/٢٧٣', ['المساء'], repetitions: 10),
   Dhikr('morning_tahlil', 'لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ، وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ', 'عمل اليوم والليلة للنسائي ٢٤ · صحيح مسلم ٢٦٩١ · والزيادة إلى مئة مرة أفضل', ['الصباح'], repetitions: 10),
@@ -94,59 +92,11 @@ const dhikrItems = <Dhikr>[
   Dhikr('dua_reform', 'اللَّهُمَّ أَصْلِحْ لِي دِينِي الَّذِي هُوَ عِصْمَةُ أَمْرِي، وَأَصْلِحْ لِي دُنْيَايَ الَّتِي فِيهَا مَعَاشِي، وَأَصْلِحْ لِي آخِرَتِي الَّتِي فِيهَا مَعَادِي، وَاجْعَلِ الْحَيَاةَ زِيَادَةً لِي فِي كُلِّ خَيْرٍ، وَاجْعَلِ الْمَوْتَ رَاحَةً لِي مِنْ كُلِّ شَرٍّ', 'صحيح مسلم ٢٧٢٠', ['أدعية السنة']),
 ];
 
-/// Reading order of each section. The order the owner chose, which is that of
-/// Hisn al-Muslim.
-const dailyDhikrOrder = <String, List<String>>{
-  'الصباح': [
-    'quran:morning:2:255',
-    'quran:morning:112',
-    'quran:morning:113',
-    'quran:morning:114',
-    'morning_kingdom',
-    'morning_alive',
-    'morning_master_forgiveness',
-    'morning_witness',
-    'morning_blessing',
-    'morning_health',
-    'morning_sufficiency',
-    'morning_wellbeing',
-    'morning_knowledge_refuge',
-    'protection',
-    'morning_contentment',
-    'morning_ever_living',
-    'morning_day_good',
-    'morning_fitrah',
-    'praise_daily',
-    'morning_tahlil',
-    'morning_creation_praise',
-    'morning_knowledge',
-    'morning_salawat',
-  ],
-  'المساء': [
-    'quran:evening:2:255',
-    'quran:evening:112',
-    'quran:evening:113',
-    'quran:evening:114',
-    'evening_kingdom',
-    'evening_alive',
-    'evening_master_forgiveness',
-    'evening_witness',
-    'evening_blessing',
-    'evening_health',
-    'evening_sufficiency',
-    'evening_wellbeing',
-    'evening_knowledge_refuge',
-    'protection_evening',
-    'evening_contentment',
-    'evening_ever_living',
-    'evening_day_good',
-    'evening_fitrah',
-    'praise_evening',
-    'evening_tahlil',
-    'evening_knowledge',
-    'evening_refuge',
-    'evening_salawat',
-  ],
+/// Reading order of each section. The morning and the evening follow their
+/// recordings, as the owner chose.
+final dailyDhikrOrder = <String, List<String>>{
+  'الصباح': [...kAdhkarStarts['adhkar_morning']!.keys],
+  'المساء': [...kAdhkarStarts['adhkar_evening']!.keys],
   'بعد الصلاة': [
     'istighfar',
     'prayer_salam',
@@ -240,7 +190,7 @@ const quranPrayerReferences = <String, String>{
 List<Dhikr> sectionQuranAdhkar(String quran) {
   final text = {
     for (final item in dailyQuranAdhkar(quran))
-      if (item.id.startsWith('quran:morning:')) item.id.substring(14): item.text,
+      if (item.id.startsWith('quran:evening:')) item.id.substring(14): item.text,
   };
   final ending = [
     for (final line in const LineSplitter().convert(quran))
@@ -258,7 +208,8 @@ List<Dhikr> sectionQuranAdhkar(String quran) {
       Dhikr('quran:sleep:2:255', kursi, 'آية الكرسي · البقرة ٢٥٥ · صحيح البخاري ٢٣١١', const ['النوم']),
     ],
     if (ending.length == 2)
-      Dhikr('quran:sleep:2:285', ending.join('\n'), 'آخر آيتين من سورة البقرة ٢٨٥ و٢٨٦ · صحيح البخاري ٥٠٠٩', const ['النوم']),
+      for (final (key, category) in const [('evening', 'المساء'), ('sleep', 'النوم')])
+        Dhikr('quran:$key:2:285', ending.join('\n'), 'آخر آيتين من سورة البقرة ٢٨٥ و٢٨٦ · صحيح البخاري ٥٠٠٩', [category]),
   ];
 }
 
@@ -277,25 +228,48 @@ List<Dhikr> dailyQuranAdhkar(String quran) {
   }
   final result = <Dhikr>[
     if (kursi != null)
-      for (final entry in const {'morning': 'الصباح', 'evening': 'المساء'}.entries)
-        Dhikr('quran:${entry.key}:2:255', kursi, 'آية الكرسي · البقرة ٢٥٥ · صحيح الترغيب والترهيب ١/٢٧٣', [entry.value]),
+      Dhikr('quran:evening:2:255', kursi, 'آية الكرسي · البقرة ٢٥٥ · صحيح الترغيب والترهيب ١/٢٧٣', const ['المساء']),
   ];
   for (final entry in names.entries) {
     final rows = verses[entry.key];
     final length = lengths[entry.key]!;
     if (rows == null || rows.length != length || List.generate(length, (i) => i + 1).any((i) => !rows.containsKey(i))) continue;
     final text = List.generate(length, (i) => rows[i + 1]!).join('\n');
-    for (final period in ['الصباح', 'المساء']) {
-      final key = period == 'الصباح' ? 'morning' : 'evening';
-      result.add(Dhikr('quran:$key:${entry.key}', text, 'سورة ${entry.value} · سنن أبي داود ٥٠٨٢', [period], repetitions: 3));
-    }
+    result.add(Dhikr('quran:evening:${entry.key}', text, 'سورة ${entry.value} · سنن أبي داود ٥٠٨٢', const ['المساء'], repetitions: 3));
   }
   return result;
 }
 
+/// Every dhikr and dua of the app. The verses come from the licensed text.
+Future<List<Dhikr>> loadAllAdhkar() async {
+  final quran = await rootBundle.loadString('assets/data/quran-uthmani.txt', cache: false);
+  final verses = <Dhikr>[];
+  for (final line in const LineSplitter().convert(quran)) {
+    final parts = line.split('|');
+    if (parts.length != 3) continue;
+    final key = '${parts[0]}|${parts[1]}';
+    final reference = quranPrayerReferences[key];
+    if (reference != null) verses.add(Dhikr('quran:$key', parts[2], reference, const ['أدعية القرآن']));
+  }
+  return [...dhikrItems, ...dailyQuranAdhkar(quran), ...sectionQuranAdhkar(quran), ...verses];
+}
+
+List<Dhikr> searchAdhkar(List<Dhikr> items, String query) {
+  final wanted = normalizeDhikrSearch(query.trim());
+  if (wanted.isEmpty) return const [];
+  return [for (final item in items)
+    if (normalizeDhikrSearch(item.text).contains(wanted) || normalizeDhikrSearch(item.source).contains(wanted)) item];
+}
+
+/// The name of a section as its page shows it.
+String dhikrSectionTitle(String category) => category.startsWith('أدعية') ? category : 'أذكار $category';
+
 class AzkarScreen extends StatefulWidget {
-  const AzkarScreen({super.key, this.initialCategory});
+  const AzkarScreen({super.key, this.initialCategory, this.initialDhikr});
   final String? initialCategory;
+
+  /// The dhikr of [initialCategory] to open at, by its id.
+  final String? initialDhikr;
   @override State<AzkarScreen> createState() => _AzkarScreenState();
 }
 
@@ -309,27 +283,47 @@ class _AzkarScreenState extends State<AzkarScreen> {
   Future<void> _pendingSave = Future.value();
   List<Dhikr> _items = dhikrItems;
   String _category = 'الكل', _query = '';
+  final _search = TextEditingController();
+  bool _searching = false;
   bool _reading = false, _moving = false;
   static const _textSize = 27.0;
   int _index = 0;
+  PlayerProvider? _player;
+
+  /// The dhikr being recited now, while the recording of this section plays.
+  String? _heard;
   @override void initState() { super.initState(); _load(); }
+  @override void didChangeDependencies() {
+    super.didChangeDependencies();
+    final player = Provider.of<PlayerProvider?>(context, listen: false);
+    if (player == _player) return;
+    _player?.removeListener(_followAudio);
+    _player = player?..addListener(_followAudio);
+  }
+  /// Brings the dhikr just begun by the reciter. Until the next one the reader
+  /// may look at any other.
+  void _followAudio({bool move = true}) {
+    final player = _player, audio = _audio;
+    if (!mounted || !_reading || player == null) return;
+    final heard = audio != null && player.isPlaying && player.currentSurah?.id == audio.id
+        ? dhikrHeardAt(audio.id, player.position) : null;
+    if (heard == _heard) return;
+    final at = heard == null ? -1 : _forCategory(_category).indexWhere((item) => item.id == heard);
+    setState(() { _heard = heard; if (move && at >= 0) _index = at; });
+    if (move && at >= 0) _saveSession();
+  }
+  @override void dispose() { _player?.removeListener(_followAudio); _search.dispose(); super.dispose(); }
+  void _closeSearch() => setState(_clearSearch);
+  void _clearSearch() { _search.clear(); _query = ''; _searching = false; }
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
     final favorites = prefs.getStringList('azkar_favorites_v1') ?? [];
-    final quran = await rootBundle.loadString('assets/data/quran-uthmani.txt', cache: false);
-    final verses = <Dhikr>[];
-    for (final line in const LineSplitter().convert(quran)) {
-      final parts = line.split('|');
-      if (parts.length != 3) continue;
-      final key = '${parts[0]}|${parts[1]}';
-      final reference = quranPrayerReferences[key];
-      if (reference != null) verses.add(Dhikr('quran:$key', parts[2], reference, const ['أدعية القرآن']));
-    }
+    final items = await loadAllAdhkar();
     final progress = await AzkarProgressStore.load();
     if (mounted) {
-      setState(() { _prefs = prefs; _progressStore = progress; _favorites = favorites.toSet(); _items = [...dhikrItems, ...dailyQuranAdhkar(quran), ...sectionQuranAdhkar(quran), ...verses]; });
-      if (widget.initialCategory == 'الصباح' || widget.initialCategory == 'المساء' || widget.initialCategory == 'النوم') {
-        await _openCategory(widget.initialCategory!);
+      setState(() { _prefs = prefs; _progressStore = progress; _favorites = favorites.toSet(); _items = items; });
+      if (widget.initialCategory case final category? when _forCategory(category).isNotEmpty) {
+        await _openCategory(category, dhikr: widget.initialDhikr);
       } else if (prefs.getBool('azkar_info_seen_v255') != true) {
         await prefs.setBool('azkar_info_seen_v255', true);
         if (mounted) await _showReminderInfo();
@@ -367,7 +361,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
     if (completed) { values.add(key); } else { values.remove(key); }
     await _prefs!.setStringList('azkar_completed_v1', values.toList());
     if (completed) await prayerNotificationsService.cancelDhikrForDate(morning: _category == 'الصباح', date: DateTime.now());
-    if (!completed && wasCompleted && mounted) {
+    if (completed != wasCompleted && mounted) {
       try { await context.read<PrayerTimesProvider>().rescheduleDhikrReminders(); } catch (_) { /* Retry on the next prayer refresh. */ }
     }
   }
@@ -380,7 +374,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
     _pendingSave = result.catchError((Object _) {});
     return result;
   }
-  Future<bool> _openCategory(String category) async {
+  Future<bool> _openCategory(String category, {String? dhikr}) async {
     String? prayer;
     if (category == 'بعد الصلاة') {
       prayer = await showModalBottomSheet<String>(context: context, showDragHandle: true, isScrollControlled: true, builder: (context) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -392,7 +386,11 @@ class _AzkarScreenState extends State<AzkarScreen> {
     await _pendingSave;
     if (!mounted) return false;
     final key = AzkarProgressStore.sessionKey(DateTime.now(), category, prayer: prayer);
-    setState(() { _category = category; _prayer = prayer; _sessionKey = key; _counts = _progressStore?.counts(key) ?? {}; _index = _progressStore?.index(key) ?? 0; _reading = true; _query = ''; });
+    setState(() { _category = category; _prayer = prayer; _sessionKey = key; _counts = _progressStore?.counts(key) ?? {}; _index = _progressStore?.index(key) ?? 0; _reading = true; _clearSearch(); });
+    final at = dhikr == null ? -1 : _forCategory(category).indexWhere((item) => item.id == dhikr);
+    if (at >= 0) _goTo(at);
+    _heard = null;
+    _followAudio(move: at < 0);
     return true;
   }
   Future<void> _showReminderInfo() => showDialog<void>(
@@ -415,48 +413,100 @@ class _AzkarScreenState extends State<AzkarScreen> {
       ],
     ),
   );
-  Widget _tile(String title, String category, IconData icon, {bool gold = false}) => SquareTile(
-    icon: icon, color: gold ? AppColors.goldAccent : AppColors.emerald, title: title,
-    subtitle: category.startsWith('أدعية') ? '${_forCategory(category).length} دعاء' : dhikrCountLabel(_forCategory(category).length),
-    onTap: () => _openCategory(category));
-
-  Widget _overview() {
-    final query = normalizeDhikrSearch(_query);
-    final matches = _items.where((item) => normalizeDhikrSearch(item.text).contains(query) || normalizeDhikrSearch(item.source).contains(query)).toList();
-    final daily = DateTime.now().hour < 12 ? 'الصباح' : 'المساء';
-    final dailyItems = _forCategory(daily);
-    final dailyCounts = _progressStore?.counts(AzkarProgressStore.sessionKey(DateTime.now(), daily)) ?? {};
-    final complete = dailyItems.where((item) => (dailyCounts[item.id] ?? 0) >= (item.repetitions ?? 1)).length;
-    final progress = dailyItems.isEmpty ? 0.0 : complete / dailyItems.length;
-    return ListView(padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.paddingOf(context).bottom), children: [
-      TextField(onChanged: (v) => setState(() => _query = v.trim()), decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'ابحث في الأذكار والأدعية')),
-      const SizedBox(height: 16),
-      if (query.isNotEmpty) ...[
-        if (matches.isEmpty) const Center(child: Text('لا توجد نتائج')),
-        for (final item in matches) Card(child: ListTile(title: Text(item.text, maxLines: 2, overflow: TextOverflow.ellipsis), subtitle: Text(westernDigits(item.source)),
-          onTap: () async { final category = item.categories.first; final opened = await _openCategory(category); if (mounted && opened) { setState(() => _index = _forCategory(category).indexOf(item)); await _saveSession(); } })),
-      ] else ...[
-        GreenBanner(padding: const EdgeInsets.all(14), child: Column(children: [
-          Row(children: [Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('أذكار $daily', style: const TextStyle(fontFamily: 'Amiri', fontSize: 26, color: Colors.white)),
-            Text('أكملت $complete من ${dhikrCountLabel(dailyItems.length)}', style: const TextStyle(color: AppColors.softGold)),
-          ])), SizedBox(width: 60, height: 60, child: Stack(alignment: Alignment.center, children: [
-            SizedBox.expand(child: CircularProgressIndicator(value: progress, strokeWidth: 5, backgroundColor: Colors.white24, color: AppColors.softGold)),
-            Text('${(progress * 100).round()}%', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-          ]))]),
-          const SizedBox(height: 8),
-          SizedBox(width: double.infinity, child: FilledButton(style: FilledButton.styleFrom(backgroundColor: AppColors.softGold, foregroundColor: AppColors.forestGreen), onPressed: () => _openCategory(daily), child: const Text('استكمل أذكارك'))),
-        ])),
-        const SizedBox(height: 18), Text('الأذكار اليومية', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 8), SquarePair(_tile('أذكار الصباح', 'الصباح', Icons.wb_twilight, gold: true), _tile('أذكار المساء', 'المساء', Icons.nightlight_outlined)),
-        const SizedBox(height: 12), SquarePair(_tile('أذكار النوم', 'النوم', Icons.bedtime_outlined), _tile('أذكار الاستيقاظ', 'الاستيقاظ', Icons.wb_sunny_outlined, gold: true)),
-        const SizedBox(height: 12), SquarePair(_tile('بعد الصلاة', 'بعد الصلاة', Icons.mosque_outlined),
-          SquareTile(icon: Icons.favorite_outline, color: AppColors.favoriteRed, title: 'المفضلة', subtitle: 'ما حفظته بالقلب', onTap: () => _openCategory('المفضلة'))),
-        const SizedBox(height: 18), Text('الأدعية', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 8), SquarePair(_tile('أدعية القرآن', 'أدعية القرآن', Icons.menu_book_outlined), _tile('أدعية السنة', 'أدعية السنة', Icons.auto_stories_outlined, gold: true)),
-      ]
-    ]);
+  ({int done, int total}) _progressOf(String category) {
+    final items = _forCategory(category);
+    final counts = _progressStore?.counts(AzkarProgressStore.sessionKey(DateTime.now(), category)) ?? {};
+    return (done: items.where((item) => (counts[item.id] ?? 0) >= (item.repetitions ?? 1)).length, total: items.length);
   }
+
+  Widget _tile(String title, String category, IconData icon, {bool gold = false, bool tight = false}) {
+    final progress = _progressOf(category);
+    return _ZadTile(
+      tight: tight,
+      icon: icon, color: gold ? AppColors.goldAccent : AppColors.emerald, title: title,
+      subtitle: category.startsWith('أدعية') ? '${progress.total} دعاء'
+          // The adhkar after prayer are counted for each prayer apart.
+          : category != 'بعد الصلاة' && progress.done > 0 ? '${progress.done} من ${progress.total}'
+          : dhikrCountLabel(progress.total),
+      onTap: () => _openCategory(category));
+  }
+
+  Widget _searchField() => TextField(
+    controller: _search, autofocus: _searching,
+    textInputAction: TextInputAction.search,
+    onChanged: (v) => setState(() => _query = v.trim()),
+    decoration: InputDecoration(
+      isDense: true,
+      fillColor: Theme.of(context).colorScheme.surface,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      prefixIcon: const Icon(Icons.search_rounded),
+      suffixIcon: _query.isEmpty ? null : IconButton(tooltip: 'مسح', onPressed: () => setState(() { _search.clear(); _query = ''; }), icon: const Icon(Icons.cancel, size: 21)),
+      hintText: 'ابحث في الأذكار والأدعية'));
+
+  Widget _results() {
+    final matches = searchAdhkar(_items, _query);
+    if (matches.isEmpty) return const Center(child: Text('لا توجد نتائج'));
+    return ListView.builder(
+      padding: EdgeInsets.fromLTRB(16, 4, 16, 16 + MediaQuery.paddingOf(context).bottom),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      itemCount: matches.length,
+      itemBuilder: (context, i) => Card(child: ListTile(
+        title: Text(matches[i].text, maxLines: 2, overflow: TextOverflow.ellipsis),
+        subtitle: Text('${dhikrSectionTitle(matches[i].categories.first)} · ${westernDigits(matches[i].source)}'),
+        onTap: () => _openCategory(matches[i].categories.first, dhikr: matches[i].id))));
+  }
+
+  Widget _banner(bool tight) {
+    final daily = DateTime.now().hour < 12 ? 'الصباح' : 'المساء';
+    final (:done, :total) = _progressOf(daily);
+    final progress = total == 0 ? 0.0 : done / total;
+    return _ZadBanner(
+      tight: tight,
+      leading: SizedBox.square(dimension: 54, child: Stack(alignment: Alignment.center, children: [
+        SizedBox.expand(child: CircularProgressIndicator(value: progress, strokeWidth: 5, backgroundColor: Colors.white24, color: AppColors.softGold)),
+        Text('${(progress * 100).round()}%', textScaler: TextScaler.noScaling, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
+      ])),
+      title: 'أذكار $daily', subtitle: 'أكملت $done من $total',
+      action: done == 0 ? 'ابدأ' : done < total ? 'أكمل' : 'افتح',
+      onTap: () => _openCategory(daily));
+  }
+
+  /// Everything on one screen: the squares share the height that is left. Only
+  /// when the phone's text is very large does the page scroll.
+  Widget _overview() => LayoutBuilder(builder: (context, box) {
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    // The smallest phones get the same squares, closer together.
+    final tight = box.maxHeight - bottom < 620;
+    final gap = SizedBox(height: tight ? 7 : 10);
+    Widget pair(Widget a, Widget b) => Expanded(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Expanded(child: a), const SizedBox(width: 10), Expanded(child: b)]));
+    Widget heading(String text) => Padding(padding: EdgeInsets.only(top: tight ? 2 : 6, bottom: tight ? 0 : 2), child: Text(text, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: tight ? 19 : null)));
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(16, 4, 16, 12 + bottom),
+      child: ConstrainedBox(
+        // Squares taller than this would only be emptier, as on a tablet.
+        constraints: BoxConstraints(minHeight: (box.maxHeight - 16 - bottom).clamp(0.0, 820.0)),
+        child: IntrinsicHeight(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          _banner(tight),
+          heading('الأذكار اليومية'),
+          pair(_tile('الصباح', 'الصباح', Icons.wb_twilight, gold: true, tight: tight), _tile('المساء', 'المساء', Icons.nightlight_outlined, tight: tight)),
+          gap,
+          pair(_tile('النوم', 'النوم', Icons.bedtime_outlined, tight: tight), _tile('الاستيقاظ', 'الاستيقاظ', Icons.wb_sunny_outlined, gold: true, tight: tight)),
+          gap,
+          pair(_tile('بعد الصلاة', 'بعد الصلاة', Icons.mosque_outlined, tight: tight),
+            _ZadTile(icon: Icons.favorite_outline, color: AppColors.favoriteRed, title: 'المفضلة', subtitle: 'بالقلب', tight: tight, onTap: () => _openCategory('المفضلة'))),
+          heading('آيات وأدعية'),
+          _ZadBanner(
+            tight: tight,
+            leading: const DecoratedBox(decoration: BoxDecoration(color: AppColors.softGold, shape: BoxShape.circle),
+              child: SizedBox.square(dimension: 46, child: Icon(Icons.spa_outlined, color: AppColors.forestGreen, size: 26))),
+            title: 'آيات السكينة', subtitle: 'مقطع صوتي', action: 'استمع', icon: Icons.headphones_rounded,
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PlayerScreen(surah: kSakinahAudio)))),
+          gap,
+          pair(_tile('أدعية القرآن', 'أدعية القرآن', Icons.menu_book_outlined, tight: tight), _tile('أدعية السنة', 'أدعية السنة', Icons.auto_stories_outlined, gold: true, tight: tight)),
+        ]))),
+    );
+  });
 
   SurahModel? get _audio => switch (_category) {
     'الصباح' => kMorningAdhkarAudio,
@@ -490,7 +540,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
     } else if (index + 1 < length) {
       _goTo(index + 1);
     } else {
-      setState(() { _reading = false; _query = ''; });
+      setState(() { _reading = false; _clearSearch(); });
     }
   }
 
@@ -609,32 +659,36 @@ class _AzkarScreenState extends State<AzkarScreen> {
     final ink = theme.brightness == Brightness.dark ? AppColors.softGold : AppColors.forestGreen;
     final audio = _audio;
     final favorite = _favorites.contains(item.id);
+    final heard = item.id == _heard;
     // A new dhikr opens at its beginning, not where the last one was left.
     return ListView(key: ValueKey('${item.id}|$index'), padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), children: [
       Container(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
         decoration: BoxDecoration(color: AppColors.forestGreen, borderRadius: BorderRadius.circular(26)),
         child: Column(children: [
-          Row(children: [
-            Expanded(child: Column(children: [
               SizedBox(width: double.infinity, child: Wrap(alignment: WrapAlignment.spaceBetween, spacing: 8, children: [
                 const Text('تقدمك', style: TextStyle(color: Colors.white)),
                 Text('$done من ${items.length}', style: const TextStyle(color: AppColors.softGold)),
               ])),
               const SizedBox(height: 6),
               LinearProgressIndicator(value: done / items.length, borderRadius: BorderRadius.circular(9), backgroundColor: Colors.white24, color: AppColors.softGold),
-            ])),
-            if (audio != null) ...[const SizedBox(width: 14), AdhkarListenButton(audio)],
-          ]),
-          if (audio != null) AdhkarListenStatus(audio),
+              if (audio != null) AdhkarPlayer(audio, from: item.id, key: ValueKey(audio.id)),
         ]),
       ),
       const SizedBox(height: 10),
-      Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(children: [
-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+      Card(
+        shape: heard ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: const BorderSide(color: AppColors.goldAccent, width: 1.5)) : null,
+        child: Padding(padding: const EdgeInsets.all(14), child: Column(children: [
+        SizedBox(width: double.infinity, child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
           Text('${item.categories.first.startsWith('أدعية') ? 'الدعاء' : 'الذكر'} ${index + 1} من ${items.length}'),
           if (item.repetitions != null) Text('${item.repetitions} ${item.repetitions! > 10 ? 'مرة' : 'مرات'}'),
-        ]),
+          if (heard) Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+            decoration: BoxDecoration(color: AppColors.goldAccent.withValues(alpha: .16), borderRadius: BorderRadius.circular(99)),
+            child: Text('يُقرأ الآن', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700,
+              color: theme.brightness == Brightness.dark ? AppColors.softGold : AppColors.goldAccent)),
+          ),
+        ])),
         const SizedBox(height: 10),
         Text.rich(dhikrDisplaySpan(item, _textSize), textAlign: TextAlign.center, style: theme.textTheme.headlineSmall?.copyWith(fontSize: _textSize, height: item.id.startsWith('quran:') ? 1.85 : 1.7, fontFamily: 'Amiri')),
         const SizedBox(height: 10),
@@ -650,13 +704,86 @@ class _AzkarScreenState extends State<AzkarScreen> {
     ]);
   }
 
-  @override Widget build(BuildContext context) => PopScope(
-    canPop: !_reading,
-    onPopInvokedWithResult: (didPop, _) { if (!didPop && _reading) setState(() { _reading = false; _query = ''; }); },
-    child: Scaffold(
-    appBar: AppBar(title: Text(_reading ? (_category == 'بعد الصلاة' && _prayer != null ? 'أذكار بعد $_prayer' : _category == 'الكل' ? 'الأذكار والأدعية' : _category == 'المفضلة' || _category.startsWith('أدعية') ? _category : 'أذكار $_category') : 'زادك اليومي'),
-      leading: _reading ? IconButton(icon: const Icon(Icons.arrow_back), tooltip: 'رجوع', onPressed: () => setState(() { _reading = false; _query = ''; })) : null,
-      actions: [IconButton(tooltip: 'معلومات التذكيرات', icon: const Icon(Icons.info_outline), onPressed: _showReminderInfo)]),
-    bottomNavigationBar: _prefs != null && _reading ? _readerBar() : null,
-    body: _prefs == null ? const QuietLoading() : _reading ? _reader() : _overview()));
+  @override Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    // On a short phone the search waits behind its icon, to leave its room.
+    final short = media.size.height - media.viewPadding.vertical < 700;
+    final busy = _searching || _query.isNotEmpty;
+    void back() => _reading ? setState(() { _reading = false; _clearSearch(); }) : _closeSearch();
+    return PopScope(
+      canPop: !_reading && !busy,
+      onPopInvokedWithResult: (didPop, _) { if (!didPop) back(); },
+      child: Scaffold(
+        appBar: AppBar(title: Text(!_reading ? 'زادك اليومي' : _category == 'بعد الصلاة' && _prayer != null ? 'أذكار بعد $_prayer' : _category == 'المفضلة' ? _category : dhikrSectionTitle(_category)),
+          leading: _reading || busy ? IconButton(icon: const Icon(Icons.arrow_back), tooltip: 'رجوع', onPressed: back) : null,
+          actions: [
+            if (!_reading && short && !busy && _prefs != null) IconButton(tooltip: 'بحث', icon: const Icon(Icons.search_rounded), onPressed: () => setState(() => _searching = true)),
+            IconButton(tooltip: 'معلومات التذكيرات', icon: const Icon(Icons.info_outline), onPressed: _showReminderInfo),
+          ]),
+        bottomNavigationBar: _prefs != null && _reading ? _readerBar() : null,
+        body: _prefs == null ? const QuietLoading() : _reading ? _reader() : Column(children: [
+          if (!short || busy) Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 8), child: _searchField()),
+          Expanded(child: _query.isEmpty ? _overview() : _results()),
+        ])));
+  }
+}
+
+/// A section of this page: its icon beside its name.
+class _ZadTile extends StatelessWidget {
+  const _ZadTile({required this.icon, required this.color, required this.title, required this.subtitle, required this.onTap, this.tight = false});
+  final bool tight;
+  final IconData icon;
+  final Color color;
+  final String title, subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    margin: EdgeInsets.zero,
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(onTap: onTap, child: Stack(children: [
+      PositionedDirectional(end: -28, bottom: -32, child: StarOrnament(color: color, size: 84)),
+      Container(
+        constraints: BoxConstraints(minHeight: tight ? 50 : 62),
+        alignment: AlignmentDirectional.centerStart,
+        padding: EdgeInsets.symmetric(horizontal: 12, vertical: tight ? 0 : 4),
+        child: Row(children: [
+          TintedIconTile(icon: icon, color: color, size: tight ? 38 : 42),
+          const SizedBox(width: 10),
+          Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            TileTitle(title),
+            Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 12.5)),
+          ])),
+        ]),
+      ),
+    ])));
+}
+
+class _ZadBanner extends StatelessWidget {
+  const _ZadBanner({required this.leading, required this.title, required this.subtitle, required this.action, required this.onTap, this.icon, this.tight = false});
+  final bool tight;
+  final Widget leading;
+  final String title, subtitle, action;
+  final IconData? icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => GreenBanner(
+    padding: EdgeInsets.symmetric(horizontal: 14, vertical: tight ? 4 : 8),
+    child: Row(children: [
+      leading,
+      const SizedBox(width: 12),
+      Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: Text(title, style: const TextStyle(fontFamily: 'Amiri', fontSize: 23, height: 1.45, fontWeight: FontWeight.w700, color: Colors.white))),
+        Text(subtitle, style: const TextStyle(color: AppColors.softGold, fontSize: 13)),
+      ])),
+      const SizedBox(width: 8),
+      FilledButton(
+        style: FilledButton.styleFrom(backgroundColor: AppColors.softGold, foregroundColor: AppColors.forestGreen, minimumSize: const Size(72, 44), padding: const EdgeInsets.symmetric(horizontal: 16), shape: const StadiumBorder()),
+        onPressed: onTap,
+        child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+          if (icon != null) Icon(icon, size: 19),
+          Text(action, style: const TextStyle(fontWeight: FontWeight.w700)),
+        ])),
+    ]));
 }

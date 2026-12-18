@@ -15,6 +15,7 @@ import '../../mushaf/data/mushaf_full_catalog.dart';
 import '../../khatma/presentation/khatma_screen.dart';
 import '../../khatma/data/khatma_store.dart';
 import '../../more/presentation/more_screen.dart';
+import '../../search/presentation/unified_search_screen.dart';
 import '../../surahs/presentation/recitations_screen.dart';
 import '../../../providers/player_provider.dart';
 import '../../qibla/qibla_screen.dart';
@@ -71,7 +72,6 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
 
   bool _khatmaOpen = false;
   int _index = 0;
-  bool _focusSurahsSearch = false;
   bool _readerOpen = false;
   bool _openingReader = false;
   int _readerReturnIndex = 0;
@@ -107,12 +107,9 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
     _readerTarget = null;
   });
 
-  void _openSurahs({bool focusSearch = false}) {
-    setState(() {
-      _index = 1;
-      _focusSurahsSearch = focusSearch;
-    });
-  }
+  void _search() => Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => UnifiedSearchScreen(
+          onRead: (target) => _openReading(target: target))));
 
   Future<String?> _listenToSurah(int number) async {
     final recitations = context.read<RecitationsProvider>();
@@ -348,12 +345,13 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
             child: IndexedStack(
               index: _index,
               children: [
-                HomeScreen(onOpenSurahs: _openSurahs,
+                HomeScreen(onOpenSurahs: () => setState(() => _index = 1),
+                  onSearch: _search,
                   onOpenMushaf: () => setState(() { _index = 2; }),
                   onResumeReading: () => _openReading(),
                   onOpenKahf: () => _openReading(page: 293),
                   onOpenKhatma: _openKhatma),
-                RecitationsScreen(focusSearch: _focusSurahsSearch),
+                const RecitationsScreen(),
                 if (_readerOpen)
                   ProfessionalMushafScreen(
                     catalog: fullMushafCatalog,
@@ -399,18 +397,15 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
         ),
         child: NavigationBar(
           selectedIndex: _index,
-          onDestinationSelected: (value) => setState(() {
-            _index = value;
-            _focusSurahsSearch = false;
-          }),
+          onDestinationSelected: (value) => setState(() => _index = value),
           destinations: const [
             NavigationDestination(
                 icon: Icon(Icons.home_outlined),
                 selectedIcon: _SelectedNavIcon(Icons.home_outlined),
                 label: 'الرئيسية'),
             NavigationDestination(
-                icon: Icon(Icons.menu_book_outlined),
-                selectedIcon: _SelectedNavIcon(Icons.menu_book_outlined),
+                icon: Icon(Icons.headphones_outlined),
+                selectedIcon: _SelectedNavIcon(Icons.headphones_outlined),
                 label: 'التلاوات'),
             NavigationDestination(
                 icon: Icon(Icons.auto_stories_outlined),

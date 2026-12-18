@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:muath_alsuraihi/core/utils/ready_preferences.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/constants/app_colors.dart';
-import '../data/mushaf_catalog.dart';
 import '../data/mushaf_full_catalog.dart';
 import '../data/mushaf_appearance.dart';
 import '../data/mushaf_marks.dart';
@@ -12,6 +11,8 @@ import 'mushaf_download_card.dart';
 import '../data/mushaf_download_controller.dart';
 import '../data/mushaf_remote_store.dart';
 import 'mushaf_trial_index_sheet.dart';
+import '../../khatma/presentation/wird_tile.dart';
+import '../../../widgets/app_design_widgets.dart';
 import '../data/mushaf_reading_position.dart';
 
 
@@ -25,23 +26,19 @@ class MushafHubScreen extends StatelessWidget {
   final VoidCallback onOpenKhatma;
 
   Future<void> _index(BuildContext context,
-      [MushafIndexTab tab = MushafIndexTab.surahs]) async {
+      {MushafIndexTab tab = MushafIndexTab.surahs, bool search = false}) async {
     final target = await showMushafIndex(
-      context, catalog: fullMushafCatalog, tab: tab,
+      context, catalog: fullMushafCatalog, tab: tab, focusSearch: search,
     );
+    if (context.mounted && target != null) _open(target);
+  }
 
-    if (!context.mounted || target == null) return;
-
+  void _open(MushafIndexTarget target) {
     if (onOpenTarget != null) {
       onOpenTarget!(target);
     } else {
       onOpenPage(target.page);
     }
-  }
-
-  Future<void> _page(BuildContext context) async {
-    final selected = await showDialog<int>(context: context, builder: (_) => const _PageDialog());
-    if (context.mounted && selected != null) onOpenPage(selected);
   }
 
   Future<void> _appearance(BuildContext context) async {
@@ -55,102 +52,160 @@ class MushafHubScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    const gap = SizedBox(height: 12);
     return Scaffold(body: SafeArea(child: ListView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 20), children: [
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 20), children: [
         Text('المصحف الشريف', style: theme.textTheme.displaySmall),
         const Text('مصحف المدينة النبوية · رواية حفص'),
-        const SizedBox(height: 16),
-        FutureBuilder<SharedPreferences>(initialData: readyPreferences, future: SharedPreferences.getInstance(), builder: (context, snapshot) {
-          final page = lastMushafReadingPage(snapshot.data);
-          final verse = lastMushafReadingVerse(snapshot.data);
-          final entry = page == null ? null : fullMushafCatalog.page(page);
-          return Container(padding: const EdgeInsets.all(22), decoration: BoxDecoration(
-            gradient: const LinearGradient(colors: [AppColors.forestGreen, AppColors.emerald]),
-            borderRadius: BorderRadius.circular(30)), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Row(children: [const Icon(Icons.auto_stories_outlined, color: AppColors.softGold, size: 42),
-                const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(entry == null ? 'ابدأ القراءة' : 'آخر موضع للقراءة', style: const TextStyle(color: AppColors.softGold)),
-                  Text(entry == null ? 'القرآن الكريم' : verse?.name ?? entry.ranges.map((range) => range.name).toSet().join('، '), style: theme.textTheme.headlineMedium?.copyWith(color: Colors.white)),
-                  if (entry != null) Text('الجزء ${entry.juz} · صفحة $page${verse == null ? '' : ' · الآية ${verse.verse}'}', style: const TextStyle(color: Colors.white)),
-                ]))]),
-              const SizedBox(height: 14),
-              FilledButton.icon(onPressed: onResume, icon: const Icon(Icons.menu_book_outlined),
-                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52), shape: const StadiumBorder(), backgroundColor: AppColors.softGold, foregroundColor: AppColors.forestGreen),
-                label: Text(entry == null ? 'ابدأ القراءة' : 'استكمل القراءة')),
-            ]));
-        }),
-        const SizedBox(height: 12),
-        if (MushafRemoteStore.pilotEnabled) ...[
-          const _CompactMushafDownload(),
-          const SizedBox(height: 12),
-        ],
-        _HubTile(icon: Icons.search, title: 'البحث في المصحف', subtitle: 'السورة أو الجزء أو الصفحة أو رقم الآية', onTap: () => _index(context)),
-        const SizedBox(height: 12),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final surahs = _HubTile(
-              icon: Icons.menu_book_outlined,
-              title: 'فهرس السور',
-              subtitle: '114 سورة',
-              compact: true,
-              onTap: () => _index(context),
+        const SizedBox(height: 14),
+        _SearchField(onTap: () => _index(context, search: true)),
+        gap,
+        FutureBuilder<SharedPreferences>(
+          initialData: readyPreferences,
+          future: SharedPreferences.getInstance(),
+          builder: (context, snapshot) =>
+              _ResumeCard(prefs: snapshot.data, onResume: onResume),
+        ),
+        gap,
+        Row(spacing: 8, children: [
+          for (final tab in MushafIndexTab.values)
+            Expanded(child: OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                shape: const StadiumBorder(),
+                backgroundColor: theme.colorScheme.surface,
+                foregroundColor: theme.colorScheme.onSurface,
+                side: BorderSide(color: theme.dividerColor),
+              ),
+              onPressed: () => _index(context, tab: tab),
+              child: FittedBox(fit: BoxFit.scaleDown, child: Text(tab.label)),
+            )),
+        ]),
+        gap,
+        WirdTile(onTap: onOpenKhatma, invite: true),
+        gap,
+        FutureBuilder<SharedPreferences>(
+          initialData: readyPreferences,
+          future: SharedPreferences.getInstance(),
+          builder: (context, snapshot) {
+            final prefs = snapshot.data;
+            final placed = prefs == null ? 0 : MushafMark.values
+                .where((mark) => mark.read(prefs, fullMushafCatalog) != null)
+                .length;
+            return SquarePair(
+              SquareTile(
+                icon: Icons.bookmark_border,
+                color: AppColors.emerald,
+                title: 'فواصل المصحف',
+                subtitle: switch (placed) {
+                  0 => 'ضع فواصلك من داخل المصحف',
+                  1 => 'فاصل واحد',
+                  2 => 'فاصلان',
+                  _ => '$placed فواصل',
+                },
+                onTap: placed == 0 ? null : () async {
+                  final target = (await showMushafMarks(context,
+                      prefs: prefs!, catalog: fullMushafCatalog))?.place;
+                  if (target != null && context.mounted) _open(target);
+                },
+              ),
+              SquareTile(
+                icon: Icons.palette_outlined,
+                color: AppColors.goldAccent,
+                title: 'مظهر المصحف',
+                subtitle: 'الألوان والخلفية',
+                onTap: () => _appearance(context),
+              ),
             );
-
-            final parts = _HubTile(
-              icon: Icons.layers_outlined,
-              title: 'فهرس الأجزاء',
-              subtitle: '30 جزءًا',
-              compact: true,
-              onTap: () => _index(context, MushafIndexTab.juzs),
-            );
-
-            if (constraints.maxWidth < 310 ||
-                MediaQuery.textScalerOf(context).scale(1) > 1.2) {
-              return Column(children: [
-                surahs,
-                const SizedBox(height: 12),
-                parts,
-              ]);
-            }
-
-            return Row(children: [
-              Expanded(child: surahs),
-              const SizedBox(width: 12),
-              Expanded(child: parts),
-            ]);
           },
         ),
-        const SizedBox(height: 12),
-        _HubTile(icon: Icons.find_in_page_outlined, title: 'الانتقال إلى صفحة', subtitle: 'من 1 إلى 604', onTap: () => _page(context)),
-        const SizedBox(height: 12),
-        FutureBuilder<SharedPreferences>(initialData: readyPreferences, future: SharedPreferences.getInstance(), builder: (context, snapshot) {
-          final prefs = snapshot.data;
-          final placed = prefs == null ? const <MushafMark>[] : [
-            for (final mark in MushafMark.values)
-              if (mark.read(prefs, fullMushafCatalog) != null) mark];
-          return _HubTile(icon: Icons.bookmark_border, title: 'فواصل المصحف',
-            subtitle: placed.isEmpty ? 'ضع فواصلك من داخل المصحف'
-                : placed.length == 1
-                    ? '${placed.single.label(prefs!)}: ${describeMushafPlace(fullMushafCatalog, placed.single.read(prefs, fullMushafCatalog)!)}'
-                    : placed.map((mark) => mark.label(prefs!)).join('، '),
-            onTap: placed.isEmpty ? null : () async {
-              final target = (await showMushafMarks(context,
-                  prefs: prefs!, catalog: fullMushafCatalog))?.place;
-              if (target == null || !context.mounted) return;
-              if (onOpenTarget != null) {
-                onOpenTarget!(target);
-              } else {
-                onOpenPage(target.page);
-              }
-            });
-        }),
-        const SizedBox(height: 12),
-        _HubTile(icon: Icons.calendar_month_outlined, title: 'ختمتي', subtitle: 'تابع وردك اليومي وخطة الختمة', onTap: onOpenKhatma),
-        const SizedBox(height: 12),
-        _HubTile(icon: Icons.settings_outlined, title: 'مظهر المصحف', subtitle: 'الألوان وإعداد المظهر', onTap: () => _appearance(context)),
-
+        if (MushafRemoteStore.pilotEnabled) ...[
+          gap,
+          const _CompactMushafDownload(),
+        ],
       ],
     )));
+  }
+}
+
+/// Opens the index of the Mushaf ready to type in: every way to a place in it,
+/// by name, number or words, starts here.
+class _SearchField extends StatelessWidget {
+  const _SearchField({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      button: true,
+      child: Material(
+        color: theme.colorScheme.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: theme.dividerColor),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Row(spacing: 12, children: [
+              const Icon(Icons.search_rounded, color: AppColors.emerald),
+              Expanded(child: Text('سورة، جزء، حزب، صفحة، أو آية',
+                  style: theme.textTheme.bodyMedium?.copyWith(fontSize: 15))),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ResumeCard extends StatelessWidget {
+  const _ResumeCard({required this.prefs, required this.onResume});
+  final SharedPreferences? prefs;
+  final VoidCallback onResume;
+
+  @override
+  Widget build(BuildContext context) {
+    final page = lastMushafReadingPage(prefs);
+    final place = lastMushafReadingAyah(prefs);
+    final entry = page == null ? null : fullMushafCatalog.page(page);
+    return GreenBanner(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (entry != null)
+            const Text('آخر موضع للقراءة',
+                style: TextStyle(color: AppColors.softGold)),
+          Text(
+            entry == null
+                ? 'القرآن الكريم'
+                : place!.name,
+            style: const TextStyle(fontFamily: 'Amiri', fontSize: 28,
+                height: 1.5, fontWeight: FontWeight.w700, color: Colors.white),
+          ),
+          if (entry != null)
+            Text('الجزء ${entry.juz} · صفحة $page · ${place!.ayah}',
+                style: const TextStyle(color: AppColors.softGold)),
+          const SizedBox(height: 12),
+          FilledButton(
+            onPressed: onResume,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(46),
+              shape: const StadiumBorder(),
+              backgroundColor: AppColors.softGold,
+              foregroundColor: AppColors.forestGreen,
+            ),
+            child: Text(entry == null ? 'ابدأ القراءة' : 'استكمل القراءة',
+                style: const TextStyle(fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -174,14 +229,17 @@ class _CompactMushafDownloadState extends State<_CompactMushafDownload> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: model,
-    builder: (context, _) => _HubTile(
-      icon: Icons.download_outlined,
-      title: 'تنزيل المصحف',
-      subtitle: model.downloading
+    builder: (context, _) => Card(
+     margin: EdgeInsets.zero,
+     clipBehavior: Clip.antiAlias,
+     child: ListTile(
+      leading: const Icon(Icons.download_rounded, color: AppColors.emerald),
+      title: const Text('تنزيل المصحف'),
+      subtitle: Text(model.downloading
           ? 'جار التحميل · ${(model.progress * 100).floor()}٪'
           : model.complete
               ? 'المصحف متاح دون إنترنت'
-              : 'للقراءة دون إنترنت · \u2066${(model.totalBytes / 1000000).toStringAsFixed(1)} MB\u2069',
+              : 'للقراءة دون إنترنت · ${(model.totalBytes / 1000000).round()} ميجابايت'),
       onTap: () => showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
@@ -193,63 +251,7 @@ class _CompactMushafDownloadState extends State<_CompactMushafDownload> {
           ),
         ),
       ),
+     ),
     ),
   );
-}
-
-class _HubTile extends StatelessWidget {
-  const _HubTile({required this.icon, required this.title, required this.subtitle, this.onTap, this.compact = false});
-  final IconData icon;
-  final String title, subtitle;
-  final VoidCallback? onTap;
-  final bool compact;
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final color = theme.colorScheme.primary;
-
-    return Card(
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(22),
-        side: BorderSide(color: theme.dividerColor),
-      ),
-      child: ListTile(
-        leading: Container(
-          width: compact ? 32 : 40,
-          height: compact ? 32 : 40,
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: .12),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Icon(icon, color: color),
-        ),
-        title: Text(title, style: compact ? theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.bold) : theme.textTheme.titleMedium),
-        subtitle: Text(subtitle),
-        onTap: onTap,
-        trailing: onTap == null || compact
-            ? null
-            : const Icon(Icons.chevron_right_rounded),
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      ),
-    );
-  }
-}
-
-class _PageDialog extends StatefulWidget {
-  const _PageDialog();
-  @override
-  State<_PageDialog> createState() => _PageDialogState();
-}
-class _PageDialogState extends State<_PageDialog> {
-  int? page;
-  @override
-  Widget build(BuildContext context) => AlertDialog(title: const Text('الانتقال إلى صفحة'),
-    content: TextField(autofocus: true, keyboardType: TextInputType.number,
-      decoration: const InputDecoration(labelText: 'رقم الصفحة (1–604)'),
-      onChanged: (text) => setState(() => page = int.tryParse(normalizeMushafSearch(text)))),
-    actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
-      FilledButton(onPressed: page != null && page! >= 1 && page! <= 604 ? () => Navigator.pop(context, page) : null, child: const Text('انتقال'))]);
 }

@@ -54,10 +54,6 @@ void main() {
       await tester.tapAt(const Offset(195, 400));
       await tester.pump(const Duration(milliseconds: 350));
       await tester.pumpAndSettle();
-      await tester.tap(
-          find.text('\u0635\u0641\u062d\u0629 \u0643\u0627\u0645\u0644\u0629'));
-      await tester.pumpAndSettle();
-      expect(number(page), findsNothing);
     });
   }
 
@@ -103,5 +99,36 @@ void main() {
     expect(
         list.controller!.offset, closeTo((oldOffset + 2 * 0.035) * width, 0.1));
     expect(artwork(3), findsOneWidget);
+  });
+
+  testWidgets('a place kept on another page size opens the page itself',
+      (tester) async {
+    const width = 844.0;
+    double height(int page) =>
+        width * mushafSafeFitBounds[page]!.height / mushafSafeFitBounds[page]!.width;
+    final start = height(1) + height(2) + 2 * 0.035 * width;
+    for (final old in <Map<String, Object>>[
+      {'mushaf_reading_fit_text_v224': false},
+      {'mushaf_reading_fit_text_v224': true, 'mushaf_preferred_zoom': 2.0},
+      {},
+    ]) {
+      await mount(tester, const Size(width, 390), {
+        ...old,
+        'mushaf_reading_position':
+            jsonEncode({'page': 3, 'landscapeOffsetPerWidth': 4.4}),
+      });
+      final list =
+          tester.widget<ListView>(find.byKey(const ValueKey('qcf4-landscape')));
+      expect(list.controller!.offset, closeTo(start, 1), reason: '$old');
+      await tester.pumpWidget(const SizedBox());
+    }
+    // A place kept by this version or the last one is returned to exactly.
+    await mount(tester, const Size(width, 390), {
+      'mushaf_reading_position': jsonEncode(
+          {'page': 3, 'landscapeOffsetPerWidth': 3.1, 'fitFooterVersion': 2}),
+    });
+    final list =
+        tester.widget<ListView>(find.byKey(const ValueKey('qcf4-landscape')));
+    expect(list.controller!.offset, closeTo(3.1 * width, 0.1));
   });
 }

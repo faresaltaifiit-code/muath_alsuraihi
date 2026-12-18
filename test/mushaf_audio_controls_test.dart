@@ -86,7 +86,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('mushaf-mini-player')), findsOneWidget);
-    for (final tooltip in ['تصغير', 'تكبير', 'إغلاق المشغل', 'إيقاف مؤقت']) {
+    for (final tooltip in ['استمع للسورة', 'مظهر المصحف', 'إغلاق المشغل', 'إيقاف مؤقت']) {
       final rect = tester.getRect(find.byTooltip(tooltip));
       expect(rect.left, greaterThanOrEqualTo(0));
       expect(rect.right, lessThanOrEqualTo(844));
@@ -135,24 +135,14 @@ void main() {
     await tester.tapAt(const Offset(160, 400));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
-    for (final tooltip in ['تصغير', 'تكبير', 'إغلاق المشغل', 'إيقاف مؤقت']) {
+    for (final tooltip in ['استمع للسورة', 'مظهر المصحف', 'إغلاق المشغل', 'إيقاف مؤقت']) {
       final rect = tester.getRect(find.byTooltip(tooltip));
       expect(rect.left, greaterThanOrEqualTo(0));
       expect(rect.right, lessThanOrEqualTo(320));
     }
     expect(tester.getRect(find.text('page 1')).top, greaterThan(pageBefore.top));
-    final readingTop = tester.getTopLeft(find.byType(InteractiveViewer).first).dy;
-    for (final label in ['إعادة الحجم', 'ملاءمة النص']) {
-      final control = label == 'إعادة الحجم' ? find.byTooltip(label) : find.text(label);
-      expect(control, findsOneWidget);
-      final rect = tester.getRect(control);
-      expect(rect.left, greaterThanOrEqualTo(0));
-      expect(rect.right, lessThanOrEqualTo(320));
-      expect(readingTop, greaterThanOrEqualTo(rect.bottom));
-    }
-    await tester.tap(find.byTooltip('تكبير'));
-    await tester.pumpAndSettle();
-    final zoom = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer).first).transformationController!.value.getMaxScaleOnAxis();
+    expect(tester.getRect(find.text('page 1')).top,
+        greaterThan(tester.getRect(find.byTooltip('استمع للسورة')).bottom));
     await tester.tap(find.text('سورة الفاتحة'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
@@ -162,7 +152,6 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    expect(tester.widget<InteractiveViewer>(find.byType(InteractiveViewer).first).transformationController!.value.getMaxScaleOnAxis(), zoom);
     expect(player.prepareCount, 0);
     await tester.pumpWidget(const SizedBox());
     player.dispose();

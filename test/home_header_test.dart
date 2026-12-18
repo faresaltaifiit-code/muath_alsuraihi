@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:muath_alsuraihi/core/services/prayer_times_service.dart';
 import 'package:muath_alsuraihi/core/theme/app_theme.dart';
 import 'package:muath_alsuraihi/features/azkar/azkar_screen.dart';
 import 'package:muath_alsuraihi/features/home/presentation/home_screen.dart';
@@ -11,6 +12,8 @@ import 'package:muath_alsuraihi/providers/player_provider.dart';
 import 'package:muath_alsuraihi/providers/prayer_times_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'app_fonts.dart';
 
 class _ListenedPlayer extends PlayerProvider {
   int resumed = 0;
@@ -29,7 +32,83 @@ class _ListenedPlayer extends PlayerProvider {
   Future<void> resumeLast({bool Function()? shouldAutoplay}) async => resumed++;
 }
 
+/// Riyadh, at a chosen moment.
+Future<PrayerTimesProvider> _at(DateTime now) async {
+  SharedPreferences.setMockInitialValues({
+    'prayer_latitude': 24.7136, 'prayer_longitude': 46.6753, 'prayer_location_label': 'الرياض',
+  });
+  final provider = PrayerTimesProvider(clock: () => now);
+  await provider.load();
+  return provider;
+}
+
 void main() {
+  setUpAll(loadAppFonts);
+  test('al-Kahf is offered from maghrib on Thursday to maghrib on Friday', () async {
+    const second = Duration(seconds: 1);
+    final thursday = DateTime(2026, 12, 17), friday = DateTime(2026, 12, 18);
+    Future<DateTime> maghrib(DateTime day) async => (await _at(day)).today!.timeFor(PrayerName.maghrib);
+    Future<bool> shown(DateTime now) async => (await _at(now)).isKahfTime;
+    final opens = await maghrib(thursday), closes = await maghrib(friday);
+    expect(await shown(opens.subtract(second)), isFalse);
+    expect(await shown(opens), isTrue);
+    expect(await shown(friday), isTrue);
+    expect(await shown(closes.subtract(second)), isTrue);
+    expect(await shown(closes), isFalse);
+    for (final day in [14, 15, 16, 19, 20]) {
+      expect(await shown(DateTime(2026, 12, day, 20)), isFalse, reason: '$day');
+    }
+    // No city yet.
+    SharedPreferences.setMockInitialValues({});
+    for (final (now, open) in [
+      (DateTime(2026, 12, 17, 17), false), (DateTime(2026, 12, 17, 19), true),
+      (DateTime(2026, 12, 18, 12), true), (DateTime(2026, 12, 18, 18), false),
+    ]) {
+      final provider = PrayerTimesProvider(clock: () => now);
+      await provider.load();
+      expect(provider.isKahfTime, open, reason: '$now');
+    }
+  });
+
+  for (final (width, scale) in [(390.0, 1.0), (320.0, 2.0)]) {
+    testWidgets('al-Kahf is one thin line at $width and text $scale', (tester) async {
+      tester.view.physicalSize = Size(width, 4000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      var opened = 0;
+      for (final (day, open) in [(18, true), (19, false)]) {
+        final prayers = await _at(DateTime(2026, 12, day, 10));
+        await tester.pumpWidget(MultiProvider(
+          key: ValueKey(day),
+          providers: [
+            ChangeNotifierProvider(create: (_) => PlayerProvider()),
+            ChangeNotifierProvider.value(value: prayers),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+              child: Directionality(textDirection: TextDirection.rtl, child: child!),
+            ),
+            home: HomeScreen(onOpenKahf: () => opened++),
+          ),
+        ));
+        await tester.pump(const Duration(milliseconds: 100));
+        final line = find.text('سورة الكهف');
+        expect(line, open ? findsOneWidget : findsNothing);
+        if (open) {
+          await tester.tap(line);
+          expect(opened, 1);
+          final card = find.ancestor(of: line, matching: find.byType(Card)).first;
+          if (scale == 1) expect(tester.getSize(card).height, lessThan(47));
+        }
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+        prayers.dispose();
+      }
+    });
+  }
+
   test('the ayah above the Quran page is the licensed text', () {
     final screen = File('lib/features/home/presentation/home_screen.dart')
         .readAsStringSync();
@@ -112,7 +191,7 @@ void main() {
       expect(tester.takeException(), isNull);
       for (final text in [
         'القرآن الكريم', 'زادك اليومي',
-        'أكمل القراءة', 'ورد اليوم', '0 من 21 صفحة',
+        'أكمل القراءة', 'البقرة · من الآية 106\nصفحة 17', 'ورد اليوم', '0 من 21 صفحة',
       ]) {
         expect(find.text(text), findsOneWidget, reason: text);
       }

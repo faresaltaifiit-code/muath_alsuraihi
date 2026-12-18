@@ -4,6 +4,8 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muath_alsuraihi/core/constants/adhkar_audio.dart';
+import 'package:muath_alsuraihi/core/services/clip_repeat.dart';
+import 'package:muath_alsuraihi/features/player/presentation/player_screen.dart';
 import 'package:muath_alsuraihi/data/models/surah_model.dart';
 import 'package:muath_alsuraihi/features/azkar/adhkar_listen_card.dart';
 import 'package:muath_alsuraihi/providers/player_provider.dart';
@@ -17,6 +19,7 @@ class _Player extends PlayerProvider {
         position: position,
       );
   final prepared = <String>[];
+  Duration? from;
   int toggles = 0;
   @override
   Future<void> prepareSurah(
@@ -25,14 +28,17 @@ class _Player extends PlayerProvider {
     Duration? initialPosition,
     bool keepCurrentPlaylist = false,
     bool Function()? shouldAutoplay,
-  }) async => prepared.add(surah.id);
+  }) async {
+    prepared.add(surah.id);
+    from = initialPosition;
+  }
   @override
   Future<void> togglePlayPause() async => toggles++;
 }
 
 void main() {
   test('both recordings are shipped', () {
-    for (final audio in kAdhkarAudio) {
+    for (final audio in [...kAdhkarAudio, kSakinahAudio]) {
       expect(File(audio.audioPath).lengthSync(), audio.fileSizeBytes);
     }
   });
@@ -50,27 +56,100 @@ void main() {
           child: const MaterialApp(
             home: Directionality(
               textDirection: TextDirection.rtl,
-              child: Scaffold(body: Column(children: [AdhkarListenButton(kMorningAdhkarAudio), AdhkarListenStatus(kMorningAdhkarAudio)])),
+              child: Scaffold(body: AdhkarPlayer(kMorningAdhkarAudio, from: 'morning_kingdom')),
             ),
           ),
         ),
       );
-      await tester.tap(find.text('استمع'));
+      await tester.tap(find.byTooltip('استمع إلى أذكار الصباح بصوت راشد الحليبة'));
       await tester.pump();
       return player;
     }
 
     final other = await show(kEveningAdhkarAudio, 60);
     expect(other.prepared, ['adhkar_morning']);
-    expect(find.textContaining('9:33'), findsNothing);
+    // From the dhikr on the screen.
+    expect(other.from, const Duration(milliseconds: 51410));
+    expect(find.text('0:00 / 9:33'), findsOneWidget);
 
     final paused = await show(kMorningAdhkarAudio, 65);
     expect(paused.prepared, isEmpty);
     expect(paused.toggles, 1);
     expect(find.text('1:05 / 9:33'), findsOneWidget);
 
+    // The speeds open under the player, and the chosen one is shown.
+    expect(find.text('×1.5'), findsNothing);
+    await tester.tap(find.byTooltip('سرعة القراءة'));
+    await tester.pump();
+    for (final speed in ['×1.25', '×1.5', '×1.75', '×2']) {
+      expect(find.text(speed), findsOneWidget);
+    }
+    await tester.tap(find.text('×1.5'));
+    await tester.pumpAndSettle();
+    expect(paused.speed, 1.5);
+    expect(find.text('×1.5'), findsOneWidget);
+    expect(find.text('×2'), findsNothing);
+
     final ended = await show(kMorningAdhkarAudio, 573);
     expect(ended.prepared, ['adhkar_morning']);
+    expect(ended.from, Duration.zero);
     expect(tester.takeException(), isNull);
   });
+
+  test('a chosen repetition ends after its last hearing', () {
+    expect(nextClipHearing(noClipRepeat), isNull);
+    ClipRepeat? hearing = (times: 3, time: 1);
+    final heard = <int>[];
+    while (hearing != null) {
+      heard.add(hearing.time);
+      hearing = nextClipHearing(hearing);
+    }
+    expect(heard, [1, 2, 3]);
+    expect(nextClipHearing((times: 0, time: 500)), (times: 0, time: 501));
+  });
+
+  for (final size in [const Size(320, 568), const Size(390, 844), const Size(844, 390)]) {
+    testWidgets('Sakinah repeats as chosen on $size', (tester) async {
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final player = _Player(kSakinahAudio, const Duration(seconds: 91));
+      addTearDown(player.dispose);
+      await tester.pumpWidget(
+        ChangeNotifierProvider<PlayerProvider>.value(
+          value: player,
+          child: const MaterialApp(
+            home: Directionality(
+              textDirection: TextDirection.rtl,
+              child: PlayerScreen(surah: kSakinahAudio),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // Already open in the player: it is not started again.
+      expect(player.prepared, isEmpty);
+      expect(find.text('1:31'), findsOneWidget);
+      expect(find.text('4:21'), findsOneWidget);
+      expect(find.text('كم مرة يتكرر المقطع؟'), findsNothing);
+      Future<void> tap(Finder finder) async {
+        await tester.ensureVisible(finder);
+        await tester.pumpAndSettle();
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+      await tap(find.byTooltip('تكرار المقطع'));
+      expect(find.text('بدون'), findsOneWidget);
+      await tap(find.text('3 مرات'));
+      expect(player.clipRepeat, (times: 3, time: 1));
+      expect(find.text('1/3'), findsOneWidget);
+      await tap(find.text('مستمر'));
+      expect(player.clipRepeat.times, 0);
+      expect(find.text('∞'), findsOneWidget);
+      await tap(find.text('بدون'));
+      expect(find.text('∞'), findsNothing);
+      await tap(find.byTooltip('تشغيل'));
+      expect(player.toggles, 1);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

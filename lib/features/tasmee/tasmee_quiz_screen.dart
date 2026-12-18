@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tilawa_sdk/tilawa_sdk.dart';
@@ -63,7 +65,9 @@ class _TasmeeQuizScreenState extends State<TasmeeQuizScreen> {
   late _Scope _scope = _recited.isEmpty ? _Scope.surah : _Scope.memorized;
   late int _surah = lastSessions(widget.history).keys.firstOrNull ?? 67;
   Set<int> _juzs = {30};
-  int _count = 5;
+  int _count = 10;
+  bool _customCount = false;
+  ({String scope, int count})? _available;
   QuizKind _kind = QuizKind.recite;
   bool _modelReady = false;
   String? _note;
@@ -112,12 +116,33 @@ class _TasmeeQuizScreenState extends State<TasmeeQuizScreen> {
     _Scope.juz => [for (final juz in _juzs) ...juzAyahs(widget.quran, juz)],
   };
 
+  QuizMaker get _quizMaker =>
+      _maker ??= widget.maker ?? QuizMaker(widget.quran);
+
+  /// The most questions this choice can have. Kept until the choice changes.
+  int get _most {
+    final scope =
+        '$_kind $_scope ${_scope == _Scope.surah ? _surah : (_juzs.toList()..sort())}';
+    if (_available?.scope != scope) {
+      _available = (
+        scope: scope,
+        count: _quizMaker.available(_kind, _ayahs),
+      );
+    }
+    return _available!.count;
+  }
+
+  String get _scopeLabel => switch (_scope) {
+    _Scope.memorized => 'حفظك',
+    _Scope.surah => _name(_surah),
+    _Scope.juz => juzSetLabel(_juzs),
+  };
+
   void _start() {
-    final maker = _maker ??= widget.maker ?? QuizMaker(widget.quran);
-    final quiz = maker.make(
+    final quiz = _quizMaker.make(
       _kind,
       _ayahs,
-      _count,
+      _customCount ? _count.clamp(1, math.max(1, _most)) : _count,
       first: _scope == _Scope.memorized ? _weak : const [],
     );
     setState(() {
@@ -378,15 +403,31 @@ class _TasmeeQuizScreenState extends State<TasmeeQuizScreen> {
         _heading('عدد الأسئلة'),
         Wrap(
           spacing: 8,
+          runSpacing: 8,
           children: [
-            for (final count in const [5, 10, 20])
+            for (final count in const [10, 20])
               AppFilterChip(
                 label: '$count',
-                selected: _count == count,
-                onSelected: () => setState(() => _count = count),
+                selected: !_customCount && _count == count,
+                onSelected: () => setState(() {
+                  _customCount = false;
+                  _count = count;
+                }),
               ),
+            AppFilterChip(
+              label: 'مخصص',
+              selected: _customCount,
+              onSelected: () => setState(() => _customCount = true),
+            ),
           ],
         ),
+        if (_customCount)
+          _CountStepper(
+            value: _count.clamp(1, math.max(1, _most)),
+            most: math.max(1, _most),
+            place: _scopeLabel,
+            onChanged: (count) => setState(() => _count = count),
+          ),
       ],
       [
         if (_note case final note?) _error(note),
@@ -875,6 +916,203 @@ class _TasmeeQuizScreenState extends State<TasmeeQuizScreen> {
           ),
       ],
     );
+  }
+}
+
+/// Any number of questions, by steps or typed.
+class _CountStepper extends StatefulWidget {
+  const _CountStepper({
+    required this.value,
+    required this.most,
+    required this.place,
+    required this.onChanged,
+  });
+  final int value, most;
+  final String place;
+  final ValueChanged<int> onChanged;
+  @override
+  State<_CountStepper> createState() => _CountStepperState();
+}
+
+class _CountStepperState extends State<_CountStepper> {
+  late final _field = TextEditingController(text: '${widget.value}');
+  late final _focus = FocusNode()..addListener(_settle);
+
+  @override
+  void didUpdateWidget(_CountStepper old) {
+    super.didUpdateWidget(old);
+    // What is being typed is left alone, unless it is out of the range.
+    if (!_focus.hasFocus) _show();
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    _field.dispose();
+    super.dispose();
+  }
+
+  void _show() {
+    final text = '${widget.value}';
+    if (_field.text != text) _field.text = text;
+  }
+
+  void _settle() {
+    if (!_focus.hasFocus) {
+      _show();
+    } else {
+      _field.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _field.text.length,
+      );
+    }
+  }
+
+  void _typed(String text) {
+    final number = int.tryParse(text);
+    if (number == null || number < 1) return;
+    if (number > widget.most) {
+      _field.value = TextEditingValue(
+        text: '${widget.most}',
+        selection: TextSelection.collapsed(offset: '${widget.most}'.length),
+      );
+    }
+    widget.onChanged(number.clamp(1, widget.most));
+  }
+
+  void _step(int by) {
+    _focus.unfocus();
+    widget.onChanged((widget.value + by).clamp(1, widget.most));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    Widget step(IconData icon, String tooltip, int by) => IconButton(
+      tooltip: tooltip,
+      onPressed: widget.value + by < 1 || widget.value + by > widget.most
+          ? null
+          : () => _step(by),
+      icon: Icon(icon),
+      style: IconButton.styleFrom(
+        fixedSize: const Size(52, 48),
+        foregroundColor: dark ? AppColors.softGold : AppColors.forestGreen,
+        backgroundColor: AppColors.emerald.withValues(alpha: .14),
+        disabledBackgroundColor: AppColors.emerald.withValues(alpha: .06),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Row(
+                children: [
+                  step(Icons.remove_rounded, 'أقل', -1),
+                  Expanded(
+                    child: InkWell(
+                      onTap: _focus.requestFocus,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        spacing: 8,
+                        children: [
+                          IntrinsicWidth(
+                            child: TextField(
+                              key: const ValueKey('quiz_count_field'),
+                              controller: _field,
+                              focusNode: _focus,
+                              onChanged: _typed,
+                              onSubmitted: (_) => _focus.unfocus(),
+                              onTapOutside: (_) => _focus.unfocus(),
+                              keyboardType: TextInputType.number,
+                              textInputAction: TextInputAction.done,
+                              textAlign: TextAlign.center,
+                              inputFormatters: const [_WesternDigits()],
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                fontSize: 27,
+                                fontWeight: FontWeight.w700,
+                                color: dark
+                                    ? AppColors.softGold
+                                    : AppColors.forestGreen,
+                              ),
+                              decoration: const InputDecoration(
+                                isCollapsed: true,
+                                filled: false,
+                                border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                                contentPadding: EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 4,
+                                ),
+                              ),
+                            ),
+                          ),
+                          Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: ExcludeSemantics(
+                                child: Text(
+                                  switch (widget.value) {
+                                    1 || 2 => 'سؤال',
+                                    <= 10 => 'أسئلة',
+                                    _ => 'سؤالًا',
+                                  },
+                                  style: theme.textTheme.bodyMedium,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  step(Icons.add_rounded, 'أكثر', 1),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'اضغط الرقم لكتابته · من 1 إلى ${widget.most} في ${widget.place}',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Digits only. An Arabic keyboard writes its own, shown as the app shows them.
+class _WesternDigits extends TextInputFormatter {
+  const _WesternDigits();
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final digits = StringBuffer();
+    for (final rune in newValue.text.runes) {
+      final digit = switch (rune) {
+        >= 0x30 && <= 0x39 => rune - 0x30,
+        >= 0x660 && <= 0x669 => rune - 0x660,
+        >= 0x6f0 && <= 0x6f9 => rune - 0x6f0,
+        _ => null,
+      };
+      if (digit != null && digits.length < 4) digits.write(digit);
+    }
+    final text = '$digits';
+    return text == newValue.text
+        ? newValue
+        : TextEditingValue(
+            text: text,
+            selection: TextSelection.collapsed(offset: text.length),
+          );
   }
 }
 

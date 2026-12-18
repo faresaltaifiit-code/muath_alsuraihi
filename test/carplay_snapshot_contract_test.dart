@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:muath_alsuraihi/core/constants/adhkar_audio.dart';
 import 'package:muath_alsuraihi/core/services/carplay_bridge.dart';
 import 'package:muath_alsuraihi/data/models/surah_model.dart';
 
@@ -45,5 +46,12 @@ void main() {
     expect(snapshot['resumeId'], item.id);
     expect(snapshot['resumePositionSeconds'], 42);
     expect((snapshot['tracks'] as List).first['durationSeconds'], 0);
+  });
+
+  test('a clip being heard is never listed among the recitations', () {
+    final snapshot = buildCarPlaySnapshot(surahs: [track(1, bundled: true)],
+      favorites: [], recent: [], isDownloaded: (_) => false, current: kSakinahAudio);
+    expect(snapshot['downloads'], ['track_1']);
+    expect(snapshot['currentId'], kSakinahAudio.id);
   });
 }

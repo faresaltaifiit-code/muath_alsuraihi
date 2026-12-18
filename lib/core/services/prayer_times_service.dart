@@ -54,12 +54,17 @@ class PrayerTimesService {
   /// distance of a city its times are used, so the app agrees with the adhan.
   static const _cityRangeKilometres = 30.0;
 
-  PrayerDay dayFor(DateTime date, {required double latitude, required double longitude}) {
+  PrayerDay dayFor(DateTime date, {
+    required double latitude,
+    required double longitude,
+    HijriCalendar calendar = const HijriCalendar(),
+  }) {
     final place = _tablePoint(latitude, longitude);
-    final times = ummAlQuraTimes(date, place.latitude, place.longitude);
+    final times = ummAlQuraTimes(date, place.latitude, place.longitude,
+        ramadan: calendar.dateOf(date)?.month == 9);
     return PrayerDay(
       date: DateTime(date.year, date.month, date.day),
-      hijriDate: hijriLabelOf(date),
+      hijriDate: calendar.labelOf(date),
       sunrise: times.sunrise,
       times: {
         PrayerName.fajr: times.fajr,

@@ -113,6 +113,19 @@ void main() {
     expect(find.text('حفظي'), findsNothing);
     expect(find.text('سورة الملك'), findsOneWidget);
     await tap(tester, find.text('ما الآية التالية؟'));
+    // Ten unless another number is chosen, and never more than there is to ask.
+    expect(find.text('5'), findsNothing);
+    await tap(tester, find.text('مخصص'));
+    final count = find.byKey(const ValueKey('quiz_count_field'));
+    await tester.ensureVisible(count);
+    await tester.enterText(count, '٩٩٩');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(int.parse(tester.widget<TextField>(count).controller!.text), lessThan(30));
+    await tester.enterText(count, '4');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('أكثر'));
     await tap(tester, find.text('ابدأ الاختبار'));
     int? missed;
     for (var i = 0; i < 5; i++) {
@@ -189,7 +202,7 @@ void main() {
     expect(find.text('إنهاء الاختبار؟'), findsOneWidget);
     await tester.tap(find.text('أكمل الاختبار'));
     await tester.pumpAndSettle();
-    expect(find.text('السؤال 1 من 5'), findsOneWidget);
+    expect(find.text('السؤال 1 من 10'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     await tester.tap(find.text('إنهاء'));

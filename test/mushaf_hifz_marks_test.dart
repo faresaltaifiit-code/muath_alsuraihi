@@ -254,7 +254,7 @@ void main() {
       await open(tester, recited: recited, size: Size(width, 700));
       expect(tester.takeException(), isNull);
       for (final tip in ['سمّع هذه الصفحة', 'استمع للسورة', 'مظهر المصحف',
-          'تصغير', 'تكبير', 'البحث والفهرس', 'فواصل المصحف']) {
+          'البحث والفهرس', 'فواصل المصحف']) {
         final rect = tester.getRect(find.byTooltip(tip));
         expect(rect.left >= 0 && rect.right <= width && rect.width >= 40, isTrue, reason: '$tip at $width');
       }
@@ -327,7 +327,7 @@ void main() {
       home: Directionality(textDirection: TextDirection.rtl, child: MushafHubScreen(
         onResume: () {}, onOpenPage: (_) {}, onOpenKhatma: () {}, onOpenTarget: (target) => opened = target))));
     await tester.pumpAndSettle();
-    expect(find.text('القراءة، المراجعة'), findsOneWidget);
+    expect(find.text('فاصلان'), findsOneWidget);
     await tap(tester, find.text('فواصل المصحف'));
     expect(key('mushaf-mark-place-review'), findsNothing);
     await tap(tester, find.descendant(of: key('mushaf-mark-review'), matching: find.byIcon(Icons.bookmark)));
