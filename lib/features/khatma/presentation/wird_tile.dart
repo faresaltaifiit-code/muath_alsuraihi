@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/utils/arabic_count.dart';
 import '../../../widgets/app_design_widgets.dart';
 import '../data/khatma_store.dart';
 
@@ -46,7 +47,7 @@ class WirdTile extends StatelessWidget {
                     subtitle: done
                         ? 'أتممت ورد اليوم، تقبّل الله منك'
                         : 'من صفحة ${wird.start} إلى ${wird.end}',
-                    count: '${wird.read} من ${_pages(wird.target)}',
+                    count: '${wird.read} من ${pagesCount(wird.target)}',
                     icon: done ? Icons.check_circle_outline : Icons.bookmark_outline,
                     progress: wird.target <= 0
                         ? 0.0
@@ -116,11 +117,3 @@ class WirdTile extends StatelessWidget {
     );
   }
 }
-
-/// The counted noun as Arabic requires it: 3 to 10 take the plural.
-String _pages(int count) => switch (count) {
-      1 => 'صفحة واحدة',
-      2 => 'صفحتين',
-      >= 3 && <= 10 => '$count صفحات',
-      _ => '$count صفحة',
-    };

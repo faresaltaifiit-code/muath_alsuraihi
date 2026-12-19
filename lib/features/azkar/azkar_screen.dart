@@ -7,7 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/utils/western_digits.dart';
 import '../../core/services/prayer_notifications_service.dart';
-import '../prayer_times/presentation/prayer_times_screen.dart';
+import '../more/presentation/notification_settings_screen.dart';
 import '../../core/constants/app_colors.dart';
 import '../../widgets/app_design_widgets.dart';
 import '../player/presentation/player_screen.dart';
@@ -404,7 +404,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
             onPressed: () {
               Navigator.pop(context);
               if (mounted) Navigator.of(this.context).push(MaterialPageRoute<void>(
-                builder: (_) => const PrayerTimesScreen(),
+                builder: (_) => const NotificationSettingsScreen(),
               ));
             },
             child: const Text('إشعارات الصلاة والأذكار'),
@@ -475,8 +475,8 @@ class _AzkarScreenState extends State<AzkarScreen> {
   /// when the phone's text is very large does the page scroll.
   Widget _overview() => LayoutBuilder(builder: (context, box) {
     final bottom = MediaQuery.paddingOf(context).bottom;
-    // The smallest phones get the same squares, closer together.
-    final tight = box.maxHeight - bottom < 620;
+    // The smallest phones get lower squares, with the icon beside the name.
+    final tight = box.maxHeight - bottom < 620 * MediaQuery.textScalerOf(context).scale(1);
     final gap = SizedBox(height: tight ? 7 : 10);
     Widget pair(Widget a, Widget b) => Expanded(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Expanded(child: a), const SizedBox(width: 10), Expanded(child: b)]));
@@ -489,18 +489,18 @@ class _AzkarScreenState extends State<AzkarScreen> {
         child: IntrinsicHeight(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           _banner(tight),
           heading('الأذكار اليومية'),
-          pair(_tile('الصباح', 'الصباح', Icons.wb_twilight, gold: true, tight: tight), _tile('المساء', 'المساء', Icons.nightlight_outlined, tight: tight)),
+          pair(_tile('أذكار الصباح', 'الصباح', Icons.wb_twilight, gold: true, tight: tight), _tile('أذكار المساء', 'المساء', Icons.nightlight_outlined, tight: tight)),
           gap,
-          pair(_tile('النوم', 'النوم', Icons.bedtime_outlined, tight: tight), _tile('الاستيقاظ', 'الاستيقاظ', Icons.wb_sunny_outlined, gold: true, tight: tight)),
+          pair(_tile('أذكار النوم', 'النوم', Icons.bedtime_outlined, tight: tight), _tile('أذكار الاستيقاظ', 'الاستيقاظ', Icons.wb_sunny_outlined, gold: true, tight: tight)),
           gap,
-          pair(_tile('بعد الصلاة', 'بعد الصلاة', Icons.mosque_outlined, tight: tight),
+          pair(_tile('أذكار بعد الصلاة', 'بعد الصلاة', Icons.mosque_outlined, tight: tight),
             _ZadTile(icon: Icons.favorite_outline, color: AppColors.favoriteRed, title: 'المفضلة', subtitle: 'بالقلب', tight: tight, onTap: () => _openCategory('المفضلة'))),
           heading('آيات وأدعية'),
           _ZadBanner(
             tight: tight,
             leading: const DecoratedBox(decoration: BoxDecoration(color: AppColors.softGold, shape: BoxShape.circle),
               child: SizedBox.square(dimension: 46, child: Icon(Icons.spa_outlined, color: AppColors.forestGreen, size: 26))),
-            title: 'آيات السكينة', subtitle: 'مقطع صوتي', action: 'استمع', icon: Icons.headphones_rounded,
+            title: 'آيات السكينة', subtitle: kSakinahAudio.reciterName, action: 'استمع', icon: Icons.headphones_rounded,
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PlayerScreen(surah: kSakinahAudio)))),
           gap,
           pair(_tile('أدعية القرآن', 'أدعية القرآن', Icons.menu_book_outlined, tight: tight), _tile('أدعية السنة', 'أدعية السنة', Icons.auto_stories_outlined, gold: true, tight: tight)),
@@ -697,7 +697,6 @@ class _AzkarScreenState extends State<AzkarScreen> {
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           _action(Icons.refresh, 'إعادة', ink, () => _resetCount(item)),
           _action(favorite ? Icons.favorite : Icons.favorite_border, 'المفضلة', ink, () => _favorite(item), iconColor: favorite ? AppColors.favoriteRed : null),
-          _action(Icons.copy, 'نسخ', ink, () => Clipboard.setData(ClipboardData(text: item.text))),
           _action(Icons.share_outlined, 'مشاركة', ink, () => Share.share('${item.text}\n${westernDigits(item.source)}${item.id.startsWith('quran:') ? '\nالنص القرآني: Tanzil.net' : ''}')),
         ]),
       ]))),
@@ -728,7 +727,8 @@ class _AzkarScreenState extends State<AzkarScreen> {
   }
 }
 
-/// A section of this page: its icon beside its name.
+/// A section of this page: its icon above its name, or beside it where the
+/// height is short.
 class _ZadTile extends StatelessWidget {
   const _ZadTile({required this.icon, required this.color, required this.title, required this.subtitle, required this.onTap, this.tight = false});
   final bool tight;
@@ -737,6 +737,11 @@ class _ZadTile extends StatelessWidget {
   final String title, subtitle;
   final VoidCallback onTap;
 
+  Widget _name(BuildContext context) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+    TileTitle(title),
+    Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 12.5)),
+  ]);
+
   @override
   Widget build(BuildContext context) => Card(
     margin: EdgeInsets.zero,
@@ -744,17 +749,19 @@ class _ZadTile extends StatelessWidget {
     child: InkWell(onTap: onTap, child: Stack(children: [
       PositionedDirectional(end: -28, bottom: -32, child: StarOrnament(color: color, size: 84)),
       Container(
-        constraints: BoxConstraints(minHeight: tight ? 50 : 62),
+        constraints: BoxConstraints(minHeight: tight ? 50 : 92),
         alignment: AlignmentDirectional.centerStart,
-        padding: EdgeInsets.symmetric(horizontal: 12, vertical: tight ? 0 : 4),
-        child: Row(children: [
-          TintedIconTile(icon: icon, color: color, size: tight ? 38 : 42),
-          const SizedBox(width: 10),
-          Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            TileTitle(title),
-            Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 12.5)),
-          ])),
-        ]),
+        padding: EdgeInsets.symmetric(horizontal: tight ? 12 : 14, vertical: tight ? 0 : 4),
+        child: tight
+            ? Row(children: [
+                TintedIconTile(icon: icon, color: color, size: 38),
+                const SizedBox(width: 10),
+                Expanded(child: _name(context)),
+              ])
+            : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                TintedIconTile(icon: icon, color: color, size: 36),
+                _name(context),
+              ]),
       ),
     ])));
 }

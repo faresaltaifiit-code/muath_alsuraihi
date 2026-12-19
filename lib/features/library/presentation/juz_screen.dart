@@ -2,19 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/utils/arabic_count.dart';
 import '../../../providers/player_provider.dart';
 import '../../../providers/downloads_provider.dart';
 import '../../../providers/recitations_provider.dart';
 import '../../../data/models/surah_model.dart';
 import '../../../widgets/app_design_widgets.dart';
-import '../../../widgets/mini_player.dart';
 import '../../surahs/presentation/surahs_screen.dart';
 import '../../mushaf/data/mushaf_catalog.dart';
 import '../../mushaf/data/mushaf_full_catalog.dart';
 
+/// The thirty parts, beside the surahs in the recitations tab.
 class JuzScreen extends StatefulWidget {
-  const JuzScreen({super.key, this.embedded = false});
-  final bool embedded;
+  const JuzScreen({super.key});
   @override
   State<JuzScreen> createState() => _JuzScreenState();
 }
@@ -31,139 +31,102 @@ class _JuzScreenState extends State<JuzScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final player = context.watch<PlayerProvider>();
     final downloads = context.watch<DownloadsProvider>();
     final recitations = context.watch<RecitationsProvider>();
-    final currentNumber = player.currentSurah?.number;
-    final showMiniPlayer =
-        player.miniPlayerVisible;
+    final currentNumber = context
+        .select((PlayerProvider player) => player.currentSurah?.number);
     final q = _normalize(_query);
     final indices = List<int>.generate(_juzNames.length, (i) => i).where((i) =>
       q.isEmpty || _normalize(_juzNames[i]).contains(q) || '${i + 1}' == q || 'الجزء ${i + 1}' == q).toList();
     return Scaffold(
-      body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(20, 8, 20, 12),
+      body: CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
+            sliver: SliverToBoxAdapter(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (!widget.embedded) IconButton(
-                    tooltip: '\u0631\u062c\u0648\u0639',
-                    onPressed: () => Navigator.of(context).pop(),
-                    style: IconButton.styleFrom(
-                      minimumSize: const Size(44, 44),
-                      backgroundColor: Theme.of(context).colorScheme.surface,
-                      side: BorderSide(color: Theme.of(context).dividerColor),
-                    ),
-                    icon: const Icon(Icons.chevron_left_rounded),
+                  AppSearchField(
+                    hint: 'ابحث باسم الجزء أو رقمه',
+                    onChanged: (value) => setState(() => _query = value),
                   ),
-                  const SizedBox(height: 8),
-                  Text('\u0627\u0644\u0623\u062c\u0632\u0627\u0621', style: Theme.of(context).textTheme.displaySmall),
-                  const SizedBox(height: 2),
-                  Text('30 \u062c\u0632\u0621\u064b\u0627 \u00b7 \u0628\u0623\u0633\u0645\u0627\u0626\u0647\u0627 \u0627\u0644\u0645\u0639\u0631\u0648\u0641\u0629', style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 14)),
-                  const SizedBox(height: 12),
-                  TextField(onChanged: (value) => setState(() => _query = value),
-                    decoration: InputDecoration(
-                      hintText: 'ابحث باسم الجزء أو رقمه',
-                      prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                      filled: true,
-                      fillColor: Theme.of(context).colorScheme.surface,
-                      contentPadding: const EdgeInsetsDirectional.fromSTEB(16, 13, 16, 13),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(18)),
-                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide(color: Theme.of(context).dividerColor)),
-                    )),
-                  const SizedBox(height: 12),
-                  if (q.isEmpty) _Shortcuts(onSelected: (number) => _openJuz(context, number)),
-                  const SizedBox(height: 14),
-                  Expanded(
-                    child: indices.isEmpty ? const Center(child: Text('لا توجد نتائج')) : ListView.separated(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      itemCount: indices.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 10),
-                      itemBuilder: (context, row) {
-                        final index = indices[row];
-                        final number = index + 1;
-                        final items = recitations.surahs
-                            .where((item) => item.available && _contains(mushafJuzSurahRange(number), item.number))
-                            .toList();
-                        return _JuzRow(
-                          number: number,
-                          name: _juzNames[index],
-                          range: mushafJuzSurahRange(number),
-                          nowPlaying: currentNumber != null && _contains(mushafJuzSurahRange(number), currentNumber),
-                          onTap: () => _openJuz(context, number),
-                          onDownload: () => _showJuzDownload(context, number, _juzNames[index], items),
-                          downloaded: items.isNotEmpty && items.every(downloads.isDownloaded),
-                        );
-                      },
+                  if (q.isEmpty) ...[
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        for (final number in _shortcutNumbers) ...[
+                          if (number != _shortcutNumbers.first)
+                            const SizedBox(width: 8),
+                          Expanded(
+                            child: AppFilterChip(
+                              label: 'جزء ${_juzNames[number - 1]}',
+                              expanded: true,
+                              selected: false,
+                              onSelected: () => _openJuz(context, number),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                  ),
+                  ],
                 ],
               ),
+            ),
+          ),
+          if (indices.isEmpty)
+            const SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(child: Text('لا توجد نتائج')),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+              sliver: SliverList.builder(
+                itemCount: indices.length,
+                itemBuilder: (context, row) {
+                  final number = indices[row] + 1;
+                  final name = _juzNames[number - 1];
+                  final range = mushafJuzSurahRange(number);
+                  final items = recitations.surahs
+                      .where((item) => item.available && _contains(range, item.number))
+                      .toList();
+                  return _JuzRow(
+                    index: row,
+                    count: indices.length,
+                    number: number,
+                    name: name,
+                    range: range,
+                    nowPlaying: currentNumber != null && _contains(range, currentNumber),
+                    onTap: () => _openJuz(context, number),
+                    onDownload: () => _showJuzDownload(context, number, name, items),
+                    downloaded: items.isNotEmpty && items.every(downloads.isDownloaded),
+                  );
+                },
               ),
             ),
-            if (showMiniPlayer && !widget.embedded)
-              const Padding(
-                padding: EdgeInsetsDirectional.fromSTEB(12, 8, 12, 8),
-                child: MiniPlayer(),
-              ),
-          ],
-        ),
+        ],
       ),
     );
   }
 
   void _openJuz(BuildContext context, int number) {
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SurahsScreen(juzNumber: number)));
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) =>
+        SurahsScreen(juzNumber: number, title: 'جزء ${_juzNames[number - 1]}')));
   }
 
   void _showJuzDownload(BuildContext context, int number, String name, List<SurahModel> items) {
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
       builder: (_) => _JuzDownloadSheet(number: number, name: name, items: items),
     );
   }
 }
 
-class _Shortcuts extends StatelessWidget {
-  const _Shortcuts({required this.onSelected});
-  final ValueChanged<int> onSelected;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-        height: 42,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          itemCount: _shortcutNumbers.length,
-          separatorBuilder: (_, __) => const SizedBox(width: 8),
-          itemBuilder: (context, index) {
-            final number = _shortcutNumbers[index];
-            return ActionChip(
-              label: RichText(
-                text: TextSpan(
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurface),
-                  children: [
-                    TextSpan(text: _juzNames[number - 1], style: const TextStyle(fontFamily: 'Amiri', fontSize: 19, fontWeight: FontWeight.w700)),
-                    TextSpan(text: '  \u0627\u0644\u062c\u0632\u0621 $number', style: const TextStyle(fontSize: 11.5)),
-                  ],
-                ),
-              ),
-              onPressed: () => onSelected(number),
-              backgroundColor: Theme.of(context).colorScheme.surface,
-              side: BorderSide(color: Theme.of(context).dividerColor),
-              shape: const StadiumBorder(),
-            );
-          },
-        ),
-      );
-}
-
 class _JuzRow extends StatelessWidget {
-  const _JuzRow({required this.number, required this.name, required this.range, required this.nowPlaying, required this.onTap, required this.onDownload, required this.downloaded});
+  const _JuzRow({required this.index, required this.count, required this.number, required this.name, required this.range, required this.nowPlaying, required this.onTap, required this.onDownload, required this.downloaded});
+  final int index, count;
   final int number;
   final String name;
   final (int, int) range;
@@ -175,49 +138,44 @@ class _JuzRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final foreground = nowPlaying ? AppColors.darkText : theme.colorScheme.onSurface;
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(22),
-      child: Ink(
-        decoration: BoxDecoration(
-          color: nowPlaying ? null : theme.colorScheme.surface,
-          gradient: nowPlaying ? const LinearGradient(colors: [AppColors.emerald, AppColors.forestGreen]) : null,
-          border: nowPlaying ? null : Border.all(color: theme.dividerColor),
-          borderRadius: BorderRadius.circular(22),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(22),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 14, 12),
-            child: Row(
-              children: [
-                StarNumberBadge(number: number, inverted: nowPlaying),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('\u062c\u0632\u0621 $name', style: theme.textTheme.titleMedium?.copyWith(fontSize: 23, color: foreground)),
-                      const SizedBox(height: 2),
-                      Text(
-                        nowPlaying ? 'تستمع الآن · الجزء $number' : 'الجزء $number · ${_surahName(range.$1)}${range.$1 == range.$2 ? '' : ' – ${_surahName(range.$2)}'}',
-                        style: theme.textTheme.bodyMedium?.copyWith(color: nowPlaying ? AppColors.darkText.withValues(alpha: .85) : null, fontSize: 12.5),
-                      ),
-                    ],
-                  ),
+    return JoinedRow(
+      index: index,
+      count: count,
+      highlighted: nowPlaying,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(14, 9, 14, 9),
+          child: Row(
+            children: [
+              StarNumberBadge(number: number, inverted: nowPlaying),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('جزء $name', style: theme.textTheme.titleMedium?.copyWith(fontSize: 22, height: 1.5, color: nowPlaying ? AppColors.darkText : null)),
+                    Text(
+                      nowPlaying ? 'تستمع الآن · الجزء $number' : 'الجزء $number · ${_surahName(range.$1)}${range.$1 == range.$2 ? '' : ' – ${_surahName(range.$2)}'}',
+                      style: theme.textTheme.bodyMedium?.copyWith(color: nowPlaying ? AppColors.darkText.withValues(alpha: .85) : null, fontSize: 12.5),
+                    ),
+                  ],
                 ),
-                if (nowPlaying) const _Equalizer() else ...[
-                  IconButton(
-                    tooltip: 'تنزيل الجزء',
-                    onPressed: onDownload,
-                    icon: Icon(downloaded ? Icons.check_circle_rounded : Icons.download_rounded, color: downloaded ? AppColors.emerald : null),
+              ),
+              if (nowPlaying) const _Equalizer() else ...[
+                IconButton(
+                  tooltip: 'تنزيل الجزء',
+                  onPressed: onDownload,
+                  style: downloaded ? null : IconButton.styleFrom(
+                    minimumSize: const Size(36, 36),
+                    foregroundColor: theme.textTheme.bodyMedium?.color,
+                    side: BorderSide(color: theme.dividerColor),
                   ),
-                  Icon(Icons.chevron_right_rounded, color: theme.textTheme.bodyMedium?.color),
-                ],
+                  icon: Icon(downloaded ? Icons.check_rounded : Icons.download_rounded, size: downloaded ? 22 : 18, color: downloaded ? AppColors.emerald : null),
+                ),
+                const AppChevron(),
               ],
-            ),
+            ],
           ),
         ),
       ),
@@ -243,13 +201,14 @@ class _JuzDownloadSheet extends StatelessWidget {
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text('تنزيل جزء $name', style: Theme.of(context).textTheme.headlineSmall),
           const SizedBox(height: 4),
-          Text('الجزء $number · ${items.length} سورة'),
+          Text('الجزء $number · ${surahsCount(items.length)}'),
           const SizedBox(height: 20),
-          Text('محمل منه $done · المتبقي ${items.length - done} سورة'),
+          Text(done == items.length ? 'كل سوره محمّلة' : 'المحمّل $done · الباقي ${surahsCount(items.length - done)}'),
           const SizedBox(height: 8),
           LinearProgressIndicator(value: items.isEmpty ? 0 : done / items.length),
           const SizedBox(height: 12),
           FilledButton.icon(
+            style: mainButtonStyle,
             onPressed: downloading || done == items.length ? null : () => downloads.downloadAll(items),
             icon: downloading ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.download_rounded),
             label: Text(downloading ? 'جار التنزيل…' : 'تنزيل الجزء (${(totalSize / (1024 * 1024)).toStringAsFixed(1)} MB)'),

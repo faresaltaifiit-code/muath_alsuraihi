@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/services/prayer_times_service.dart';
+import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/arabic_clock.dart';
 import '../data/nafila_times.dart';
 
@@ -27,17 +28,36 @@ class _NafilaCardState extends State<NafilaCard> {
       ('الضحى', range(times?.duhaStart, times?.duhaEnd), 'تصلى ركعتين فأكثر، ويسلّم من كل ركعتين. قال النبي ﷺ: «ويجزئ من ذلك ركعتان يركعهما من الضحى»؛ رواه مسلم. الأوقات المعروضة تقريبية بهامش 15 دقيقة.', Icons.wb_sunny_outlined),
       ('قيام الليل', range(night?.lastThird, night?.fajr), 'صلاة الليل مثنى مثنى، والثلث الأخير وقت فاضل. قال النبي ﷺ: «صلاة الليل مثنى مثنى»؛ متفق عليه.', Icons.nights_stay_outlined),
     ];
-    return Card(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 4), child: Text('النوافل', style: Theme.of(context).textTheme.titleMedium)),
-      for (var i = 0; i < items.length; i++) ...[
-        if (i > 0) const Divider(height: 1),
-        ListTile(dense: true, leading: Icon(items[i].$4), title: Text(items[i].$1),
-          subtitle: Text(items[i].$2, textDirection: TextDirection.rtl),
-          onTap: () => showModalBottomSheet<void>(context: context, showDragHandle: true,
-            builder: (context) => SafeArea(child: Padding(padding: const EdgeInsets.all(20), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text(items[i].$1, style: Theme.of(context).textTheme.titleLarge), const SizedBox(height: 12), Text(items[i].$3),
-            ])))),
-        ),
+    final theme = Theme.of(context);
+    return IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      for (final (index, (title, times, text, icon)) in items.indexed) ...[
+        if (index > 0) const SizedBox(width: 10),
+        Expanded(child: Card(
+          margin: EdgeInsets.zero,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => showModalBottomSheet<void>(context: context, showDragHandle: true,
+              builder: (context) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 20), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text(title, style: Theme.of(context).textTheme.titleLarge), const SizedBox(height: 12), Text(text),
+              ])))),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(children: [
+                Icon(icon, color: AppColors.goldAccent, size: 24),
+                const SizedBox(width: 10),
+                Expanded(child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: theme.textTheme.titleMedium?.copyWith(fontSize: 19)),
+                    Text(times, textDirection: TextDirection.rtl,
+                        style: theme.textTheme.bodyMedium?.copyWith(fontSize: 12.5)),
+                  ],
+                )),
+              ]),
+            ),
+          ),
+        )),
       ],
     ]));
   }

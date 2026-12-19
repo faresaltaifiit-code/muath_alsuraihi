@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../core/constants/app_colors.dart';
 
+export 'app_layout.dart';
+
 /// The same artwork used by the iOS home-screen icon.
 class BrandMark extends StatelessWidget {
   const BrandMark({super.key, this.size = 62});
@@ -101,10 +103,14 @@ class AppFilterChip extends StatelessWidget {
       {super.key,
       required this.label,
       required this.selected,
-      required this.onSelected});
+      required this.onSelected,
+      this.expanded = false});
 
   final String label;
   final bool selected;
+
+  /// Takes the width it is given, with the label in the middle.
+  final bool expanded;
   final VoidCallback onSelected;
 
   @override
@@ -115,7 +121,9 @@ class AppFilterChip extends StatelessWidget {
           onTap: onSelected,
           borderRadius: BorderRadius.circular(99),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            padding: EdgeInsets.symmetric(
+                horizontal: expanded ? 6 : 16, vertical: 8),
+            alignment: expanded ? Alignment.center : null,
             decoration: BoxDecoration(
               color: selected
                   ? AppColors.forestGreen

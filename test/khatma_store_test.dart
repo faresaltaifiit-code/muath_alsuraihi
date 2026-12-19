@@ -583,4 +583,28 @@ void main() {
 
     restored.dispose();
   });
+
+  test('an older plan keeps its pages and takes the new settings', () async {
+    SharedPreferences.setMockInitialValues({
+      'khatma_plan_v1': '{"start":"2026-12-01T00:00:00.000","duration":30,"read":[1,2,3]}',
+    });
+    final store = await KhatmaStore.load(now: () => DateTime(2026, 12, 4));
+    expect((store.pagesRead, store.splitByPrayers), (3, true));
+    expect(store.finishDate, DateTime(2026, 12, 30));
+    // Three days at 604 / 30 pages were due, and three pages were read.
+    expect(store.pagesLate, 57);
+    store.dispose();
+  });
+
+  test('a plan from a later page survives reloading, and starting over clears it', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = await KhatmaStore.load(now: () => DateTime(2026, 12, 1));
+    await store.start(10, from: 505, split: false);
+    expect((store.pagesRead, store.todayStart, store.todayTarget), (504, 505, 10));
+    final loaded = await KhatmaStore.load(now: () => DateTime(2026, 12, 3));
+    expect((loaded.pagesLate, loaded.splitByPrayers), (20, false));
+    await loaded.resetActivePlan();
+    expect((loaded.pagesRead, loaded.pagesLate), (0, 0));
+    expect(() => loaded.start(10, from: 605), throwsArgumentError);
+  });
 }

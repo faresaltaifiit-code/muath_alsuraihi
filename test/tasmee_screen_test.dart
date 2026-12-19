@@ -185,7 +185,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), '٢');
       await tester.pumpAndSettle();
-      await tester.tap(find.text('البقرة'));
+      await tester.tap(find.text('سورة البقرة'));
       await tester.pumpAndSettle();
       expect(log, isEmpty);
       await tester.tap(find.text('نطاق الآيات'));
@@ -280,8 +280,15 @@ void main() {
       ).colorScheme.error;
       expect(first().mark, red);
       expect(find.text('خطأ واحد'), findsOneWidget);
-      await tester.ensureVisible(find.text('استماع'));
+      // Without a recording of the ayah the session goes on.
       await tester.tap(find.text('استماع'));
+      await tester.pumpAndSettle();
+      expect(find.text('لا يتوفر تسجيل لهذه الآية.'), findsOneWidget);
+      expect(log.last, 'listen');
+      ScaffoldMessenger.of(tester.element(find.text('إنهاء')))
+          .removeCurrentSnackBar();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('إنهاء'));
       await tester.runAsync(() async {
         await Future<void>.delayed(const Duration(milliseconds: 50));
       });
@@ -293,7 +300,6 @@ void main() {
           'stop',
           'disposeSession',
           'release-microphone',
-          'play-surah',
         ]),
       );
       expect(awake.last, isFalse);
@@ -431,7 +437,7 @@ void main() {
         () => Future<void>.delayed(const Duration(milliseconds: 300)),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('البقرة'));
+      await tester.tap(find.text('سورة البقرة'));
       await tester.pumpAndSettle();
       final stop = find.widgetWithText(SwitchListTile, 'التوقف عند الخطأ');
       expect(tester.widget<SwitchListTile>(stop).value, isFalse);
@@ -532,7 +538,7 @@ void main() {
     for (var visit = 1; visit <= 3; visit++) {
       await tester.pumpWidget(app(TasmeeScreen(key: ValueKey(visit))));
       await settle();
-      await tester.tap(find.text('البقرة'));
+      await tester.tap(find.text('سورة البقرة'));
       await settle();
       await tester.tap(find.text('ابدأ التسميع'));
       await settle();
@@ -771,7 +777,7 @@ void main() {
     }
 
     await settle();
-    await tester.tap(find.text('البقرة'));
+    await tester.tap(find.text('سورة البقرة'));
     await settle();
     await tester.tap(find.text('ابدأ التسميع'));
     await settle();
@@ -821,7 +827,7 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     // The basmala stands above the first ayah, apart from its words.
-    await tester.tap(find.text('البقرة'));
+    await tester.tap(find.text('سورة البقرة'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('إظهار الآيات للمساعدة'));
     await tester.pumpAndSettle();

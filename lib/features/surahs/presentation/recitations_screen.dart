@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../providers/downloads_provider.dart';
 import '../../../providers/recitations_provider.dart';
+import '../../../widgets/app_design_widgets.dart';
 import '../../library/presentation/juz_screen.dart';
 import 'surahs_screen.dart';
 
@@ -16,7 +17,6 @@ class RecitationsScreen extends StatefulWidget {
 
 class _RecitationsScreenState extends State<RecitationsScreen> {
   int _tab = 0;
-  double _headerVisibility = 1;
 
   Future<void> _showDownloads() async {
     FocusManager.instance.primaryFocus?.unfocus();
@@ -30,72 +30,39 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            return Column(
-              children: [
-                ClipRect(child: Align(heightFactor: _headerVisibility, child:
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
-                  child: Column(children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: SegmentedButton<int>(
-                          segments: const [
-                            ButtonSegment(
-                              value: 0,
-                              label: Text('السور'),
-                              icon: Icon(Icons.menu_book_outlined),
-                            ),
-                            ButtonSegment(
-                              value: 1,
-                              label: Text('الأجزاء'),
-                              icon: Icon(Icons.layers_outlined),
-                            ),
-                          ],
-                          selected: {_tab},
-                          onSelectionChanged: (values) {
-                            FocusManager.instance.primaryFocus?.unfocus();
-                            setState(() => _tab = values.first);
-                          },
-                        ),
-                      ),
-                      IconButton(
-                          tooltip: 'تنزيل التلاوات دون إنترنت',
-                          onPressed: _showDownloads,
-                          icon: const Icon(Icons.download_rounded),
-                        ),
-                    ],
-                  ),
-                  ]),
-                ))),
-                Expanded(
-                  child: NotificationListener<ScrollUpdateNotification>(
-                    onNotification: (notification) {
-                      final delta = notification.scrollDelta ?? 0;
-                      final next = notification.metrics.pixels <= 0 ? 1.0 : (_headerVisibility - delta / 120).clamp(0.0, 1.0);
-                      if ((next - _headerVisibility).abs() > .01) setState(() => _headerVisibility = next);
-                      return false;
-                    },
-                  child: IndexedStack(
-                    index: _tab,
-                    children: [
-                      const SurahsScreen(),
-                      const JuzScreen(embedded: true),
-                    ],
-                  )),
-                ),
-              ],
-            );
-          },
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(
+          title: const Text('التلاوات'),
+          actions: [
+            IconButton(
+              tooltip: 'تنزيل التلاوات دون إنترنت',
+              onPressed: _showDownloads,
+              icon: const Icon(Icons.download_rounded),
+            ),
+          ],
         ),
-      ),
-    );
-  }
+        body: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: AppTabs<int>(
+                tabs: const {0: 'السور', 1: 'الأجزاء'},
+                selected: _tab,
+                onSelected: (value) {
+                  FocusManager.instance.primaryFocus?.unfocus();
+                  setState(() => _tab = value);
+                },
+              ),
+            ),
+            Expanded(
+              child: IndexedStack(
+                index: _tab,
+                children: const [SurahsScreen(), JuzScreen()],
+              ),
+            ),
+          ],
+        ),
+      );
 }
 
 class _AudioDownloadSheet extends StatelessWidget {
@@ -192,9 +159,7 @@ class _AudioDownloadSheet extends StatelessWidget {
               ),
             const SizedBox(height: 16),
             FilledButton.icon(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(52),
-              ),
+              style: mainButtonStyle,
               onPressed: downloads.isDownloadingAll
                   ? downloads.cancelDownloadAll
                   : !ready || pending.isEmpty

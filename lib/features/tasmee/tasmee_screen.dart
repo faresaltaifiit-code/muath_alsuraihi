@@ -14,6 +14,7 @@ import 'package:tilawa_sdk/tilawa_sdk.dart';
 
 import '../../core/utils/western_digits.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/utils/arabic_date.dart';
 import '../../data/models/surah_model.dart';
 import '../../providers/player_provider.dart';
 import '../../providers/recitations_provider.dart';
@@ -99,6 +100,8 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       _listening = false,
       _openingAudio = false;
   DateTime? _startedAt;
+  // When the present session of the engine began to hear.
+  DateTime? _followedSince;
   List<String> _history = const [];
 
   /// The record of the session just finished and the ayahs to review before
@@ -113,6 +116,16 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   // Ayahs the reader was shown, so they do not count as recited from memory.
   bool _assisted = false;
   final _hinted = <int>{};
+  // Ayahs listened to during the session: neither do they.
+  final _replayed = <int>{};
+
+  /// The ayah the reader listens to within the session, until the microphone
+  /// is open again, and the one to say again after that.
+  int? _hearing, _sayAgain;
+  // Completed when the reader has heard enough.
+  Completer<void>? _hushed;
+  // The microphone closing before the ayah plays.
+  Future<void>? _pausing;
 
   AyahTimes? _ayahTimes;
   AyahAudio? _ayahAudio;
@@ -315,6 +328,8 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     _update(() {
       _hint = null;
       _hinted.clear();
+      _replayed.clear();
+      _sayAgain = null;
       _past = pastMistakes(_history, _weak, passage.surah);
       _saved = null;
       _details = false;
@@ -340,8 +355,9 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   Future<void> _startSession(
     Passage passage,
     int generation,
-    Future<void> cancelled,
-  ) async {
+    Future<void> cancelled, {
+    bool resumed = false,
+  }) async {
     bool active() => generation == _generation && !_left;
     try {
       await _stopAyah();
@@ -353,7 +369,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       ]);
       if (engine == null || !active()) return;
       _modelReady = true;
-      final page = _prepare(_firstPage);
+      final page = resumed ? null : _prepare(_firstPage);
       final audio = await AudioSession.instance;
       if (!active()) return;
       _ownsAudio = true;
@@ -396,15 +412,23 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       // The page is ready before it shows, so that nothing blinks.
       await page;
       if (!active()) return;
-      final old = _pages;
-      _update(() {
-        _pages = PageController(
-          initialPage: (_shownPage ?? _firstPage) - _firstPage,
-        );
-        _startedAt = DateTime.now();
-        _listening = true;
-      });
-      WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+      _followedSince = DateTime.now();
+      if (resumed) {
+        _update(() {
+          _sayAgain = _hearing;
+          _hearing = null;
+        });
+      } else {
+        final old = _pages;
+        _update(() {
+          _pages = PageController(
+            initialPage: (_shownPage ?? _firstPage) - _firstPage,
+          );
+          _startedAt = _followedSince;
+          _listening = true;
+        });
+        WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+      }
       _watchSilence();
       unawaited(_keepAwake(true));
     } catch (error) {
@@ -417,6 +441,8 @@ class _TasmeeScreenState extends State<TasmeeScreen>
               ? 'تعذر تجهيز نموذج التسميع. تحقّق من الاتصال ثم أعد المحاولة.'
               : 'تعذر بدء التسميع. حاول مرة أخرى.',
         );
+        // What was recited before listening is kept in the result.
+        if (resumed) unawaited(_finish());
       }
     } finally {
       try {
@@ -432,7 +458,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   void _watchSilence() {
     _quiet?.cancel();
     if (_unheard) _update(() => _unheard = false);
-    if (!_listening || _stopping != null) return;
+    if (!_listening || _stopping != null || _hearing != null) return;
     _quiet = Timer(
       const Duration(seconds: 12),
       () => _update(() => _unheard = true),
@@ -443,7 +469,9 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   /// listener would prompt them. Each new word recited starts the wait again.
   void _watchPause() {
     _pause?.cancel();
-    if (!_prompt || !_listening || _stopping != null) return;
+    if (!_prompt || !_listening || _stopping != null || _hearing != null) {
+      return;
+    }
     _pause = Timer(const Duration(seconds: 6), () {
       final progress = _progress;
       if (progress == null ||
@@ -458,6 +486,128 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       }
       _showNextWord(progress.quran, progress);
     });
+  }
+
+  /// The ayah the reader needs to hear: the one of a mistake just made, else
+  /// the one to recite next. On another page than the reader's, its first.
+  int _ayahToHear(TasmeeQuran quran, TasmeeProgress progress) {
+    if (progress.held case final held?) return held.ayah;
+    final surah = _surah!.number;
+    final here = _shownPage ?? _firstPage;
+    final shown = _pages.hasClients
+        ? (_pages.page?.round() ?? here - _firstPage) + _firstPage
+        : here;
+    if (shown != here) {
+      for (var ayah = _first; ayah <= _last; ayah++) {
+        if (tasmeePageOf(surah, ayah) == shown) return ayah;
+      }
+    }
+    final reached = progress.currentAyah;
+    if (progress.lastAlert?.ayah case final ayah?
+        when reached == null || ayah >= reached - 1) {
+      return ayah;
+    }
+    return _nextWord(quran, progress)?.ayah ?? reached ?? _first;
+  }
+
+  /// Plays one ayah in the midst of the session, then opens the microphone
+  /// again from it. Nothing recited before is lost.
+  Future<void> _hear(TasmeeQuran quran, TasmeeProgress progress) async {
+    if (_busy || !_listening || _hearing != null) return;
+    final surah = _surah!;
+    final ayah = _ayahToHear(quran, progress);
+    // An ayah that was not told apart is heard with the one before it.
+    final clip = _ayahTimes?.clipFor(surah, ayah) ??
+        _ayahTimes?.flow(surah).where((p) => p.ayah <= ayah).lastOrNull?.clip;
+    if (clip == null) return _tell('لا يتوفر تسجيل لهذه الآية.');
+    final generation = ++_generation;
+    bool active() => generation == _generation && !_left;
+    _ending?.cancel();
+    _quiet?.cancel();
+    _pause?.cancel();
+    final hushed = _hushed = Completer<void>();
+    _update(() {
+      _hearing = ayah;
+      _loadingAyah = true;
+      _unheard = false;
+      _hint = null;
+      _replayed.add(ayah);
+    });
+    try {
+      await (_pausing = _releaseAudio());
+    } catch (_) {
+      // The microphone is opened anew below, which tells if it cannot be.
+    } finally {
+      _pausing = null;
+    }
+    if (!active()) return;
+    _shownPage = tasmeePageOf(surah.number, ayah);
+    unawaited(_openPage(_shownPage!));
+    unawaited(_keepAwake(true));
+    final audio = _ayahAudio ??= widget.createAyahAudio();
+    try {
+      _ownsAudio = true;
+      await _player.beginTasmeeAudio(_finish);
+      final session = await AudioSession.instance;
+      if (!active()) return;
+      // A call or lost headphones end the session, as they do while reciting.
+      _interruptions = session.interruptionEventStream.listen((event) {
+        if (event.begin) unawaited(_finish());
+      });
+      _routeChanges = session.becomingNoisyEventStream.listen(
+        (_) => unawaited(_finish()),
+      );
+      // A slow download does not keep a reader who would rather go on.
+      await Future.any([
+        hushed.future,
+        audio.play(
+          clip,
+          surah: surah,
+          repeat: false,
+          onReady: () {
+            if (active()) _update(() => _loadingAyah = false);
+          },
+        ),
+      ]);
+    } catch (_) {
+      if (active()) {
+        _tell(
+          clip.asset == null && _loadingAyah
+              ? 'تعذر تحميل الآية. تأكد من اتصالك بالإنترنت، أو نزّل السورة من التلاوات.'
+              : 'تعذر تشغيل الآية.',
+        );
+      }
+    }
+    if (!active()) return;
+    try {
+      await audio.stop();
+    } catch (_) {
+      /* Already silent. */
+    }
+    await _interruptions?.cancel();
+    await _routeChanges?.cancel();
+    if (!active()) return;
+    progress.continueFrom(ayah);
+    final cancelled = _cancelled = Completer<void>();
+    await (_starting = _startSession(
+      Passage(surah: surah.number, fromAyah: ayah, toAyah: _last),
+      generation,
+      cancelled.future,
+      resumed: true,
+    ));
+  }
+
+  void _hush() {
+    if (_hushed case final waiting? when !waiting.isCompleted) {
+      waiting.complete();
+    }
+  }
+
+  void _tell(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   /// Opens the microphone and a session anew from the ayah reached. What was
@@ -495,9 +645,12 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   void _apply(TilawaEvent event) {
     final progress = _progress;
     if (progress == null) return;
-    if (event case PositionEvent(:final timeMs) when _startedAt != null) {
-      final heard = DateTime.now().difference(_startedAt!).inMilliseconds;
+    if (event case PositionEvent(:final timeMs) when _followedSince != null) {
+      final heard = DateTime.now().difference(_followedSince!).inMilliseconds;
       _lag = math.max(_lag, (heard - timeMs) ~/ 1000);
+    }
+    if (event is PositionEvent && event.state == 'locked' && _sayAgain != null) {
+      _update(() => _sayAgain = null);
     }
     _watchSilence();
     final before = progress.revision;
@@ -507,7 +660,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     // So does a word left out, as soon as it is read past.
     final doubted = progress.takeNewDoubt();
     final alert = progress.takeNewOmission() || doubted || confirmed;
-    if (alert && !_left && _stopping == null) {
+    if (alert && !_left && _stopping == null && _hearing == null) {
       if (_bell) _ringBell(sure: confirmed);
       if (_vibrate) unawaited(vibrateForMistake());
     }
@@ -519,6 +672,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     if (changed) _watchPause();
     if (changed && mounted && !_left) {
       setState(() {});
+      if (_hearing != null) return;
       // Follow the reader to a new page, but leave manual browsing alone.
       if (progress.held?.ayah ?? progress.currentAyah case final ayah?) {
         final page = tasmeePageOf(progress.passage.surah, ayah);
@@ -534,6 +688,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     _ending?.cancel();
     if (_listening &&
         _stopping == null &&
+        _hearing == null &&
         progress.held == null &&
         progress.reachedEnd) {
       // Time to go back and correct a word. Any further recitation restarts it.
@@ -581,6 +736,10 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     _quiet?.cancel();
     _pause?.cancel();
     _unheard = false;
+    if (_hearing != null) {
+      _hush();
+      unawaited(_ayahAudio?.stop().catchError((Object _) {}));
+    }
     if (_cancelled case final waiting? when !waiting.isCompleted) {
       waiting.complete();
     }
@@ -593,6 +752,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     try {
       await starting;
       try {
+        await _pausing;
         await _releaseAudio();
       } catch (_) {
         _update(() => _error ??= 'تعذر إنهاء استخدام الميكروفون.');
@@ -613,6 +773,10 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     } finally {
       _update(() {
         _startedAt = null;
+        _followedSince = null;
+        _hearing = null;
+        _sayAgain = null;
+        _loadingAyah = false;
         _listening = false;
         _stopping = null;
       });
@@ -699,7 +863,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     final clean = [
       if (!_assisted)
         for (final ayah in progress.cleanAyahs)
-          if (!_hinted.contains(ayah)) ayah,
+          if (!_hinted.contains(ayah) && !_replayed.contains(ayah)) ayah,
     ];
     final mistakes = progress.errors.values
         .where((m) => !pronunciationLabels.containsKey(m.kind))
@@ -954,7 +1118,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     final doubts = progress.doubts;
     final score = progress.score;
     final complete = progress.isComplete;
-    final helped = _assisted || _hinted.isNotEmpty;
+    final helped = _assisted || _hinted.isNotEmpty || _replayed.isNotEmpty;
     final (title, subtitle) = score == null
         ? ('لم تُتابَع أي كلمة', 'اقرأ بصوت واضح وقرّب الجهاز منك.')
         : memorization.isNotEmpty
@@ -970,6 +1134,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
             'أتممت المقطع، ولم يُرصد خطأ في الحفظ.',
           );
     final hinted = _hinted.toList()..sort();
+    final replayed = _replayed.toList()..sort();
     final notes = [
       if (score != null)
         [
@@ -981,6 +1146,8 @@ class _TasmeeScreenState extends State<TasmeeScreen>
         'ظهرت لك الآيات أثناء الجلسة، فلا تُعد محفوظة غيبًا.'
       else if (hinted.isNotEmpty)
         'ظهرت لك الكلمة التالية في ${hinted.length == 1 ? 'الآية' : 'الآيات'} ${hinted.join('، ')}، فلا تُعد محفوظة غيبًا.',
+      if (!_assisted && replayed.isNotEmpty)
+        'استمعت إلى ${replayed.length == 1 ? 'الآية' : 'الآيات'} ${replayed.join('، ')} أثناء الجلسة، فلا تُعد محفوظة غيبًا.',
     ];
     final reached = progress.currentAyah;
     final resume = !progress.reachedEnd && reached != null && reached <= _last
@@ -1618,14 +1785,20 @@ class _TasmeeScreenState extends State<TasmeeScreen>
         style?.copyWith(color: color, fontWeight: FontWeight.w700);
     final heard = TasmeeChip(
       children: [
-        Semantics(
-          label: 'الميكروفون يستمع',
-          child: HeardBeat(
-            words: progress.revealed.length,
-            size: 24,
-            color: colors.green,
+        if (_hearing != null)
+          SizedBox.square(
+            dimension: 24,
+            child: Icon(Icons.headphones, size: 17, color: colors.green),
+          )
+        else
+          Semantics(
+            label: 'الميكروفون يستمع',
+            child: HeardBeat(
+              words: progress.revealed.length,
+              size: 24,
+              color: colors.green,
+            ),
           ),
-        ),
         if (_startedAt case final since?)
           ElapsedTime(since: since, fontSize: 14, color: colors.green),
       ],
@@ -1645,7 +1818,9 @@ class _TasmeeScreenState extends State<TasmeeScreen>
             spacing: 8,
             children: [
               heard,
-              if (_unheard && words < progress.total) ...[
+              if (_hearing case final ayah?)
+                Text('تستمع إلى الآية $ayah', style: style)
+              else if (_unheard && words < progress.total) ...[
                 Text('لا أسمع قراءة الآن', style: style),
                 TextButton(
                   style: _statusButton,
@@ -1662,7 +1837,9 @@ class _TasmeeScreenState extends State<TasmeeScreen>
                   onPressed: _busy ? null : () => _skipMistake(progress),
                   child: const Text('تخطَّ'),
                 ),
-              ] else if (words == 0 && alert == null)
+              ] else if (_sayAgain case final ayah?)
+                Text('أعد الآية $ayah ثم أكمل', style: style)
+              else if (words == 0 && alert == null)
                 Text('ابدأ القراءة من الآية $_first', style: style)
               else if (progress.isComplete && alert == null)
                 Text('أتممت المقطع', style: style)
@@ -1799,17 +1976,31 @@ class _TasmeeScreenState extends State<TasmeeScreen>
                 TasmeeControl(
                   icon: Icons.lightbulb_outline,
                   label: 'الكلمة التالية',
-                  onPressed: () => _showNextWord(quran, progress),
+                  onPressed: _hearing != null
+                      ? null
+                      : () => _showNextWord(quran, progress),
                 ),
-                TasmeeControl(
-                  icon: Icons.headphones,
-                  label: 'استماع',
-                  onPressed: !_busy && surah.available ? _listen : null,
-                ),
+                if (_hearing != null)
+                  TasmeeControl(
+                    icon: Icons.pause_rounded,
+                    label: 'إيقاف',
+                    onPressed: _hush,
+                  )
+                else
+                  TasmeeControl(
+                    icon: Icons.headphones,
+                    label: 'استماع',
+                    onPressed: !_busy && surah.available
+                        ? () => _hear(quran, progress)
+                        : null,
+                  ),
                 TasmeeControl(
                   icon: Icons.stop_rounded,
                   label: 'إنهاء',
-                  onPressed: _busy ? null : _finish,
+                  // The microphone opening again after an ayah can be ended too.
+                  onPressed: _stopping != null || _busy && _hearing == null
+                      ? null
+                      : _finish,
                 ),
               ],
             ),
@@ -2452,128 +2643,95 @@ class _SurahPickerState extends State<_SurahPicker> {
     final byNumber = {for (final s in widget.surahs) s.number: s};
     final weak = _weak.where((ref) => byNumber.containsKey(ref.surah)).length;
     final head = [
-      if (query.isEmpty)
-        weak > 0
-            ? TasmeeHero(
-                leading: const Icon(
-                  Icons.replay_circle_filled_rounded,
-                  color: AppColors.softGold,
-                  size: 40,
-                ),
-                title: 'مواضع تحتاج مراجعة',
-                subtitle: '${ayahCountLabel(weak)} من جلساتك السابقة',
-                trailing: const Icon(
-                  Icons.chevron_right,
-                  color: AppColors.softGold,
-                ),
-                onTap: () => _openWeak(byNumber),
-              )
-            : const TasmeeHero(
-                leading: Icon(
-                  Icons.mic_none_rounded,
-                  color: AppColors.softGold,
-                  size: 40,
-                ),
-                title: 'سمّع حفظك',
-                subtitle: 'اختر سورة واقرأ غيبًا، وصوتك يبقى على جهازك.',
-              ),
-      if (query.isEmpty)
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 4,
-            ),
-            leading: Container(
-              width: 46,
-              height: 46,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppColors.emerald.withValues(alpha: .14),
-              ),
-              child: const Icon(Icons.quiz_outlined, color: AppColors.emerald),
-            ),
-            title: Text(
-              'اختبرني',
-              style: theme.textTheme.titleLarge?.copyWith(fontSize: 23),
-            ),
-            subtitle: Text(
-              'أسئلة من حفظك، أو من سورة أو جزء',
-              style: theme.textTheme.bodyMedium,
-            ),
-            trailing: Icon(
-              Icons.chevron_right,
-              color: theme.colorScheme.secondary,
-            ),
-            onTap: widget.quiz,
+      if (query.isEmpty) ...[
+        GreenHeader(
+          icon: Icons.mic_none_rounded,
+          title: 'سمّع حفظك',
+          subtitle: 'صوتك يبقى على جهازك',
+          trailing: FilledButton(
+            style: goldButtonStyle,
+            onPressed: widget.quiz,
+            child: const Text('اختبرني'),
           ),
         ),
+        if (weak > 0) ...[
+          const SizedBox(height: 12),
+          AppListCard(
+            children: [
+              AppListRow(
+                icon: Icons.replay_rounded,
+                color: AppColors.goldAccent,
+                title: 'مواضع تحتاج مراجعة',
+                subtitle: '${ayahCountLabel(weak)} من جلساتك السابقة',
+                onTap: () => _openWeak(byNumber),
+              ),
+            ],
+          ),
+        ],
+        const AppSectionTitle('السور'),
+      ],
     ];
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        12,
-        20,
-        MediaQuery.viewInsetsOf(context).bottom > 0 ? 0 : 8,
-      ),
+      padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
       child: Column(
         children: [
-          TextField(
+          AppSearchField(
+            hint: 'ابحث باسم السورة أو رقمها',
             onChanged: (value) => setState(() => _query = value),
-            decoration: InputDecoration(
-              hintText: 'ابحث باسم السورة أو رقمها',
-              prefixIcon: const Icon(Icons.search_rounded, size: 20),
-              fillColor: theme.colorScheme.surface,
-            ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           Expanded(
             child: rows.isEmpty
                 ? const Center(child: Text('لا توجد نتائج مطابقة'))
                 : ListView.builder(
+                    padding: const EdgeInsets.only(bottom: 16),
                     itemCount: head.length + rows.length,
                     itemBuilder: (context, index) {
-                      if (index < head.length) {
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 14),
-                          child: head[index],
-                        );
-                      }
+                      if (index < head.length) return head[index];
                       final row = rows[index - head.length];
                       final last = _dates[row.number];
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: Card(
-                          clipBehavior: Clip.antiAlias,
-                          child: ListTile(
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 4,
-                            ),
-                            leading: StarNumberBadge(number: row.number),
-                            title: Text(
-                              row.displayName,
-                              style: theme.textTheme.titleLarge?.copyWith(
-                                fontSize: 23,
-                              ),
-                            ),
-                            subtitle: Text(
-                              [
-                                ayahCountLabel(
-                                  widget.quran.verseCount(row.number),
-                                ),
-                                if (last != null)
-                                  'آخر تسميع ${_digits(MaterialLocalizations.of(context).formatShortMonthDay(last))}',
-                              ].join(' · '),
-                              style: theme.textTheme.bodyMedium,
-                            ),
-                            trailing: Icon(
-                              Icons.mic_none_rounded,
-                              color: theme.colorScheme.secondary,
-                            ),
-                            onTap: () => widget.select(row, null),
+                      return JoinedRow(
+                        index: index - head.length,
+                        count: rows.length,
+                        child: ListTile(
+                          minTileHeight: 62,
+                          contentPadding: const EdgeInsetsDirectional.fromSTEB(
+                            14, 4, 14, 4,
                           ),
+                          leading: StarNumberBadge(number: row.number),
+                          title: Text(
+                            'سورة ${row.displayName}',
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              fontSize: 22,
+                              height: 1.5,
+                            ),
+                          ),
+                          subtitle: Text(
+                            [
+                              ayahCountLabel(
+                                widget.quran.verseCount(row.number),
+                              ),
+                              if (last != null)
+                                'آخر تسميع ${arabicDayMonth(last)}',
+                            ].join(' · '),
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontSize: 12.5,
+                            ),
+                          ),
+                          trailing: Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: AppColors.emerald.withValues(alpha: .14),
+                            ),
+                            child: const Icon(
+                              Icons.mic_none_rounded,
+                              size: 20,
+                              color: AppColors.emerald,
+                            ),
+                          ),
+                          onTap: () => widget.select(row, null),
                         ),
                       );
                     },

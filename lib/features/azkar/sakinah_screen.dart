@@ -10,8 +10,6 @@ import '../../providers/player_provider.dart';
 import '../../widgets/app_design_widgets.dart';
 import '../../widgets/audio_options.dart';
 
-enum _Choice { repeat, speed }
-
 /// The player of «آيات السكينة»: a recording only, heard as often as wished.
 /// [PlayerScreen] shows it and starts the recording.
 class SakinahScreen extends StatefulWidget {
@@ -23,7 +21,7 @@ class SakinahScreen extends StatefulWidget {
 
 class _SakinahScreenState extends State<SakinahScreen> {
   static const _audio = kSakinahAudio;
-  _Choice? _choosing;
+  bool _choosingRepeat = false;
   double? _drag;
 
   @override
@@ -125,7 +123,7 @@ class _SakinahScreenState extends State<SakinahScreen> {
                       spacing: 12,
                       children: [
                         control('تكرار المقطع', _RepeatMark(repeat, strong),
-                            () => _toggle(_Choice.repeat)),
+                            () => setState(() => _choosingRepeat = !_choosingRepeat)),
                         control(
                             'رجوع 10 ثوانٍ',
                             const Icon(Icons.replay_10_rounded, size: 34),
@@ -164,12 +162,13 @@ class _SakinahScreenState extends State<SakinahScreen> {
                                       color: strong,
                                       fontWeight: FontWeight.w700)),
                             ),
-                            () => _toggle(_Choice.speed)),
+                            () => unawaited(player.changeSpeed(
+                                nextSpeed(player.speed, kListeningSpeeds)))),
                       ],
                     ),
                   ),
                   const SizedBox(height: 20),
-                  if (_choosing != null)
+                  if (_choosingRepeat)
                     Card(
                       margin: EdgeInsets.zero,
                       child: Padding(
@@ -178,23 +177,23 @@ class _SakinahScreenState extends State<SakinahScreen> {
                           spacing: 10,
                           children: [
                             Text(
-                              _choosing == _Choice.repeat
-                                  ? 'كم مرة يتكرر المقطع؟'
-                                  : 'سرعة القراءة',
+                              'كم مرة يتكرر المقطع؟',
                               style: theme.textTheme.bodyMedium,
                             ),
-                            if (_choosing == _Choice.repeat)
-                              _row<int>(const [1, 3, 7, 0], repeat.times,
-                                  (times) => switch (times) {
-                                        1 => 'بدون',
-                                        0 => 'مستمر',
-                                        3 => '3 مرات',
-                                        _ => '$times مرات',
-                                      },
-                                  player.setClipRepeat)
-                            else
-                              _row<double>(kListeningSpeeds, player.speed,
-                                  speedLabel, player.changeSpeed),
+                            AudioChoiceRow<int>(
+                              options: const [1, 3, 7, 0],
+                              selected: repeat.times,
+                              label: (times) => switch (times) {
+                                1 => 'بدون',
+                                0 => 'مستمر',
+                                _ => '$times مرات',
+                              },
+                              color: theme.scaffoldBackgroundColor,
+                              ink: theme.colorScheme.onSurface,
+                              selectedColor: AppColors.forestGreen,
+                              selectedInk: AppColors.softGold,
+                              onSelected: player.setClipRepeat,
+                            ),
                           ],
                         ),
                       ),
@@ -212,24 +211,6 @@ class _SakinahScreenState extends State<SakinahScreen> {
           },
         ),
       ),
-    );
-  }
-
-  void _toggle(_Choice choice) =>
-      setState(() => _choosing = _choosing == choice ? null : choice);
-
-  Widget _row<T>(List<T> options, T selected, String Function(T) label,
-      FutureOr<void> Function(T) onSelected) {
-    final theme = Theme.of(context);
-    return AudioChoiceRow<T>(
-      options: options,
-      selected: selected,
-      label: label,
-      color: theme.scaffoldBackgroundColor,
-      ink: theme.colorScheme.onSurface,
-      selectedColor: AppColors.forestGreen,
-      selectedInk: AppColors.softGold,
-      onSelected: onSelected,
     );
   }
 }

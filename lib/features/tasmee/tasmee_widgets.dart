@@ -10,7 +10,7 @@ import 'tasmee_review.dart';
 /// Full-width pill for the one main action of a Tasmee screen.
 final tasmeePrimaryStyle = FilledButton.styleFrom(
   minimumSize: const Size.fromHeight(54),
-  backgroundColor: AppColors.emerald,
+  backgroundColor: AppColors.forestGreen,
   foregroundColor: Colors.white,
   textStyle: const TextStyle(
     fontFamily: 'Tajawal',

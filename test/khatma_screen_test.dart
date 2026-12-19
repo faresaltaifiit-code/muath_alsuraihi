@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:muath_alsuraihi/core/utils/arabic_count.dart';
 import 'package:muath_alsuraihi/features/khatma/data/khatma_store.dart';
 import 'package:muath_alsuraihi/features/khatma/presentation/khatma_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -38,7 +39,10 @@ void main() {
     expect(before.pagesRead, 0);
     before.dispose();
 
-    await press('khatma_confirm');
+    await press('khatma_log');
+    await tester.enterText(find.byKey(const ValueKey('khatma_page')), '1');
+    await tester.pump();
+    await press('khatma_page_save');
 
     final after = await KhatmaStore.load();
     expect(after.pagesRead, 1);
@@ -73,7 +77,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final read = find.byKey(const ValueKey('khatma_read'));
-      final confirm = find.byKey(const ValueKey('khatma_confirm'));
+      final confirm = find.byKey(const ValueKey('khatma_log'));
 
       await tester.ensureVisible(read);
       await tester.tap(read);
@@ -81,7 +85,7 @@ void main() {
 
       expect(opened, [1]);
       expect(tester.widget<FilledButton>(read).onPressed, isNull);
-      expect(tester.widget<TextButton>(confirm).onPressed, isNull);
+      expect(tester.widget<OutlinedButton>(confirm).onPressed, isNull);
 
       final during = await KhatmaStore.load();
       expect(during.pagesRead, 0);
@@ -92,13 +96,13 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.widget<FilledButton>(read).onPressed, isNotNull);
-      expect(find.text('\u062a\u0623\u0643\u064a\u062f \u0625\u062a\u0645\u0627\u0645 \u0635\u0641\u062d\u0629 2'), findsOneWidget);
+      expect(find.text('أكمل من صفحة 2'), findsOneWidget);
 
       final updated = await KhatmaStore.load();
       expect(updated.pagesRead, 1);
       expect(updated.nextPage, 2);
       expect(
-        find.text('${updated.todayRead} \u0645\u0646 ${updated.todayTarget} \u0635\u0641\u062d\u0627\u062a'),
+        find.text('${updated.todayRead} من ${pagesCount(updated.todayTarget)}'),
         findsOneWidget,
       );
       updated.dispose();

@@ -5,6 +5,23 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/saudi_cities.dart';
 import '../../../providers/prayer_times_provider.dart';
+import '../../../widgets/app_design_widgets.dart';
+
+/// Asks for the city of the prayer times, and applies it.
+Future<void> choosePrayerCity(
+    BuildContext context, PrayerTimesProvider prayers) async {
+  if (prayers.isRefreshing) return;
+  final city = await showModalBottomSheet<PrayerCity>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (_) => _PrayerCitySheet(
+      selected: prayers.usesManualCity ? prayers.locationLabel : null,
+    ),
+  );
+  if (city != null) unawaited(prayers.useCity(city));
+}
 
 /// The manual alternative to sharing a location.
 class PrayerCityTile extends StatelessWidget {
@@ -12,28 +29,14 @@ class PrayerCityTile extends StatelessWidget {
   final PrayerTimesProvider prayers;
 
   @override
-  Widget build(BuildContext context) => ListTile(
-        leading: const Icon(Icons.location_city_rounded),
-        title: const Text('اختيار المدينة'),
-        subtitle: Text(prayers.usesManualCity
-            ? 'المدينة المختارة: ${prayers.locationLabel}'
-            : 'اختر مدينتك دون مشاركة موقعك.'),
-        trailing: const Icon(Icons.chevron_right_rounded),
+  Widget build(BuildContext context) => AppListRow(
+        icon: Icons.location_city_rounded,
+        title: 'المدينة',
+        subtitle: prayers.hasLocation
+            ? prayers.locationLabel
+            : 'اختر مدينتك دون مشاركة موقعك',
         enabled: !prayers.isRefreshing,
-        onTap: prayers.isRefreshing
-            ? null
-            : () async {
-                final city = await showModalBottomSheet<PrayerCity>(
-                  context: context,
-                  showDragHandle: true,
-                  isScrollControlled: true,
-                  useSafeArea: true,
-                  builder: (_) => _PrayerCitySheet(
-                    selected: prayers.usesManualCity ? prayers.locationLabel : null,
-                  ),
-                );
-                if (city != null) unawaited(prayers.useCity(city));
-              },
+        onTap: () => choosePrayerCity(context, prayers),
       );
 }
 

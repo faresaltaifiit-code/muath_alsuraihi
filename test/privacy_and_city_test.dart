@@ -44,7 +44,7 @@ void main() {
         child: Scaffold(body: PrayerCityTile(prayers: prayers)),
       ),
     ));
-    await tester.tap(find.text('اختيار المدينة'));
+    await tester.tap(find.text('المدينة'));
     await tester.pumpAndSettle();
     expect(find.text('مكة المكرمة'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'ابها');

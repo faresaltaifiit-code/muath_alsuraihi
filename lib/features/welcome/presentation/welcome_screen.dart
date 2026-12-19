@@ -10,7 +10,7 @@ import '../../../providers/prayer_times_provider.dart';
 import '../../../core/services/prayer_notifications_service.dart';
 import '../../../widgets/app_design_widgets.dart';
 import '../../navigation/presentation/root_navigation_screen.dart';
-import '../../prayer_times/presentation/prayer_times_screen.dart';
+import '../../prayer_times/presentation/prayer_settings_screen.dart';
 
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});

@@ -1,0 +1,372 @@
+import 'package:flutter/material.dart';
+
+import '../core/constants/app_colors.dart';
+import 'app_design_widgets.dart';
+
+/// The shapes that every page of the app is built from. A change here changes
+/// them everywhere.
+
+/// The green card of a page with one line or two, and its one action.
+class GreenHeader extends StatelessWidget {
+  const GreenHeader({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+    this.onTap,
+  });
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return GreenBanner(
+      padding: EdgeInsets.zero,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                TintedIconTile(icon: icon, color: AppColors.softGold, size: 42),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title,
+                          style: text.titleMedium
+                              ?.copyWith(color: Colors.white, height: 1.5)),
+                      if (subtitle case final subtitle?)
+                        Text(subtitle,
+                            style: text.bodyMedium
+                                ?.copyWith(color: AppColors.softGold)),
+                    ],
+                  ),
+                ),
+                if (trailing case final trailing?) ...[
+                  const SizedBox(width: 10),
+                  trailing,
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The gold button on a green card.
+final goldButtonStyle = FilledButton.styleFrom(
+  backgroundColor: AppColors.softGold,
+  foregroundColor: AppColors.forestGreen,
+  minimumSize: const Size(0, 44),
+  padding: const EdgeInsets.symmetric(horizontal: 20),
+  textStyle: const TextStyle(
+      fontFamily: 'Tajawal', fontSize: 15, fontWeight: FontWeight.w700),
+);
+
+/// The one main button of a page, and the second beside it or below it.
+final mainButtonStyle = FilledButton.styleFrom(
+  backgroundColor: AppColors.forestGreen,
+  foregroundColor: Colors.white,
+  minimumSize: const Size(0, 52),
+  padding: const EdgeInsets.symmetric(horizontal: 12),
+  textStyle: const TextStyle(
+      fontFamily: 'Tajawal', fontSize: 16, fontWeight: FontWeight.w700),
+);
+
+ButtonStyle secondButtonStyle(BuildContext context) {
+  final color = Theme.of(context).brightness == Brightness.dark
+      ? AppColors.softGold
+      : AppColors.forestGreen;
+  return OutlinedButton.styleFrom(
+    foregroundColor: color,
+    side: BorderSide(color: color),
+    minimumSize: const Size(0, 52),
+    padding: const EdgeInsets.symmetric(horizontal: 12),
+    textStyle: const TextStyle(
+        fontFamily: 'Tajawal', fontSize: 16, fontWeight: FontWeight.w700),
+  );
+}
+
+/// The one shape of every row of tabs in the app.
+class AppTabs<T> extends StatelessWidget {
+  const AppTabs({
+    super.key,
+    required this.tabs,
+    required this.selected,
+    required this.onSelected,
+  });
+  final Map<T, String> tabs;
+  final T selected;
+  final ValueChanged<T> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: softFill(context),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          for (final MapEntry(key: value, value: label) in tabs.entries)
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: value == selected,
+                child: Material(
+                  color: value == selected
+                      ? AppColors.forestGreen
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(13),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => onSelected(value),
+                    child: SizedBox(
+                      height: 44,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            label,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontSize: 15,
+                              color: value == selected
+                                  ? AppColors.softGold
+                                  : null,
+                              fontWeight: value == selected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The cream behind tabs and summaries.
+Color softFill(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+        ? AppColors.darkSecondarySurface
+        : const Color(0xFFE9E1CB);
+
+class AppSectionTitle extends StatelessWidget {
+  const AppSectionTitle(this.title, {super.key});
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(4, 18, 4, 6),
+        child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+      );
+}
+
+/// Rows joined in one card, with a thin line between them.
+class AppListCard extends StatelessWidget {
+  const AppListCard({super.key, required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Card(
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (index, child) in children.indexed) ...[
+              if (index > 0) const Divider(height: 1),
+              child,
+            ],
+          ],
+        ),
+      );
+}
+
+/// One row of a long list that is built as it is scrolled, yet looks like a
+/// single card: only the first and the last are rounded.
+class JoinedRow extends StatelessWidget {
+  const JoinedRow({
+    super.key,
+    required this.index,
+    required this.count,
+    required this.child,
+    this.highlighted = false,
+  });
+  final int index, count;
+  final Widget child;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    const corner = Radius.circular(22);
+    final side = BorderSide(color: theme.dividerColor);
+    final radius = BorderRadius.vertical(
+      top: index == 0 ? corner : Radius.zero,
+      bottom: index == count - 1 ? corner : Radius.zero,
+    );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: theme.dividerColor,
+        borderRadius: radius,
+      ),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(1, 1, 1, index == count - 1 ? side.width : 0),
+        child: Material(
+          color: highlighted ? Colors.transparent : theme.colorScheme.surface,
+          borderRadius: BorderRadius.vertical(
+            top: index == 0 ? const Radius.circular(21) : Radius.zero,
+            bottom: index == count - 1 ? const Radius.circular(21) : Radius.zero,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: highlighted
+              ? Ink(
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topRight,
+                      end: Alignment.bottomLeft,
+                      colors: [AppColors.emerald, AppColors.forestGreen],
+                    ),
+                  ),
+                  child: child,
+                )
+              : child,
+        ),
+      ),
+    );
+  }
+}
+
+/// A row of [AppListCard]: its icon, its name, and what it opens or changes.
+class AppListRow extends StatelessWidget {
+  const AppListRow({
+    super.key,
+    required this.icon,
+    this.color = AppColors.emerald,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+    this.onTap,
+    this.enabled = true,
+  });
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Opacity(
+      opacity: enabled ? 1 : .5,
+      child: ListTile(
+        minTileHeight: 62,
+        contentPadding: const EdgeInsetsDirectional.fromSTEB(14, 4, 14, 4),
+        leading: TintedIconTile(icon: icon, color: color, size: 42),
+        title: Text(title, style: text.bodyLarge?.copyWith(fontSize: 16)),
+        subtitle:
+            subtitle == null ? null : Text(subtitle!, style: text.bodyMedium),
+        trailing: trailing ?? (onTap == null ? null : const AppChevron()),
+        onTap: enabled ? onTap : null,
+      ),
+    );
+  }
+}
+
+class AppChevron extends StatelessWidget {
+  const AppChevron({super.key});
+
+  @override
+  Widget build(BuildContext context) => Icon(Icons.chevron_right_rounded,
+      color: Theme.of(context).textTheme.bodyMedium?.color);
+}
+
+/// The search field above a list.
+class AppSearchField extends StatelessWidget {
+  const AppSearchField({
+    super.key,
+    required this.hint,
+    required this.onChanged,
+    this.controller,
+    this.trailing,
+  });
+  final String hint;
+  final ValueChanged<String> onChanged;
+  final TextEditingController? controller;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => TextField(
+        controller: controller,
+        onChanged: onChanged,
+        textInputAction: TextInputAction.search,
+        decoration: InputDecoration(
+          hintText: hint,
+          prefixIcon: const Icon(Icons.search_rounded,
+              size: 24, color: AppColors.emerald),
+          suffixIcon: trailing,
+          fillColor: Theme.of(context).colorScheme.surface,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        ),
+      );
+}
+
+/// A choice among a few, marked with the gold circle.
+class AppChoiceRow extends StatelessWidget {
+  const AppChoiceRow({
+    super.key,
+    required this.title,
+    this.subtitle,
+    required this.selected,
+    required this.onTap,
+  });
+  final String title;
+  final String? subtitle;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Semantics(
+      selected: selected,
+      child: ListTile(
+        contentPadding: const EdgeInsetsDirectional.fromSTEB(16, 2, 16, 2),
+        title: Text(title, style: text.bodyLarge?.copyWith(fontSize: 16)),
+        subtitle:
+            subtitle == null ? null : Text(subtitle!, style: text.bodyMedium),
+        trailing: Icon(
+          selected
+              ? Icons.radio_button_checked_rounded
+              : Icons.radio_button_off_rounded,
+          color: selected ? AppColors.goldAccent : null,
+        ),
+        onTap: onTap,
+      ),
+    );
+  }
+}

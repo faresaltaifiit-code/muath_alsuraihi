@@ -162,8 +162,10 @@ void main() {
     expectWeekly(45204, fri.timeFor(PrayerName.dhuhr).add(PrayerName.dhuhr.defaultIqamaDelay).add(const Duration(hours: 1)));
     expectWeekly(45205, fri.timeFor(PrayerName.maghrib).subtract(const Duration(minutes: 30)));
     expectWeekly(45102, fri.timeFor(PrayerName.maghrib).subtract(const Duration(hours: 1)));
-    expect(active.any((c) => c.time.isAtSameMomentAs(dates.first.timeFor(PrayerName.fajr).add(PrayerName.fajr.defaultIqamaDelay).add(const Duration(hours: 1))) && c.payload?.startsWith('open_azkar_morning') == true), isTrue);
-    // The evening hour may still be ahead today.
+    // Both hours may still be ahead today: the morning's after midnight.
+    final morning = active.singleWhere((c) => c.payload?.startsWith('open_azkar_morning') == true);
+    final afterFajr = dates.first.timeFor(PrayerName.fajr).add(PrayerName.fajr.defaultIqamaDelay).add(const Duration(hours: 1));
+    expect(morning.time, anyOf(afterFajr, DateTime(afterFajr.year, afterFajr.month, afterFajr.day - 1, afterFajr.hour, afterFajr.minute)));
     final evening = active.singleWhere((c) => c.payload?.startsWith('open_azkar_evening') == true);
     expect((evening.time.hour, evening.time.minute), (17, 0));
     // These come again by themselves, so closing the app for weeks ends none.

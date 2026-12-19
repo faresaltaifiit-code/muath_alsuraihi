@@ -92,6 +92,10 @@ class KhatmaStore extends ChangeNotifier {
       isActive ? _readingSession : null;
   DateTime? _start;
   int _duration = 30;
+
+  /// The page the plan began at; those before it were read without the app.
+  int _from = 1;
+  bool splitByPrayers = true;
   final Set<int> _read = {};
   String? _day;
   final List<int> _dailyPages = [];
@@ -115,6 +119,8 @@ class KhatmaStore extends ChangeNotifier {
         store._start = DateTime.tryParse(data['start'] as String? ?? '');
         store._duration = ((data['duration'] as num?)?.toInt() ?? 30).clamp(1, 604);
         store._read.addAll((data['read'] as List? ?? const []).whereType<num>().map((v) => v.toInt()).where((v) => v >= 1 && v <= pageCount));
+        store._from = ((data['from'] as num?)?.toInt() ?? 1).clamp(1, pageCount);
+        store.splitByPrayers = data['split'] != false;
         store.reminderMinutes = (data['reminderMinutes'] as num?)?.toInt();
         final history = data['history'];
         if (history is List) {
@@ -147,7 +153,8 @@ class KhatmaStore extends ChangeNotifier {
   int get pagesRead => _read.length;
   double get progress => pagesRead / pageCount;
   int get duration => _duration;
-  int get daysRemaining {
+  /// Whole days since the plan began, the first day being none.
+  int get daysElapsed {
     if (_start == null) return 0;
     final start = DateTime(_start!.year, _start!.month, _start!.day);
     final now = _now();
@@ -155,8 +162,28 @@ class KhatmaStore extends ChangeNotifier {
     // Calendar dates, not elapsed hours, avoid daylight-saving errors.
     final elapsed = DateTime.utc(today.year, today.month, today.day)
         .difference(DateTime.utc(start.year, start.month, start.day)).inDays;
-    return math.max(1, _duration - math.max(0, elapsed));
+    return math.max(0, elapsed);
   }
+
+  int get daysRemaining =>
+      _start == null ? 0 : math.max(1, _duration - daysElapsed);
+
+  /// The last day of the plan, or today once its days are over.
+  DateTime get finishDate {
+    final now = _now();
+    return DateTime(now.year, now.month, now.day + daysRemaining - 1);
+  }
+
+  /// The pages that the days before today left unread.
+  int get pagesLate {
+    if (!isActive) return 0;
+    final whole = pageCount - _from + 1;
+    final due = whole * math.min(daysElapsed, _duration) ~/ _duration;
+    return math.max(0, due - (pagesRead - (_from - 1)));
+  }
+
+  List<int> unreadUntil(int page) =>
+      _remaining.takeWhile((unread) => unread <= page).toList();
 
   List<int> get _remaining => [for (var p = 1; p <= pageCount; p++) if (!_read.contains(p)) p];
   String get _today => _now().toIso8601String().substring(0, 10);
@@ -192,11 +219,18 @@ class KhatmaStore extends ChangeNotifier {
     ];
   }
 
-  Future<void> start(int days, {int? reminder}) async {
+  /// A plan that starts [from] a later page counts those before it as read.
+  Future<void> start(int days,
+      {int? reminder, int from = 1, bool? split}) async {
     if (days < 1 || days > 604) throw ArgumentError.value(days, 'days');
+    if (from < 1 || from > pageCount) throw ArgumentError.value(from, 'from');
     _start = _now();
     _duration = days;
-    _read.clear();
+    _from = from;
+    splitByPrayers = split ?? splitByPrayers;
+    _read
+      ..clear()
+      ..addAll([for (var page = 1; page < from; page++) page]);
     _readingSession = null;
     _day = null;
     _dailyPages.clear();
@@ -213,12 +247,14 @@ class KhatmaStore extends ChangeNotifier {
   Future<void> _replaceActivePlan({required bool reset}) async {
     if (!isActive) throw StateError('No active Khatma');
     final oldStart = _start;
+    final oldFrom = _from;
     final oldDay = _day;
     final oldRead = Set<int>.of(_read);
     final oldDaily = List<int>.of(_dailyPages);
     final oldSession = _readingSession;
     final oldReminder = reminderMinutes;
     _start = reset ? _now() : null;
+    _from = 1;
     _read.clear();
     _readingSession = null;
     _day = null;
@@ -227,7 +263,7 @@ class KhatmaStore extends ChangeNotifier {
     try {
       await _save();
     } catch (_) {
-      _start = oldStart; _day = oldDay; reminderMinutes = oldReminder;
+      _start = oldStart; _from = oldFrom; _day = oldDay; reminderMinutes = oldReminder;
       _read..clear()..addAll(oldRead);
       _dailyPages..clear()..addAll(oldDaily);
       _readingSession = oldSession;
@@ -237,7 +273,8 @@ class KhatmaStore extends ChangeNotifier {
 
   /// Change total duration from the original start, retaining every read page.
   /// A duration already elapsed means the remaining pages are due today.
-  Future<void> editPlan(int days, {required int? reminder}) async {
+  Future<void> editPlan(int days,
+      {required int? reminder, bool? split}) async {
     if (!isActive) throw StateError('No active Khatma');
     if (days < 1 || days > pageCount) throw ArgumentError.value(days, 'days');
     if (reminder != null && (reminder < 0 || reminder >= 1440)) {
@@ -258,6 +295,7 @@ class KhatmaStore extends ChangeNotifier {
         ..sort();
     }
     reminderMinutes = reminder;
+    splitByPrayers = split ?? splitByPrayers;
     await _save();
   }
 
@@ -394,6 +432,8 @@ class KhatmaStore extends ChangeNotifier {
     final value = jsonEncode({
       'start': _start?.toIso8601String(),
       'duration': _duration,
+      'from': _from,
+      'split': splitByPrayers,
       'read': _read.toList()..sort(),
       'day': _day,
       'dailyPages': _dailyPages,

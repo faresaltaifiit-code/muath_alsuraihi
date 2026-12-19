@@ -160,32 +160,9 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
               : null;
     });
     _scheduleSave();
-    if (_reviewMarksEnabled && target.word != null) {
-      unawaited(_focusReviewWord(target));
-    }
   }
 
-  Future<void> _focusReviewWord(MushafIndexTarget target) async {
-    final data = await ExperimentalReviewGeometryStore.instance.load(target.page);
-    final markers = await _markerGeometry;
-    if (!mounted || target.page != _page || data == null || target.word == null) return;
-    final marker = markers.pages[target.page];
-    final candidates = data.words.where((w) => w.verified && w.surah == target.surah &&
-        w.verse == target.verse && w.word == target.word);
-    if (marker == null || candidates.length != 1) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _page != target.page) return;
-      // Upright, the whole page is already on the screen.
-      if (_orientation != Orientation.landscape || !_vertical.hasClients) return;
-      final size = Size(_pageWidth, _pageArtworkHeight(target.page));
-      final center = reviewWordCenter(marker, candidates.single, size, _fitBounds(target.page));
-      if (center == null) return;
-      final top = (_pageOffset(target.page) + center.dy - _viewportHeight / 2)
-          .clamp(0.0, _vertical.position.maxScrollExtent);
-      _vertical.jumpTo(top);
-    });
-  }
-  Map<MushafMark, MushafIndexTarget> _marks = const {};
+ Map<MushafMark, MushafIndexTarget> _marks = const {};
 
   /// The ayah being repeated, and its page.
   PlayerProvider? _hifzPlayer;
@@ -1093,9 +1070,6 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
           context,
           catalog: _catalog,
           verseLoader: widget.verseLoader,
-          reviewMarks: _reviewMarksEnabled && _preferences != null
-              ? (_reviewStore ??= MushafReviewMarkStore(_preferences!)).read()
-              : const [],
         );
 
         if (target != null && mounted) {

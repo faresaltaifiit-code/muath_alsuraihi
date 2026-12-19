@@ -9,7 +9,6 @@ import '../../tasmee/tasmee_review.dart' show ayahCountLabel;
 import '../data/mushaf_trial_index.dart';
 import '../data/mushaf_catalog.dart';
 import '../data/mushaf_verse_search.dart';
-import '../data/mushaf_review_marks.dart';
 import '../data/mushaf_side_marks.dart';
 
 /// The ways through the Mushaf that its index lists.
@@ -23,12 +22,11 @@ enum MushafIndexTab {
 }
 
 class MushafIndexTarget {
-  const MushafIndexTarget(this.page, {this.surah, this.verse, this.word});
+  const MushafIndexTarget(this.page, {this.surah, this.verse});
 
   final int page;
   final int? surah;
   final int? verse;
-  final int? word;
 }
 
 Future<int?> showTrialIndex(
@@ -46,7 +44,6 @@ Future<MushafIndexTarget?> showMushafIndex(
   BuildContext context, {
   MushafCatalog? catalog,
   Future<MushafVerseSearchIndex> Function(MushafCatalog)? verseLoader,
-  List<MushafReviewMark> reviewMarks = const [],
   MushafIndexTab tab = MushafIndexTab.surahs,
   bool focusSearch = false,
 }) =>
@@ -63,7 +60,6 @@ Future<MushafIndexTarget?> showMushafIndex(
         child: _TrialIndex(
           catalog: catalog ?? trialCatalog,
           verseLoader: verseLoader,
-          reviewMarks: reviewMarks,
           tab: tab,
           focusSearch: focusSearch,
         ),
@@ -74,7 +70,6 @@ class _TrialIndex extends StatefulWidget {
   const _TrialIndex({
     required this.catalog,
     this.verseLoader,
-    this.reviewMarks = const [],
     this.tab = MushafIndexTab.surahs,
     this.focusSearch = false,
   });
@@ -83,7 +78,6 @@ class _TrialIndex extends StatefulWidget {
   final bool focusSearch;
 
   final MushafCatalog catalog;
-  final List<MushafReviewMark> reviewMarks;
   final Future<MushafVerseSearchIndex> Function(MushafCatalog)?
       verseLoader;
 
@@ -282,23 +276,6 @@ class _TrialIndexState extends State<_TrialIndex> {
     final number = int.tryParse(q);
 
     final results = <_IndexEntry>[];
-
-    for (final mark in widget.reviewMarks) {
-      final entry = widget.catalog.page(mark.page);
-      if (entry == null) continue;
-      final ranges = entry.ranges.where((range) => range.surah == mark.surah &&
-          mark.verse >= range.firstVerse && mark.verse <= range.lastVerse);
-      if (ranges.isEmpty) continue;
-      final label = 'علامات المراجعة · ${ranges.first.name} · الآية ${mark.verse}';
-      if (matches(label)) {
-        results.add((
-          number: null,
-          title: label,
-          subtitle: 'الكلمة ${mark.word}',
-          target: MushafIndexTarget(mark.page, surah: mark.surah, verse: mark.verse, word: mark.word),
-        ));
-      }
-    }
 
     if (reference != null) {
       final surah = int.parse(reference.group(1)!);

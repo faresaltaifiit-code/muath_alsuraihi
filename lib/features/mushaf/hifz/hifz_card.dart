@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/services/hifz_repeat.dart';
 import '../../../providers/player_provider.dart';
+import '../../../widgets/audio_options.dart' as audio;
 
 /// What is being repeated, with its controls. [compact] is one line, for a
 /// page read without tools. Shows nothing when no repetition is running.
@@ -11,8 +12,6 @@ class HifzCard extends StatelessWidget {
   const HifzCard({super.key, this.compact = false, this.onSettings, this.onTap});
   final bool compact;
   final VoidCallback? onSettings, onTap;
-
-  static const speeds = [0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 
   static String status(HifzPlan plan, HifzState state) {
     final ayah = [if (plan.lastSurah != plan.surah) 'سورة ${plan.nameOf(state.surah)}', 'الآية ${state.ayah}'].join(' · ');
@@ -90,10 +89,10 @@ class HifzCard extends StatelessWidget {
       ]),
       const SizedBox(height: 4),
       Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-        PopupMenuButton<double>(tooltip: 'السرعة', initialValue: player.speed, onSelected: player.changeSpeed,
-          itemBuilder: (_) => [for (final speed in speeds) PopupMenuItem(value: speed, child: Text(speedLabel(speed)))],
-          child: SizedBox(width: 52, height: 48, child: Center(child: Text(speedLabel(player.speed),
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Colors.white))))),
+        IconButton(tooltip: 'السرعة', constraints: const BoxConstraints.tightFor(width: 56, height: 48), padding: EdgeInsets.zero,
+          onPressed: () => player.changeSpeed(audio.nextSpeed(player.speed, audio.kRecitationSpeeds)),
+          icon: FittedBox(child: Text(speedLabel(player.speed),
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Colors.white)))),
         IconButton(tooltip: 'الآية السابقة', color: Colors.white, iconSize: 32,
             onPressed: () => player.stepHifz(-1), icon: const Icon(Icons.skip_previous_rounded)),
         _play(player, 52),

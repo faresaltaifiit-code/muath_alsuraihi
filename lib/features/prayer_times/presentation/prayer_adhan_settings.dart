@@ -12,6 +12,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/services/prayer_notifications_service.dart';
 import '../../../providers/player_provider.dart';
 import '../../../providers/prayer_times_provider.dart';
+import '../../../widgets/app_design_widgets.dart';
 
 String adhanVoiceLabel(AdhanVoice voice) => switch (voice) {
       AdhanVoice.muath || AdhanVoice.muathTakbeer => 'معاذ السريحي',
@@ -160,11 +161,12 @@ class _AdhanVoiceTileState extends State<AdhanVoiceTile> {
   }
 
   @override
-  Widget build(BuildContext context) => ListTile(
-        leading: const Icon(Icons.volume_up_outlined),
-        title: const Text('صوت الأذان'),
-        subtitle: Text(_loaded ? adhanChoiceLabel(_voice) : 'جارٍ تحميل الإعداد'),
-        trailing: const Icon(Icons.chevron_right_rounded),
+  Widget build(BuildContext context) => AppListRow(
+        icon: Icons.volume_up_outlined,
+        color: AppColors.goldAccent,
+        title: 'صوت الأذان',
+        subtitle: _loaded ? adhanChoiceLabel(_voice) : 'جارٍ تحميل الإعداد',
+        trailing: const AppChevron(),
         onTap: _busy ? null : _choose,
       );
 }
@@ -411,13 +413,14 @@ class _FridayFirstAdhanTileState extends State<FridayFirstAdhanTile> {
   }
 
   @override
-  Widget build(BuildContext context) => ListTile(
-        leading: const Icon(Icons.notifications_none_rounded),
-        title: const Text('الأذان الأول للجمعة'),
-        subtitle: Text(_loaded
-            ? 'قبل الأذان الثاني التقريبي بـ $_minutes دقيقة'
-            : 'جارٍ تحميل الإعداد'),
-        trailing: const Icon(Icons.chevron_right_rounded),
+  Widget build(BuildContext context) => AppListRow(
+        icon: Icons.mosque_outlined,
+        color: AppColors.goldAccent,
+        title: 'الأذان الأول للجمعة',
+        subtitle: _loaded
+            ? 'قبل الأذان الثاني بـ $_minutes دقيقة'
+            : 'جارٍ تحميل الإعداد',
+        trailing: const AppChevron(),
         onTap: _busy ? null : _choose,
       );
 }

@@ -102,6 +102,15 @@ abstract final class AppTheme {
         scrolledUnderElevation: 0,
         titleTextStyle: textTheme.titleLarge,
       ),
+      // Every sheet and dialog is the colour of the pages.
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: scaffoldBackground,
+        surfaceTintColor: Colors.transparent,
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: scaffoldBackground,
+        surfaceTintColor: Colors.transparent,
+      ),
       cardTheme: CardThemeData(
         color: surface,
         elevation: 0,

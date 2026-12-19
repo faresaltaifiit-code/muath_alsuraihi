@@ -26,7 +26,7 @@ void main() {
       await tester.tap(find.text('حسنًا'));
       await tester.pumpAndSettle();
       expect(find.text('الأذكار اليومية'), findsOneWidget);
-      await tester.tap(find.text('الصباح'));
+      await tester.tap(find.text('أذكار الصباح').last);
       await tester.pumpAndSettle();
       expect(find.textContaining('اللَّهُمَّ بِكَ أَصْبَحْنَا'), findsOneWidget);
       final read = find.byKey(const ValueKey('azkar_read'));
@@ -142,22 +142,22 @@ void main() {
     tester.view.reset();
     await tester.pumpAndSettle();
     for (final (section, first) in [
-      ('الصباح', 'الذكر 1 من 17'), ('المساء', 'الذكر 1 من 22'),
-      ('النوم', 'الذكر 1 من 11'), ('الاستيقاظ', 'الذكر 1 من 3'),
-      ('بعد الصلاة', 'الذكر 1 من 11'), ('أدعية القرآن', 'الدعاء 1 من 20'),
+      ('أذكار الصباح', 'الذكر 1 من 17'), ('أذكار المساء', 'الذكر 1 من 22'),
+      ('أذكار النوم', 'الذكر 1 من 11'), ('أذكار الاستيقاظ', 'الذكر 1 من 3'),
+      ('أذكار بعد الصلاة', 'الذكر 1 من 11'), ('أدعية القرآن', 'الدعاء 1 من 20'),
       ('أدعية السنة', 'الدعاء 1 من 11'),
     ]) {
       await tester.ensureVisible(find.widgetWithText(Card, section));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(Card, section));
       await tester.pumpAndSettle();
-      if (section == 'بعد الصلاة') {
+      if (section == 'أذكار بعد الصلاة') {
         await tester.tap(find.text('الفجر'));
         await tester.pumpAndSettle();
       }
       expect(find.text(first), findsOneWidget, reason: section);
       expect(find.byKey(const ValueKey('azkar_read')), findsOneWidget);
-      for (final label in ['السابق', 'إعادة', 'المفضلة', 'نسخ', 'مشاركة']) {
+      for (final label in ['السابق', 'إعادة', 'المفضلة', 'مشاركة']) {
         expect(find.text(label), findsOneWidget, reason: section);
       }
       expect(find.textContaining(RegExp('[٠-٩]')), findsNothing, reason: section);
@@ -186,7 +186,7 @@ void main() {
       await tester.pumpAndSettle();
     }
     await open();
-    await tester.tap(find.text('الصباح'));
+    await tester.tap(find.text('أذكار الصباح').last);
     await tester.pumpAndSettle();
     // The eighth is the first that is read three times.
     for (var i = 0; i < 7; i++) {
@@ -202,7 +202,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox());
     await open();
-    await tester.tap(find.text('الصباح'));
+    await tester.tap(find.text('أذكار الصباح').last);
     await tester.pumpAndSettle();
     expect(find.text('1 / 3'), findsOneWidget);
     expect(find.byIcon(Icons.favorite), findsOneWidget);

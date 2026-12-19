@@ -72,7 +72,7 @@ class RightsSourcesScreen extends StatelessWidget {
               icon: Icons.graphic_eq_rounded,
               title: 'التلاوات والأذان',
               text: '$kRecitationsRightsText\n\n'
-                  'الأذان بصوت معاذ السريحي أو أحمد النفيس. وأذكار الصباح والمساء المسموعة بصوت راشد الحليبة، وتُنشر بإذنه.',
+                  'الأذان بصوت معاذ السريحي أو أحمد النفيس. وأذكار الصباح والمساء المسموعة بصوت راشد الحليبة، وآيات السكينة بصوت أحمد النفيس، وتُنشر بإذنهما.',
             ),
             const _Source(
               icon: Icons.menu_book_rounded,
