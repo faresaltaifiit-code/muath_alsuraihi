@@ -106,17 +106,23 @@ jobs:
       - name: Create iOS project and set local-audio mode
         run: |
           flutter config --enable-swift-package-manager
-          # The Tasmee plugin accepts any later engine. Build with the one the app was measured on.
+          # The Tasmee plugin accepts any later engine. Build with the one the app was measured on, and let it
+          # hand the app the sounds it hears: our own judge (tasmee_judge.dart) reads them.
+          TILAWA="$RUNNER_TEMP/tilawa"
+          git clone --quiet --depth 1 --filter=blob:none --sparse --branch v2.4.0 https://github.com/yazinsai/tilawa "$TILAWA"
+          git -C "$TILAWA" sparse-checkout set packages/tilawa-swift
+          ENGINE="$TILAWA/packages/tilawa-swift/Sources/Tilawa/Resources/tilawa-embedded.js"
+          python3 tooling/tilawa/patch_engine.py "$ENGINE" "$ENGINE"
           PLUGIN="${PUB_CACHE:-$HOME/.pub-cache}/hosted/pub.dev/tilawa_sdk-2.4.0/darwin/tilawa_sdk/Package.swift"
-          python3 - "$PLUGIN" <<'PY'
+          python3 - "$PLUGIN" "$TILAWA" <<'PY'
           import sys
           from pathlib import Path
           p = Path(sys.argv[1])
           s = p.read_text(encoding='utf-8')
           floating = 'url: "https://github.com/yazinsai/tilawa", from: "2.3.0"'
-          pinned = 'url: "https://github.com/yazinsai/tilawa", exact: "2.4.0"'
-          assert s.count(floating) + s.count(pinned) == 1, 'Unexpected Tilawa package manifest'
-          p.write_text(s.replace(floating, pinned), encoding='utf-8')
+          local = f'path: "{sys.argv[2]}"'
+          assert s.count(floating) + s.count(local) == 1, 'Unexpected Tilawa package manifest'
+          p.write_text(s.replace(floating, local), encoding='utf-8')
           PY
           rm -rf ios
           flutter create --platforms=ios --org com.faresaltaifi --project-name muathalsuraihi .
@@ -186,6 +192,7 @@ jobs:
       - name: Verify Mushaf in unsigned app bundle
         run: |
           APP="build/ios/iphoneos/Runner.app"
+          python3 tooling/tilawa/patch_engine.py --verify "$APP"
           ASSETS="$APP/Frameworks/App.framework/flutter_assets/assets"
           if [ "$REMOTE_MUSHAF_ONLY" = "true" ]; then
             test ! -e "$ASSETS/mushaf-vector"
@@ -411,6 +418,7 @@ jobs:
           # The signed IPA is already extracted above. Verify the signature
           # and compare the packaged audio with the approved local SHA-256s.
           codesign --verify --deep --strict "$APP"
+          python3 tooling/tilawa/patch_engine.py --verify "$APP"
           python3 tooling/ios/verify_onnx.py verify "$APP/Frameworks" "$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist")"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$WIDGET/Info.plist")" = "$GITHUB_RUN_NUMBER"
           python3 - "$APP" <<'PYTHON'

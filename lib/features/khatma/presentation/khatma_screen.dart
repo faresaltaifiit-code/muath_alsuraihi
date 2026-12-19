@@ -51,8 +51,8 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
 
   bool get _busy => _editingPlan || _openingPage || _confirmingPage;
 
-  void _say(String message) => ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text(message)));
+  void _say(String message, {bool done = false}) =>
+      showAppMessage(context, message, done: done);
 
   @override
   Widget build(BuildContext context) {
@@ -214,7 +214,7 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
     setState(() => _editingPlan = true);
     try {
       await saveKhatmaWithReminder(store, reminder, save);
-      if (mounted && done != null) _say(done);
+      if (mounted && done != null) _say(done, done: true);
     } catch (_) {
       if (mounted) {
         _say('تعذر حفظ الخطة، تحقق من إذن الإشعارات وحاول مجددًا.');
@@ -256,7 +256,7 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
           finishSession: session != null && session.currentPage <= last);
       if (mounted && store.isActive && !wasDone &&
           store.todayRead >= store.todayTarget) {
-        _say('أتممت ورد اليوم، تقبّل الله منك');
+        _say('أتممت ورد اليوم، تقبّل الله منك', done: true);
       }
     } catch (_) {
       if (mounted) _say('تعذر حفظ تقدم القراءة، حاول مرة أخرى.');
@@ -291,7 +291,7 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
       if (reminderCancelled && oldReminder != null) {
         try { await prayerNotificationsService.scheduleKhatmaReminder(hour: oldReminder ~/ 60, minute: oldReminder % 60); } catch (_) {}
       }
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر تحديث الخطة، حاول مرة أخرى.')));
+      if (mounted) showAppMessage(context, 'تعذر تحديث الخطة، حاول مرة أخرى.');
     } finally {
       if (mounted) setState(() => _editingPlan = false);
     }
@@ -372,11 +372,7 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
       store.dispose();
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('تعذر استعادة جلسة القراءة، حاول مرة أخرى.'),
-          ),
-        );
+        showAppMessage(context, 'تعذر استعادة جلسة القراءة، حاول مرة أخرى.');
       }
     } finally {
       if (mounted) {

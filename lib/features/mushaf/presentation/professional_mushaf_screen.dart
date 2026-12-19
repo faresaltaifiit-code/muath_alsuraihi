@@ -35,6 +35,7 @@ import 'mushaf_audio_controls.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/services/hifz_repeat.dart';
 import '../../../providers/player_provider.dart';
+import '../../../widgets/app_layout.dart';
 
 typedef Qcf4PageBuilder = Widget Function(BuildContext context, int page);
 
@@ -624,6 +625,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         place == null
             ? 'حُذف فاصل ${mark.label(prefs)}'
             : 'وُضع فاصل ${mark.label(prefs)}',
+        done: true,
       );
     } catch (_) {
       if (mounted) {
@@ -940,7 +942,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
           }
 
           if (!leave) {
-            _bookmarkNotice(message);
+            _bookmarkNotice(message, done: true);
           }
         }
       }
@@ -966,10 +968,8 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     }
   }
 
-  void _bookmarkNotice(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message), duration: const Duration(seconds: 2), behavior: SnackBarBehavior.floating));
+  void _bookmarkNotice(String message, {bool done = false}) {
+    showAppMessage(context, message, done: done, duration: const Duration(seconds: 2));
   }
 
   /// Tells the pages when they move, so that nothing heavy runs meanwhile.
@@ -1054,7 +1054,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         if (number <= 0) return _openHifzSetup(listen: number < 0);
         final error = await widget.onListen!(number);
         if (mounted && error != null) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+          showAppMessage(context, error);
         }
       },
     ));

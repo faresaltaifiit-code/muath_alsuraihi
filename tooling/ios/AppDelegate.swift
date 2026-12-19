@@ -406,7 +406,8 @@ private final class QiblaHeadingHandler: NSObject, FlutterStreamHandler, CLLocat
     // screen, which stays upright however the phone is tilted.
     manager.headingOrientation = Self.screenOrientation
     manager.delegate = self
-    manager.headingFilter = 1
+    // The page steadies the reading itself, so it gets every one of them.
+    manager.headingFilter = kCLHeadingFilterNone
     manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
     if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
     // The compass works without the location; Dart then corrects the north.

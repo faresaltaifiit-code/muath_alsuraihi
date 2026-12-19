@@ -47,9 +47,56 @@ void main() {
     compass.success({'ready': true, 'heading': 200.0, 'accuracy': 8.0});
     await tester.pump(); await tester.pump();
     expect(find.byType(QiblaCompass), findsOneWidget);
+    // Coming back, frames are drawn before the compass starts again.
+    for (final state in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused, AppLifecycleState.hidden, AppLifecycleState.inactive]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(QiblaCompass), findsNothing);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(); await tester.pump(const Duration(milliseconds: 50));
+    compass.success({'ready': true, 'heading': 200.0, 'accuracy': 8.0});
+    await tester.pump(); await tester.pump();
+    expect(find.byType(QiblaCompass), findsOneWidget);
     compass.error(code: 'heading_unavailable');
     await tester.pump(); await tester.pump();
     expect(find.text('لا توجد بوصلة في هذا الجهاز'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a trembling compass keeps the page steady and confirms the direction', (tester) async {
+    SharedPreferences.setMockInitialValues({'prayer_latitude': 24.7136, 'prayer_longitude': 46.6753, 'prayer_location_label': 'الرياض'});
+    closedLocation(tester);
+    late MockStreamHandlerEventSink compass;
+    tester.binding.defaultBinaryMessenger.setMockStreamHandler(
+      const EventChannel('com.faresaltaifi.muath_alsuraihi/qibla_heading'),
+      MockStreamHandler.inline(onListen: (_, sink) { compass = sink; }),
+    );
+    await tester.pumpWidget(const MaterialApp(home: QiblaScreen()));
+    await tester.pump(); await tester.pump(const Duration(milliseconds: 50));
+    final north = qiblaBearing(24.7136, 46.6753);
+    final lines = <String>{};
+    Future<void> hold(double away) async {
+      for (var i = 0; i < 100; i++) {
+        final tremor = const [3.0, -2.5, 1.0, -3.5, 2.0][i % 5];
+        // The sensor doubts itself for a moment, then trusts itself again.
+        final accuracy = const [8.0, 22.0, 18.0, 60.0][i % 4];
+        compass.success({'ready': true, 'heading': (north - away + tremor) % 360, 'accuracy': i == 0 ? 8.0 : accuracy});
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(find.byType(QiblaCompass), findsOneWidget);
+        if (i > 30) {
+          lines.addAll(tester.widgetList<Text>(find.byType(Text)).map((text) => text.data ?? '')
+              .where((text) => text.contains('يمينًا') || text.contains('يسارًا') || text.contains('تقريبًا') || text.contains('باتجاه القبلة') || text.contains('ثبّت')));
+        }
+      }
+    }
+    await hold(40);
+    expect(lines, hasLength(lessThanOrEqualTo(2)));
+    expect(lines.every((line) => line.startsWith('اتجه يمينًا')), isTrue, reason: '$lines');
+    lines.clear();
+    await hold(0);
+    expect(lines.last, 'أنت باتجاه القبلة');
     await tester.pumpWidget(const SizedBox());
   });
 

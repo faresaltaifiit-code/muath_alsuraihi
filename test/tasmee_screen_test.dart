@@ -632,13 +632,13 @@ void main() {
     expect(log, isNot(contains('stop')));
     await recite(3, 4);
     expect(find.text('لا أسمع قراءة الآن'), findsNothing);
-    final doubt = const StandardMethodCodec().encodeSuccessEnvelope({
+    final mistake = const StandardMethodCodec().encodeSuccessEnvelope({
       'session': 's${passages.length}',
       'event': jsonEncode({
         'type': 'checker',
-        'id': 'doubt',
+        'id': 'm',
         'timeMs': 30,
-        'state': 'uncertain',
+        'state': 'confirmed',
         'confidence': .8,
         'errorClass': 'omitted_word',
         'location': {'surah': 2, 'ayah': 3, 'word': 2},
@@ -650,10 +650,11 @@ void main() {
       if (call.method == 'bell') bells.add(call.arguments);
       return null;
     });
-    await messenger.handlePlatformMessage(events.name, doubt, (_) {});
+    await messenger.handlePlatformMessage(events.name, mistake, (_) {});
     await tester.pump(const Duration(milliseconds: 700));
     expect(bells, hasLength(1));
-    expect(find.text('موضع غير مؤكد'), findsOneWidget);
+    expect(find.text('خطأ واحد'), findsOneWidget);
+    expect(find.textContaining('غير مؤكد'), findsNothing);
     expect(
       find.bySemanticsLabel(RegExp('الآية 3: .*تحتاج مراجعة')),
       findsOneWidget,
@@ -678,55 +679,50 @@ void main() {
       await tester.pump(const Duration(milliseconds: 700));
     }
 
-    // The same place turns from gold to red at once: the bell rings again.
-    await judge('doubt', 'confirmed', 2);
-    expect(bells, hasLength(2));
-    // It wavers back and forth: still the two alerts.
-    await judge('doubt', 'uncertain', 2);
-    await judge('doubt', 'confirmed', 2);
-    expect(bells, hasLength(2));
-    // Back to a doubt, as the rest of this test expects.
-    await judge('doubt', 'uncertain', 2);
+    // It wavers back and forth: no second bell.
+    await judge('m', 'uncertain', 2);
+    expect(find.text('لا أخطاء'), findsOneWidget);
+    await judge('m', 'confirmed', 2);
+    expect(bells, hasLength(1));
     expect(
       find.bySemanticsLabel(RegExp('الآية 3: .*تحتاج مراجعة')),
       findsOneWidget,
     );
     await tester.tap(find.text('إنهاء'));
     await settle();
-    expect(find.text('100%'), findsOneWidget);
     expect(look(2).mark, isNotNull);
     await tester.tap(find.byIcon(Icons.expand_more));
     await settle();
     await tester.scrollUntilVisible(
-      find.text('مواضع غير مؤكدة: 1'),
+      find.text('أخطاء الحفظ: 1'),
       100,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('سمّع المواضع غير المؤكدة'), findsOneWidget);
+    expect(find.text('سمّع مواضع الخطأ'), findsOneWidget);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getStringList('tasmee_sessions_v1'), hasLength(2));
-    expect(prefs.getStringList('tasmee_weak_v1'), isEmpty);
+    expect(prefs.getStringList('tasmee_weak_v1'), isNotEmpty);
     // «ما أخطأت» takes the place out of the saved session, and can be undone.
     List<dynamic> saved() =>
         (jsonDecode(prefs.getStringList('tasmee_sessions_v1')!.first)
-                as Map)['doubts']
+                as Map)['errors']
             as List;
     expect(saved(), hasLength(1));
-    await tester.ensureVisible(find.textContaining('غير مؤكد').last);
+    await tester.ensureVisible(find.textContaining('للمراجعة').last);
     await settle();
-    await tester.tap(find.textContaining('غير مؤكد').last);
+    await tester.tap(find.textContaining('للمراجعة').last);
     await settle();
     await tester.ensureVisible(find.text('ما أخطأت'));
     await settle();
     await tester.tap(find.text('ما أخطأت'));
     await settle();
-    expect(find.text('مواضع غير مؤكدة: 1'), findsNothing);
-    expect(find.text('سمّع المواضع غير المؤكدة'), findsNothing);
+    expect(find.text('أخطاء الحفظ: 1'), findsNothing);
+    expect(find.text('سمّع مواضع الخطأ'), findsNothing);
     expect(saved(), isEmpty);
     expect(prefs.getStringList('tasmee_sessions_v1'), hasLength(2));
     await tester.tap(find.text('تراجع'));
     await settle();
-    expect(find.text('سمّع المواضع غير المؤكدة'), findsOneWidget);
+    expect(find.text('سمّع مواضع الخطأ'), findsOneWidget);
     expect(saved(), hasLength(1));
     expect(prefs.getStringList('tasmee_sessions_v1'), hasLength(2));
     await tester.pumpWidget(app(const SizedBox()));

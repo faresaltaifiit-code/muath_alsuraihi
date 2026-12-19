@@ -18,7 +18,6 @@ class TasmeeSession {
       lag = json['lag'] as int? ?? 0,
       clean = (json['clean'] as List? ?? const []).cast<int>().toList(),
       errors = _mistakes(json['errors']),
-      doubts = _mistakes(json['doubts']),
       notes = _mistakes(json['notes']),
       corrected = _mistakes(json['corrected']);
 
@@ -54,7 +53,7 @@ class TasmeeSession {
 
   /// Ayahs recited whole from memory without a mistake, since Build 262.
   final List<int> clean;
-  final List<SavedMistake> errors, doubts, notes, corrected;
+  final List<SavedMistake> errors, notes, corrected;
 }
 
 /// Ayahs whose most recent evidence in the saved sessions is a memorization
@@ -205,9 +204,9 @@ extension TasmeeResult on TasmeeProgress {
         revealed.contains((ayah: passage.toAyah, token: last));
   }
 
-  /// Ayahs followed to the last word without a memorization mistake or a doubt.
+  /// Ayahs followed to the last word without a memorization mistake.
   List<int> get cleanAyahs {
-    final mistaken = {...mistakenAyahs, for (final m in doubts) m.ayah};
+    final mistaken = mistakenAyahs;
     return [
       for (var ayah = passage.fromAyah; ayah <= passage.toAyah; ayah++)
         if (!mistaken.contains(ayah) && _whole(ayah)) ayah,
@@ -236,13 +235,6 @@ String mistakeCountLabel(int count) => switch (count) {
   2 => 'خطآن',
   _ when count % 100 >= 3 && count % 100 <= 10 => '$count أخطاء',
   _ => '$count خطأ',
-};
-
-String doubtCountLabel(int count) => switch (count) {
-  1 => 'موضع غير مؤكد',
-  2 => 'موضعان غير مؤكدين',
-  _ when count % 100 >= 3 && count % 100 <= 10 => '$count مواضع غير مؤكدة',
-  _ => '$count موضعًا غير مؤكد',
 };
 
 String durationLabel(int seconds) =>

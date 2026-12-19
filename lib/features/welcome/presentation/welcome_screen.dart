@@ -33,7 +33,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       var permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
       if (mounted) setState(() => _location = permission == LocationPermission.always || permission == LocationPermission.whileInUse);
-    } catch (_) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر طلب إذن الموقع'))); }
+    } catch (_) { if (mounted) showAppMessage(context, 'تعذر طلب إذن الموقع'); }
   }
   Future<void> _chooseNotification(bool enabled) async {
     if (_choosingNotifications) return;
@@ -52,9 +52,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         await showPrayerNotificationPermissionHelp(context, context.read<PrayerTimesProvider>());
       }
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تعذر طلب إذن الإشعارات')),
-      );
+      if (mounted) showAppMessage(context, 'تعذر طلب إذن الإشعارات');
     } finally {
       if (mounted) setState(() => _choosingNotifications = false);
     }

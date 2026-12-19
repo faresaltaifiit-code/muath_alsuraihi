@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../widgets/app_layout.dart';
 
 void main() => runApp(const PreviewApp());
 
@@ -197,8 +198,7 @@ class _MushafPreviewState extends State<MushafPreview> {
       _bookmarkPage = _page;
       _bookmarkVerse = verse;
     });
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('تم حفظ العلامة')));
+    showAppMessage(context, 'تم حفظ العلامة', done: true);
   }
 
   void _openBookmark() {
@@ -213,10 +213,8 @@ class _MushafPreviewState extends State<MushafPreview> {
       _pages.animateToPage(_bookmarkPage!,
           duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
     }
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(
-          'العلامة: ${_bookmarkPage == 0 ? 'الفاتحة' : 'البقرة'}، الآية $_bookmarkVerse'),
-    ));
+    showAppMessage(context,
+        'العلامة: ${_bookmarkPage == 0 ? 'الفاتحة' : 'البقرة'}، الآية $_bookmarkVerse');
   }
 
   @override

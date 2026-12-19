@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/constants/app_colors.dart';
 import 'magnetic_declination.dart';
+import 'qibla_steady.dart';
 
 /// Initial great-circle bearing relative to geographic north.
 const _kaabaLatitude = 21.422487, _kaabaLongitude = 39.826206;
@@ -45,6 +47,11 @@ const qiblaReliableAccuracy = 20.0;
 /// Above this the direction is not shown at all.
 const qiblaApproximateAccuracy = 45.0;
 
+/// 0 good, 1 medium, 2 approximate, 3 not to be shown.
+int qiblaLevel(double accuracy) => accuracy <= 10 ? 0
+    : accuracy <= qiblaReliableAccuracy ? 1
+    : accuracy <= qiblaApproximateAccuracy ? 2 : 3;
+
 /// The heading from true north, or null when the compass cannot give one.
 double? qiblaTrueHeading(Map<dynamic, dynamic> event, double declination) {
   final heading = event['heading'], accuracy = event['accuracy'];
@@ -81,10 +88,19 @@ class QiblaScreen extends StatefulWidget {
   @override State<QiblaScreen> createState() => _QiblaScreenState();
 }
 
-class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
+class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   static const _channel = EventChannel('com.faresaltaifi.muath_alsuraihi/qibla_heading');
   StreamSubscription<dynamic>? _subscription;
-  double? _bearing, _heading, _accuracy, _distance;
+  double? _bearing, _distance;
+  /// The steady reading is what the page shows; the dial follows it by itself.
+  final _steady = SteadyHeading();
+  final _heading = ValueNotifier<double?>(null);
+  late final SteadyLevel _level = SteadyLevel(() { if (mounted) setState(_settle); });
+  late final Ticker _ticker = createTicker(_advance);
+  Duration _ticked = Duration.zero;
+  /// The whole degrees on the page, and whether they count as facing it.
+  int _degrees = 0;
+  bool _near = false;
   double _declination = 0;
   /// The saved prayer place, when the phone's own position is not available.
   String? _savedPlace;
@@ -107,16 +123,45 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
       _active = false; _generation++;
       _lostTimer?.cancel(); _lostTimer = null;
       _alignment.update(null, null);
+      // Frames come back before the compass does, so the page must know.
+      setState(() { _forget(); _aligned = false; });
       unawaited(_subscription?.cancel()); _subscription = null;
     } else if (state == AppLifecycleState.resumed) { _active = true; if (_subscription == null && !_starting) unawaited(_start()); }
   }
-  @override void dispose() { _helpTimer?.cancel(); _lostTimer?.cancel(); _alignment.dispose(); WidgetsBinding.instance.removeObserver(this); unawaited(_subscription?.cancel()); super.dispose(); }
+  @override void dispose() { _helpTimer?.cancel(); _lostTimer?.cancel(); _level.reset(); _ticker.dispose(); _heading.dispose(); _alignment.dispose(); WidgetsBinding.instance.removeObserver(this); unawaited(_subscription?.cancel()); super.dispose(); }
+
+  void _forget() {
+    _ticker.stop(); _level.reset(); _steady.reset(); _heading.value = null; _near = false;
+  }
+
+  void _advance(Duration elapsed) {
+    final seconds = (elapsed - _ticked).inMicroseconds / 1e6;
+    _ticked = elapsed;
+    // After a stall the dial goes on from where it was.
+    final moving = _steady.advance(seconds.clamp(0, .1).toDouble());
+    if (!moving) _ticker.stop();
+    _heading.value = _steady.value;
+    final degrees = _degrees, near = _near, aligned = _aligned;
+    _settle();
+    if (degrees != _degrees || near != _near || aligned != _aligned) setState(() {});
+  }
+
+  /// What the steady reading says. A number on the edge of the next one stays.
+  void _settle() {
+    final heading = _steady.value, level = _level.value;
+    if (heading == null || level == null) return;
+    final angle = qiblaRelativeAngle(_bearing!, heading);
+    if (qiblaRelativeAngle(angle, _degrees.toDouble()).abs() > .75) _degrees = angle.round();
+    _near = angle.abs() <= (_near ? 4 : 3);
+    _alignment.update(angle.abs(), level <= 1 ? qiblaReliableAccuracy : null);
+    _aligned = angle.abs() <= 5 && level <= 1 && _alignment.confirmed;
+  }
 
   Future<void> _start() async {
     if (_subscription != null || _starting || !_active) return;
     _starting = true;
     final generation = _generation;
-    if (mounted) setState(() { _loading = true; _error = null; _noCompass = false; _heading = null; _accuracy = null; _aligned = false; });
+    if (mounted) setState(() { _loading = true; _error = null; _noCompass = false; _forget(); _aligned = false; });
     bool current() => mounted && _active && generation == _generation;
     try {
       String? problem;
@@ -175,7 +220,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
     _needsHelp = false;
     _helpTimer?.cancel();
     _helpTimer = Timer(const Duration(seconds: 6), () {
-      if (mounted && _heading == null) setState(() => _needsHelp = true);
+      if (mounted && _heading.value == null) setState(() => _needsHelp = true);
     });
     _subscription = _channel.receiveBroadcastStream({
       // Android needs the position to turn magnetic north into true north.
@@ -187,29 +232,35 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
         _alignment.update(null, null);
         if (_aligned) setState(() => _aligned = false);
         // A short interruption must not take the dial away.
-        if (_heading != null) {
+        if (_heading.value != null) {
           _lostTimer ??= Timer(const Duration(seconds: 3), () {
             _lostTimer = null;
-            if (mounted) setState(() { _heading = null; _accuracy = null; _needsHelp = true; });
+            if (mounted) setState(() { _forget(); _needsHelp = true; });
           });
         }
         return;
       }
       _lostTimer?.cancel(); _lostTimer = null;
-      final accuracy = (event['accuracy'] as num).toDouble();
-      final delta = qiblaRelativeAngle(_bearing!, heading).abs();
-      _alignment.update(delta, accuracy);
-      setState(() { _heading = heading; _accuracy = accuracy; _aligned = delta <= 5 && accuracy <= qiblaReliableAccuracy && _alignment.confirmed; });
-    }, onError: (Object _) { unawaited(_subscription?.cancel()); _subscription = null; _lostTimer?.cancel(); _lostTimer = null; if (mounted) setState(() { _heading = null; _noCompass = true; }); });
+      final first = _steady.value == null;
+      _level.read(qiblaLevel((event['accuracy'] as num).toDouble()));
+      _steady.read(heading);
+      if (first) {
+        setState(() { _heading.value = heading; _settle(); });
+      } else if (!_ticker.isActive) {
+        _ticked = Duration.zero;
+        unawaited(_ticker.start());
+      }
+    }, onError: (Object _) { unawaited(_subscription?.cancel()); _subscription = null; _lostTimer?.cancel(); _lostTimer = null; if (mounted) setState(() { _forget(); _noCompass = true; }); });
   }
 
   @override Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
-    final ready = _bearing != null && _heading != null && _accuracy != null && _accuracy! <= qiblaApproximateAccuracy;
-    final approximate = ready && _accuracy! > qiblaReliableAccuracy;
-    final angle = ready ? qiblaRelativeAngle(_bearing!, _heading!) : 0.0;
-    final status = _noCompass ? 'لا توجد بوصلة في هذا الجهاز' : !ready ? 'حرّك الهاتف لمعايرة البوصلة' : _aligned ? 'أنت باتجاه القبلة' : approximate ? (angle.abs() <= 3 ? 'اتجاه القبلة تقريبًا' : 'تقريبًا ${angle > 0 ? 'يمينًا' : 'يسارًا'} ${angle.abs().round()}°') : angle.abs() <= 3 ? 'ثبّت الهاتف للتأكد من الاتجاه' : 'اتجه ${angle > 0 ? 'يمينًا' : 'يسارًا'} ${angle.abs().round()}°';
+    final level = _level.value;
+    final ready = _bearing != null && _heading.value != null && level != null && level <= 2;
+    final approximate = ready && level == 2;
+    final turn = '${_degrees > 0 ? 'يمينًا' : 'يسارًا'} ${_degrees.abs()}°';
+    final status = _noCompass ? 'لا توجد بوصلة في هذا الجهاز' : !ready ? 'حرّك الهاتف لمعايرة البوصلة' : _aligned ? 'أنت باتجاه القبلة' : approximate ? (_near ? 'اتجاه القبلة تقريبًا' : 'تقريبًا $turn') : _near ? 'ثبّت الهاتف للتأكد من الاتجاه' : 'اتجه $turn';
     return Scaffold(appBar: AppBar(title: const Text('اتجاه القبلة')), body: SafeArea(child:
       _loading ? const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [CircularProgressIndicator(), SizedBox(height: 18), Text('جارٍ تحديد موقعك…')])) :
       _error != null ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [Text(_error!, textAlign: TextAlign.center), TextButton(onPressed: _start, child: const Text('إعادة المحاولة'))])) :
@@ -218,7 +269,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
         const SizedBox(height: 16),
         Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(children: [
           ConstrainedBox(constraints: const BoxConstraints(maxWidth: 330), child: AspectRatio(aspectRatio: 1, child: ready
-            ? _TurningCompass(bearing: _bearing!, heading: _heading!, aligned: _aligned)
+            ? ValueListenableBuilder(valueListenable: _heading, builder: (_, heading, _) => QiblaCompass(heading: heading!, relative: qiblaRelativeAngle(_bearing!, heading), aligned: _aligned))
             : const Center(child: Icon(Icons.explore_outlined, size: 100, color: AppColors.emerald)))),
           const SizedBox(height: 12), Text(status, textAlign: TextAlign.center, style: theme.textTheme.titleLarge?.copyWith(color: ready && _aligned ? AppColors.emerald : null)),
           const SizedBox(height: 4), Text(
@@ -231,7 +282,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
           for (final (icon, value, label) in [
             (Icons.explore_outlined, _bearing == null ? '—' : '${_bearing!.round()}°', 'الاتجاه'),
             (Icons.route_outlined, _distance == null ? '—' : _distance! < 1000 ? '${_distance!.round()} م' : '${(_distance! / 1000).round()} كم', 'إلى الكعبة'),
-            (Icons.gps_fixed, _accuracy == null ? '—' : _accuracy! <= 10 ? 'جيدة' : _accuracy! <= 20 ? 'متوسطة' : 'ضعيفة', 'دقة البوصلة'),
+            (Icons.gps_fixed, level == null ? '—' : level == 0 ? 'جيدة' : level == 1 ? 'متوسطة' : 'ضعيفة', 'دقة البوصلة'),
           ]) Expanded(child: Card(child: Padding(padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6), child: Column(children: [
             Icon(icon, color: AppColors.emerald),
             FittedBox(fit: BoxFit.scaleDown, child: Text(value, style: theme.textTheme.titleLarge)),
@@ -244,28 +295,6 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
         ])),
       ])));
   }
-}
-
-/// Turns the dial smoothly between readings, always along the shorter side.
-class _TurningCompass extends StatefulWidget {
-  const _TurningCompass({required this.bearing, required this.heading, required this.aligned});
-  final double bearing, heading;
-  final bool aligned;
-  @override State<_TurningCompass> createState() => _TurningCompassState();
-}
-
-class _TurningCompassState extends State<_TurningCompass> {
-  late double _turn = widget.heading;
-  @override void didUpdateWidget(_TurningCompass old) {
-    super.didUpdateWidget(old);
-    _turn += qiblaRelativeAngle(widget.heading, _turn);
-  }
-  @override Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween(end: _turn),
-    duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 220),
-    curve: Curves.easeOut,
-    builder: (_, turn, _) => QiblaCompass(heading: turn % 360, relative: qiblaRelativeAngle(widget.bearing, turn), aligned: widget.aligned),
-  );
 }
 
 @visibleForTesting

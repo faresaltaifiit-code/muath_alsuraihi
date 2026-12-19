@@ -129,22 +129,25 @@ void main() {
       expect(player.prepared, isEmpty);
       expect(find.text('1:31'), findsOneWidget);
       expect(find.text('4:21'), findsOneWidget);
-      expect(find.text('كم مرة يتكرر المقطع؟'), findsNothing);
       Future<void> tap(Finder finder) async {
         await tester.ensureVisible(finder);
         await tester.pumpAndSettle();
         await tester.tap(finder);
         await tester.pumpAndSettle();
       }
-      await tap(find.byTooltip('تكرار المقطع'));
-      expect(find.text('بدون'), findsOneWidget);
-      await tap(find.text('3 مرات'));
+      // Each tap takes the next choice, with no list to open.
+      final repeat = find.byTooltip('تكرار المقطع');
+      await tap(repeat);
       expect(player.clipRepeat, (times: 3, time: 1));
-      expect(find.text('1/3'), findsOneWidget);
-      await tap(find.text('مستمر'));
+      expect(find.text('3'), findsOneWidget);
+      expect(find.text('يتكرر 3 مرات'), findsOneWidget);
+      await tap(repeat);
+      expect(player.clipRepeat, (times: 7, time: 1));
+      await tap(repeat);
       expect(player.clipRepeat.times, 0);
       expect(find.text('∞'), findsOneWidget);
-      await tap(find.text('بدون'));
+      await tap(repeat);
+      expect(player.clipRepeat.times, 1);
       expect(find.text('∞'), findsNothing);
       await tap(find.byTooltip('تشغيل'));
       expect(player.toggles, 1);

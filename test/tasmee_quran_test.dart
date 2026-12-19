@@ -84,22 +84,17 @@ void main() {
       // The same mistake after its correction turns red, so it alerts again.
       expect(progress.apply(checker('confirmed')), isTrue);
       expect(progress.errors, isNotEmpty);
-      expect(progress.takeNewDoubt(), isFalse);
-      // A doubtful word alerts once, though it is never counted as a mistake.
+      // What the engine is not certain of is not shown at all.
       final unsure = TasmeeProgress(
         quran,
         const Passage(surah: 1, fromAyah: 1, toAyah: 2),
       );
       expect(unsure.apply(checker('uncertain')), isFalse);
-      expect(unsure.takeNewDoubt(), isTrue);
-      unsure.apply(checker('uncertain'));
-      expect(unsure.takeNewDoubt(), isFalse);
       expect(unsure.errors, isEmpty);
-      // Gold turning red alerts once more; wavering after that does not.
+      expect(unsure.lastAlert, isNull);
+      // Wavering after it is certain does not alert again.
       expect(unsure.apply(checker('confirmed')), isTrue);
-      expect(unsure.errors, isNotEmpty);
       unsure.apply(checker('uncertain'));
-      expect(unsure.takeNewDoubt(), isFalse);
       expect(unsure.apply(checker('confirmed')), isFalse);
     },
   );
@@ -582,7 +577,7 @@ void main() {
     expect(lastSessions(['{', old]).keys, [2]);
   });
 
-  test('unconfirmed mistakes are shown apart and never counted', () {
+  test('unconfirmed mistakes are not shown and never counted', () {
     final p = TasmeeProgress(
       quran,
       const Passage(surah: 67, fromAyah: 1, toAyah: 2),
@@ -610,31 +605,19 @@ void main() {
     );
     p.apply(placed(67, (1, 1), (1, quran.wordCount(67, 1))));
     expect(p.apply(check('a', 'suspected', 2)), isFalse);
-    expect(p.doubts, isEmpty);
     expect(p.apply(check('a', 'uncertain', 2)), isFalse);
-    expect(p.doubts, hasLength(1));
     expect(p.errors, isEmpty);
     expect(p.score, 100);
-    // Not proof of a mistake, nor of an ayah known by heart.
     expect(p.mistakenAyahs, isEmpty);
-    expect(p.cleanAyahs, isEmpty);
-    p.apply(check('a', 'resolved', 2));
-    expect(p.doubts, isEmpty);
     expect(p.cleanAyahs, [1]);
 
     // A word joined to the next instead of paused on is no mistake.
     p.apply(
-      check('b', 'uncertain', 3, expected: 'رAفiعaه', observed: 'رAفiعaتuن'),
+      check('b', 'confirmed', 3, expected: 'رAفiعaه', observed: 'رAفiعaتuن'),
     );
-    p.apply(check('c', 'uncertain', 3, kind: 'madd_natural'));
-    expect(p.doubts, isEmpty);
-
-    // A confirmed mistake at the place, or next to it, says it all.
-    p.apply(check('d', 'uncertain', 5));
-    expect(p.doubts, hasLength(1));
+    expect(p.errors, isEmpty);
     p.apply(check('e', 'confirmed', 6, confidence: .95));
     expect(p.errors, hasLength(1));
-    expect(p.doubts, isEmpty);
   });
 
   group('stopping at a mistake', () {
@@ -705,48 +688,26 @@ void main() {
       expect(p.held, isNull);
     });
 
-    test('a word left out stops and alerts once, when it is read past', () {
+    test('only a certain mistake stops, and stops once', () {
       final p = start();
-      TilawaEvent omitted(String state, {bool due = false}) =>
-          check('o', state, 3, kind: 'omitted_word', due: due);
-      p.apply(omitted('suspected'));
-      expect((p.held, p.takeNewOmission()), (null, false));
-      p.apply(omitted('suspected', due: true));
-      expect((p.held, p.heldSurely), (at(3), false));
-      expect((p.takeNewOmission(), p.takeNewOmission()), (true, false));
+      p.apply(check('o', 'suspected', 3, kind: 'omitted_word', due: true));
+      p.apply(check('a', 'uncertain', 2));
+      expect(p.held, isNull);
+      expect(p.apply(check('o', 'confirmed', 3, kind: 'omitted_word')), isTrue);
+      expect(p.held, at(3));
       expect(p.lastAlert?.token, at(3).token);
       p.release();
-      // The engine makes up its mind much later: counted, with no new alert.
-      p.apply(omitted('uncertain'));
-      expect((p.held, p.takeNewDoubt()), (null, false));
-      expect(p.apply(omitted('confirmed')), isFalse);
+      expect(p.apply(check('o', 'confirmed', 3, kind: 'omitted_word')), isFalse);
       expect(p.held, isNull);
       expect(p.errors, hasLength(1));
-    });
-
-    test('a possible mistake said again is settled, a certain one counts', () {
-      for (final sure in [false, true]) {
-        final p = start();
-        p.apply(check('a', sure ? 'confirmed' : 'uncertain', 3));
-        expect((p.held, p.heldSurely), (at(3), sure));
-        p.apply(placed(67, (1, 2), (1, 3)));
-        p.apply(placed(67, (1, 3), (1, 5)));
-        expect(p.held, isNull);
-        p.apply(check('a', 'confirmed', 3));
-        expect(p.errors, hasLength(sure ? 1 : 0));
-        expect(p.doubts, isEmpty);
-      }
     });
 
     test('a mistake the reader did not make is taken out, and put back', () {
       final p = start(stop: false);
       p.apply(check('a', 'confirmed', 3, kind: 'omitted_word'));
-      p.apply(check('b', 'uncertain', 2));
-      p.apply(check('c', 'uncertain', 6));
       expect(p.revealed, isNot(contains(at(3))));
       final undo = p.dismiss(p.errors.values.single);
       expect(p.errors, isEmpty);
-      expect(p.doubts.single.token, at(6).token);
       expect(p.revealed, contains(at(3)));
       expect(p.score, 100);
       undo();
@@ -755,11 +716,8 @@ void main() {
       expect(p.score, lessThan(100));
     });
 
-    test('a doubt stops too, and a stop can be skipped', () {
+    test('a stop can be skipped', () {
       final p = start();
-      p.apply(check('d', 'uncertain', 2));
-      expect((p.held, p.heldSurely), (at(2), false));
-      p.release();
       p.apply(check('a', 'confirmed', 4));
       expect(p.held, at(4));
       p.release();

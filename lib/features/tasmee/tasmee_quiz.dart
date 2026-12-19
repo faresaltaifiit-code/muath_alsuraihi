@@ -268,10 +268,10 @@ extension QuizJudgement on TasmeeProgress {
   /// Whether the end was reached, or nearly every word followed.
   bool get recitedWhole => reachedEnd || followed * 10 >= total * 9;
 
-  /// Right when recited whole, without a certain mistake or a word left out. A doubt is shown, and never counted.
+  /// Right when recited whole, without a mistake.
   QuizOutcome get outcome {
     if (score == null) return QuizOutcome.unheard;
-    return recitedWhole && mistakenAyahs.isEmpty && owed.isEmpty
+    return recitedWhole && mistakenAyahs.isEmpty
         ? QuizOutcome.right
         : QuizOutcome.review;
   }

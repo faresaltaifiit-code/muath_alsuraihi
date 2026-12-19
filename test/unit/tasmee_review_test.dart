@@ -122,21 +122,6 @@ void main() {
     expect(p.cleanAyahs, [1]);
   });
 
-  test('a word read past is owed at once, without counting as a mistake', () {
-    final p = progress();
-    expect(p.apply(_checker('m', 'suspected')), isFalse);
-    expect(p.owed, isEmpty);
-    final before = p.revision;
-    expect(p.apply(_checker('m', 'suspected', due: true)), isFalse);
-    // The text of 112:1 opens with the basmala, four tokens the engine skips.
-    expect(p.owed, {(ayah: 1, token: 4)});
-    expect(p.revision, greaterThan(before));
-    expect(p.errors, isEmpty);
-    p.apply(_checker('m', 'confirmed'));
-    expect(p.owed, isEmpty);
-    expect(p.errors, hasLength(1));
-  });
-
   test('labels', () {
     expect([1, 2, 3, 10, 11, 100, 109, 286].map(ayahCountLabel), [
       'آية واحدة',
@@ -191,6 +176,5 @@ void main() {
       '11 خطأ',
       '103 أخطاء',
     ]);
-    expect(doubtCountLabel(2), 'موضعان غير مؤكدين');
   });
 }

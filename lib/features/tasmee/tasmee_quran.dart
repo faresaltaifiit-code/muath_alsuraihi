@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:tilawa_sdk/tilawa_sdk.dart';
 
+import 'tasmee_judge.dart';
+
 class TasmeeQuran {
   TasmeeQuran(List<int> bytes, String indexJson) {
     final index = jsonDecode(indexJson) as Map<String, dynamic>;
@@ -120,25 +122,6 @@ class TasmeeProgress {
   /// the reader skipped, so these stay hidden until the engine clears them.
   final _omitted = <String, ({int ayah, int token})>{};
 
-  /// Omissions the reader has read past but the engine has not confirmed yet.
-  final _owed = <String, ({int ayah, int token})>{};
-  Set<({int ayah, int token})> get owed => _owed.values.toSet();
-
-  /// Omissions alerted when read past: the engine confirms them some 25
-  /// seconds later, which must not alert a second time.
-  final _owedAlerted = <String>{};
-
-  /// True once for each word left out, as soon as it is read past.
-  bool takeNewOmission() {
-    var found = false;
-    for (final MapEntry(key: id, value: word) in _owed.entries) {
-      if (!_owedAlerted.add(id)) continue;
-      _lastAlert = (ayah: word.ayah, token: word.token, kind: 'omitted_word');
-      found = true;
-    }
-    return found;
-  }
-
   Set<({int ayah, int token})> _revealed = const {};
   Set<({int ayah, int token})> get revealed => _revealed;
 
@@ -189,72 +172,11 @@ class TasmeeProgress {
 
   final errors = <String, ({int ayah, int token, String kind})>{};
   final _alerted = <({int ayah, int token, String kind})>{};
-  final _doubtAlerted = <({int ayah, int token, String kind})>{};
-
-  /// Mistakes the engine noticed but would not confirm. On 264 minutes with
-  /// known mistakes they hold most of those it misses: with them 90% of the
-  /// wrong words are shown, not 47%. Correct recitation has one in 11 minutes,
-  /// so they are shown for the reader to judge and never counted.
-  final _doubts = <String, ({int ayah, int token, String kind})>{};
-  List<({int ayah, int token, String kind})> get doubts => [
-    for (final doubt in _doubts.values.toSet())
-      if (!errors.values.any(
-        (error) =>
-            error.ayah == doubt.ayah && (error.token - doubt.token).abs() <= 1,
-      ))
-        doubt,
-  ];
-
-  /// True once for each doubtful place, however often the engine wavers on it.
-  /// A mistake already alerted as certain does not alert again as a doubt, but
-  /// a doubt that turns certain does: its colour changes to red.
-  bool takeNewDoubt() {
-    var found = false;
-    for (final doubt in doubts) {
-      if (_alerted.contains(doubt) || !_doubtAlerted.add(doubt)) continue;
-      _lastAlert = doubt;
-      found = true;
-    }
-    return found;
-  }
-
   ({int ayah, int token, String kind})? _lastAlert;
 
   /// The place last alerted, unless the reader has corrected it since.
   ({int ayah, int token, String kind})? get lastAlert =>
-      errors.containsValue(_lastAlert) ||
-          doubts.contains(_lastAlert) ||
-          _lastAlert != null &&
-              owed.contains((ayah: _lastAlert!.ayah, token: _lastAlert!.token))
-      ? _lastAlert
-      : null;
-
-  void _judgeDoubt(CheckerEvent event) {
-    final token = quran.tokenFor(event.location, passage);
-    final unsure =
-        event.state == 'uncertain' ||
-        event.state == 'confirmed' && event.confidence < minMistakeConfidence;
-    if (unsure &&
-        token != null &&
-        memorizationKinds.contains(event.errorClass) &&
-        !_isOpening(event) &&
-        !_isOptional(event) &&
-        !_isJoined(event)) {
-      final doubt = _doubts[event.id] = (
-        ayah: event.location.ayah,
-        token: token,
-        kind: event.errorClass,
-      );
-      if (_owedAlerted.contains(event.id)) _doubtAlerted.add(doubt);
-      revision++;
-    } else if (_doubts.remove(event.id) case final old?) {
-      if (event.state == 'resolved') {
-        _alerted.remove(old);
-        _doubtAlerted.remove(old);
-      }
-      revision++;
-    }
-  }
+      errors.containsValue(_lastAlert) ? _lastAlert : null;
 
   /// A word written for a pause but joined to the next: rahmah, rahmatun.
   static bool _isJoined(CheckerEvent event) {
@@ -286,24 +208,15 @@ class TasmeeProgress {
   /// while stopped. Each stops once, however the engine judges it later.
   final _asked = <String>{};
 
-  /// Those said again and read on from before the engine was certain.
-  final _saidAgain = <String>{};
-
-  /// The place a possible mistake is open at: certain, doubtful, or left out.
+  /// The place a possible mistake is open at: wrong, added, or left out.
   ({int ayah, int token})? _openAt(String id) {
-    if (errors[id] ?? _doubts[id] case final m?
+    if (errors[id] case final m?
         when memorizationKinds.contains(m.kind)) {
       return (ayah: m.ayah, token: m.token);
     }
-    return _owed[id];
+    return null;
   }
 
-  /// Whether the mistake the reader is stopped at is a certain one.
-  bool get heldSurely => errors.values.any(
-    (m) =>
-        _held == (ayah: m.ayah, token: m.token) &&
-        memorizationKinds.contains(m.kind),
-  );
   Set<({int ayah, int token})> _shownBefore = const {};
   bool _wentBack = false;
 
@@ -339,6 +252,7 @@ class TasmeeProgress {
   /// just listened to. Everything followed until now stays.
   void continueFrom(int ayah) {
     final round = 'r${_rounds++}/';
+    _judged = TasmeeJudge();
     void rename<T>(Map<String, T> map) {
       final old = Map.of(map);
       map.clear();
@@ -353,20 +267,16 @@ class TasmeeProgress {
 
     rename(corrected);
     rename(_omitted);
-    rename(_owed);
     rename(_skipEnds);
     rename(_skipped);
     rename(errors);
-    rename(_doubts);
-    renameAll(_owedAlerted);
     renameAll(_asked);
-    renameAll(_saidAgain);
     _relearnt
       ..clear()
       ..addAll({
-        for (final MapEntry(:key, :value) in {..._omitted, ..._owed}.entries)
+        for (final MapEntry(:key, :value) in _omitted.entries)
           if (value.ayah == ayah) key: value,
-        for (final MapEntry(:key, :value) in {..._doubts, ...errors}.entries)
+        for (final MapEntry(:key, :value) in errors.entries)
           if (value.ayah == ayah) key: (ayah: value.ayah, token: value.token),
       });
     _repeated.clear();
@@ -408,14 +318,9 @@ class TasmeeProgress {
       }
       _relearnt.remove(id);
       final old = errors.remove(id);
-      _doubts.remove(id);
-      _owed.remove(id);
       _omitted.remove(id);
       _skipped.remove(id);
       _skipEnds.remove(id);
-      _doubtAlerted.removeWhere(
-        (m) => m.ayah == place.ayah && m.token == place.token,
-      );
       if (old != null &&
           !errors.values.any((m) => m.ayah == old.ayah && m.token == old.token)) {
         corrected[id] = old;
@@ -443,7 +348,7 @@ class TasmeeProgress {
       _wentBack = false;
       revision++;
     } else if (event is CheckerEvent) {
-      final ids = {...errors.keys, ..._doubts.keys, ..._owed.keys};
+      final ids = errors.keys;
       if (!ids.any((id) => _openAt(id) == held)) return release();
       // Said wrong again.
       if (at == held && _asked.add(event.id)) _wentBack = false;
@@ -453,16 +358,7 @@ class TasmeeProgress {
           _wentBack = true;
         } else if (_wentBack && (ayah > held.ayah || token >= held.token + 2)) {
           // Said again and read on from, with no new mistake there: the engine
-          // does not always withdraw the first one. A certain one stays
-          // counted, a possible one is settled.
-          for (final id in {..._doubts.keys, ..._owed.keys}) {
-            if (errors.containsKey(id) || _openAt(id) != held) continue;
-            _saidAgain.add(id);
-            _doubts.remove(id);
-            _owed.remove(id);
-            _omitted.remove(id);
-          }
-          _syncRevealed();
+          // does not always withdraw the first one, which stays counted.
           release();
         }
       }
@@ -479,17 +375,15 @@ class TasmeeProgress {
     }
 
     final note = pronunciationLabels.containsKey(mistake.kind);
-    for (final id in {...errors.keys, ..._doubts.keys}) {
-      final m = errors[id] ?? _doubts[id]!;
+    for (final id in errors.keys.toList()) {
+      final m = errors[id]!;
       final near = (m.token - mistake.token).abs();
       if (m.ayah != mistake.ayah ||
           pronunciationLabels.containsKey(m.kind) != note ||
-          near > (errors.containsKey(id) ? 0 : 1)) {
+          near > 0) {
         continue;
       }
       take(errors, id);
-      take(_doubts, id);
-      take(_owed, id);
       take(_omitted, id);
       take(_skipped, id);
     }
@@ -507,8 +401,66 @@ class TasmeeProgress {
   /// Returns true once for each confirmed, safely mapped mistake, unless it
   /// alerted before as a word left out.
   bool apply(TilawaEvent event) {
+    if (event is OtherEvent && event.type == 'sounds') {
+      var mistaken = false;
+      for (final word in _judged.hear(event.json)) {
+        if (word.kind == 'skipped_passage') {
+          _skipEnds[word.id] = (
+            surah: passage.surah,
+            ayah: word.resumed.ayah,
+            word: word.resumed.word,
+          );
+        }
+        mistaken |= _take(_asChecked(word));
+      }
+      return mistaken;
+    }
+    // Our own judge decides on the words; the engine follows the reader, and
+    // judges the words too where its sounds do not reach us.
     if (event is CheckerEvent &&
-        (_saidAgain.contains(event.id) || _knownFromBefore(event))) {
+        _judged.isReady &&
+        (event.errorClass == 'wrong_word' ||
+            event.errorClass == 'omitted_word' ||
+            event.errorClass == 'skipped_passage' &&
+                _judged.covers(event.location.ayah, event.location.word) ||
+            event.errorClass == 'added_word' &&
+                event.state != 'resolved' &&
+                !_judged.heardMore(event.location.ayah, event.location.word))) {
+      return false;
+    }
+    final mistaken = _take(event);
+    if (event is PositionEvent && event.state == 'locked' && event.hold == null) {
+      if (_word case final word?) _judged.follow(word.ayah, word.word);
+    }
+    return mistaken;
+  }
+
+  var _judged = TasmeeJudge();
+
+  CheckerEvent _asChecked(JudgedWord word) =>
+      TilawaEvent.parse(
+            jsonEncode({
+              'type': 'checker',
+              'v': 3,
+              'id': word.id,
+              'timeMs': 0,
+              'state': word.missed ? 'confirmed' : 'resolved',
+              'errorClass': word.kind,
+              'location': {
+                'surah': passage.surah,
+                'ayah': word.ayah,
+                'word': word.word,
+              },
+              'expected': word.expected,
+              'observed': word.heard,
+              'confidence': 1,
+            }),
+          )
+          as CheckerEvent;
+
+  bool _take(TilawaEvent event) {
+    if (event is CheckerEvent &&
+        _knownFromBefore(event)) {
       return false;
     }
     final mistaken = _judge(event);
@@ -579,19 +531,8 @@ class TasmeeProgress {
           _omitted[event.id] = (ayah: event.location.ayah, token: token);
           if (event.errorClass == 'skipped_passage') _trackSkip(event);
         }
-        if (token != null &&
-            event.state == 'suspected' &&
-            event.due &&
-            !_isOptional(event)) {
-          final ref = (ayah: event.location.ayah, token: token);
-          if (_owed[event.id] != ref) revision++;
-          _owed[event.id] = ref;
-        } else if (_owed.remove(event.id) != null) {
-          revision++;
-        }
         _syncRevealed();
       }
-      _judgeDoubt(event);
       if (event.state == 'resolved' || event.state == 'uncertain') {
         final old = errors.remove(event.id);
         if (old != null) {
@@ -600,7 +541,6 @@ class TasmeeProgress {
             corrected[event.id] = old;
             // Corrected, so the same mistake made again alerts again.
             _alerted.remove(old);
-            _doubtAlerted.remove(old);
           }
         }
       }
@@ -626,7 +566,7 @@ class TasmeeProgress {
       errors[event.id] = mistake;
       if (!_alerted.add(mistake)) return false;
       _lastAlert = mistake;
-      return !_owedAlerted.contains(event.id);
+      return true;
     }
     return false;
   }

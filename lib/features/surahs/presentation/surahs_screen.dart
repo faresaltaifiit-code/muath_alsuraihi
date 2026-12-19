@@ -314,9 +314,7 @@ class _SurahRow extends StatelessWidget {
 
   Future<void> _openPlayer(BuildContext context) async {
     if (!surah.available) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('هذه السورة غير متاحة حاليًا.')),
-      );
+      showAppMessage(context, 'هذه السورة غير متاحة حاليًا.');
       return;
     }
     await context

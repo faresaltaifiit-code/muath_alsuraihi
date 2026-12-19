@@ -94,7 +94,6 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   ({int ayah, int token})? _hint;
   bool _assist = false, _vibrate = true, _bell = true, _ownsAudio = false;
   DateTime? _lastBell;
-  bool _lastBellSure = false;
   bool _finished = false,
       _left = false,
       _listening = false,
@@ -605,9 +604,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
 
   void _tell(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    showAppMessage(context, message);
   }
 
   /// Opens the microphone and a session anew from the ayah reached. What was
@@ -627,18 +624,13 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   }
 
   /// The microphone hears the bell too, so alerts close together ring once.
-  /// A certain mistake never stays silent because a doubt has just rung.
-  void _ringBell({required bool sure}) {
+  void _ringBell() {
     final now = DateTime.now();
     final last = _lastBell;
-    final gap = Duration(seconds: sure ? 1 : 2);
-    if (last != null &&
-        (_lastBellSure || !sure) &&
-        now.difference(last) < gap) {
+    if (last != null && now.difference(last) < const Duration(seconds: 1)) {
       return;
     }
     _lastBell = now;
-    _lastBellSure = sure;
     unawaited(ringMistakeBell());
   }
 
@@ -656,12 +648,8 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     final before = progress.revision;
     final place = (progress.currentAyah, progress.currentToken);
     final confirmed = progress.apply(event);
-    // A doubtful word alerts like a confirmed one; only its colour differs.
-    // So does a word left out, as soon as it is read past.
-    final doubted = progress.takeNewDoubt();
-    final alert = progress.takeNewOmission() || doubted || confirmed;
-    if (alert && !_left && _stopping == null && _hearing == null) {
-      if (_bell) _ringBell(sure: confirmed);
+    if (confirmed && !_left && _stopping == null && _hearing == null) {
+      if (_bell) _ringBell();
       if (_vibrate) unawaited(vibrateForMistake());
     }
     _watchEnd(progress);
@@ -788,7 +776,6 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     final ayahs = [
       ...progress.mistakenAyahs,
       for (final m in progress.errors.values) m.ayah,
-      for (final m in progress.doubts) m.ayah,
     ];
     final page = ayahs.isEmpty
         ? _shownPage ?? _firstPage
@@ -889,10 +876,6 @@ class _TasmeeScreenState extends State<TasmeeScreen>
         ))
           {'ayah': m.ayah, 'token': m.token, 'kind': m.kind},
       ],
-      'doubts': [
-        for (final m in progress.doubts)
-          {'ayah': m.ayah, 'token': m.token, 'kind': m.kind},
-      ],
       'errors': [
         for (final mistake in mistakes)
           {'ayah': mistake.ayah, 'token': mistake.token, 'kind': mistake.kind},
@@ -940,22 +923,17 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       undo = progress.dismiss(mistake);
     });
     save();
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: const Text('أُزيل من أخطائك'),
-          persist: false,
-          action: SnackBarAction(
-            label: 'تراجع',
-            onPressed: () {
-              if (!mounted || _progress != progress || !_finished) return;
-              setState(undo);
-              save();
-            },
-          ),
-        ),
-      );
+    showAppMessage(
+      context,
+      'أُزيل من أخطائك',
+      done: true,
+      action: 'تراجع',
+      onAction: () {
+        if (!mounted || _progress != progress || !_finished) return;
+        setState(undo);
+        save();
+      },
+    );
   }
 
   Future<void> _listen() async {
@@ -1115,7 +1093,6 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     final memorization = issues.where((m) => !_isTajweed(m.kind)).toList();
     final tajweed = issues.where((m) => _isTajweed(m.kind)).toList();
     final corrected = progress.corrected.values.toSet();
-    final doubts = progress.doubts;
     final score = progress.score;
     final complete = progress.isComplete;
     final helped = _assisted || _hinted.isNotEmpty || _replayed.isNotEmpty;
@@ -1127,8 +1104,6 @@ class _TasmeeScreenState extends State<TasmeeScreen>
         ? ('أحسنت', 'بلغت آخر المقطع، وبقيت كلمات لم يسمعها التسميع بوضوح.')
         : !complete
         ? ('أحسنت، أكمل', 'لم يُرصد خطأ فيما تلوته، وبقي جزء من المقطع.')
-        : doubts.isNotEmpty
-        ? ('أحسنت', 'أتممت المقطع، وبقيت مواضع غير مؤكدة راجعها بنفسك.')
         : (
             helped ? 'أحسنت' : 'ما شاء الله',
             'أتممت المقطع، ولم يُرصد خطأ في الحفظ.',
@@ -1160,7 +1135,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       return Padding(
         padding: const EdgeInsets.only(top: 8),
         child: TasmeeMistakeCard(
-          mark: _MistakeMark(m.kind, doubtful: state == 'غير مؤكد'),
+          mark: _MistakeMark(m.kind),
           verse: quran.verse(surah.number, m.ayah),
           token: m.token,
           start: switch (quran.basmalaTokens(surah.number, m.ayah)) {
@@ -1240,7 +1215,6 @@ class _TasmeeScreenState extends State<TasmeeScreen>
           ? subtitle
           : [
               mistakeCountLabel(memorization.length),
-              if (doubts.isNotEmpty) doubtCountLabel(doubts.length),
               durationLabel(_seconds),
             ].join(' · '),
     );
@@ -1272,13 +1246,6 @@ class _TasmeeScreenState extends State<TasmeeScreen>
         if (_error != null) _errorText(),
         heading('أخطاء الحفظ: ${memorization.length}'),
         for (final m in memorization) row(m, 'للمراجعة'),
-        if (doubts.isNotEmpty) ...[
-          heading('مواضع غير مؤكدة: ${doubts.length}'),
-          const Text(
-            'قد تكون أخطاء ولم يتأكد منها التسميع، فلم تُحسب عليك. راجعها بنفسك.',
-          ),
-          for (final m in doubts) row(m, 'غير مؤكد'),
-        ],
         if (progress.tajweed) ...[
           heading('ملاحظات التجويد: ${tajweed.length}'),
           for (final m in tajweed) row(m, 'للمراجعة'),
@@ -1352,22 +1319,17 @@ class _TasmeeScreenState extends State<TasmeeScreen>
                   child: const Text('إعادة هذا الموضع'),
                 ),
               ],
-            ] else if (memorization.isNotEmpty || doubts.isNotEmpty) ...[
+            ] else if (memorization.isNotEmpty) ...[
               FilledButton.icon(
                 style: tasmeePrimaryStyle,
                 icon: const Icon(Icons.replay),
-                label: Text(
-                  memorization.isEmpty
-                      ? 'سمّع المواضع غير المؤكدة'
-                      : 'سمّع مواضع الخطأ',
-                ),
+                label: const Text('سمّع مواضع الخطأ'),
                 onPressed: busy
                     ? null
                     : () {
-                        final [first, ...rest] = mistakeRanges({
-                          ...progress.mistakenAyahs,
-                          for (final m in doubts) m.ayah,
-                        });
+                        final [first, ...rest] = mistakeRanges(
+                          progress.mistakenAyahs,
+                        );
                         _range(first.$1, first.$2, then: rest);
                         _start(quran);
                       },
@@ -1415,13 +1377,9 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     }
 
     add(progress.errors.entries.where((e) => !_isTajweed(e.value.kind)));
-    for (final m in progress.doubts) {
-      places.putIfAbsent((ayah: m.ayah, token: m.token), () => (m, 'غير مؤكد'));
-    }
     add(progress.errors.entries.where((e) => _isTajweed(e.value.kind)));
     final certain = progress.errors.values.any((m) => !_isTajweed(m.kind));
     final unsure = [
-      if (progress.doubts.isNotEmpty) 'غير مؤكد',
       if (progress.errors.values.any((m) => _isTajweed(m.kind))) 'تجويد',
     ].join(' أو ');
     Widget sample(Widget mark, String label) => Row(
@@ -1658,9 +1616,8 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   }) {
     final surah = _surah!.number;
     final colors = _reviewColors;
-    final owed = progress.owed;
     // True for a memorization mistake, which wins when a word also has a
-    // tajweed note or a doubt.
+    // tajweed note.
     final marked = <({int ayah, int token}), bool>{};
     for (final MapEntry(key: id, value: m) in progress.errors.entries) {
       final sure = !_isTajweed(m.kind);
@@ -1670,9 +1627,6 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       }) {
         marked[ref] = (marked[ref] ?? false) || sure;
       }
-    }
-    for (final m in progress.doubts) {
-      marked.putIfAbsent((ayah: m.ayah, token: m.token), () => false);
     }
     return (word) {
       if (!_inRange(word.surah, word.ayah)) {
@@ -1706,8 +1660,6 @@ class _TasmeeScreenState extends State<TasmeeScreen>
         visible: visible,
         tone: prompted
             ? AppColors.emerald.withValues(alpha: .16)
-            : mark == null && !result && owed.contains(ref)
-            ? AppColors.goldAccent.withValues(alpha: .2)
             : visible && _past.contains(ref)
             ? colors.past
             : null,
@@ -1726,7 +1678,6 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   ) {
     final marked = {
       for (final m in progress.errors.values) (ayah: m.ayah, token: m.token),
-      for (final m in progress.doubts) (ayah: m.ayah, token: m.token),
     };
     final ayahs = <int, List<String>>{};
     for (final row in page.rows) {
@@ -1777,10 +1728,6 @@ class _TasmeeScreenState extends State<TasmeeScreen>
         .where((m) => !_isTajweed(m.kind))
         .toSet()
         .length;
-    final doubts = {
-      for (final m in progress.doubts) (ayah: m.ayah, token: m.token),
-      ...progress.owed,
-    }.length;
     TextStyle? figure(Color color) =>
         style?.copyWith(color: color, fontWeight: FontWeight.w700);
     final heard = TasmeeChip(
@@ -1805,8 +1752,6 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     );
     final (icon, color, label) = mistakes > 0
         ? (Icons.error_outline, colors.red, mistakeCountLabel(mistakes))
-        : doubts > 0
-        ? (Icons.help_outline, colors.gold, doubtCountLabel(doubts))
         : (Icons.check_circle_outline, colors.green, mistakeCountLabel(0));
     return SizedBox(
       height: 40,
@@ -1830,7 +1775,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
               ] else if (progress.held != null) ...[
                 Text(
                   'أعد الكلمة لتكمل',
-                  style: figure(progress.heldSurely ? colors.red : colors.gold),
+                  style: figure(colors.red),
                 ),
                 TextButton(
                   style: _statusButton,
@@ -2280,18 +2225,14 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     final verse = quran.verse(surah, ayah);
     final basmala = quran.basmalaTokens(surah, ayah);
     final start = basmala == 0 ? 0 : verse.tokens[basmala].start;
-    final owed = _progress?.owed ?? const {};
     final errors =
         _progress?.errors.values
             .where((value) => value.ayah == ayah)
             .toList() ??
         [];
-    final doubts =
-        _progress?.doubts.where((value) => value.ayah == ayah).toList() ??
-        const [];
     final scheme = Theme.of(context).colorScheme;
     final spans = <InlineSpan>[];
-    if (_assist && errors.isEmpty && doubts.isEmpty) {
+    if (_assist && errors.isEmpty) {
       spans.add(TextSpan(text: verse.text.substring(start)));
     } else {
       var end = start;
@@ -2302,9 +2243,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
         ];
         // Memorization red wins when a word also has a tajweed note.
         final mark = kinds.isEmpty
-            ? doubts.any((m) => m.token == index)
-                  ? AppColors.goldAccent
-                  : null
+            ? null
             : kinds.every(_isTajweed)
             ? AppColors.goldAccent
             : scheme.errorContainer;
@@ -2341,11 +2280,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
                   : 'كلمة مخفية تحتاج مراجعة',
               style: TextStyle(
                 color: Colors.transparent,
-                backgroundColor:
-                    mark ??
-                    (owed.contains((ayah: ayah, token: index))
-                        ? AppColors.goldAccent.withValues(alpha: .25)
-                        : null),
+                backgroundColor: mark,
                 decoration: TextDecoration.underline,
                 decorationColor: scheme.outlineVariant,
               ),
@@ -2359,7 +2294,6 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     }
     final notes = {
       for (final error in errors) _mistakeLabel(error.kind),
-      if (doubts.isNotEmpty) 'موضع غير مؤكد',
     }.join(' · ');
     final card = Card(
       child: Padding(
@@ -2440,23 +2374,18 @@ class _TasmeeScreenState extends State<TasmeeScreen>
 bool _isTajweed(String kind) => pronunciationLabels.containsKey(kind);
 
 class _MistakeMark extends StatelessWidget {
-  const _MistakeMark(this.kind, {this.doubtful = false});
+  const _MistakeMark(this.kind);
   final String kind;
-  final bool doubtful;
   @override
   Widget build(BuildContext context) => Icon(
     _isTajweed(kind)
         ? Icons.graphic_eq
-        : doubtful
-        ? Icons.help_outline
         : Icons.error_outline,
-    color: _isTajweed(kind) || doubtful
+    color: _isTajweed(kind)
         ? AppColors.goldAccent
         : Theme.of(context).colorScheme.error,
     semanticLabel: _isTajweed(kind)
         ? 'ملاحظة تجويد'
-        : doubtful
-        ? 'موضع غير مؤكد'
         : 'خطأ حفظ',
   );
 }
@@ -2840,16 +2769,12 @@ class _HistoryState extends State<_TasmeeHistory> {
                       ),
                       for (final (list, state) in [
                         (errors, ''),
-                        (session.doubts, ' · غير مؤكد'),
                         (notes, ''),
                         (corrected, ' · صُحح'),
                       ])
                         for (final error in list)
                           ListTile(
-                            leading: _MistakeMark(
-                              error.kind,
-                              doubtful: state == ' · غير مؤكد',
-                            ),
+                            leading: _MistakeMark(error.kind),
                             title: Text(
                               [
                                 ?_word(session.surah, error),

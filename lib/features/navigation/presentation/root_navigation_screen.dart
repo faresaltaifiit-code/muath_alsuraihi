@@ -23,6 +23,7 @@ import '../../qibla/qibla_screen.dart';
 import '../../tasmee/tasmee_screen.dart';
 import '../../../providers/recitations_provider.dart';
 import '../../../widgets/mini_player.dart';
+import '../../../widgets/app_layout.dart';
 
 /// Set when the Khatma widget is tapped. It waits here until the main screen
 /// exists, because the Khatma page needs its reader.
@@ -255,8 +256,7 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (sheetContext) =>
       KhatmaScreen(onOpenPage: (page) async {
         if (page < 1 || page > fullMushafCatalog.pages.length) {
-          ScaffoldMessenger.of(sheetContext).showSnackBar(const SnackBar(
-            content: Text('هذه الصفحة غير متاحة في النسخة التجريبية بعد.')));
+          showAppMessage(sheetContext, 'هذه الصفحة غير متاحة في النسخة التجريبية بعد.');
           return;
         }
         if (!sheetContext.mounted || !mounted) return;

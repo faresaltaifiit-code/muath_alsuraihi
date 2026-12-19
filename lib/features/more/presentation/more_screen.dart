@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
@@ -13,6 +12,7 @@ import '../../../providers/settings_provider.dart';
 import '../../../providers/downloads_provider.dart';
 import '../../../providers/recitations_provider.dart';
 import '../../../widgets/app_design_widgets.dart';
+import '../../../widgets/app_share.dart';
 import '../../prayer_times/presentation/prayer_times_screen.dart';
 import 'about_privacy_screen.dart';
 import 'feedback_screen.dart';
@@ -197,17 +197,13 @@ class MoreScreen extends StatelessWidget {
             child: Card(
               color: const Color(0xffe8d6ab),
               clipBehavior: Clip.antiAlias,
-              child: AppListRow(
+              child: Builder(builder: (button) => AppListRow(
                 icon: Icons.share_outlined,
                 color: AppColors.forestGreen,
                 title: 'ساهم في نشر الخير',
                 subtitle: 'مشاركة التطبيق مع من تحب',
-                onTap: () async {
-                  final box = context.findRenderObject();
-                  await Share.share(storeUrl(),
-                    sharePositionOrigin: box is RenderBox ? box.localToGlobal(Offset.zero) & box.size : null);
-                },
-              ),
+                onTap: () => shareFrom(button, text: storeUrl()),
+              )),
             ),
           ),
           const AppSectionTitle('التطبيق والدعم'),
@@ -251,9 +247,7 @@ class MoreScreen extends StatelessWidget {
   Future<void> _openSocial(BuildContext context, String url) async {
     final opened = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
     if (!opened && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تعذر فتح الرابط الآن.')),
-      );
+      showAppMessage(context, 'تعذر فتح الرابط الآن.');
     }
   }
 
