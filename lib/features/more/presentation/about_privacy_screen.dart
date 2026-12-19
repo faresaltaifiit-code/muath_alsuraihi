@@ -20,9 +20,7 @@ class AboutPrivacyScreen extends StatelessWidget {
       // Keep the current screen available.
     }
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تعذر فتح الرابط الآن.')),
-      );
+      showAppMessage(context, 'تعذر فتح الرابط الآن.');
     }
   }
 

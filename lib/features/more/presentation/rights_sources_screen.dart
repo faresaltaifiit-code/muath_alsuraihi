@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/constants/app_strings.dart';
 import '../../mushaf/data/mushaf_verse_search.dart';
+import '../../../widgets/app_layout.dart';
 
 const kRecitationsRightsText =
     'التلاوات للقارئ معاذ بن ماجد السريحي، وتُقدَّم كما هي بجودتها الأصلية دون تعديل أو ضغط.';
@@ -56,9 +57,7 @@ class RightsSourcesScreen extends StatelessWidget {
       // Keep the current screen available.
     }
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تعذر فتح الرابط الآن.')),
-      );
+      showAppMessage(context, 'تعذر فتح الرابط الآن.');
     }
   }
 

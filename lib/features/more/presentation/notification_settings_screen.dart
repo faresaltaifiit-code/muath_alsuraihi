@@ -124,8 +124,7 @@ class _WirdReminderRowState extends State<_WirdReminderRow> {
           () => store.editPlan(store.duration, reminder: minutes));
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('تعذر حفظ التذكير، تحقق من إذن الإشعارات.')));
+        showAppMessage(context, 'تعذر حفظ التذكير، تحقق من إذن الإشعارات.');
       }
     } finally {
       if (mounted) setState(() => _busy = false);

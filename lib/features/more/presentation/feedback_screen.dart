@@ -44,8 +44,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
       }
       if (!mounted) return;
       _message.clear();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('شكرًا، تم إرسال ملاحظتك.')));
+      showAppMessage(context, 'شكرًا، تم إرسال ملاحظتك.', done: true);
     } catch (_) {
       if (mounted) setState(() => _error = 'تعذر إرسال الملاحظة. تحقق من الاتصال وحاول مرة أخرى.');
     } finally {

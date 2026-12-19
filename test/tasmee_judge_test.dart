@@ -1,0 +1,228 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:muath_alsuraihi/features/tasmee/tasmee_judge.dart';
+import 'package:muath_alsuraihi/features/tasmee/tasmee_quran.dart';
+import 'package:tilawa_sdk/tilawa_sdk.dart';
+
+const _tokens = '|ءبتثجحخدذرزسشصضطظعغفقكلمنهويںaiuAIU~';
+
+/// Al-Ikhlas as the engine writes it.
+const _words = [
+  (1, 1, 'قuل'),
+  (1, 2, 'هuوa'),
+  (1, 3, 'لAهu'),
+  (1, 4, 'ءaحaد'),
+  (2, 1, 'ءaلAهu'),
+  (2, 2, 'صaمaد'),
+  (3, 1, 'لaم'),
+  (3, 2, 'يaلiد'),
+  (3, 3, 'وaلaم'),
+  (3, 4, 'يUلaد'),
+  (4, 1, 'وaلaم'),
+  (4, 2, 'يaكuل'),
+  (4, 3, 'لaهU'),
+  (4, 4, 'كuفuوaن'),
+  (4, 5, 'ءaحaد'),
+];
+
+/// The engine hearing [words] clearly: each sound for one frame, then silence.
+class _Reader {
+  int _at = 0;
+  bool _named = false;
+
+  String silence() => say(const [], rest: 8);
+
+  String say(List<String> words, {int rest = 0}) {
+    final frames = StringBuffer();
+    var count = 0;
+    void frame(int sound) {
+      for (var j = 0; j < 38; j++) {
+        frames.writeCharCode(256 + (j == sound ? 1 : 700));
+      }
+      count++;
+    }
+
+    for (final word in words) {
+      for (final letter in word.split('')) {
+        frame(_tokens.indexOf(letter) + 1);
+        frame(0);
+      }
+      frame(0);
+    }
+    for (var i = 0; i < rest; i++) {
+      frame(0);
+    }
+    final event = {
+      'type': 'sounds',
+      'start': _at,
+      'n': count,
+      'frames': '$frames',
+      if (!_named)
+        'words': [
+          for (final (ayah, word, text) in _words) [ayah, word, [text]],
+        ],
+    };
+    _named = true;
+    _at += count;
+    return jsonEncode(event);
+  }
+}
+
+List<String> _read(int from, int to) => [
+  for (final (_, _, text) in _words.sublist(from, to)) text,
+];
+
+void main() {
+  late TasmeeJudge judge;
+  late _Reader reader;
+  setUp(() {
+    judge = TasmeeJudge();
+    reader = _Reader();
+  });
+
+  test('a right recitation raises nothing', () {
+    expect(judge.hear(reader.say(_read(0, 15))), isEmpty);
+    expect(judge.covers(4, 5), isTrue);
+  });
+
+  test('a word left out is certain as soon as the next is read', () {
+    expect(judge.hear(reader.say(_read(0, 7))), isEmpty);
+    // One more moment, as the word may only be being said.
+    expect(judge.hear(reader.say(_read(8, 9))), isEmpty);
+    final found = judge.hear(reader.silence());
+    expect(
+      (found.single.ayah, found.single.word, found.single.missed),
+      (3, 2, true),
+    );
+    expect(found.single.kind, 'omitted_word');
+  });
+
+  test('another word in its place is a wrong word', () {
+    judge.hear(reader.say([..._read(0, 5), 'رaحIم', ..._read(6, 9)]));
+    final found = judge.hear(reader.silence());
+    expect(
+      (found.single.ayah, found.single.word, found.single.kind),
+      (2, 2, 'wrong_word'),
+    );
+  });
+
+  test('a word read after going back is no longer missed', () {
+    judge.hear(reader.say([..._read(0, 7), ..._read(8, 10)]));
+    final first = judge.hear(reader.silence());
+    final again = judge.hear(reader.say(_read(6, 12)));
+    expect(first.single.missed, isTrue);
+    expect(again.single.id, first.single.id);
+    expect(again.single.missed, isFalse);
+  });
+
+  test('a settled mistake stays, however long the reading goes on', () {
+    final seen = <JudgedWord>[];
+    seen.addAll(judge.hear(reader.say([..._read(0, 3), ..._read(4, 8)])));
+    for (var i = 8; i < 15; i++) {
+      seen.addAll(judge.hear(reader.say(_read(i, i + 1))));
+      judge.follow(_words[i].$1, _words[i].$2);
+      judge.follow(_words[i].$1, _words[i].$2);
+    }
+    expect([for (final w in seen) (w.ayah, w.word, w.missed)], [
+      (1, 4, true),
+    ]);
+  });
+
+  test('a microphone that opened late raises nothing', () {
+    expect(judge.hear(reader.say(_read(1, 5))), isEmpty);
+    expect(judge.hear(reader.silence()), isEmpty);
+  });
+
+  test('going back over words already read need not take in all of them', () {
+    expect(judge.hear(reader.say(_read(0, 14))), isEmpty);
+    expect(judge.hear(reader.say([..._read(1, 3), ..._read(5, 9)])), isEmpty);
+    expect(judge.hear(reader.silence()), isEmpty);
+  });
+
+  test('sounds that come twice are heard once', () {
+    final event = reader.say(_read(0, 9));
+    expect(judge.hear(event), isEmpty);
+    expect(judge.hear(event), isEmpty);
+  });
+
+  test('an event without the words is left alone', () {
+    expect(
+      judge.hear(jsonEncode({'type': 'sounds', 'start': 0, 'n': 0, 'frames': ''})),
+      isEmpty,
+    );
+    expect(judge.isReady, isFalse);
+  });
+
+  group('in the session', () {
+    final quran = TasmeeQuran(
+      File('assets/data/quran-uthmani.txt').readAsBytesSync(),
+      File('assets/data/tasmee-word-index.json').readAsStringSync(),
+    );
+    TilawaEvent engineMistake() => TilawaEvent.parse(
+      jsonEncode({
+        'type': 'checker',
+        'id': 'x#1',
+        'timeMs': 1,
+        'state': 'confirmed',
+        'errorClass': 'wrong_word',
+        'location': {'surah': 112, 'ayah': 2, 'word': 1},
+        'confidence': .9,
+      }),
+    );
+    TasmeeProgress start() =>
+        TasmeeProgress(quran, const Passage(surah: 112, fromAyah: 1, toAyah: 4));
+
+    test('the judge decides on the words where its sounds arrive', () {
+      final p = start();
+      expect(p.apply(TilawaEvent.parse(reader.say(_read(0, 6)))), isFalse);
+      expect(p.apply(engineMistake()), isFalse);
+      expect(p.errors, isEmpty);
+      p.apply(TilawaEvent.parse(reader.say([..._read(6, 7), ..._read(8, 10)])));
+      expect(p.apply(TilawaEvent.parse(reader.silence())), isTrue);
+      expect(p.errors.values.single.ayah, 3);
+      expect(p.errors.values.single.kind, 'omitted_word');
+    });
+
+    test('the engine decides where they do not', () {
+      final p = start();
+      expect(p.apply(engineMistake()), isTrue);
+      expect(p.errors, hasLength(1));
+    });
+
+    test('a new round after listening starts a new judge', () {
+      final p = start();
+      p.apply(
+        TilawaEvent.parse(reader.say([..._read(0, 7), ..._read(8, 10)])),
+      );
+      expect(p.apply(TilawaEvent.parse(reader.silence())), isTrue);
+      p.continueFrom(3);
+      p.apply(TilawaEvent.parse(_Reader().say(_read(6, 11))));
+      expect(p.errors.keys.every((id) => id.startsWith('r0/')), isTrue);
+    });
+  });
+
+  test('the engine in the app is the patched one, of the same version', () {
+    // Android ships it patched; the iPhone build patches it.
+    final android = File(
+      'android/app/src/main/assets/tilawa/tilawa-embedded.js',
+    );
+    if (android.existsSync()) {
+      expect(android.readAsStringSync(), contains('type: "sounds"'));
+    } else {
+      expect(
+        File('.github/workflows/ios-ipa.yml').readAsStringSync(),
+        contains('tooling/tilawa/patch_engine.py'),
+      );
+    }
+    final lock = File('pubspec.lock').readAsStringSync().replaceAll('\r', '');
+    expect(
+      RegExp(r'name: tilawa_sdk\n(?:.*\n){3}\s+version: "(.*)"')
+          .firstMatch(lock)
+          ?.group(1),
+      '2.4.0',
+      reason: 'patch the new engine too: tooling/tilawa/patch_engine.py',
+    );
+  });
+}

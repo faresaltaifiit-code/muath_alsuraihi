@@ -370,3 +370,56 @@ class AppChoiceRow extends StatelessWidget {
     );
   }
 }
+
+/// The short message over the bottom of a page: a tick when something is
+/// [done], a notice otherwise.
+void showAppMessage(
+  BuildContext context,
+  String message, {
+  bool done = false,
+  String? action,
+  VoidCallback? onAction,
+  Duration duration = const Duration(seconds: 4),
+}) {
+  assert((action == null) == (onAction == null));
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: AppColors.forestGreen,
+      elevation: 4,
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      duration: duration,
+      // A message with a button would otherwise stay until it is pressed.
+      persist: false,
+      content: Row(children: [
+        TintedIconTile(
+          icon: done ? Icons.check_rounded : Icons.info_outline_rounded,
+          color: AppColors.softGold,
+          size: 36,
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            message,
+            style: const TextStyle(
+              fontFamily: 'Tajawal',
+              color: Colors.white,
+              fontSize: 15,
+              height: 1.5,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+      ]),
+      action: action == null
+          ? null
+          : SnackBarAction(
+              label: action,
+              textColor: AppColors.softGold,
+              onPressed: onAction!,
+            ),
+    ));
+}

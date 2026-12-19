@@ -107,11 +107,11 @@ class QiblaHeadingHandler(private val activity: Activity) : EventChannel.StreamH
         val north = if (upright) -screen[5] else screen[4]
         val heading = ((Math.toDegrees(atan2(east, north).toDouble()) + declination) % 360 + 360) % 360
 
-        // One degree steps, as on iOS.
+        // The page steadies the reading itself, so it gets more than whole degrees.
         val previous = lastHeading
         if (previous != null && accuracy == lastAccuracy) {
             val change = abs(heading - previous)
-            if (minOf(change, 360 - change) < 1) return
+            if (minOf(change, 360 - change) < .2) return
         }
         lastHeading = heading
         lastAccuracy = accuracy

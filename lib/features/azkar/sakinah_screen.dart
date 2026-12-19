@@ -21,7 +21,6 @@ class SakinahScreen extends StatefulWidget {
 
 class _SakinahScreenState extends State<SakinahScreen> {
   static const _audio = kSakinahAudio;
-  bool _choosingRepeat = false;
   double? _drag;
 
   @override
@@ -41,7 +40,6 @@ class _SakinahScreenState extends State<SakinahScreen> {
         .clamp(0.0, total);
     final playing = current && player.isPlaying;
     final repeat = player.clipRepeat;
-    final repeating = repeat.times != 1;
     final small = theme.textTheme.bodyMedium?.copyWith(
         fontSize: 13, fontFeatures: const [FontFeature.tabularFigures()]);
 
@@ -122,8 +120,12 @@ class _SakinahScreenState extends State<SakinahScreen> {
                     child: Row(
                       spacing: 12,
                       children: [
-                        control('تكرار المقطع', _RepeatMark(repeat, strong),
-                            () => setState(() => _choosingRepeat = !_choosingRepeat)),
+                        control(
+                            'تكرار المقطع',
+                            _RepeatMark(repeat, strong),
+                            // Each tap takes the next: 3, 7, on and on, once.
+                            () => unawaited(player.setClipRepeat(
+                                switch (repeat.times) { 1 => 3, 3 => 7, 7 => 0, _ => 1 }))),
                         control(
                             'رجوع 10 ثوانٍ',
                             const Icon(Icons.replay_10_rounded, size: 34),
@@ -168,43 +170,16 @@ class _SakinahScreenState extends State<SakinahScreen> {
                     ),
                   ),
                   const SizedBox(height: 20),
-                  if (_choosingRepeat)
-                    Card(
-                      margin: EdgeInsets.zero,
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Column(
-                          spacing: 10,
-                          children: [
-                            Text(
-                              'كم مرة يتكرر المقطع؟',
-                              style: theme.textTheme.bodyMedium,
-                            ),
-                            AudioChoiceRow<int>(
-                              options: const [1, 3, 7, 0],
-                              selected: repeat.times,
-                              label: (times) => switch (times) {
-                                1 => 'بدون',
-                                0 => 'مستمر',
-                                _ => '$times مرات',
-                              },
-                              color: theme.scaffoldBackgroundColor,
-                              ink: theme.colorScheme.onSurface,
-                              selectedColor: AppColors.forestGreen,
-                              selectedInk: AppColors.softGold,
-                              onSelected: player.setClipRepeat,
-                            ),
-                          ],
-                        ),
-                      ),
-                    )
-                  else if (repeating)
-                    Text(
-                      repeat.times == 0
-                          ? 'يتكرر حتى توقفه'
-                          : 'المرة ${repeat.time} من ${repeat.times}',
-                      style: theme.textTheme.bodyMedium,
-                    ),
+                  // Its line is always there, so nothing moves when it fills.
+                  Text(
+                    switch (repeat) {
+                      (times: 1, time: _) => '',
+                      (times: 0, time: _) => 'يتكرر حتى توقفه',
+                      (:final times, time: 1) => 'يتكرر $times مرات',
+                      (:final times, :final time) => 'المرة $time من $times',
+                    },
+                    style: theme.textTheme.bodyMedium,
+                  ),
                 ],
               ),
             );
@@ -215,7 +190,7 @@ class _SakinahScreenState extends State<SakinahScreen> {
   }
 }
 
-/// Gold while the recording repeats, with which hearing this is below it.
+/// Gold while the recording repeats, with how often below it.
 class _RepeatMark extends StatelessWidget {
   const _RepeatMark(this.repeat, this.color);
   final ClipRepeat repeat;
@@ -245,7 +220,7 @@ class _RepeatMark extends StatelessWidget {
               borderRadius: BorderRadius.circular(99),
             ),
             child: Text(
-              repeat.times == 0 ? '∞' : '${repeat.time}/${repeat.times}',
+              repeat.times == 0 ? '∞' : '${repeat.times}',
               textDirection: TextDirection.ltr,
               textScaler: TextScaler.noScaling,
               style: const TextStyle(

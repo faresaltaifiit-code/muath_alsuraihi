@@ -611,12 +611,8 @@ class _TasmeeQuizScreenState extends State<TasmeeQuizScreen> {
         Expanded(
           child: Text(
             right
-                ? answer != null && answer.doubts.isNotEmpty
-                      ? 'أحسنت، وراجع الكلمة الذهبية'
-                      : 'أحسنت'
-                : answer != null &&
-                      answer.mistakenAyahs.isEmpty &&
-                      (answer.owed.isEmpty || !answer.recitedWhole)
+                ? 'أحسنت'
+                : answer != null && answer.mistakenAyahs.isEmpty
                 ? 'لم تكتمل، راجعها'
                 : 'راجع هذا الموضع',
             style: TextStyle(color: color, fontWeight: FontWeight.w700),
@@ -624,8 +620,7 @@ class _TasmeeQuizScreenState extends State<TasmeeQuizScreen> {
         ),
         if (!right &&
             answer != null &&
-            (answer.errors.isNotEmpty ||
-                answer.owed.isNotEmpty && answer.recitedWhole))
+            answer.errors.isNotEmpty)
           TextButton.icon(
             onPressed: _wasRight,
             icon: const Icon(Icons.check_rounded, size: 20),
@@ -709,7 +704,7 @@ class _TasmeeQuizScreenState extends State<TasmeeQuizScreen> {
     final verse = widget.quran.verse(surah, ayah);
     final answer = _answer;
     final scheme = Theme.of(context).colorScheme;
-    final red = <int>{}, gold = <int>{};
+    final red = <int>{};
     if (answer != null) {
       for (final MapEntry(key: id, value: m) in answer.errors.entries) {
         for (final word in {
@@ -718,12 +713,6 @@ class _TasmeeQuizScreenState extends State<TasmeeQuizScreen> {
         }) {
           if (word.ayah == ayah) red.add(word.token);
         }
-      }
-      for (final word in {
-        for (final m in answer.doubts) (ayah: m.ayah, token: m.token),
-        ...answer.owed,
-      }) {
-        if (word.ayah == ayah) gold.add(word.token);
       }
     }
     final basmala = widget.quran.basmalaTokens(surah, ayah);
@@ -741,10 +730,6 @@ class _TasmeeQuizScreenState extends State<TasmeeQuizScreen> {
               ? TextStyle(
                   color: scheme.onErrorContainer,
                   backgroundColor: scheme.errorContainer,
-                )
-              : gold.contains(index)
-              ? TextStyle(
-                  backgroundColor: AppColors.goldAccent.withValues(alpha: .28),
                 )
               : null,
         ),

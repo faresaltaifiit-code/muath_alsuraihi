@@ -151,9 +151,7 @@ class _AdhanVoiceTileState extends State<AdhanVoiceTile> {
       if (mounted) setState(() => _voice = selected);
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تعذر تغيير صوت الأذان. حاول مرة أخرى.')),
-        );
+        showAppMessage(context, 'تعذر تغيير صوت الأذان. حاول مرة أخرى.');
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -228,9 +226,7 @@ class _AdhanVoicePickerState extends State<AdhanVoicePicker>
       return;
     }
     if (_mainPlayer?.isPlaying == true) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('أوقف التلاوة أولًا للاستماع إلى الأذان.')),
-      );
+      showAppMessage(context, 'أوقف التلاوة أولًا للاستماع إلى الأذان.');
       return;
     }
     final generation = ++_generation;
@@ -239,9 +235,7 @@ class _AdhanVoicePickerState extends State<AdhanVoicePicker>
       await _audio.play(voice);
     } catch (_) {
       if (mounted && generation == _generation && !_closing) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تعذر تشغيل صوت الأذان. حاول مرة أخرى.')),
-        );
+        showAppMessage(context, 'تعذر تشغيل صوت الأذان. حاول مرة أخرى.');
       }
     } finally {
       if (mounted && generation == _generation) {
@@ -403,9 +397,7 @@ class _FridayFirstAdhanTileState extends State<FridayFirstAdhanTile> {
       await prayers.refreshNotifications();
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تعذر تحديث وقت الأذان الأول. حاول مرة أخرى.')),
-        );
+        showAppMessage(context, 'تعذر تحديث وقت الأذان الأول. حاول مرة أخرى.');
       }
     } finally {
       if (mounted) setState(() => _busy = false);

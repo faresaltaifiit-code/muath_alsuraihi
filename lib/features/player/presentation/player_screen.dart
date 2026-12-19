@@ -5,7 +5,6 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../../core/utils/arabic_count.dart';
@@ -18,6 +17,7 @@ import '../../../providers/favorites_provider.dart';
 import '../../../providers/player_provider.dart';
 import '../../../widgets/app_design_widgets.dart';
 import '../../../widgets/audio_options.dart';
+import '../../../widgets/app_share.dart';
 import '../../azkar/sakinah_screen.dart';
 
 class PlayerScreen extends StatefulWidget {
@@ -343,7 +343,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           RepaintBoundary(key: key, child: _ShareCard(surah: surah)),
           const SizedBox(height: 16),
-          FilledButton.icon(
+          Builder(builder: (button) => FilledButton.icon(
             onPressed: () async {
               final boundary = key.currentContext?.findRenderObject()
                   as RenderRepaintBoundary?;
@@ -356,11 +356,14 @@ class _PlayerScreenState extends State<PlayerScreen>
               final file =
                   File('${directory.path}/surah_${surah.id}_share.png');
               await file.writeAsBytes(bytes.buffer.asUint8List());
-              await Share.shareXFiles([XFile(file.path)]);
+              if (!button.mounted) return;
+              final shared = await shareFrom(button, image: file.path);
+              // The message is on the page behind this sheet.
+              if (!shared && sheetContext.mounted) Navigator.pop(sheetContext);
             },
             icon: const Icon(Icons.share_rounded),
             label: const Text('مشاركة الصورة'),
-          ),
+          )),
         ]),
       ),
     );
