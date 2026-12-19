@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
+import '../../../widgets/app_design_widgets.dart';
+
 class FeedbackScreen extends StatefulWidget {
   const FeedbackScreen({super.key});
   @override
@@ -10,6 +12,7 @@ class FeedbackScreen extends StatefulWidget {
 
 class _FeedbackScreenState extends State<FeedbackScreen> {
   static const endpoint = String.fromEnvironment('FEEDBACK_ENDPOINT');
+  static const _limit = 2000;
   final _message = TextEditingController();
   bool _sending = false;
   String? _error;
@@ -22,8 +25,8 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
 
   Future<void> _send() async {
     final message = _message.text.trim();
-    if (message.isEmpty || message.length > 2000) {
-      setState(() => _error = 'اكتب ملاحظتك، بحد أقصى 2000 حرف.');
+    if (message.isEmpty || message.length > _limit) {
+      setState(() => _error = 'اكتب ملاحظتك، بحد أقصى $_limit حرف.');
       return;
     }
     if (endpoint.isEmpty) {
@@ -51,20 +54,59 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('الملاحظات والاقتراحات')),
-    body: ListView(padding: const EdgeInsets.all(20), children: [
-      Text('شاركنا اقتراحك أو المشكلة التي واجهتك.', style: Theme.of(context).textTheme.bodyLarge),
-      const SizedBox(height: 16),
-      TextField(controller: _message, maxLength: 2000, minLines: 5, maxLines: 8,
-        enabled: !_sending, textInputAction: TextInputAction.newline,
-        decoration: const InputDecoration(labelText: 'اكتب ملاحظتك هنا', border: OutlineInputBorder())),
-      const Text('ستُرسل ملاحظتك إلى فريق التطبيق. لا تكتب معلومات حساسة.'),
-      if (_error != null) Padding(padding: const EdgeInsets.only(top: 12),
-        child: Text(_error!, style: const TextStyle(color: Colors.redAccent))),
-      const SizedBox(height: 16),
-      FilledButton(onPressed: _sending ? null : _send,
-        child: Text(_sending ? 'جارٍ الإرسال…' : 'إرسال')),
-    ]),
-  );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(title: const Text('الملاحظات والاقتراحات')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 4, 18, 24),
+        children: [
+          const GreenHeader(
+            icon: Icons.chat_bubble_outline_rounded,
+            title: 'رأيك يهمّنا',
+            subtitle: 'شاركنا اقتراحك أو المشكلة التي واجهتك',
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _message,
+            maxLength: _limit,
+            minLines: 7,
+            maxLines: 12,
+            enabled: !_sending,
+            textInputAction: TextInputAction.newline,
+            buildCounter: (context, {required currentLength, required isFocused, required maxLength}) => null,
+            decoration: InputDecoration(
+              hintText: 'اكتب ملاحظتك هنا',
+              fillColor: theme.colorScheme.surface,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 14),
+            child: Row(children: [
+              Expanded(child: Text('لا تكتب معلومات حساسة', style: theme.textTheme.bodyMedium)),
+              ValueListenableBuilder(
+                valueListenable: _message,
+                builder: (context, value, _) => Text(
+                  '${value.text.characters.length}/$_limit',
+                  textDirection: TextDirection.ltr,
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ),
+            ]),
+          ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(_error!, textAlign: TextAlign.center,
+                style: TextStyle(color: theme.colorScheme.error)),
+            ),
+          FilledButton(
+            style: mainButtonStyle,
+            onPressed: _sending ? null : _send,
+            child: Text(_sending ? 'جارٍ الإرسال…' : 'إرسال'),
+          ),
+        ],
+      ),
+    );
+  }
 }

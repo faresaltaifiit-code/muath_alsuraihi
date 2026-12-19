@@ -188,7 +188,7 @@ void main() {
       expect(find.byType(KhatmaScreen), findsOneWidget);
 
       expect(find.text(
-        '\u062a\u0623\u0643\u064a\u062f \u0625\u062a\u0645\u0627\u0645 \u0635\u0641\u062d\u0629 2',
+        'أكمل من صفحة 2',
       ), findsOneWidget);
 
       await tap(tester, read);

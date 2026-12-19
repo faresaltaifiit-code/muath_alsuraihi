@@ -104,6 +104,90 @@ void main() {
     },
   );
 
+  test('going on after listening keeps what was recited and corrects it', () {
+    const passage = Passage(surah: 67, fromAyah: 1, toAyah: 5);
+    Map<String, int> at(int ayah, int word) =>
+        {'surah': 67, 'ayah': ayah, 'word': word};
+    TilawaEvent heard(int from, int first, int ayah, int word) =>
+        TilawaEvent.parse(jsonEncode({
+          'type': 'position',
+          'timeMs': 10,
+          'state': 'locked',
+          'referenceVersion': 'ref-v3',
+          'observed': [
+            {
+              'word': at(ayah, word),
+              'span': {'start': at(from, first), 'end': at(ayah, word)},
+              'confidence': .9,
+              'cost': 0,
+              'per': 0,
+            },
+          ],
+        }));
+    TilawaEvent mistake(String id, int ayah, int word,
+            {String kind = 'wrong_word', String state = 'confirmed'}) =>
+        TilawaEvent.parse(jsonEncode({
+          'type': 'checker',
+          'id': id,
+          'timeMs': 20,
+          'state': state,
+          'confidence': .95,
+          'errorClass': kind,
+          'location': at(ayah, word),
+        }));
+    for (final stop in [false, true]) {
+      TasmeeProgress mistaken() {
+        final p = TasmeeProgress(quran, passage, stopAtMistakes: stop)
+          ..apply(heard(1, 1, 3, 6));
+        expect(p.apply(mistake('a', 2, 3)), isTrue);
+        expect(p.apply(mistake('b', 3, 4)), isTrue);
+        return p;
+      }
+
+      // Recited again from its start: corrected, and the other mistake stays.
+      var p = mistaken();
+      final before = p.revealed.length;
+      p.continueFrom(3);
+      expect(p.revealed, hasLength(before));
+      expect(p.errors, hasLength(2));
+      p.apply(heard(3, 1, 3, 8));
+      expect([for (final m in p.errors.values) m.ayah], [2]);
+      expect([for (final m in p.corrected.values) m.ayah], [3]);
+
+      // The engine counts its events from the start again: no mix-up.
+      expect(p.apply(mistake('a', 4, 2)), isTrue);
+      expect([for (final m in p.errors.values) m.ayah], [2, 4]);
+
+      // Said wrong again: it alerts again and is not shown as corrected.
+      p = mistaken()..continueFrom(3);
+      expect(p.apply(mistake('a', 3, 4)), isTrue);
+      p.apply(heard(3, 1, 3, 8));
+      expect([for (final m in p.errors.values) m.ayah], [2, 3]);
+      expect(p.corrected, isEmpty);
+
+      // Going on from the word reached: nothing is missing and nothing fixed.
+      p = mistaken()..continueFrom(3);
+      p.apply(heard(3, 7, 3, 9));
+      expect(p.apply(mistake('a', 3, 1, kind: 'omitted_word')), isFalse);
+      expect(p.revealed, contains((ayah: 3, token: 0)));
+      expect([for (final m in p.errors.values) m.ayah], [2, 3]);
+      expect(p.corrected, isEmpty);
+      // A word left out after that still counts.
+      expect(p.apply(mistake('c', 4, 2, kind: 'omitted_word')), isTrue);
+    }
+
+    // The last word of the passage has none after it to be read past.
+    final end = TasmeeProgress(quran, const Passage(surah: 67, fromAyah: 1, toAyah: 1));
+    final last = quran.wordCount(67, 1);
+    end
+      ..apply(heard(1, 1, 1, last))
+      ..apply(mistake('a', 1, last))
+      ..continueFrom(1)
+      ..apply(heard(1, 1, 1, last));
+    expect(end.errors, isEmpty);
+    expect(end.corrected, hasLength(1));
+  });
+
   test('only locked positions are revealed and withdrawn words go dark', () {
     final progress = TasmeeProgress(
       quran,

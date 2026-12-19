@@ -37,63 +37,99 @@ void main() {
     },
   );
 
-  testWidgets(
-    'only 7 15 and 30 day choices are displayed in one RTL row',
-    (tester) async {
-      SharedPreferences.setMockInitialValues({});
-      configureView(tester);
+  Future<void> open(WidgetTester tester) async {
+    configureView(tester);
+    await tester.pumpWidget(MaterialApp(
+      home: Directionality(
+        textDirection: TextDirection.rtl,
+        child: KhatmaScreen(onOpenPage: (_) async {}),
+      ),
+    ));
+    await tester.pumpAndSettle();
+  }
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Directionality(
-            textDirection: TextDirection.rtl,
-            child: KhatmaScreen(onOpenPage: (_) async {}),
-          ),
-        ),
-      );
+  Future<KhatmaStore> saved() async {
+    final store = await KhatmaStore.load();
+    addTearDown(store.dispose);
+    return store;
+  }
 
-      await tester.pumpAndSettle();
+  testWidgets('a plan is made by portion, by days or by date', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await open(tester);
+    // A juz every day, unless something else is chosen.
+    expect(find.text('نحو 20 صفحة كل يوم · 4 بعد كل صلاة'), findsOneWidget);
+    await tester.tap(find.text('حزب'));
+    await tester.pumpAndSettle();
+    expect(find.text('نحو 10 صفحات كل يوم · 2 بعد كل صلاة'), findsOneWidget);
+    await tester.tap(find.text('بالمدة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('7 أيام'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('نحو 86 صفحة'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '٢٠');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('khatma_start')));
+    await tester.pumpAndSettle();
+    final store = await saved();
+    expect((store.isActive, store.duration, store.nextPage), (true, 20, 1));
+    expect(find.text('ورد اليوم'), findsOneWidget);
+    expect(find.text('أنت ماشٍ على خطتك'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
-      final seven = find.widgetWithText(ChoiceChip, '7 أيام');
-      final fifteen = find.widgetWithText(ChoiceChip, '15 يومًا');
-      final thirty = find.widgetWithText(ChoiceChip, '30 يومًا');
+  testWidgets('a plan can begin where the reader stopped', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await open(tester);
+    await tester.tap(find.text('من مكان وقفت عنده'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('khatma_page')), '162');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('khatma_page_save')));
+    await tester.pumpAndSettle();
+    expect(find.text('الجزء 9 · صفحة 162'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('khatma_start')));
+    await tester.pumpAndSettle();
+    final store = await saved();
+    expect((store.nextPage, store.pagesRead, store.pagesLate), (162, 161, 0));
+    expect(find.text('الأعراف 88 ← الأنفال 40'), findsOneWidget);
+    expect(find.text('أتممت 8 من 30'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
-      expect(find.byType(ChoiceChip), findsNWidgets(3));
+  testWidgets('what was read on paper is recorded by its last page', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final seed = await KhatmaStore.load();
+    await seed.start(30);
+    seed.dispose();
+    await open(tester);
+    await tester.tap(find.byKey(const ValueKey('khatma_log')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('ويكتمل ورد اليوم'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('khatma_page')), '5');
+    await tester.pumpAndSettle();
+    expect(find.text('سيُسجَّل لك 5 صفحات'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('khatma_page_save')));
+    await tester.pumpAndSettle();
+    final store = await saved();
+    expect((store.pagesRead, store.nextPage), (5, 6));
+    expect(find.text('أكمل من صفحة 6'), findsOneWidget);
+  });
 
-      expect(seven, findsOneWidget);
-      expect(fifteen, findsOneWidget);
-      expect(thirty, findsOneWidget);
-
-      expect(find.text('60 يومًا'), findsNothing);
-      expect(find.text('90 يومًا'), findsNothing);
-      expect(find.text('120 يومًا'), findsNothing);
-
-      final p7 = tester.getCenter(seven);
-      final p15 = tester.getCenter(fifteen);
-      final p30 = tester.getCenter(thirty);
-
-      expect(p7.dy, closeTo(p15.dy, 0.1));
-      expect(p15.dy, closeTo(p30.dy, 0.1));
-
-      expect(p7.dx, greaterThan(p15.dx));
-      expect(p15.dx, greaterThan(p30.dx));
-
-      expect(tester.widget<ChoiceChip>(thirty).selected, isTrue);
-      expect(find.text('21 صفحة'), findsOneWidget);
-
-      await tester.tap(seven);
-      await tester.pumpAndSettle();
-
-      expect(tester.widget<ChoiceChip>(seven).selected, isTrue);
-      expect(find.text('87 صفحة'), findsOneWidget);
-
-      await tester.tap(fifteen);
-      await tester.pumpAndSettle();
-
-      expect(tester.widget<ChoiceChip>(fifteen).selected, isTrue);
-      expect(find.text('41 صفحة'), findsOneWidget);
-
-      expect(find.byType(TextField), findsOneWidget);
-    },
-  );
+  testWidgets('a completed khatma offers the same plan again', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final seed = await KhatmaStore.load();
+    await seed.start(30);
+    await seed.markPagesRead(List.generate(604, (i) => i + 1));
+    seed.dispose();
+    await open(tester);
+    expect(find.text('أتممت ختمة القرآن'), findsOneWidget);
+    expect(find.text('الختمة الأولى'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('khatma_again')));
+    await tester.pumpAndSettle();
+    final store = await saved();
+    expect((store.isActive, store.duration, store.history.length), (true, 30, 1));
+    expect(find.text('سجل الختمات'), findsOneWidget);
+    expect(find.text('ختمة واحدة'), findsOneWidget);
+  });
 }

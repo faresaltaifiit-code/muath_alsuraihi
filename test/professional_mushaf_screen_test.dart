@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'package:mushaf_vector_view/mushaf_vector_view.dart';
+import 'package:muath_alsuraihi/features/mushaf/data/mushaf_review_marks.dart';
 import 'package:muath_alsuraihi/features/mushaf/data/mushaf_safe_fit_bounds.dart';
 
 import 'package:flutter/material.dart';
@@ -407,8 +409,14 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getInt('qcf4_bookmark_page'), 1);
     expect(prefs.getInt('qcf4_bookmark_verse'), 7);
+    // Words shaded with the pen stay on their pages: the index opens at the surahs.
+    await prefs.setString('mushaf_review_marks_v1',
+        jsonEncode([for (var word = 1; word < 4; word++)
+          MushafReviewMark(page: 1, surah: 1, verse: 2, word: word, color: MushafReviewColor.red).toJson()]));
     await tester.tap(find.byTooltip('البحث والفهرس'));
     await tester.pumpAndSettle();
+    expect(find.textContaining('علامات المراجعة'), findsNothing);
+    expect(find.textContaining('الفاتحة'), findsWidgets);
     await tester.enterText(find.byType(TextField), '٥');
     await tester.pumpAndSettle();
     expect(find.text('صفحة 5'), findsNothing);

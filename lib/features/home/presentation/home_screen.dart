@@ -169,7 +169,7 @@ class HomeScreen extends StatelessWidget {
                     subtitle: '1446هـ',
                     mihrab: true,
                     onTap: onOpenSurahs == null
-                        ? () => _push(context, const SurahsScreen())
+                        ? () => _push(context, const SurahsScreen(title: 'التلاوات'))
                         : () => leaveTo(onOpenSurahs),
                   ),
                 ),
@@ -349,7 +349,7 @@ class _Header extends StatelessWidget {
               backgroundColor: Theme.of(context).colorScheme.surface,
               side: BorderSide(color: Theme.of(context).dividerColor),
             ),
-            icon: const Icon(Icons.search_rounded),
+            icon: const Icon(Icons.search_rounded, color: AppColors.emerald),
           ),
         ],
       );

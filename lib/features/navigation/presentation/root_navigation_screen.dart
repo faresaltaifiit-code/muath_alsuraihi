@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 
+import '../../../core/utils/arabic_count.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/services/hifz_repeat.dart';
 import '../../home/presentation/home_screen.dart';
@@ -314,7 +315,7 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
         return 'أتممت ورد اليوم، تقبّل الله منك';
       }
 
-      return 'تم تسجيل $added صفحة في ختمتك.';
+      return 'تم تسجيل ${pagesCount(added)} في ختمتك.';
     } finally {
       store.dispose();
     }
@@ -323,9 +324,12 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
   @override
   Widget build(BuildContext context) {
     final recitations = context.watch<RecitationsProvider>();
-    final player = context.watch<PlayerProvider>();
+    // Not the whole player: its position changes many times a second, and every
+    // tab would be rebuilt with it.
     final showMiniPlayer =
-        player.miniPlayerVisible;
+        context.select((PlayerProvider player) => player.miniPlayerVisible);
+    final repeating =
+        context.select((PlayerProvider player) => player.hifz.value != null);
     context.read<PlayerProvider>().setPlaylist(recitations.surahs);
     return PopScope(
       canPop: !_readerOpen,
@@ -381,7 +385,7 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
               }).toList(),
             ),
           ),
-          if (player.hifz.value != null && !_readerOpen)
+          if (repeating && !_readerOpen)
             const HifzCard(compact: true),
           if (showMiniPlayer && !_readerOpen)
             const Padding(

@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../../core/utils/arabic_count.dart';
 import '../../../core/constants/adhkar_audio.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_strings.dart';
@@ -16,6 +17,7 @@ import '../../../providers/downloads_provider.dart';
 import '../../../providers/favorites_provider.dart';
 import '../../../providers/player_provider.dart';
 import '../../../widgets/app_design_widgets.dart';
+import '../../../widgets/audio_options.dart';
 import '../../azkar/sakinah_screen.dart';
 
 class PlayerScreen extends StatefulWidget {
@@ -180,7 +182,8 @@ class _PlayerScreenState extends State<PlayerScreen>
                   const SizedBox(height: 16),
                   _OptionsGrid(
                     player: player,
-                    onSpeed: () => _chooseSpeed(context, player),
+                    onSpeed: () => player.changeSpeed(
+                        nextSpeed(player.speed, kRecitationSpeeds)),
                     onSleep: () => _chooseSleepTimer(context, player),
                     onShare: () => _showShareCard(context, surah),
                   ),
@@ -304,19 +307,6 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
   }
 
-  Future<void> _chooseSpeed(BuildContext context, PlayerProvider player) async {
-    final result = await showModalBottomSheet<double>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => _OptionsSheet(
-        title: 'سرعة القراءة',
-        options: const [0.75, 1.0, 1.25, 1.5, 1.75, 2.0],
-        label: (value) => '×$value',
-      ),
-    );
-    if (result != null) await player.changeSpeed(result);
-  }
-
   Future<void> _chooseSleepTimer(
       BuildContext context, PlayerProvider player) async {
     final hasActiveTimer = player.hasSleepTimer || player.sleepAtEnd;
@@ -330,7 +320,7 @@ class _PlayerScreenState extends State<PlayerScreen>
             switch (value) {
               -2 => 'إلغاء مؤقت النوم',
               -1 => 'عند نهاية السورة · مع تلاشي',
-              _ => '$value دقيقة',
+              _ => minutesCount(value),
             },
       ),
     );
@@ -1062,7 +1052,7 @@ class _OptionsGrid extends StatelessWidget {
           ),
           _OptionTile(
             label:
-                'السرعة ×${player.speed.toStringAsFixed(player.speed == player.speed.roundToDouble() ? 0 : 2)}',
+                'السرعة ${speedLabel(player.speed)}',
             icon: Icons.speed_rounded,
             onTap: onSpeed,
           ),

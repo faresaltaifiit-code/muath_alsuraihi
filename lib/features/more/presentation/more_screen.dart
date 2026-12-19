@@ -5,10 +5,15 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../../core/constants/app_colors.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../data/models/surah_model.dart';
+import '../../../providers/prayer_times_provider.dart';
 import '../../../providers/settings_provider.dart';
 import '../../../providers/downloads_provider.dart';
 import '../../../providers/recitations_provider.dart';
+import '../../../widgets/app_design_widgets.dart';
+import '../../prayer_times/presentation/prayer_times_screen.dart';
 import 'about_privacy_screen.dart';
 import 'feedback_screen.dart';
 import 'notification_settings_screen.dart';
@@ -39,235 +44,193 @@ class MoreScreen extends StatelessWidget {
     final pendingSize = pending.fold<int>(0, (sum, item) => sum + item.fileSizeBytes);
     final pendingLabel = !downloads.isReady || recitations.surahs.isEmpty
         ? 'جار تحديد الحجم'
-        : pending.isEmpty ? 'لا توجد تلاوات متبقية للتحميل'
+        : pending.isEmpty ? 'كل التلاوات محمّلة'
         : pending.any((item) => item.fileSizeBytes <= 0) ? 'الحجم غير متاح لبعض التلاوات'
-        : _formatBytes(pendingSize);
+        : 'الباقي ${_formatBytes(pendingSize)}';
+    final city = context.select((PrayerTimesProvider? prayers) =>
+        prayers != null && prayers.hasLocation
+            ? prayers.locationLabel
+            : 'اختر مدينتك');
     return Scaffold(
       appBar: AppBar(title: const Text('المزيد')),
       body: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
         children: [
-          Text('المظهر', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 12),
-          Card(
-            child: ListTile(
-            leading: const Icon(Icons.palette_outlined),
-            title: const Text('مظهر المصحف'),
-            subtitle: const Text('التلقائي والنهاري والليلي والمصحف الأصلي'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () async {
-              final store = MushafAppearancePreferences();
-              final current = await store.read();
-              if (!context.mounted) return;
-              final selected = await showMushafAppearancePicker(context, current);
-              if (selected != null) await store.write(selected);
+          const AppSectionTitle('المظهر'),
+          AppTabs<ThemeMode>(
+            tabs: const {
+              ThemeMode.system: 'تلقائي',
+              ThemeMode.light: 'فاتح',
+              ThemeMode.dark: 'ليلي',
             },
-            ),
+            selected: settings.themeMode,
+            onSelected: settings.setThemeMode,
           ),
           const SizedBox(height: 12),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: SegmentedButton<ThemeMode>(
-                segments: const [
-                  ButtonSegment(
-                      value: ThemeMode.system,
-                      label: Text('تلقائي'),
-                      icon: Icon(Icons.brightness_auto_rounded)),
-                  ButtonSegment(
-                      value: ThemeMode.light,
-                      label: Text('فاتح'),
-                      icon: Icon(Icons.light_mode_rounded)),
-                  ButtonSegment(
-                      value: ThemeMode.dark,
-                      label: Text('ليلي'),
-                      icon: Icon(Icons.dark_mode_rounded)),
-                ],
-                selected: {settings.themeMode},
-                onSelectionChanged: (values) =>
-                    settings.setThemeMode(values.first),
+          AppListCard(children: [
+            AppListRow(
+              icon: Icons.palette_outlined,
+              color: AppColors.goldAccent,
+              title: 'مظهر المصحف',
+              subtitle: 'الألوان والخلفية',
+              onTap: () async {
+                final store = MushafAppearancePreferences();
+                final current = await store.read();
+                if (!context.mounted) return;
+                final selected = await showMushafAppearancePicker(context, current);
+                if (selected != null) await store.write(selected);
+              },
+            ),
+          ]),
+          const AppSectionTitle('الإعدادات'),
+          AppListCard(children: [
+            AppListRow(
+              icon: Icons.notifications_active_outlined,
+              title: 'الإشعارات والتذكيرات',
+              subtitle: 'الصلاة والأذكار والورد',
+              onTap: () => _open(context, const NotificationSettingsScreen()),
+            ),
+            AppListRow(
+              icon: Icons.mosque_outlined,
+              color: AppColors.goldAccent,
+              title: 'مواقيت الصلاة',
+              subtitle: city,
+              onTap: () => _open(context, const PrayerTimesScreen()),
+            ),
+          ]),
+          const AppSectionTitle('التنزيلات'),
+          AppListCard(children: [
+            if (MushafRemoteStore.pilotEnabled)
+              const _Downloads(
+                key: ValueKey('more_mushaf_downloads'),
+                icon: Icons.menu_book_rounded,
+                color: AppColors.emerald,
+                title: 'المصحف',
+                subtitle: 'للقراءة دون إنترنت',
+                children: [MushafDownloadCard(management: true)],
               ),
-            ),
-          ),
-          const SizedBox(height: 14),
-          Text('الإعدادات', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 12),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.notifications_active_outlined),
-              title: const Text('الإشعارات والتذكيرات'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const NotificationSettingsScreen()),
-              ),
-            ),
-          ),
-          const SizedBox(height: 28),
-          Text('التنزيلات', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 12),
-          Card(
-            child: Column(
+            _Downloads(
+              key: const ValueKey('more_audio_downloads'),
+              icon: Icons.headphones_rounded,
+              color: AppColors.goldAccent,
+              title: 'التلاوات',
+              subtitle: 'للاستماع دون إنترنت',
               children: [
-                if (MushafRemoteStore.pilotEnabled)
-                  const ExpansionTile(
-                    key: ValueKey('more_mushaf_downloads'),
-                    leading: Icon(Icons.download_outlined),
-                    title: Text('المصحف'),
-                    subtitle: Text('تنزيل المصحف للقراءة دون إنترنت'),
-                    children: [MushafDownloadCard(management: true)],
+                const Divider(height: 1),
+                AppListRow(
+                  icon: Icons.storage_rounded,
+                  title: 'مساحة التلاوات المحمّلة',
+                  subtitle: 'الصوتيات المحمّلة فقط',
+                  trailing: Text(
+                    downloads.isReady ? _formatBytes(downloads.storageBytes) : 'جار الحساب',
+                    style: Theme.of(context).textTheme.bodyMedium,
                   ),
-                ExpansionTile(
-                  key: const ValueKey('more_audio_downloads'),
-                  leading: const Icon(Icons.download_for_offline_outlined),
-                  title: const Text('التلاوات'),
-                  subtitle: const Text('تنزيل التلاوات للاستماع دون إنترنت'),
-                  children: [
-                ListTile(
-                  leading: const Icon(Icons.storage_rounded),
-                  title: const Text('مساحة التلاوات المحمّلة'),
-                  subtitle: const Text('الصوتيات المحمّلة فقط، دون الملفات المدمجة'),
-                  trailing: Text(downloads.isReady ? _formatBytes(downloads.storageBytes) : 'جار الحساب'),
                 ),
-                ListTile(
-                  leading: const Icon(Icons.download_for_offline_rounded),
-                  title: Text(downloads.isDownloadingAll
-                      ? '\u064a\u062a\u0645 \u062a\u0646\u0632\u064a\u0644 \u062c\u0645\u064a\u0639 \u0627\u0644\u062a\u0644\u0627\u0648\u0627\u062a'
-                      : '\u062a\u0646\u0632\u064a\u0644 \u062c\u0645\u064a\u0639 \u0627\u0644\u062a\u0644\u0627\u0648\u0627\u062a'),
-                  subtitle: downloads.isDownloadingAll
-                      ? Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              LinearProgressIndicator(
-                                value: downloads.downloadAllExpectedBytes == 0
-                                    ? null
-                                    : downloads.downloadAllProgress,
-                              ),
-                              const SizedBox(height: 7),
-                              Text(
-                                downloads.downloadAllExpectedBytes == 0
-                                    ? 'جار تجهيز التنزيلات…'
-                                    : 'يتم تنزيل ${downloads.downloadAllCompleted + 1} من ${downloads.downloadAllTotal} · ${(100 * (downloads.downloadAllProgress ?? 0)).round()}٪',
-                              ),
-                            ],
-                          ),
-                        )
-                      : Text(
-                          'حفظ التلاوات للاستماع دون إنترنت · $pendingLabel',
-                        ),
+                const Divider(height: 1),
+                AppListRow(
+                  icon: Icons.download_rounded,
+                  color: AppColors.goldAccent,
+                  title: downloads.isDownloadingAll
+                      ? 'يتم تنزيل جميع التلاوات'
+                      : 'تنزيل جميع التلاوات',
+                  subtitle: !downloads.isDownloadingAll
+                      ? pendingLabel
+                      : downloads.downloadAllExpectedBytes == 0
+                          ? 'جار تجهيز التنزيلات…'
+                          : 'يتم تنزيل ${downloads.downloadAllCompleted + 1} من ${downloads.downloadAllTotal} · ${(100 * (downloads.downloadAllProgress ?? 0)).round()}٪',
                   trailing: downloads.isDownloadingAll
                       ? IconButton(
                           tooltip: 'إلغاء تنزيل الكل',
                           onPressed: downloads.cancelDownloadAll,
                           icon: const Icon(Icons.close_rounded),
                         )
-                      : const Icon(Icons.chevron_right_rounded),
+                      : null,
                   onTap: downloads.isDownloadingAll || pending.isEmpty
                       ? null
-                      : () => _confirmDownloadAll(
-                            context,
-                            downloads,
-                            pending,
-                          ),
+                      : () => _confirmDownloadAll(context, downloads, pending),
                 ),
-                ListTile(
+                if (downloads.isDownloadingAll)
+                  LinearProgressIndicator(
+                    value: downloads.downloadAllExpectedBytes == 0
+                        ? null
+                        : downloads.downloadAllProgress,
+                  ),
+                const Divider(height: 1),
+                AppListRow(
+                  icon: Icons.delete_outline_rounded,
+                  color: AppColors.favoriteRed,
+                  title: 'حذف التلاوات المحمّلة',
                   enabled: downloads.storageBytes > 0,
-                  leading: const Icon(Icons.delete_outline_rounded),
-                  title: const Text('حذف التلاوات المحمّلة'),
-                  onTap: downloads.storageBytes == 0
-                      ? null
-                      : () => _confirmDeleteAll(context, downloads),
+                  onTap: () => _confirmDeleteAll(context, downloads),
                 ),
                 if (downloads.error != null)
                   Padding(
-                    padding:
-                        const EdgeInsetsDirectional.fromSTEB(20, 0, 20, 16),
+                    padding: const EdgeInsetsDirectional.fromSTEB(20, 8, 20, 16),
                     child: Text(
                       downloads.error!,
-                      style: const TextStyle(color: Colors.redAccent),
+                      style: TextStyle(color: Theme.of(context).colorScheme.error),
                     ),
                   ),
-                  ],
-                ),
               ],
             ),
-          ),
-          const SizedBox(height: 28),
-          Text('تابع تلاوات القارئ معاذ السريحي',
-            style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 10),
-          Card(child: Column(children: [
-            ListTile(
-              leading: const Icon(Icons.ondemand_video_rounded),
-              title: const Text('يوتيوب'),
-              subtitle: const Text('قناة تنشر تلاوات القارئ'),
-              trailing: const Icon(Icons.chevron_right_rounded),
+          ]),
+          const AppSectionTitle('تابع تلاوات القارئ معاذ السريحي'),
+          AppListCard(children: [
+            AppListRow(
+              icon: Icons.ondemand_video_rounded,
+              title: 'يوتيوب',
+              subtitle: 'قناة تنشر تلاوات القارئ',
               onTap: () => _openSocial(context, 'https://youtube.com/@moadhalsurayhi'),
             ),
-            const Divider(height: 1),
-            ListTile(
-              leading: const Icon(Icons.music_note_rounded),
-              title: const Text('تيك توك'),
-              subtitle: const Text('حساب ينشر تلاوات القارئ'),
-              trailing: const Icon(Icons.chevron_right_rounded),
+            AppListRow(
+              icon: Icons.music_note_rounded,
+              color: AppColors.goldAccent,
+              title: 'تيك توك',
+              subtitle: 'حساب ينشر تلاوات القارئ',
               onTap: () => _openSocial(context, 'https://www.tiktok.com/@moadhalsurayhi'),
             ),
-          ])),
+          ]),
           const SizedBox(height: 14),
-          Card(
-            margin: EdgeInsets.zero,
-            color: const Color(0xffe8d6ab),
-            child:
-          ListTile(
-            leading: const Icon(Icons.share_outlined),
-            title: const Text('\u0633\u0627\u0647\u0645 \u0641\u064a \u0646\u0634\u0631 \u0627\u0644\u062e\u064a\u0631',
-              style: TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: const Text('\u0645\u0634\u0627\u0631\u0643\u0629 \u0627\u0644\u062a\u0637\u0628\u064a\u0642 \u0645\u0639 \u0645\u0646 \u062a\u062d\u0628'),
-            iconColor: const Color(0xff14503f),
-            textColor: const Color(0xff14503f),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () async {
-              final box = context.findRenderObject();
-              await Share.share(storeUrl(),
-                sharePositionOrigin: box is RenderBox ? box.localToGlobal(Offset.zero) & box.size : null);
-            },
-          ),
-          ),
-          const SizedBox(height: 22),
-          Text('التطبيق والدعم', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 12),
-          Card(
-            child: Column(
-              children: [
-          ListTile(
-            leading: const Icon(Icons.star_outline_rounded),
-            title: const Text('تقييم التطبيق'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => _openSocial(context, storeUrl(review: true)),
-          ),
-          ListTile(
-            leading: const Icon(Icons.feedback_outlined),
-            title: const Text('الملاحظات والاقتراحات'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const FeedbackScreen()),
+          // The same gold in both themes, so its words keep the light colours.
+          Theme(
+            data: AppTheme.light,
+            child: Card(
+              color: const Color(0xffe8d6ab),
+              clipBehavior: Clip.antiAlias,
+              child: AppListRow(
+                icon: Icons.share_outlined,
+                color: AppColors.forestGreen,
+                title: 'ساهم في نشر الخير',
+                subtitle: 'مشاركة التطبيق مع من تحب',
+                onTap: () async {
+                  final box = context.findRenderObject();
+                  await Share.share(storeUrl(),
+                    sharePositionOrigin: box is RenderBox ? box.localToGlobal(Offset.zero) & box.size : null);
+                },
+              ),
             ),
           ),
-          ListTile(
-            leading: const Icon(Icons.privacy_tip_outlined),
-            title: const Text('عن التطبيق والخصوصية'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                  builder: (_) => const AboutPrivacyScreen()),
+          const AppSectionTitle('التطبيق والدعم'),
+          AppListCard(children: [
+            AppListRow(
+              icon: Icons.star_outline_rounded,
+              color: AppColors.goldAccent,
+              title: 'تقييم التطبيق',
+              onTap: () => _openSocial(context, storeUrl(review: true)),
             ),
-          ),
-              ],
+            AppListRow(
+              icon: Icons.chat_bubble_outline_rounded,
+              title: 'الملاحظات والاقتراحات',
+              onTap: () => _open(context, const FeedbackScreen()),
             ),
-          ),
-          const SizedBox(height: 12),
+            AppListRow(
+              icon: Icons.privacy_tip_outlined,
+              color: AppColors.goldAccent,
+              title: 'عن التطبيق والخصوصية',
+              onTap: () => _open(context, const AboutPrivacyScreen()),
+            ),
+          ]),
+          const SizedBox(height: 16),
           FutureBuilder<PackageInfo>(
             future: _packageInfo,
             builder: (context, snapshot) => Center(
@@ -281,6 +244,9 @@ class MoreScreen extends StatelessWidget {
       ),
     );
   }
+
+  static void _open(BuildContext context, Widget screen) => Navigator.of(context)
+      .push(MaterialPageRoute<void>(builder: (_) => screen));
 
   Future<void> _openSocial(BuildContext context, String url) async {
     final opened = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
@@ -346,5 +312,28 @@ class MoreScreen extends StatelessWidget {
       ),
     );
     if (approved == true) await downloads.deleteAll();
+  }
+}
+
+/// A row that opens to what can be downloaded.
+class _Downloads extends StatelessWidget {
+  const _Downloads({super.key, required this.icon, required this.color, required this.title, required this.subtitle, required this.children});
+  final IconData icon;
+  final Color color;
+  final String title, subtitle;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return ExpansionTile(
+      shape: const Border(),
+      minTileHeight: 62,
+      tilePadding: const EdgeInsetsDirectional.fromSTEB(14, 4, 14, 4),
+      leading: TintedIconTile(icon: icon, color: color, size: 42),
+      title: Text(title, style: text.bodyLarge?.copyWith(fontSize: 16)),
+      subtitle: Text(subtitle, style: text.bodyMedium),
+      children: children,
+    );
   }
 }

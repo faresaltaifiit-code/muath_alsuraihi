@@ -51,22 +51,27 @@ void main() {
         await tester.pumpAndSettle();
 
         final confirm = find.byKey(
-          const ValueKey('khatma_confirm'),
+          const ValueKey('khatma_log'),
         );
 
         final read = find.byKey(
           const ValueKey('khatma_read'),
         );
 
-        final action = tester.widget<TextButton>(confirm).onPressed!;
-
-        action();
-        action();
-
+        await tester.tap(confirm);
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byKey(const ValueKey('khatma_page')), '1');
         await tester.pump();
+        final action = tester.widget<FilledButton>(
+          find.byKey(const ValueKey('khatma_page_save')),
+        ).onPressed!;
+
+        action();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump(const Duration(seconds: 1));
 
         expect(writes, 1);
-        expect(tester.widget<TextButton>(confirm).onPressed, isNull);
+        expect(tester.widget<OutlinedButton>(confirm).onPressed, isNull);
         expect(tester.widget<FilledButton>(read).onPressed, isNull);
         expect(openedPages, 0);
 
@@ -85,7 +90,7 @@ void main() {
         expect(store.pagesRead, succeeds ? 1 : 0);
         expect(store.nextPage, succeeds ? 2 : 1);
         expect(writes, 1);
-        expect(tester.widget<TextButton>(confirm).onPressed, isNotNull);
+        expect(tester.widget<OutlinedButton>(confirm).onPressed, isNotNull);
         expect(tester.widget<FilledButton>(read).onPressed, isNotNull);
         expect(blockedPop, findsNothing);
       },

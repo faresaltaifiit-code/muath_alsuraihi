@@ -321,6 +321,110 @@ class TasmeeProgress {
   static int _compare(({int ayah, int token}) a, ({int ayah, int token}) b) =>
       a.ayah != b.ayah ? a.ayah - b.ayah : a.token - b.token;
 
+  // Each time the reader goes on after listening, the engine opens a session
+  // anew and names its events from the start again.
+  int _rounds = 0;
+  Set<({int ayah, int token})> _before = const {};
+
+  /// The first word followed since then, and what each omission proved to be:
+  /// true when it only names words recited before the reader listened.
+  ({int ayah, int token})? _roundStart;
+  final _recitedBefore = <String, bool>{};
+
+  /// Mistakes of the ayah listened to, and those of them recited again.
+  final _relearnt = <String, ({int ayah, int token})>{};
+  final _repeated = <String>{};
+
+  /// Goes on in a new session of the engine, from [ayah], which the reader has
+  /// just listened to. Everything followed until now stays.
+  void continueFrom(int ayah) {
+    final round = 'r${_rounds++}/';
+    void rename<T>(Map<String, T> map) {
+      final old = Map.of(map);
+      map.clear();
+      old.forEach((id, value) => map['$round$id'] = value);
+    }
+
+    void renameAll(Set<String> ids) {
+      final old = ids.toList();
+      ids.clear();
+      ids.addAll(old.map((id) => '$round$id'));
+    }
+
+    rename(corrected);
+    rename(_omitted);
+    rename(_owed);
+    rename(_skipEnds);
+    rename(_skipped);
+    rename(errors);
+    rename(_doubts);
+    renameAll(_owedAlerted);
+    renameAll(_asked);
+    renameAll(_saidAgain);
+    _relearnt
+      ..clear()
+      ..addAll({
+        for (final MapEntry(:key, :value) in {..._omitted, ..._owed}.entries)
+          if (value.ayah == ayah) key: value,
+        for (final MapEntry(:key, :value) in {..._doubts, ...errors}.entries)
+          if (value.ayah == ayah) key: (ayah: value.ayah, token: value.token),
+      });
+    _repeated.clear();
+    _recitedBefore.clear();
+    // The same mistake made again after listening alerts again.
+    _alerted.removeWhere((m) => m.ayah == ayah);
+    _before = {..._observed};
+    _roundStart = null;
+    _word = null;
+  }
+
+  /// Whether the engine misses words that were recited before listening: a
+  /// reader may go on from the word reached rather than from the ayah's start.
+  bool _knownFromBefore(CheckerEvent event) {
+    if (_rounds == 0 || !omissionKinds.contains(event.errorClass)) return false;
+    return _recitedBefore.putIfAbsent(event.id, () {
+      final token = quran.tokenFor(event.location, passage);
+      if (token == null) return false;
+      final word = (ayah: event.location.ayah, token: token);
+      final start = _roundStart;
+      return _before.contains(word) &&
+          (start == null || _compare(word, start) < 0);
+    });
+  }
+
+  /// A mistake of the ayah listened to is corrected once its place is recited
+  /// again and read past. Said wrong again, it has an event of its own.
+  void _settleRelearnt(({int ayah, int token}) begin) {
+    final word = _word!;
+    final at = (ayah: currentAyah!, token: currentToken!);
+    final ended = word.ayah == passage.toAyah &&
+        word.word >= quran.wordCount(passage.surah, passage.toAyah);
+    for (final MapEntry(key: id, value: place) in _relearnt.entries.toList()) {
+      if (_compare(begin, place) <= 0) _repeated.add(id);
+      if (!_repeated.contains(id) ||
+          _compare(at, place) < 0 ||
+          !(at.ayah > place.ayah || at.token >= place.token + 2 || ended)) {
+        continue;
+      }
+      _relearnt.remove(id);
+      final old = errors.remove(id);
+      _doubts.remove(id);
+      _owed.remove(id);
+      _omitted.remove(id);
+      _skipped.remove(id);
+      _skipEnds.remove(id);
+      _doubtAlerted.removeWhere(
+        (m) => m.ayah == place.ayah && m.token == place.token,
+      );
+      if (old != null &&
+          !errors.values.any((m) => m.ayah == old.ayah && m.token == old.token)) {
+        corrected[id] = old;
+      }
+      revision++;
+    }
+    _syncRevealed();
+  }
+
   /// Goes on past a held mistake, which stays counted.
   void release() {
     if (_held == null) return;
@@ -403,7 +507,10 @@ class TasmeeProgress {
   /// Returns true once for each confirmed, safely mapped mistake, unless it
   /// alerted before as a word left out.
   bool apply(TilawaEvent event) {
-    if (event is CheckerEvent && _saidAgain.contains(event.id)) return false;
+    if (event is CheckerEvent &&
+        (_saidAgain.contains(event.id) || _knownFromBefore(event))) {
+      return false;
+    }
     final mistaken = _judge(event);
     if (stopAtMistakes) _updateHold(event);
     return mistaken;
@@ -452,6 +559,14 @@ class TasmeeProgress {
       currentAyah = word.ayah;
       currentToken = quran.tokenFor(word, passage);
       _syncRevealed();
+      if (_rounds > 0) {
+        final from = (
+          ayah: begin.ayah,
+          token: quran.tokenFor(begin, passage) ?? currentToken!,
+        );
+        _roundStart ??= from;
+        _settleRelearnt(from);
+      }
     } else if (event is CheckerEvent) {
       if (omissionKinds.contains(event.errorClass)) {
         final token = quran.tokenFor(event.location, passage);
@@ -503,6 +618,11 @@ class TasmeeProgress {
       final mistake = (ayah: word.ayah, token: token, kind: event.errorClass);
       if (errors[event.id] != mistake) revision++;
       corrected.remove(event.id);
+      if (_rounds > 0) {
+        corrected.removeWhere(
+          (_, m) => m.ayah == mistake.ayah && m.token == mistake.token,
+        );
+      }
       errors[event.id] = mistake;
       if (!_alerted.add(mistake)) return false;
       _lastAlert = mistake;

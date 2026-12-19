@@ -9,6 +9,7 @@ import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../utils/arabic_count.dart';
 import '../constants/adhan_content.dart';
 import 'prayer_times_service.dart';
 import 'adhan_messages.dart';
@@ -49,10 +50,9 @@ int prayerNotificationBudget(Iterable<int> pendingIds) {
 
 ({String title, String body}) preAdhanReminderText(
     PrayerName prayer, int minutes) {
-  final unit = minutes == 15 ? 'دقيقة' : 'دقائق';
   return (
     title: 'اقترب موعد صلاة ${prayer.arabicName}',
-    body: 'تبقّى على أذان ${prayer.arabicName} $minutes $unit، فتهيّأ للصلاة بقلب مطمئن.',
+    body: 'تبقّى على أذان ${prayer.arabicName} ${minutesCount(minutes)}، فتهيّأ للصلاة بقلب مطمئن.',
   );
 }
 
@@ -64,9 +64,8 @@ bool isApproximateFridayPrayer(PrayerName prayer, DateTime adhan) =>
 ({String title, String body}) fridayPrayerNotificationText(
     {required bool reminder, int minutes = 0, bool iqama = false}) {
   if (reminder) {
-    final unit = minutes == 15 ? 'دقيقة' : 'دقائق';
-    return (title: 'اقترب موعد صلاة الجمعة',
-      body: 'تبقّى $minutes $unit على موعد الجمعة التقريبي، حسب وقت الظهر المحسوب.');
+      return (title: 'اقترب موعد صلاة الجمعة',
+      body: 'تبقّى ${minutesCount(minutes)} على موعد الجمعة التقريبي، حسب وقت الظهر المحسوب.');
   }
   if (iqama) {
     return (title: 'وقت إقامة الجمعة التقريبي',

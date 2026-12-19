@@ -33,12 +33,12 @@ const kEveningAdhkarAudio = SurahModel(
 );
 
 /// Verses of tranquillity, the opening of a longer recording, shipped with the
-/// reciter's permission. The reciter's name is still to be given by the owner.
+/// reciter's permission.
 const kSakinahAudio = SurahModel(
   id: 'sakinah',
   number: 0,
   name: 'آيات السكينة',
-  reciterName: '',
+  reciterName: 'أحمد النفيس',
   durationSeconds: 261,
   durationText: '4:21',
   audioPath: 'assets/audio/sakinah.m4a',

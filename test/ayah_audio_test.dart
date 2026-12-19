@@ -223,6 +223,33 @@ void main() {
     }
   });
 
+  test('a single ayah tells the player how long it really lasts', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final times = AyahTimes(File('assets/data/ayah-times.json').readAsStringSync());
+    final cache = Directory.systemTemp.createTempSync('verse');
+    addTearDown(() => cache.deleteSync(recursive: true));
+    final recordings = AyahRecordings(cache: () async => cache, downloaded: (_) async => null);
+    var checked = 0;
+    for (final number in [1, 67]) {
+      final surah = SurahModel.fromJson({'number': number, 'bundled': true});
+      for (var ayah = 1; ayah <= 30; ayah++) {
+        final clip = times.clip(number, ayah);
+        if (clip?.asset == null) continue;
+        final bytes = File.fromUri(await recordings.find(clip!, surah)).readAsBytesSync();
+        final tag = String.fromCharCodes(bytes.take(200)).indexOf('Xing');
+        expect(tag, greaterThan(0), reason: '$number:$ayah');
+        final frames = ByteData.sublistView(bytes).getUint32(tag + 8);
+        final hertz = const [44100, 48000, 32000][bytes[2] >> 2 & 3];
+        expect(frames * 1152000 / hertz, closeTo(clip.duration.inMilliseconds, 60), reason: '$number:$ayah');
+        final source = File(clip.asset!).readAsBytesSync();
+        expect(bytes.sublist(mp3Times(bytes, const []).start),
+            source.sublist(clip.start, clip.end), reason: '$number:$ayah');
+        checked++;
+      }
+    }
+    expect(checked, greaterThan(30));
+  });
+
   test('only the ayah is fetched, once, from the measured recording', () async {
     final folder = Directory.systemTemp.createTempSync('ayah');
     addTearDown(() => folder.deleteSync(recursive: true));
@@ -293,6 +320,222 @@ void main() {
     expect(ranges, hasLength(3));
   });
 
+  testWidgets('listening in a session plays the ayah, then goes on from it', (tester) async {
+    tester.view.physicalSize = const Size(440, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final messenger = tester.binding.defaultBinaryMessenger;
+    const methods = MethodChannel('dev.tilawa/methods');
+    const events = EventChannel('dev.tilawa/events');
+    const session = MethodChannel('com.ryanheise.audio_session');
+    final calls = <String>[], passages = <Object?>[];
+    messenger.setMockMethodCallHandler(session, (_) async => null);
+    messenger.setMockStreamHandler(
+      events,
+      MockStreamHandler.inline(onListen: (_, _) {}),
+    );
+    messenger.setMockMethodCallHandler(
+      methods,
+      (call) async {
+        calls.add(call.method);
+        if (call.method == 'start') {
+          passages.add((call.arguments as Map)['passage']);
+        }
+        return switch (call.method) {
+        'create' => {
+          'model': jsonEncode({
+            'id': 'lite',
+            'sha256':
+                '532f6195f75e4801ce4f99797de891debc5dc6bde27d9cfc4d9a8ab87409533a',
+            'backend': 'test',
+          }),
+          'capabilities': jsonEncode({
+            'type': 'capabilities',
+            'modelVersion': 'v3',
+            'referenceVersion': 'ref-v3',
+            'supported': [],
+            'unsupported': [],
+          }),
+        },
+        'start' => {'id': 's', 'mode': 'memorization'},
+        'stop' => <String>[],
+        _ => null,
+        };
+      },
+    );
+    await tester.runAsync(() async {
+      for (final page in [562, 563]) {
+        expect(await TasmeePages.instance.load(page), isNotNull);
+      }
+    });
+    final player = _Player();
+    final catalog = _Catalog();
+    final audio = _Audio();
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(session, null);
+      messenger.setMockMethodCallHandler(methods, null);
+      messenger.setMockStreamHandler(events, null);
+      player.dispose();
+      catalog.dispose();
+    });
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<PlayerProvider>.value(value: player),
+          ChangeNotifierProvider<RecitationsProvider>.value(value: catalog),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          builder: (_, child) =>
+              Directionality(textDirection: TextDirection.rtl, child: child!),
+          home: TasmeeScreen(createAyahAudio: () => audio),
+        ),
+      ),
+    );
+    Future<void> settle() async {
+      for (var i = 0; i < 4; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 60)),
+        );
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+    }
+
+    await settle();
+    await tester.tap(find.text('سورة الملك'));
+    await settle();
+    await tester.tap(find.text('ابدأ التسميع'));
+    await settle();
+    // The SDK listens to its channel once for all tests.
+    void send(Map<String, Object?> event) => unawaited(
+      messenger.handlePlatformMessage(
+        events.name,
+        const StandardMethodCodec().encodeSuccessEnvelope({
+          'session': 's',
+          'event': jsonEncode(event),
+        }),
+        (_) {},
+      ),
+    );
+    Map<String, int> at(int ayah, int word) => {
+      'surah': 67,
+      'ayah': ayah,
+      'word': word,
+    };
+    send({
+      'type': 'position',
+      'timeMs': 10,
+      'state': 'locked',
+      'referenceVersion': 'ref-v3',
+      'observed': [
+        {
+          'word': at(3, 6),
+          'span': {'start': at(1, 1), 'end': at(3, 6)},
+          'confidence': .9,
+          'cost': 0,
+          'per': 0,
+        },
+      ],
+    });
+    send({
+      'type': 'checker',
+      'id': 'a',
+      'timeMs': 20,
+      'state': 'confirmed',
+      'confidence': .95,
+      'errorClass': 'wrong_word',
+      'location': at(3, 4),
+    });
+    await settle();
+    final times = AyahTimes(
+      File('assets/data/ayah-times.json').readAsStringSync(),
+    );
+    String start(int ayah) => '${times.clip(67, ayah)!.start} false';
+    expect(find.text('خطأ واحد'), findsOneWidget);
+
+    // Only the mistaken ayah is heard, with the microphone closed meanwhile.
+    await tester.tap(find.text('استماع'));
+    await settle();
+    expect(audio.log, [start(3)]);
+    expect(calls.where((c) => c == 'stop'), hasLength(1));
+    expect(calls.where((c) => c == 'listen'), hasLength(1));
+    expect(find.text('تستمع إلى الآية 3'), findsOneWidget);
+    expect(find.text('إيقاف'), findsOneWidget);
+
+    // It ends: the microphone opens by itself, and the session goes on.
+    audio.finish();
+    await settle();
+    expect(passages.last, {'surah': 67, 'fromAyah': 3, 'toAyah': 30});
+    expect(calls.where((c) => c == 'listen'), hasLength(2));
+    expect(find.text('أعد الآية 3 ثم أكمل'), findsOneWidget);
+    expect(find.text('استماع'), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getStringList('tasmee_sessions_v1'), isNull);
+
+    // Said right now, it is corrected and the next ayahs follow.
+    void recite(int from, int ayah, int word) => send({
+      'type': 'position',
+      'timeMs': 10,
+      'state': 'locked',
+      'referenceVersion': 'ref-v3',
+      'observed': [
+        {
+          'word': at(ayah, word),
+          'span': {'start': at(from, 1), 'end': at(ayah, word)},
+          'confidence': .9,
+          'cost': 0,
+          'per': 0,
+        },
+      ],
+    });
+    recite(3, 4, 3);
+    await settle();
+    expect(find.text('لا أخطاء'), findsOneWidget);
+    expect(find.textContaining('أعد الآية'), findsNothing);
+
+    // Stopped early, or failing to load, the reader goes on all the same.
+    audio.slow = true;
+    await tester.tap(find.text('استماع'));
+    await settle();
+    expect(audio.log.last, start(4));
+    await tester.tap(find.text('إيقاف'));
+    await settle();
+    expect(calls.where((c) => c == 'listen'), hasLength(3));
+    audio
+      ..slow = false
+      ..failNext = true;
+    await tester.tap(find.text('استماع'));
+    await settle();
+    expect(find.textContaining('تعذر تشغيل الآية'), findsOneWidget);
+    expect(calls.where((c) => c == 'listen'), hasLength(4));
+
+    // Ended while the ayah plays: silent, saved once, the microphone closed.
+    ScaffoldMessenger.of(tester.element(find.text('إنهاء')))
+        .removeCurrentSnackBar();
+    await settle();
+    await tester.tap(find.text('استماع'));
+    await settle();
+    await tester.tap(find.text('إنهاء'));
+    await settle();
+    expect(audio.log.last, 'stop');
+    expect(calls.where((c) => c == 'listen'), hasLength(4));
+    expect(find.text('إعادة التسميع'), findsOneWidget);
+    expect(player.stopBeforePlayback, isNull);
+    final saved =
+        jsonDecode(prefs.getStringList('tasmee_sessions_v1')!.single) as Map;
+    expect((saved['first'], saved['last']), (1, 30));
+    expect(saved['errors'], isEmpty);
+    expect(saved['corrected'], hasLength(1));
+    // Heard, so not recited from memory.
+    expect(saved['clean'], [1, 2]);
+    await tester.tap(find.byIcon(Icons.expand_more));
+    await settle();
+    expect(find.textContaining('استمعت إلى الآيات 3، 4'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await settle();
+  });
+
   testWidgets('the result plays the ayah of a mistake', (tester) async {
     tester.view.physicalSize = const Size(440, 1400);
     tester.view.devicePixelRatio = 1;
@@ -302,15 +545,10 @@ void main() {
     const methods = MethodChannel('dev.tilawa/methods');
     const events = EventChannel('dev.tilawa/events');
     const session = MethodChannel('com.ryanheise.audio_session');
-    late MockStreamHandlerEventSink engine;
     messenger.setMockMethodCallHandler(session, (_) async => null);
     messenger.setMockStreamHandler(
       events,
-      MockStreamHandler.inline(
-        onListen: (_, sink) {
-          engine = sink;
-        },
-      ),
+      MockStreamHandler.inline(onListen: (_, _) {}),
     );
     messenger.setMockMethodCallHandler(
       methods,
@@ -374,12 +612,21 @@ void main() {
     }
 
     await settle();
-    await tester.tap(find.text('الملك'));
+    await tester.tap(find.text('سورة الملك'));
     await settle();
     await tester.tap(find.text('ابدأ التسميع'));
     await settle();
-    void send(Map<String, Object?> event) =>
-        engine.success({'session': 's', 'event': jsonEncode(event)});
+    // The SDK listens to its channel once for all tests.
+    void send(Map<String, Object?> event) => unawaited(
+      messenger.handlePlatformMessage(
+        events.name,
+        const StandardMethodCodec().encodeSuccessEnvelope({
+          'session': 's',
+          'event': jsonEncode(event),
+        }),
+        (_) {},
+      ),
+    );
     Map<String, int> at(int ayah, int word) => {
       'surah': 67,
       'ayah': ayah,

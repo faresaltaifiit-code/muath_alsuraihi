@@ -77,14 +77,13 @@ void main() {
     expect(paused.toggles, 1);
     expect(find.text('1:05 / 9:33'), findsOneWidget);
 
-    // The speeds open under the player, and the chosen one is shown.
+    // Each press is one step up, with no list to choose from.
     expect(find.text('×1.5'), findsNothing);
     await tester.tap(find.byTooltip('سرعة القراءة'));
-    await tester.pump();
-    for (final speed in ['×1.25', '×1.5', '×1.75', '×2']) {
-      expect(find.text(speed), findsOneWidget);
-    }
-    await tester.tap(find.text('×1.5'));
+    await tester.pumpAndSettle();
+    expect(paused.speed, 1.25);
+    expect(find.text('×1.5'), findsNothing);
+    await tester.tap(find.byTooltip('سرعة القراءة'));
     await tester.pumpAndSettle();
     expect(paused.speed, 1.5);
     expect(find.text('×1.5'), findsOneWidget);

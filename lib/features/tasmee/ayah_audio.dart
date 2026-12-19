@@ -115,16 +115,18 @@ class AyahRecordings {
   final Future<Directory> Function() _cache;
 
   Future<Uri> find(AyahClip clip, SurahModel surah) async {
-    final length = clip.end - clip.start;
+    // Another name than the cuts of older versions, which had no index.
     final kept = File(
-      '${(await _cache()).path}/ayah_${clip.sha256}_${clip.start}_${clip.end}.mp3',
+      '${(await _cache()).path}/verse_${clip.sha256}_${clip.start}_${clip.end}.mp3',
     );
-    if (await kept.exists() && await kept.length() == length) return kept.uri;
+    if (await kept.exists()) return kept.uri;
     final bytes = await _read(clip, surah);
-    if (bytes.length != length) throw const HttpException('Incomplete ayah');
+    if (bytes.length != clip.end - clip.start) throw const HttpException('Incomplete ayah');
     // Renamed once whole, so that an interrupted write is never played.
     final partial = File('${kept.path}.part');
-    await partial.writeAsBytes(bytes, flush: true);
+    // Without an index the player guesses a longer ayah and waits in silence.
+    await partial.writeAsBytes(
+        mp3WithIndex(Uint8List.sublistView(bytes, mp3Times(bytes, const []).start)), flush: true);
     await partial.rename(kept.path);
     return kept.uri;
   }

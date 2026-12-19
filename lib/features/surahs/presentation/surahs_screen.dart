@@ -12,14 +12,32 @@ import '../../../providers/recitations_provider.dart';
 import '../../../widgets/app_design_widgets.dart';
 import '../../player/presentation/player_screen.dart';
 
-enum _SurahFilter { all, downloaded, favorite, short }
+enum _SurahFilter {
+  all('الكل'),
+  downloaded('المحمّلة'),
+  favorite('المفضلة'),
+  short('القصيرة');
 
-enum _SurahSort { mushaf, alphabetical, longest, shortest }
+  const _SurahFilter(this.label);
+  final String label;
+}
 
+enum _SurahSort {
+  mushaf('ترتيب المصحف'),
+  alphabetical('أبجدي'),
+  longest('الأطول'),
+  shortest('الأقصر');
+
+  const _SurahSort(this.label);
+  final String label;
+}
+
+/// The recitations, in the recitations tab or, with a [title], on their own.
 class SurahsScreen extends StatefulWidget {
-  const SurahsScreen({super.key, this.juzNumber});
+  const SurahsScreen({super.key, this.juzNumber, this.title});
 
   final int? juzNumber;
+  final String? title;
 
   @override
   State<SurahsScreen> createState() => _SurahsScreenState();
@@ -30,7 +48,6 @@ class _SurahsScreenState extends State<SurahsScreen> {
   String _query = '';
   _SurahFilter _filter = _SurahFilter.all;
   _SurahSort _sort = _SurahSort.mushaf;
-  double _toolsVisibility = 1;
 
   @override
   void dispose() {
@@ -43,68 +60,126 @@ class _SurahsScreenState extends State<SurahsScreen> {
     final recitations = context.watch<RecitationsProvider>();
     final downloads = context.watch<DownloadsProvider>();
     final favorites = context.watch<FavoritesProvider>();
-    final player = context.watch<PlayerProvider>();
-    final downloadedCount = recitations.surahs
-        .where((surah) => surah.isBundled || downloads.isDownloaded(surah))
-        .length;
     final results = _filteredSurahs(
       recitations.surahs,
       downloads: downloads,
       favorites: favorites,
     );
+    final message = _message(recitations, results);
 
     return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(20, 16, 20, 12),
-          child: Column(
-            children: [
-              ClipRect(child: Align(heightFactor: _toolsVisibility, child: Column(children: [
-              _SurahsHeader(
-                total: results.length,
-                downloaded: downloadedCount,
-                sort: _sort,
-                onSortChanged: (value) => setState(() => _sort = value),
-                juzNumber: widget.juzNumber,
+      appBar: widget.title == null ? null : AppBar(title: Text(widget.title!)),
+      body: RefreshIndicator(
+        onRefresh: recitations.loadSurahs,
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
+              sliver: SliverToBoxAdapter(
+                child: Column(
+                  children: [
+                    AppSearchField(
+                      controller: _searchController,
+                      hint: 'ابحث باسم السورة أو رقمها',
+                      onChanged: (value) =>
+                          setState(() => _query = value.trim()),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_query.isNotEmpty)
+                            IconButton(
+                              tooltip: 'مسح البحث',
+                              icon: const Icon(Icons.close_rounded),
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() => _query = '');
+                              },
+                            ),
+                          PopupMenuButton<_SurahSort>(
+                            tooltip: 'ترتيب السور',
+                            initialValue: _sort,
+                            onSelected: (value) =>
+                                setState(() => _sort = value),
+                            icon: const Icon(Icons.sort_rounded,
+                                color: AppColors.goldAccent),
+                            itemBuilder: (context) => [
+                              for (final sort in _SurahSort.values)
+                                PopupMenuItem(
+                                    value: sort, child: Text(sort.label)),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        for (final filter in _SurahFilter.values) ...[
+                          if (filter.index > 0) const SizedBox(width: 8),
+                          Expanded(
+                            child: AppFilterChip(
+                              label: filter.label,
+                              expanded: true,
+                              selected: _filter == filter,
+                              onSelected: () =>
+                                  setState(() => _filter = filter),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 16),
-              _SearchField(
-                controller: _searchController,
-                query: _query,
-                onChanged: (value) => setState(() => _query = value.trim()),
-                onCleared: () {
-                  _searchController.clear();
-                  setState(() => _query = '');
-                },
+            ),
+            if (message != null)
+              SliverFillRemaining(hasScrollBody: false, child: message)
+            else
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+                sliver: SliverList.builder(
+                  itemCount: results.length,
+                  itemBuilder: (context, index) => _SurahRow(
+                    surah: results[index],
+                    index: index,
+                    playlist: results,
+                  ),
+                ),
               ),
-              const SizedBox(height: 14),
-              _Filters(
-                selected: _filter,
-                onSelected: (filter) => setState(() => _filter = filter),
-              ),
-              const SizedBox(height: 16),
-              ]))),
-              Expanded(
-                child: NotificationListener<ScrollUpdateNotification>(
-                  onNotification: (notification) {
-                    final delta = notification.scrollDelta ?? 0;
-                    final next = (notification.metrics.pixels <= 0 ? 1.0 : (_toolsVisibility - delta / 120).clamp(0.0, 1.0));
-                    if ((next - _toolsVisibility).abs() > .01) setState(() => _toolsVisibility = next);
-                    return false;
-                  },
-                child: _SurahResults(
-                  state: recitations,
-                  results: results,
-                  downloads: downloads,
-                  favorites: favorites,
-                  player: player,
-                )),
-              ),
-            ],
-          ),
+          ],
         ),
       ),
     );
+  }
+
+  /// What stands in place of the list while there is none.
+  Widget? _message(RecitationsProvider state, List<SurahModel> results) {
+    if (state.isLoading) return const QuietLoading();
+    if (state.errorMessage case final error?) {
+      return _StateMessage(
+        icon: Icons.cloud_off_rounded,
+        title: error,
+        actionLabel: 'إعادة المحاولة',
+        onAction: state.loadSurahs,
+      );
+    }
+    if (state.surahs.isEmpty) {
+      return _StateMessage(
+        icon: Icons.library_music_outlined,
+        title: 'لا توجد تلاوات بعد',
+        message: 'حدّث القائمة ثم أعد المحاولة.',
+        actionLabel: 'تحديث القائمة',
+        onAction: state.loadSurahs,
+      );
+    }
+    if (results.isEmpty) {
+      return const _StateMessage(
+        icon: Icons.search_off_rounded,
+        title: 'لا توجد نتائج مطابقة',
+      );
+    }
+    return null;
   }
 
   List<SurahModel> _filteredSurahs(
@@ -142,283 +217,64 @@ class _SurahsScreenState extends State<SurahsScreen> {
   }
 }
 
-class _SurahsHeader extends StatelessWidget {
-  const _SurahsHeader({
-    required this.total,
-    required this.downloaded,
-    required this.sort,
-    required this.onSortChanged,
-    this.juzNumber,
-  });
-
-  final int total;
-  final int downloaded;
-  final _SurahSort sort;
-  final ValueChanged<_SurahSort> onSortChanged;
-  final int? juzNumber;
-
-  @override
-  Widget build(BuildContext context) => Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'السور',
-                  style: Theme.of(context).textTheme.displaySmall?.copyWith(fontSize: 36),
-                ),
-                Text('$total سورة · $downloaded محمّلة'),
-              ],
-            ),
-          ),
-          PopupMenuButton<_SurahSort>(
-            tooltip: 'ترتيب السور',
-            onSelected: onSortChanged,
-            itemBuilder: (context) => const [
-              PopupMenuItem(value: _SurahSort.mushaf, child: Text('ترتيب المصحف')),
-              PopupMenuItem(value: _SurahSort.alphabetical, child: Text('أبجدي')),
-              PopupMenuItem(value: _SurahSort.longest, child: Text('الأطول')),
-              PopupMenuItem(value: _SurahSort.shortest, child: Text('الأقصر')),
-            ],
-            child: _SortPill(label: _sortLabel(sort)),
-          ),
-        ],
-      );
-}
-
-class _SortPill extends StatelessWidget {
-  const _SortPill({required this.label});
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsetsDirectional.fromSTEB(14, 8, 12, 8),
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface,
-          borderRadius: BorderRadius.circular(99),
-          border: Border.all(color: Theme.of(context).dividerColor),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.sort_rounded, size: 16),
-            const SizedBox(width: 6),
-            Text(label, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurface)),
-          ],
-        ),
-      );
-}
-
-class _SearchField extends StatelessWidget {
-  const _SearchField({
-    required this.controller,
-    required this.query,
-    required this.onChanged,
-    required this.onCleared,
-  });
-
-  final TextEditingController controller;
-  final String query;
-  final ValueChanged<String> onChanged;
-  final VoidCallback onCleared;
-
-  @override
-  Widget build(BuildContext context) => TextField(
-        controller: controller,
-        onChanged: onChanged,
-        textInputAction: TextInputAction.search,
-        decoration: InputDecoration(
-          hintText: 'ابحث باسم السورة أو رقمها',
-          prefixIcon: const Icon(Icons.search_rounded, size: 20),
-          suffixIcon: query.isEmpty
-              ? null
-              : IconButton(
-                  tooltip: 'مسح البحث',
-                  icon: const Icon(Icons.close_rounded),
-                  onPressed: onCleared,
-                ),
-          filled: true,
-          fillColor: Theme.of(context).colorScheme.surface,
-          contentPadding: const EdgeInsetsDirectional.fromSTEB(16, 13, 16, 13),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(18),
-            borderSide: BorderSide(color: Theme.of(context).dividerColor),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(18),
-            borderSide: BorderSide(color: Theme.of(context).dividerColor),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(18),
-            borderSide: const BorderSide(color: AppColors.emerald, width: 1.2),
-          ),
-        ),
-      );
-}
-
-class _Filters extends StatelessWidget {
-  const _Filters({required this.selected, required this.onSelected});
-  final _SurahFilter selected;
-  final ValueChanged<_SurahFilter> onSelected;
-
-  @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            _filterChip(_SurahFilter.all, 'الكل'),
-            const SizedBox(width: 8),
-            _filterChip(_SurahFilter.downloaded, 'المحمّلة'),
-            const SizedBox(width: 8),
-            _filterChip(_SurahFilter.favorite, 'المفضلة'),
-            const SizedBox(width: 8),
-            _filterChip(_SurahFilter.short, 'القصيرة'),
-          ],
-        ),
-      );
-
-  Widget _filterChip(_SurahFilter filter, String label) => AppFilterChip(
-        label: label,
-        selected: selected == filter,
-        onSelected: () => onSelected(filter),
-      );
-}
-
-class _SurahResults extends StatelessWidget {
-  const _SurahResults({
-    required this.state,
-    required this.results,
-    required this.downloads,
-    required this.favorites,
-    required this.player,
-  });
-
-  final RecitationsProvider state;
-  final List<SurahModel> results;
-  final DownloadsProvider downloads;
-  final FavoritesProvider favorites;
-  final PlayerProvider player;
-
-  @override
-  Widget build(BuildContext context) {
-    if (state.isLoading) return const QuietLoading();
-    if (state.errorMessage != null) {
-      return _StateMessage(
-        icon: Icons.cloud_off_rounded,
-        title: state.errorMessage!,
-        actionLabel: 'إعادة المحاولة',
-        onAction: state.loadSurahs,
-      );
-    }
-    if (state.surahs.isEmpty) {
-      return _StateMessage(
-        icon: Icons.library_music_outlined,
-        title: 'لا توجد تلاوات بعد',
-        message: 'حدّث القائمة ثم أعد المحاولة.',
-        actionLabel: 'تحديث القائمة',
-        onAction: state.loadSurahs,
-      );
-    }
-    if (results.isEmpty) {
-      return const _StateMessage(
-        icon: Icons.search_off_rounded,
-        title: 'لا توجد نتائج مطابقة',
-      );
-    }
-    return RefreshIndicator(
-      onRefresh: state.loadSurahs,
-      child: ListView.builder(
-        padding: const EdgeInsets.only(bottom: 8),
-        itemCount: results.length,
-        itemBuilder: (context, index) => Padding(
-          padding: EdgeInsets.only(bottom: index == results.length - 1 ? 0 : 10),
-          child: _SurahRow(
-            surah: results[index],
-            downloads: downloads,
-            favorites: favorites,
-            player: player,
-            playlist: results,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _SurahRow extends StatelessWidget {
   const _SurahRow({
     required this.surah,
-    required this.downloads,
-    required this.favorites,
-    required this.player,
+    required this.index,
     required this.playlist,
   });
 
   final SurahModel surah;
-  final DownloadsProvider downloads;
-  final FavoritesProvider favorites;
-  final PlayerProvider player;
+  final int index;
   final List<SurahModel> playlist;
 
   @override
   Widget build(BuildContext context) {
-    final nowPlaying = player.currentSurah?.audioPath == surah.audioPath;
-    final isPlaying = nowPlaying && player.isPlaying;
-    final isFavorite = favorites.contains(surah);
+    // Only the row being heard follows the player, and only by the second.
+    final nowPlaying = context.select((PlayerProvider player) =>
+        player.currentSurah?.audioPath == surah.audioPath);
+    final isPlaying = context
+        .select((PlayerProvider player) => nowPlaying && player.isPlaying);
+    final seconds = context.select((PlayerProvider player) =>
+        nowPlaying ? player.position.inSeconds : 0);
+    final downloads = context.read<DownloadsProvider>();
+    final favorites = context.read<FavoritesProvider>();
     final theme = Theme.of(context);
-    final onSurface = theme.colorScheme.onSurface;
-    final titleColor = nowPlaying ? AppColors.darkText : onSurface;
     final meta = nowPlaying
-        ? 'توقفت عند ${_formatDuration(player.position)}'
+        ? 'توقفت عند ${_formatDuration(Duration(seconds: seconds))}'
         : [surah.durationText, surah.fileSizeText]
             .where((value) => value.isNotEmpty)
             .join(' · ');
 
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(22),
-      child: Ink(
-        decoration: BoxDecoration(
-          color: nowPlaying ? null : theme.colorScheme.surface,
-          gradient: nowPlaying
-              ? const LinearGradient(
-                  begin: Alignment.topRight,
-                  end: Alignment.bottomLeft,
-                  colors: [AppColors.emerald, AppColors.forestGreen],
-                )
-              : null,
-          border: nowPlaying ? null : Border.all(color: theme.dividerColor),
-          borderRadius: BorderRadius.circular(22),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(22),
-          onTap: () => _openPlayer(context),
-          child: Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 14, 12),
-            child: Row(
-              children: [
-                StarNumberBadge(number: surah.number, inverted: nowPlaying),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        surah.number > 0 ? 'سورة ${surah.displayName}' : surah.displayName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontFamily: 'Amiri',
-                          fontSize: 23,
-                          color: titleColor,
-                        ),
+    return JoinedRow(
+      index: index,
+      count: playlist.length,
+      highlighted: nowPlaying,
+      child: InkWell(
+        onTap: () => _openPlayer(context),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(14, 9, 14, 9),
+          child: Row(
+            children: [
+              StarNumberBadge(number: surah.number, inverted: nowPlaying),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      surah.number > 0 ? 'سورة ${surah.displayName}' : surah.displayName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontSize: 22,
+                        height: 1.5,
+                        color: nowPlaying ? AppColors.darkText : null,
                       ),
-                      const SizedBox(height: 2),
-                      Directionality(
-                        textDirection: TextDirection.ltr,
-                        child: Text(
+                    ),
+                    Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Text(
                         surah.available ? meta : 'قريبًا',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -429,27 +285,27 @@ class _SurahRow extends StatelessWidget {
                           fontSize: 12.5,
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
-                        ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                if (nowPlaying) _Equalizer(isPlaying: isPlaying),
-                if (!nowPlaying)
-                  _FavoriteButton(
-                    selected: isFavorite,
-                    onPressed: () => favorites.toggle(surah),
-                  ),
-                const SizedBox(width: 8),
-                if (surah.available)
-                  _DownloadButton(surah: surah, downloads: downloads)
-                else
-                  const _CircleStateIcon(
-                    icon: Icons.schedule_rounded,
-                    tooltip: 'قريبًا',
-                  ),
-              ],
-            ),
+              ),
+              if (nowPlaying)
+                _Equalizer(isPlaying: isPlaying)
+              else
+                _FavoriteButton(
+                  selected: favorites.contains(surah),
+                  onPressed: () => favorites.toggle(surah),
+                ),
+              const SizedBox(width: 8),
+              if (surah.available)
+                _DownloadButton(surah: surah, downloads: downloads)
+              else
+                const _CircleStateIcon(
+                  icon: Icons.schedule_rounded,
+                  tooltip: 'قريبًا',
+                ),
+            ],
           ),
         ),
       ),
@@ -463,7 +319,9 @@ class _SurahRow extends StatelessWidget {
       );
       return;
     }
-    await player.playPlaylist(playlist, initialSurah: surah);
+    await context
+        .read<PlayerProvider>()
+        .playPlaylist(playlist, initialSurah: surah);
     if (!context.mounted) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => PlayerScreen(surah: surah)),
@@ -526,6 +384,8 @@ class _DownloadButton extends StatelessWidget {
           minimumSize: const Size(36, 36),
           backgroundColor: AppColors.emerald.withValues(alpha: .20),
           foregroundColor: AppColors.emerald,
+          disabledBackgroundColor: Colors.transparent,
+          disabledForegroundColor: AppColors.emerald,
         ),
         icon: const Icon(Icons.check_rounded, size: 18),
       );
@@ -698,6 +558,7 @@ String _normalizeArabic(String value) => value
     .replaceAll(RegExp(r'[\u064B-\u065F\u0670\u0640]'), '')
     .replaceAll(RegExp(r'[أإآ]'), 'ا')
     .replaceAll('ى', 'ي')
+    .replaceAll('ة', 'ه')
     .replaceAll('ؤ', 'و')
     .replaceAll('ئ', 'ي')
     .replaceAllMapped(
@@ -705,13 +566,6 @@ String _normalizeArabic(String value) => value
       (match) => (match.group(0)!.codeUnitAt(0) - 0x0660).toString(),
     )
     .trim();
-
-String _sortLabel(_SurahSort sort) => switch (sort) {
-      _SurahSort.mushaf => 'ترتيب المصحف',
-      _SurahSort.alphabetical => 'أبجدي',
-      _SurahSort.longest => 'الأطول',
-      _SurahSort.shortest => 'الأقصر',
-    };
 
 String _formatDuration(Duration value) {
   final seconds = value.inSeconds.remainder(60).toString().padLeft(2, '0');
