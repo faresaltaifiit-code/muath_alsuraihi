@@ -394,8 +394,9 @@ class _AdhanPill extends StatelessWidget {
       );
 }
 
-/// The height of everything on the page but the rows of the table.
-const _restOfPage = 347.0;
+/// The height of everything on the page but the rows of the table, with a few
+/// points to spare: each system rounds the height of its lines its own way.
+const _restOfPage = 345.0;
 
 class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
   Timer? _ticker;
@@ -475,13 +476,13 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                   _NextPrayerCard(
                     onChangeCity: () => choosePrayerCity(context, prayers),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   AppTabs<bool>(
                     tabs: const {false: 'اليوم', true: 'غدًا'},
                     selected: _tomorrow,
                     onSelected: (value) => setState(() => _tomorrow = value),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   if (prayers.error case final error?) ...[
                     Text(error,
                         textAlign: TextAlign.center,
@@ -506,7 +507,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                           _EndRow(height: endRow, icon: icon, title: title, time: time, note: note, past: past(time)),
                       ],
                     ]),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 6),
                     NafilaCard(
                       today: day,
                       tomorrow: _tomorrow ? null : prayers.tomorrow,

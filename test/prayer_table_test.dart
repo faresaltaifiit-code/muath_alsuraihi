@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:muath_alsuraihi/core/services/prayer_times_service.dart';
 import 'package:muath_alsuraihi/core/theme/app_theme.dart';
 import 'package:muath_alsuraihi/features/prayer_times/presentation/prayer_times_screen.dart';
+import 'package:muath_alsuraihi/features/prayer_times/presentation/nafila_card.dart';
 import 'package:muath_alsuraihi/providers/prayer_times_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -100,6 +101,9 @@ void main() {
       }
       final list = tester.state<ScrollableState>(find.byType(Scrollable).first);
       expect(list.position.maxScrollExtent, 0);
+      // Lines are a point or so taller on some systems, so a few must be left.
+      final spare = size.height - bottom - tester.getRect(find.byType(NafilaCard)).bottom;
+      expect(spare, greaterThanOrEqualTo(2));
       expect(find.text('غروب الشفق\nالأحمر'), findsOneWidget);
       expect(find.text('منتصف الليل'), findsOneWidget);
       expect(find.byKey(const ValueKey('adhan-time')), findsOneWidget);
