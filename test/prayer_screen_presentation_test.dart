@@ -66,12 +66,15 @@ void main() {
       final iqamaRow = find.ancestor(of: iqama, matching: find.byType(Row)).first;
       expect(tester.getTopLeft(find.descendant(of: iqamaRow, matching: find.text('ص'))).dx,
           lessThan(tester.getTopLeft(iqama).dx));
-      // The sunrise stands between fajr and dhuhr, with a time and no iqama.
-      final sunrise = find.byKey(const ValueKey('sunrise-row'));
+      // The sunrise stands between fajr and dhuhr, with what it ends for an iqama.
+      final sunrise = find.byKey(const ValueKey('end-row-الشروق'));
       await tester.scrollUntilVisible(sunrise, 100);
       expect(find.descendant(of: sunrise, matching: find.text('الشروق')), findsOneWidget);
       expect(find.descendant(of: sunrise, matching: find.text('6:34')), findsOneWidget);
       expect(find.descendant(of: sunrise, matching: find.text('ص')), findsOneWidget);
+      expect(find.descendant(of: sunrise, matching: find.text('ينتهي\nوقت الفجر')), findsOneWidget);
+      // These times have no adhan, so the column is not named after it.
+      expect(find.text('الوقت'), findsOneWidget);
       final name = tester.widget<Text>(find.text('الفجر'));
       expect(name.style?.fontFamily, 'Tajawal');
       final maghrib = find.text('2:12');

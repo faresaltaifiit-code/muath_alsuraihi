@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 import 'package:flutter/material.dart';
@@ -248,7 +249,8 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
                   child: StarOrnament(color: _ink, size: 230),
                 ),
                 Padding(
-                  padding: const EdgeInsets.all(16),
+                  padding: EdgeInsets.symmetric(
+                      horizontal: 16, vertical: widget.onChangeCity == null ? 16 : 10),
                   child: LayoutBuilder(
                     builder: (context, constraints) {
                       final compact = constraints.maxWidth < 280 ||
@@ -257,7 +259,7 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
                       return Column(
                         children: [
                           dates,
-                          const SizedBox(height: 12),
+                          SizedBox(height: widget.onChangeCity == null ? 12 : 8),
                           if (compact) ...[
                             prayerInfo,
                             const SizedBox(height: 12),
@@ -276,7 +278,7 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
                                 currentIqama != null ? adhanAt : null),
                             color: AppColors.forestGreen,
                           ),
-                          const SizedBox(height: 8),
+                          SizedBox(height: widget.onChangeCity == null ? 8 : 4),
                           if (widget.onChangeCity == null)
                             Row(
                               children: [
@@ -296,10 +298,21 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
                                     color: _ink, size: 20),
                                 const SizedBox(width: 6),
                                 Expanded(
-                                  child: Text(prayers.locationLabel,
-                                      style: const TextStyle(
-                                          color: _ink, fontSize: 14)),
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: AlignmentDirectional.centerStart,
+                                    child: Text(prayers.locationLabel,
+                                        style: const TextStyle(
+                                            color: _ink, fontSize: 14)),
+                                  ),
                                 ),
+                                // The city comes first where both do not fit.
+                                if (adhanAt != null &&
+                                    constraints.maxWidth / MediaQuery.textScalerOf(context).scale(1) >= 285) ...[
+                                  const SizedBox(width: 8),
+                                  _AdhanPill(formatTime(adhanAt)),
+                                  const SizedBox(width: 8),
+                                ],
                                 InkWell(
                                   onTap: widget.onChangeCity,
                                   child: const Padding(
@@ -358,6 +371,31 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
         : '$hours:$minutes:$seconds';
   }
 }
+
+/// When the adhan of the next prayer is, on the card of the prayer times.
+class _AdhanPill extends StatelessWidget {
+  const _AdhanPill(this.time);
+  final String time;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        key: const ValueKey('adhan-time'),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        decoration: BoxDecoration(
+          color: AppColors.forestGreen,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Text.rich(
+          TextSpan(text: 'الأذان ', children: [
+            TextSpan(text: time, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+          ]),
+          style: const TextStyle(color: Color(0xFFF3E6C6), fontSize: 13),
+        ),
+      );
+}
+
+/// The height of everything on the page but the rows of the table.
+const _restOfPage = 347.0;
 
 class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
   Timer? _ticker;
@@ -421,22 +459,29 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
       ),
       body: !prayers.isLoaded
           ? const QuietLoading()
-          : RefreshIndicator(
+          : LayoutBuilder(builder: (context, box) {
+              // The whole day on one page: what the rest of it leaves goes to
+              // the rows, down to a height that is still easy to read.
+              final bottom = math.max(8.0, MediaQuery.paddingOf(context).bottom);
+              final room = box.maxHeight - bottom - _restOfPage;
+              final endRow = ((room - 5 * 44) / 3).clamp(35.0, 42.0);
+              final row = ((room - 3 * endRow) / 5).clamp(44.0, 58.0);
+              return RefreshIndicator(
               onRefresh: () => prayers.refreshPrayerTimes(force: true),
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(18, 4, 18, 20),
+                padding: EdgeInsets.fromLTRB(18, 2, 18, bottom),
                 children: [
                   _NextPrayerCard(
                     onChangeCity: () => choosePrayerCity(context, prayers),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                   AppTabs<bool>(
                     tabs: const {false: 'اليوم', true: 'غدًا'},
                     selected: _tomorrow,
                     onSelected: (value) => setState(() => _tomorrow = value),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                   if (prayers.error case final error?) ...[
                     Text(error,
                         textAlign: TextAlign.center,
@@ -450,18 +495,18 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                       for (final prayer in PrayerName.values) ...[
                         _PrayerRow(
                           prayer: prayer,
+                          height: row,
                           time: day.timeFor(prayer),
                           iqamaDelay: prayers.iqamaDelayFor(prayer),
                           highlighted: isHighlighted(prayer, day),
                           past: !isHighlighted(prayer, day) &&
                               past(day.timeFor(prayer)),
                         ),
-                        if (prayer == PrayerName.fajr)
-                          if (day.sunrise case final sunrise?)
-                            _SunriseRow(time: sunrise, past: past(sunrise)),
+                        if (_endOf(prayer, day) case (final icon, final title, final time?, final note))
+                          _EndRow(height: endRow, icon: icon, title: title, time: time, note: note, past: past(time)),
                       ],
                     ]),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 8),
                     NafilaCard(
                       today: day,
                       tomorrow: _tomorrow ? null : prayers.tomorrow,
@@ -482,7 +527,8 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                     ),
                 ],
               ),
-            ),
+            );
+            }),
     );
   }
 }
@@ -495,10 +541,10 @@ class _TableHead extends StatelessWidget {
     final style = Theme.of(context).textTheme.bodyMedium;
     return Container(
       color: AppColors.goldAccent.withValues(alpha: .07),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
       child: Row(textDirection: TextDirection.rtl, children: [
         Expanded(flex: 4, child: Text('الصلاة', textAlign: TextAlign.right, style: style)),
-        Expanded(flex: 3, child: Text('الأذان', textAlign: TextAlign.center, style: style)),
+        Expanded(flex: 3, child: Text('الوقت', textAlign: TextAlign.center, style: style)),
         Expanded(flex: 3, child: Text('الإقامة', textAlign: TextAlign.center, style: style)),
       ]),
     );
@@ -508,6 +554,7 @@ class _TableHead extends StatelessWidget {
 class _PrayerRow extends StatelessWidget {
   const _PrayerRow({
     required this.prayer,
+    required this.height,
     required this.time,
     required this.iqamaDelay,
     required this.highlighted,
@@ -515,6 +562,7 @@ class _PrayerRow extends StatelessWidget {
   });
 
   final PrayerName prayer;
+  final double height;
   final DateTime time;
   final Duration iqamaDelay;
   final bool highlighted, past;
@@ -527,8 +575,8 @@ class _PrayerRow extends StatelessWidget {
           ? AppColors.emerald.withValues(alpha: .18)
           : Colors.transparent,
       child: Opacity(opacity: past ? .5 : 1, child: Container(
-        constraints: const BoxConstraints(minHeight: 58),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        constraints: BoxConstraints(minHeight: height),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
         child: Row(textDirection: TextDirection.rtl, children: [
           Expanded(flex: 4, child: Row(textDirection: TextDirection.rtl, children: [
             _PrayerIcon(prayer),
@@ -544,37 +592,62 @@ class _PrayerRow extends StatelessWidget {
   }
 }
 
-/// The sunrise, between fajr and dhuhr: a time that ends one, with no prayer.
-class _SunriseRow extends StatelessWidget {
-  const _SunriseRow({required this.time, required this.past});
+/// What ends the time of [prayer], for those that the next adhan does not end.
+(IconData, String, DateTime?, String)? _endOf(PrayerName prayer, PrayerDay day) => switch (prayer) {
+      PrayerName.fajr => (Icons.wb_twilight, 'الشروق', day.sunrise, 'ينتهي\nوقت الفجر'),
+      PrayerName.maghrib => (Icons.brightness_4_outlined, 'غروب الشفق\nالأحمر', day.twilightEnd, 'ينتهي\nوقت المغرب'),
+      PrayerName.isha => (Icons.timelapse, 'منتصف الليل', day.midnight, 'ينتهي وقت\nالعشاء الاختياري'),
+      _ => null,
+    };
+
+/// A time that ends a prayer and has no adhan, so it says what it ends where
+/// the prayers have their iqama.
+class _EndRow extends StatelessWidget {
+  const _EndRow({required this.height, required this.icon, required this.title, required this.time, required this.note, required this.past});
+  final double height;
+  final IconData icon;
+  final String title, note;
   final DateTime time;
   final bool past;
 
   @override
-  Widget build(BuildContext context) => Opacity(
-        opacity: past ? .5 : 1,
-        child: Container(
-          key: const ValueKey('sunrise-row'),
-          constraints: const BoxConstraints(minHeight: 42),
-          color: AppColors.goldAccent.withValues(alpha: .05),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-          child: Row(textDirection: TextDirection.rtl, children: [
-            Expanded(flex: 4, child: Row(textDirection: TextDirection.rtl, children: [
-              const SizedBox(width: 40, child: Icon(Icons.wb_twilight, size: 20, color: AppColors.goldAccent)),
-              const SizedBox(width: 8),
-              Expanded(child: Text('الشروق', textDirection: TextDirection.rtl, textAlign: TextAlign.right,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 15))),
-            ])),
-            Expanded(flex: 3, child: _TimeCell(time)),
-            const Spacer(flex: 3),
-          ]),
-        ),
-      );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final gold = theme.brightness == Brightness.dark ? AppColors.softGold : const Color(0xFF8A6A24);
+    return Opacity(
+      opacity: past ? .5 : 1,
+      child: Container(
+        key: ValueKey('end-row-$title'),
+        constraints: BoxConstraints(minHeight: height),
+        color: AppColors.goldAccent.withValues(alpha: .08),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 1),
+        child: Row(textDirection: TextDirection.rtl, children: [
+          Expanded(flex: 4, child: Row(textDirection: TextDirection.rtl, children: [
+            SizedBox(width: 40, child: Icon(icon, size: 20, color: AppColors.goldAccent)),
+            const SizedBox(width: 8),
+            Expanded(child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Text(title, textDirection: TextDirection.rtl, textAlign: TextAlign.right,
+                style: theme.textTheme.bodyMedium?.copyWith(fontSize: 14, height: 1.15, fontWeight: FontWeight.w700)),
+            )),
+          ])),
+          Expanded(flex: 3, child: _TimeCell(time, color: gold)),
+          Expanded(flex: 3, child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(note, textDirection: TextDirection.rtl, textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall?.copyWith(fontSize: 12, height: 1.25, color: gold)),
+          )),
+        ]),
+      ),
+    );
+  }
 }
 
 class _TimeCell extends StatelessWidget {
-  const _TimeCell(this.value, {this.strong = false});
+  const _TimeCell(this.value, {this.strong = false, this.color});
   final DateTime value;
+  final Color? color;
   final bool strong;
 
   @override
@@ -588,8 +661,8 @@ class _TimeCell extends StatelessWidget {
           textDirection: TextDirection.ltr,
           style: _prayerDigits(theme.textTheme.bodyMedium).copyWith(
             fontSize: strong ? 17 : 15,
-            fontWeight: strong ? FontWeight.w700 : null,
-            color: strong ? theme.colorScheme.onSurface : null)),
+            fontWeight: strong || color != null ? FontWeight.w700 : null,
+            color: color ?? (strong ? theme.colorScheme.onSurface : null))),
       ],
     )));
   }
