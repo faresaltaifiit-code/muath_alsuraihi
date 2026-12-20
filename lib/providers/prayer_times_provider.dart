@@ -57,7 +57,7 @@ class PrayerTimesProvider extends ChangeNotifier {
   DateTime? _testNotificationScheduledAt;
   Future<void> _alertScheduleQueue = Future<void>.value();
   int _preAdhanReminderMinutes = 0;
-  bool _readingReminder = true;
+  bool _qiyamVerse = false;
   final Map<PrayerName, int> _iqamaDelayMinutes = {
     for (final prayer in PrayerName.values)
       prayer: prayer.defaultIqamaDelay.inMinutes,
@@ -87,7 +87,7 @@ class PrayerTimesProvider extends ChangeNotifier {
   String? get error => _error;
   DateTime? get testNotificationScheduledAt => _testNotificationScheduledAt;
   int get preAdhanReminderMinutes => _preAdhanReminderMinutes;
-  bool get readingReminder => _readingReminder;
+  bool get qiyamVerse => _qiyamVerse;
   int get scheduledDaysCount => Platform.isAndroid ? 7 : 6; // maximum candidate horizon, not guaranteed coverage
 
   int iqamaDelayMinutesFor(PrayerName prayer) =>
@@ -129,7 +129,7 @@ class PrayerTimesProvider extends ChangeNotifier {
     _calendar = await _announcements.saved();
     _days.clear();
     await preferences.remove(_oldCacheKey);
-    _readingReminder = preferences.getBool(readingReminderKey) ?? true;
+    _qiyamVerse = preferences.getBool(qiyamVerseKey) ?? false;
     _preAdhanReminderMinutes =
         preferences.getInt(_preAdhanReminderKey) ?? _preAdhanReminderMinutes;
     for (final prayer in PrayerName.values) {
@@ -386,11 +386,11 @@ class PrayerTimesProvider extends ChangeNotifier {
     if (_alertsEnabled) _rescheduleAlertsInBackground();
   }
 
-  Future<void> setReadingReminder(bool enabled) async {
-    _readingReminder = enabled;
+  Future<void> setQiyamVerse(bool enabled) async {
+    _qiyamVerse = enabled;
     notifyListeners();
     final preferences = await SharedPreferences.getInstance();
-    await preferences.setBool(readingReminderKey, enabled);
+    await preferences.setBool(qiyamVerseKey, enabled);
     if (_alertsEnabled) _rescheduleAlertsInBackground();
   }
 

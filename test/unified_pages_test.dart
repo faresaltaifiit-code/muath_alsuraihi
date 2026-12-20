@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:muath_alsuraihi/core/services/prayer_notifications_service.dart';
 import 'package:muath_alsuraihi/core/theme/app_theme.dart';
 import 'package:muath_alsuraihi/core/utils/arabic_clock.dart';
 import 'package:muath_alsuraihi/data/models/surah_model.dart';
@@ -113,6 +114,8 @@ void main() {
     }
     // That one, and the three that are optional, all on one page.
     expect(find.byType(Switch), findsNWidgets(4));
+    expect(find.text('قراءة القرآن'), findsNothing);
+    expect(find.text('بصوت القارئ معاذ، كل ليلة جمعة'), findsOneWidget);
     expect(tester.state<ScrollableState>(find.byType(Scrollable).first).position.maxScrollExtent, 0);
     final before = find.byKey(const ValueKey('notifications-before-adhan'));
     expect(tester.widget<Switch>(before).onChanged, isNull);
@@ -121,12 +124,46 @@ void main() {
     expect(prayers.on, isTrue);
     await tester.tap(before);
     await tester.pumpAndSettle();
+    // The times show by themselves, and leaving them keeps the reminder on.
     expect(prayers.before, 15);
-    expect(find.text('15 دقيقة'), findsOneWidget);
+    expect(find.text('تذكير قبل الأذان'), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.text('تذكير قبل الأذان'), findsNothing);
+    expect(prayers.before, 15);
+    await tester.tap(before);
+    await tester.pumpAndSettle();
+    expect(prayers.before, 0);
+    expect(find.text('تذكير قبل الأذان'), findsNothing);
+    await tester.tap(before);
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('بـ 5'));
+    await tester.pumpAndSettle();
+    expect(prayers.before, 5);
+    // The recited verse waits for the listener to ask for it.
+    final verse = find.byKey(const ValueKey('notifications-qiyam-verse'));
+    expect(tester.widget<Switch>(verse).value, isFalse);
+    await tester.tap(verse);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(verse).value, isTrue);
+    expect((await SharedPreferences.getInstance()).getBool(qiyamVerseKey), isTrue);
+    expect(find.text('5 دقائق'), findsOneWidget);
     // No khatma is running.
     expect(tester.widget<Switch>(find.byKey(const ValueKey('notifications-wird'))).onChanged, isNull);
     expect(find.text('ابدأ ختمة أولًا'), findsOneWidget);
   });
+
+  for (final (size, top, bottom) in const [(Size(393, 852), 59.0, 34.0), (Size(390, 844), 47.0, 34.0), (Size(440, 956), 62.0, 34.0)]) {
+    testWidgets('the reminders fill one page without scrolling on $size', (tester) async {
+      await show(tester, const NotificationSettingsScreen());
+      tester.view.physicalSize = size;
+      tester.view.padding = FakeViewPadding(top: top, bottom: bottom);
+      tester.view.viewPadding = FakeViewPadding(top: top, bottom: bottom);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(tester.state<ScrollableState>(find.byType(Scrollable).first).position.maxScrollExtent, 0);
+    });
+  }
 
   testWidgets('the wird reminder belongs to a running khatma', (tester) async {
     final store = await KhatmaStore.load();

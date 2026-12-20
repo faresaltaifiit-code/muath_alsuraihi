@@ -3,13 +3,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:muath_alsuraihi/providers/settings_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:muath_alsuraihi/core/theme/app_theme.dart';
+import 'package:muath_alsuraihi/providers/player_provider.dart';
 import 'package:muath_alsuraihi/providers/prayer_times_provider.dart';
 import 'package:muath_alsuraihi/features/welcome/presentation/welcome_screen.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test('new welcome shows once to existing users without changing other settings', () async {
-    SharedPreferences.setMockInitialValues({'has_seen_welcome': true, 'welcome_version': 6, 'theme_mode': 'dark', 'prayer_alerts_enabled': true});
+    SharedPreferences.setMockInitialValues({'has_seen_welcome': true, 'welcome_version': 7, 'theme_mode': 'dark', 'prayer_alerts_enabled': true});
     final first = SettingsProvider();
     await first.load();
     expect(first.hasSeenWelcome, isFalse);
@@ -22,41 +24,118 @@ void main() {
     expect(prefs.getBool('prayer_alerts_enabled'), isTrue);
     first.dispose(); next.dispose();
   });
-  testWidgets('six pages end with independent optional choices', (tester) async {
-    SharedPreferences.setMockInitialValues({});
+
+  Future<(SettingsProvider, PrayerTimesProvider)> show(WidgetTester tester, {Size size = const Size(390, 844),
+      TargetPlatform platform = TargetPlatform.iOS, Map<String, Object> saved = const {}}) async {
+    SharedPreferences.setMockInitialValues(saved);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = size;
+    addTearDown(tester.view.reset);
     final settings = SettingsProvider();
     final prayers = PrayerTimesProvider();
     await settings.load();
     await prayers.load();
-    await tester.pumpWidget(MultiProvider(providers: [ChangeNotifierProvider.value(value: settings), ChangeNotifierProvider.value(value: prayers)], child: const MaterialApp(home: MediaQuery(data: MediaQueryData(disableAnimations: true), child: WelcomeScreen()))));
-    expect(find.textContaining('معاذ السريحي'), findsOneWidget);
-    for (var i = 0; i < 5; i++) {
-      if (i == 1) {
-        expect(find.textContaining('ابحث عن أي آية'), findsOneWidget);
-        expect(find.textContaining('للتظليل'), findsOneWidget);
-        expect(find.textContaining('تملأ شاشة جوالك'), findsOneWidget);
-        expect(find.textContaining('تلوين التجويد'), findsOneWidget);
-      }
-      if (i == 2) {
-        expect(find.text('الحفظ والتسميع'), findsOneWidget);
-        expect(find.textContaining('تكمل أو تعيد الكلمة'), findsOneWidget);
-        expect(find.textContaining('اختبرني'), findsOneWidget);
-        expect(find.textContaining('كرّر للحفظ'), findsOneWidget);
-      }
-      if (i == 3) expect(find.textContaining('راشد الحليبة'), findsOneWidget);
-      if (i == 4) {
-        expect(find.textContaining('أول تكبيرتين'), findsOneWidget);
-      }
-      await tester.tap(find.text('التالي'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
+    addTearDown(settings.dispose);
+    addTearDown(prayers.dispose);
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: settings),
+        ChangeNotifierProvider.value(value: prayers),
+        ChangeNotifierProvider<PlayerProvider?>.value(value: null),
+      ],
+      child: MaterialApp(
+        theme: AppTheme.light.copyWith(platform: platform),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: Directionality(textDirection: TextDirection.rtl, child: child!),
+        ),
+        home: const WelcomeScreen(),
+      ),
+    ));
+    await tester.pump(const Duration(milliseconds: 50));
+    return (settings, prayers);
+  }
+
+  Future<void> next(WidgetTester tester) async {
+    await tester.tap(find.text('التالي'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+
+  const features = [
+    ['التلاوات والاستماع', 'تلاوات القارئ معاذ السريحي'],
+    ['المصحف والختمة', 'اسمع من أي آية في الصفحة', 'تلوين التجويد مع دليل للألوان'],
+    ['الحفظ والتسميع', 'ابدأ التسميع من أي مكان في الصفحة'],
+    ['زادك اليومي', 'آيات السكينة بصوت أحمد النفيس'],
+    ['الصلاة والقبلة', 'الشروق والضحى وقيام الليل'],
+    ['أضف مُعين إلى شاشة جوالك', 'الشاشة الرئيسية'],
+    ['خصّص تجربتك', 'صوت الأذان', 'تذكير قبل الأذان', 'آية مع إشعار قيام الليل'],
+  ];
+  for (final platform in const [TargetPlatform.iOS, TargetPlatform.android]) {
+    for (final size in const [Size(360, 640), Size(375, 667), Size(360, 780), Size(390, 844), Size(440, 956)]) {
+      testWidgets('seven whole pages, none skipped, on $size of $platform', (tester) async {
+        await show(tester, size: size, platform: platform);
+        for (final (index, words) in features.indexed) {
+          expect(find.text('تخطَّ'), findsNothing);
+          for (final word in words) {
+            expect(find.text(word).hitTestable(), findsOneWidget, reason: word);
+          }
+          expect(find.byType(SingleChildScrollView), findsNothing);
+          expect(tester.takeException(), isNull);
+          if (index == 5) {
+            // Only the iPhone has widgets on the lock screen.
+            expect(find.text('شاشة القفل'), platform == TargetPlatform.iOS ? findsOneWidget : findsNothing);
+          }
+          if (index < features.length - 1) await next(tester);
+        }
+        expect(find.text('ابدأ الآن'), findsOneWidget);
+      });
     }
-    expect(find.text('خصّص تجربتك'), findsOneWidget);
-    expect(find.byType(SwitchListTile), findsNWidgets(2));
-    expect(find.text('إشعارات الصلاة والأذكار'), findsOneWidget);
-    expect(find.text('ابدأ الآن'), findsOneWidget);
-    for (final tile in tester.widgetList<SwitchListTile>(find.byType(SwitchListTile))) { expect(tile.value, isFalse); }
-    await tester.pumpWidget(const SizedBox());
-    settings.dispose(); prayers.dispose();
+  }
+
+  testWidgets('a phone held sideways scrolls instead of shrinking', (tester) async {
+    await show(tester, size: const Size(844, 390), platform: TargetPlatform.android);
+    for (var i = 0; i < 6; i++) { await next(tester); }
+    expect(find.byType(SingleChildScrollView), findsOneWidget);
+    expect(tester.getSize(find.byKey(const ValueKey('welcome-notifications'))).height, greaterThan(30));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a new user chooses the reminders, which start off', (tester) async {
+    final (_, prayers) = await show(tester);
+    for (var i = 0; i < 6; i++) { await next(tester); }
+    Switch toggle(String key) => tester.widget<Switch>(find.byKey(ValueKey(key)));
+    expect(toggle('welcome-location').value, isFalse);
+    expect(toggle('welcome-notifications').value, isFalse);
+    // Without notifications there is nothing to choose for them.
+    expect(toggle('notifications-qiyam-verse').onChanged, isNull);
+    await tester.tap(find.text('10'), warnIfMissed: false);
+    await tester.pump();
+    expect(prayers.preAdhanReminderMinutes, 0);
+  });
+
+  testWidgets('what a present user chose before stays and can be changed', (tester) async {
+    final (_, prayers) = await show(tester, saved: {
+      'has_seen_welcome': true, 'welcome_version': 7, 'prayer_alerts_enabled': true, 'unified_notifications_v255': true,
+      'prayer_latitude': 24.7, 'prayer_longitude': 46.7,
+    });
+    for (var i = 0; i < 6; i++) { await next(tester); }
+    expect(tester.widget<Switch>(find.byKey(const ValueKey('welcome-notifications'))).value, isTrue);
+    // The known city is kept.
+    expect(prayers.hasLocation, isTrue);
+    expect(find.byKey(const ValueKey('welcome-location')), findsNothing);
+    await tester.tap(find.text('10'));
+    await tester.pump();
+    expect(prayers.preAdhanReminderMinutes, 10);
+    expect(prayers.qiyamVerse, isFalse);
+    await tester.tap(find.byKey(const ValueKey('notifications-qiyam-verse')));
+    await tester.pump();
+    expect(prayers.qiyamVerse, isTrue);
+    await tester.tap(find.text('صوت الأذان'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const ValueKey('adhan-choice-nafis')), findsOneWidget);
+    expect(find.byKey(const ValueKey('adhan-preview-nafis')), findsOneWidget);
   });
 }

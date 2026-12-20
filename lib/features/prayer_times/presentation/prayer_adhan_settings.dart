@@ -41,7 +41,10 @@ class BundledAdhanPreviewAudio implements AdhanPreviewAudio {
   bool _disposed = false;
 
   @override
-  Future<void> play(AdhanVoice voice) async {
+  Future<void> play(AdhanVoice voice) => playSound(voice.notificationSound!);
+
+  /// Plays a sound that a notification uses.
+  Future<void> playSound(String file) async {
     if (_disposed) return;
     final request = ++_request;
     final player = _player ??= AudioPlayer(
@@ -52,11 +55,11 @@ class BundledAdhanPreviewAudio implements AdhanPreviewAudio {
     if (_disposed || request != _request) return;
     if (Platform.isAndroid) {
       // Android cannot decode .caf; play the same sound its notification uses.
-      final name = voice.notificationSound!.replaceFirst('.caf', '');
+      final name = file.replaceFirst('.caf', '');
       await player.setAudioSource(AudioSource.uri(Uri.parse(
           'android.resource://com.faresaltaifi.muathalsuraihi/raw/$name')));
     } else {
-      await player.setAsset('assets/audio/${voice.notificationSound}');
+      await player.setAsset('assets/audio/$file');
     }
     if (_disposed || request != _request) return;
     final session = await AudioSession.instance;
@@ -101,7 +104,8 @@ class BundledAdhanPreviewAudio implements AdhanPreviewAudio {
 }
 
 class AdhanVoiceTile extends StatefulWidget {
-  const AdhanVoiceTile({super.key});
+  const AdhanVoiceTile({super.key, this.enabled = true});
+  final bool enabled;
 
   @override
   State<AdhanVoiceTile> createState() => _AdhanVoiceTileState();
@@ -164,6 +168,8 @@ class _AdhanVoiceTileState extends State<AdhanVoiceTile> {
         color: AppColors.goldAccent,
         title: 'صوت الأذان',
         subtitle: _loaded ? adhanChoiceLabel(_voice) : 'جارٍ تحميل الإعداد',
+        oneLine: true,
+        enabled: widget.enabled,
         trailing: const AppChevron(),
         onTap: _busy ? null : _choose,
       );

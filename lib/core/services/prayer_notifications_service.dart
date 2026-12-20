@@ -22,8 +22,9 @@ import '../../features/prayer_times/data/nafila_times.dart';
 
 enum PrayerNotificationAction { openAdhan, openNafisAdhan, openMorningAzkar, openEveningAzkar, openSleepAzkar, openKahf, openPrayerTimes, openKhatma, openReading }
 
-/// Whether the Quran is recalled every other day; on until it is turned off.
-const readingReminderKey = 'quran_reading_reminder';
+/// Off until the listener asks to hear it.
+const qiyamVerseKey = 'qiyam_verse';
+const qiyamVerseSound = 'istighfar_notification.caf';
 
 const iqamaPayload = 'open_iqama_system';
 
@@ -280,16 +281,18 @@ Map<String, List<NotificationCandidate>> buildFridayCandidates({
   return result;
 }
 
-NotificationCandidate _nafilaCandidate(int index, int id, DateTime time, {bool daily = false}) {
-  final message = devotionalMessage(index == 0 ? Devotion.duha : Devotion.qiyam, time);
+NotificationCandidate _nafilaCandidate(int index, int id, DateTime time, {bool daily = false, bool recited = false}) {
+  final message = recited ? istighfarMessage : devotionalMessage(index == 0 ? Devotion.duha : Devotion.qiyam, time);
   return NotificationCandidate(id: id, time: time, family: NotificationFamily.nafila,
     title: index == 2 ? 'تذكير الوتر' : message.title,
     body: index == 2 ? 'حان وقت الصلاة' : message.body,
-    sound: index == 1 && message.title == istighfarTitle ? 'istighfar_notification.caf' : null,
+    sound: recited ? qiyamVerseSound : null,
     repeats: daily, recurrence: daily ? 'daily' : null);
 }
 
-List<NotificationCandidate> buildNafilaCandidates({required int index, required List<PrayerDay> days, required DateTime now, bool stableCalendarIds = false}) {
+/// With [verse], the reminder of every Friday night, the one that begins on
+/// Thursday at maghrib, arrives with its verse recited.
+List<NotificationCandidate> buildNafilaCandidates({required int index, required List<PrayerDay> days, required DateTime now, bool stableCalendarIds = false, bool verse = false}) {
   if (index != 0 && index != 1) throw ArgumentError('Invalid nafila');
   final result = <NotificationCandidate>[];
   for (var i = 0; i < days.length; i++) {
@@ -297,7 +300,8 @@ List<NotificationCandidate> buildNafilaCandidates({required int index, required 
     final time = index == 0 ? times.duhaStart : times.lastThird;
     if (time == null || !time.isAfter(now)) continue;
     final slot = stableCalendarIds ? days[i].date.weekday - 1 : result.length;
-    result.add(_nafilaCandidate(index, 43200 + index * 20 + slot, time));
+    result.add(_nafilaCandidate(index, 43200 + index * 20 + slot, time,
+      recited: verse && index == 1 && days[i].date.weekday == DateTime.thursday));
     if (result.length == 7) break;
   }
   return result;
@@ -964,7 +968,8 @@ class PrayerNotificationsService {
       if (unified == false) { changes[scope] = []; continue; }
       final daily = unified == true || prefs.containsKey('nafila_daily_bank_$index') || oldDaily;
       if (daily) {
-        final requests = buildNafilaCandidates(index: index, days: calendarDays, now: now, stableCalendarIds: true);
+        final requests = buildNafilaCandidates(index: index, days: calendarDays, now: now, stableCalendarIds: true,
+          verse: prefs.getBool(qiyamVerseKey) ?? false);
         if (completeCalendar || !hasOldScope(scope) || oldDaily) {
           if (requests.isNotEmpty) changes[scope] = requests;
         }
@@ -976,7 +981,7 @@ class PrayerNotificationsService {
       }
     }
     if (unified != null) {
-      changes['reading'] = enabled && (prefs.getBool(readingReminderKey) ?? true)
+      changes['reading'] = enabled
           ? buildReadingCandidates(days: days, now: now,
               asrIqama: iqamaDelays[PrayerName.asr] ?? PrayerName.asr.defaultIqamaDelay)
           : [];

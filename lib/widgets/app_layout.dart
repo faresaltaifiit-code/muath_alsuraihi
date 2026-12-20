@@ -269,6 +269,9 @@ class AppListRow extends StatelessWidget {
     this.trailing,
     this.onTap,
     this.enabled = true,
+    this.height = usualHeight,
+    this.oneLine = false,
+    this.footer,
   });
   final IconData icon;
   final Color color;
@@ -278,18 +281,54 @@ class AppListRow extends StatelessWidget {
   final VoidCallback? onTap;
   final bool enabled;
 
+  static const usualHeight = 70.0;
+
+  /// Lower, where the whole page would not fit the screen otherwise.
+  final double height;
+
+  /// On a narrow phone the title and the subtitle shrink a little rather than
+  /// breaking into two lines.
+  final bool oneLine;
+
+  /// An action of the row itself, under its words.
+  final Widget? footer;
+
+  Widget _words(String words, TextStyle? style) => oneLine
+      ? FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(words, style: style))
+      : Text(words, style: style);
+
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final low = height < usualHeight;
     return Opacity(
       opacity: enabled ? 1 : .5,
       child: ListTile(
-        minTileHeight: 62,
+        minTileHeight: height - 8,
+        minVerticalPadding: low ? 0 : null,
         contentPadding: const EdgeInsetsDirectional.fromSTEB(14, 4, 14, 4),
-        leading: TintedIconTile(icon: icon, color: color, size: 42),
-        title: Text(title, style: text.bodyLarge?.copyWith(fontSize: 16)),
-        subtitle:
-            subtitle == null ? null : Text(subtitle!, style: text.bodyMedium),
+        leading: SizedBox(
+          width: 42,
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: TintedIconTile(
+                icon: icon, color: color, size: low ? (height - 14).clamp(30, 42) : 42),
+          ),
+        ),
+        title: _words(title, text.bodyLarge?.copyWith(fontSize: 16)),
+        subtitle: subtitle == null
+            ? null
+            : footer == null
+                ? _words(subtitle!, text.bodyMedium)
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [_words(subtitle!, text.bodyMedium), const SizedBox(height: 6), footer!],
+                  ),
         trailing: trailing ?? (onTap == null ? null : const AppChevron()),
         onTap: enabled ? onTap : null,
       ),
