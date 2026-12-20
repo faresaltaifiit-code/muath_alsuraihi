@@ -437,8 +437,11 @@ void main() {
         () => Future<void>.delayed(const Duration(milliseconds: 300)),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('سورة البقرة'));
+      // Set once, on the first page, for every surah.
+      await tester.tap(find.byTooltip('إعدادات التسميع'));
       await tester.pumpAndSettle();
+      expect(find.text('إرسال تسجيلي لتحسين التسميع'), findsNothing);
+      expect(find.text('التلقين عند التوقف'), findsNothing);
       final stop = find.widgetWithText(SwitchListTile, 'التوقف عند الخطأ');
       expect(tester.widget<SwitchListTile>(stop).value, isFalse);
       await tester.tap(stop);
@@ -450,8 +453,6 @@ void main() {
         ),
         isTrue,
       );
-      await tester.tap(find.text('إعدادات التسميع'));
-      await tester.pumpAndSettle();
       final toggle = find.widgetWithText(SwitchListTile, 'فحص التجويد');
       expect(tester.widget<SwitchListTile>(toggle).value, stored ?? false);
       await tester.ensureVisible(toggle);
@@ -460,6 +461,24 @@ void main() {
       await tester.pumpAndSettle();
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getBool('tasmee_tajweed'), !(stored ?? false));
+      // The bell and the vibration are one choice.
+      final alert = find.widgetWithText(SwitchListTile, 'التنبيه عند الخطأ');
+      expect(tester.widget<SwitchListTile>(alert).value, isTrue);
+      await tester.tap(alert);
+      await tester.pumpAndSettle();
+      expect(prefs.getBool('tasmee_bell'), isFalse);
+      expect(prefs.getBool('tasmee_haptic'), isFalse);
+      await tester.tapAt(const Offset(20, 20));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('سورة البقرة'));
+      await tester.pumpAndSettle();
+      // The page of the surah keeps only what belongs to this recitation.
+      expect(find.text('إظهار الآيات للمساعدة'), findsOneWidget);
+      expect(find.byType(SwitchListTile), findsOneWidget);
+      await tester.tap(find.byTooltip('إعدادات التسميع'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(stop).value, isTrue);
+      expect(tester.widget<SwitchListTile>(alert).value, isFalse);
     });
   }
 

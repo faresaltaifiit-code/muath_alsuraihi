@@ -51,17 +51,11 @@ class _PrayerCitySheet extends StatefulWidget {
 class _PrayerCitySheetState extends State<_PrayerCitySheet> {
   String _query = '';
 
-  static String _normalize(String value) => value
-      .trim()
-      .replaceAll(RegExp('[أإآ]'), 'ا')
-      .replaceAll('ة', 'ه')
-      .replaceAll('ى', 'ي');
-
   @override
   Widget build(BuildContext context) {
-    final query = _normalize(_query);
+    final query = plainCityName(_query);
     final cities = saudiCities
-        .where((city) => _normalize(city.name).contains(query))
+        .where((city) => plainCityName(city.name).contains(query))
         .toList();
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),

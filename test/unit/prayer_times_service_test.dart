@@ -62,10 +62,54 @@ void main() {
     final date = DateTime(2026, 12, 17);
     final centre = city('الرياض');
     final official = service.dayFor(date, latitude: centre.latitude, longitude: centre.longitude);
-    final north = service.dayFor(date, latitude: 24.83, longitude: 46.62);
+    final north = service.dayFor(date, latitude: 24.83, longitude: 46.62, city: 'الرياض');
     expect(north.times, official.times);
     // Far from any city the place itself is used.
     expect(service.dayFor(date, latitude: 22.0, longitude: 51.0).times, isNot(official.times));
+  });
+
+  test('the city on the page gives the times, also far from its centre', () {
+    final date = DateTime(2026, 12, 20);
+    List<DateTime> at(double latitude, double longitude, [String? name]) {
+      final day = service.dayFor(date, latitude: latitude, longitude: longitude, city: name);
+      return [...day.times.values, day.sunrise!, day.twilightEnd!, day.midnight!];
+    }
+    final jeddah = at(21.5, 39.17);
+    // 44 km south of the centre, where the sun sets a minute later.
+    for (final name in ['جدة', 'جدّة', 'محافظة جدة', 'مدينة جده']) {
+      expect(at(21.11, 39.25, name), jeddah, reason: name);
+    }
+    expect(at(21.11, 39.25), isNot(jeddah));
+    expect(at(21.2, 39.8, 'مكة'), at(21.426666, 39.831666));
+    // A place of the same name far away keeps times of its own.
+    expect(at(30.05, 31.23, 'جدة'), at(30.05, 31.23));
+    // A village without a table follows the nearest city.
+    expect(at(21.3, 39.2, 'قرية'), jeddah);
+    for (final city in saudiCities) {
+      expect(saudiCityNamed(city.name), city);
+    }
+    expect(saudiCityNamed('منطقة مكة المكرمة'), isNull);
+  });
+
+  test('the red twilight ends with the sun 17 degrees down, never after isha', () {
+    String end(String name, DateTime date) {
+      final place = city(name);
+      final day = service.dayFor(date, latitude: place.latitude, longitude: place.longitude);
+      expect(day.twilightEnd!.isAfter(day.timeFor(PrayerName.maghrib)), isTrue);
+      expect(day.twilightEnd!.isAfter(day.timeFor(PrayerName.isha)), isFalse);
+      final at = minute(day.twilightEnd!);
+      return '${at ~/ 60}:${'${at % 60}'.padLeft(2, '0')}';
+    }
+    expect(end('جدة', DateTime(2026, 12, 20)), '19:01');
+    expect(end('الرياض', DateTime(2026, 12, 20)), '18:26');
+    expect(end('عرعر', DateTime(2026, 12, 20)), '18:40');
+    // Past the adhan of isha the adhan is shown.
+    expect(end('عرعر', DateTime(2027, 6, 21)), '20:53');
+    for (final place in saudiCities) {
+      for (var week = 0; week < 52; week++) {
+        end(place.name, DateTime(2027, 1, 1 + week * 7));
+      }
+    }
   });
 
   test('isha waits two hours after maghrib in Ramadan only', () {

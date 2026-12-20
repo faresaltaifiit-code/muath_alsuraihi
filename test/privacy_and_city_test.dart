@@ -26,9 +26,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('9.8.7'), findsOneWidget);
     expect(find.text('لا نجمع أي بيانات عنك'), findsNothing);
-    expect(find.textContaining('AlAdhan عن بداية الشهر'), findsOneWidget);
-    expect(find.textContaining('تُحسب على جهازك دون إنترنت'), findsOneWidget);
-    expect(find.textContaining('يُعالج على جهازك'), findsOneWidget);
+    expect(find.textContaining('يبقى على جهازك'), findsOneWidget);
+    // The details live in the full policy, one tap away.
+    expect(find.text('سياسة الخصوصية'), findsOneWidget);
+    final policy = File('PRIVACY.md').readAsStringSync();
+    expect(policy, contains('AlAdhan'));
+    expect(policy, contains('تُحسب على جهازك دون إنترنت'));
     expect(tester.takeException(), isNull);
   });
 
@@ -68,5 +71,17 @@ void main() {
       expect(app, contains(reason));
     }
     expect(widget, contains('1C8F.1'));
+  });
+  test('a build that can send recitations says so everywhere', () {
+    expect(File('.github/workflows/ios-ipa.yml').readAsStringSync(),
+        contains('--dart-define=VOICE_ENDPOINT=https://moeen-voice.'));
+    expect(File('tooling/ios/PrivacyInfo.xcprivacy').readAsStringSync(),
+        contains('NSPrivacyCollectedDataTypeAudioData'));
+    final policy = File('PRIVACY.md').readAsStringSync();
+    expect(policy, contains('ساهم في تحسين التسميع'));
+    expect(policy, contains('6 شهور'));
+    for (final page in [policy, File('SUPPORT.md').readAsStringSync()]) {
+      expect(page, isNot(contains('ولا يُرسل إلى أي خادم')));
+    }
   });
 }

@@ -15,4 +15,4 @@ python -c 'from pathlib import Path; p=Path("pubspec.yaml"); s=p.read_bytes(); n
 flutter build apk --release --build-number "$1" --target-platform "${2:-android-arm64,android-arm}" \
   --dart-define=MUSHAF_REMOTE_PILOT=true --dart-define=MUSHAF_REMOTE_APPEARANCES=true \
   --dart-define=MUSHAF_MARKER_PREVIEW=true --dart-define=MUSHAF_AYAH_HIGHLIGHT=true --dart-define=MUSHAF_REVIEW_MARKS=true \
-  --dart-define=FEEDBACK_ENDPOINT=https://recitation-feedback.fares-altaifi-it.workers.dev
+  --dart-define=FEEDBACK_ENDPOINT=https://recitation-feedback.fares-altaifi-it.workers.dev --dart-define=VOICE_ENDPOINT=https://moeen-voice.fares-altaifi-it.workers.dev

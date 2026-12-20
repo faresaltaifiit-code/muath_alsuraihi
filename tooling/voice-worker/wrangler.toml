@@ -1,0 +1,15 @@
+name = "moeen-voice"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[observability]
+enabled = false
+
+[[r2_buckets]]
+binding = "VOICES"
+bucket_name = "moeen-voice"
+
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1001"
+simple = { limit = 30, period = 60 }

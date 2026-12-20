@@ -13,6 +13,7 @@ import '../../more/presentation/notification_settings_screen.dart';
 import '../../navigation/presentation/root_navigation_screen.dart';
 import '../../prayer_times/presentation/prayer_adhan_settings.dart';
 import '../../prayer_times/presentation/prayer_settings_screen.dart';
+import '../../tasmee/voice_share.dart';
 import 'welcome_widgets_preview.dart';
 
 class WelcomeScreen extends StatefulWidget {
@@ -60,7 +61,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       if (mounted) setState(() => _choosingNotifications = false);
     }
   }
-  static const _pages = <_WelcomePageData>[
+  static final _pages = <_WelcomePageData>[
     _WelcomePageData(icon: Icons.headphones_rounded, line: 'بسم الله الرحمن الرحيم', title: 'التلاوات والاستماع', points: [
       (Icons.graphic_eq_rounded, 'تلاوات القارئ معاذ السريحي'),
       (Icons.download_rounded, 'تنزيل للاستماع دون إنترنت'),
@@ -79,7 +80,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       (Icons.touch_app_rounded, 'ابدأ التسميع من أي مكان في الصفحة'),
       (Icons.replay_rounded, 'بعد الخطأ: أكمل من عنده أو أعد من البداية'),
       (Icons.repeat_rounded, '«كرّر للحفظ» و«اختبرني» يثبّتان حفظك'),
-      (Icons.lock_rounded, 'صوتك يبقى على جهازك'),
+      (Icons.lock_rounded, VoiceShare.available ? 'لا يُرسل صوتك إلا بموافقتك' : 'صوتك يبقى على جهازك'),
     ]),
     _WelcomePageData(icon: Icons.favorite_rounded, title: 'زادك اليومي', points: [
       (Icons.wb_twilight, 'أذكار الصباح والمساء والنوم وبعد الصلاة'),

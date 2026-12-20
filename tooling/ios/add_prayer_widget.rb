@@ -45,7 +45,7 @@ widget.build_configurations.each do |config|
     'CODE_SIGN_ENTITLEMENTS' => 'PrayerWidget/Widget.entitlements',
     'SWIFT_VERSION' => '5.0',
     'IPHONEOS_DEPLOYMENT_TARGET' => '16.0',
-    'TARGETED_DEVICE_FAMILY' => '1,2',
+    'TARGETED_DEVICE_FAMILY' => '1',
     'APPLICATION_EXTENSION_API_ONLY' => 'YES',
     'SKIP_INSTALL' => 'YES',
     'MARKETING_VERSION' => version,
@@ -54,7 +54,9 @@ widget.build_configurations.each do |config|
     'FLUTTER_BUILD_NUMBER' => ENV.fetch('GITHUB_RUN_NUMBER', '1')
   )
 end
+# iPhone only: the iPad can be added after the release, but never taken back.
 runner.build_configurations.each do |config|
+  config.build_settings['TARGETED_DEVICE_FAMILY'] = '1'
   config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '16.0'
   config.build_settings['CODE_SIGN_ENTITLEMENTS'] = 'Runner/PrayerWidget.entitlements'
 end

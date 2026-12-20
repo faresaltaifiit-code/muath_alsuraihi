@@ -1,10 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:muath_alsuraihi/core/theme/app_theme.dart';
 import 'package:muath_alsuraihi/features/more/presentation/about_privacy_screen.dart';
-import 'package:muath_alsuraihi/features/more/presentation/rights_sources_screen.dart';
 
 void main() {
   for (final dark in [false, true]) {
@@ -12,7 +12,7 @@ void main() {
       // A text cached by the previous test never completes in this one.
       rootBundle.clear();
       tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(400, 4000);
+      tester.view.physicalSize = const Size(390, 844);
       addTearDown(tester.view.reset);
       await tester.pumpWidget(MaterialApp(
         theme: dark ? AppTheme.dark : AppTheme.light,
@@ -24,31 +24,29 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('خصوصيتك'), findsOneWidget);
 
-      await tester.tap(find.text('الحقوق والمصادر'));
-      await tester.pumpAndSettle();
-      for (final credit in [
-        kRecitationsRightsText,
-        'أحمد النفيس',
-        'راشد الحليبة',
-        'مجمع الملك فهد لطباعة المصحف الشريف',
-        'Quran.ws بترخيص CC BY 4.0',
-        'Copyright (C) 2007-2021 Tanzil Project',
-        'وترتيبها على تسجيلها الصوتي في التطبيق',
-        'Tilawa (tilawa.dev) بترخيص CC BY 4.0',
-        'بطريقة تقويم أم القرى',
-        'SIL Open Font License 1.1',
-      ]) {
-        expect(find.textContaining(credit), findsOneWidget, reason: credit);
-      }
-      expect(find.widgetWithText(TextButton, 'tanzil.net'), findsOneWidget);
+      // Short enough for one page, with the sources kept inside the licences.
+      expect(find.textContaining('ما الذي يُرسل'), findsNothing);
+      expect(find.text('الحقوق والمصادر'), findsNothing);
+      expect(tester.state<ScrollableState>(find.byType(Scrollable).first).position.maxScrollExtent, 0);
 
-      await tester.tap(find.text('تراخيص البرمجيات'));
+      await tester.tap(find.text('التراخيص'));
       // The licences are read from a file; wait for them, not for the spinner.
       for (var i = 0; i < 50 && find.text('Amiri').evaluate().isEmpty; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100), () {}));
         await tester.pump(const Duration(milliseconds: 100));
       }
       expect(find.text('Amiri'), findsOneWidget);
+      rootBundle.clear();
+      final entries = (await tester.runAsync(() => LicenseRegistry.licenses.toList()))!;
+      final credits = [
+        for (final entry in entries) ...[...entry.packages, for (final p in entry.paragraphs) p.text],
+      ].join('\n');
+      for (final credit in [
+        'Copyright (C) 2007-2021 Tanzil Project', 'tanzil.net', 'from Quran.ws', 'King Fahd Complex',
+        'Tilawa (tilawa.dev)', 'tlog by Tarteel', 'umm-alqura-prayer-times', 'Tajawal',
+      ]) {
+        expect(credits, contains(credit), reason: credit);
+      }
       expect(tester.takeException(), isNull);
     });
   }

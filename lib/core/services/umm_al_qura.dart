@@ -12,6 +12,7 @@ typedef UmmAlQuraTimes = ({
   DateTime dhuhr,
   DateTime asr,
   DateTime maghrib,
+  DateTime twilightEnd,
   DateTime isha,
 });
 
@@ -28,9 +29,9 @@ UmmAlQuraTimes ummAlQuraTimes(DateTime date, double latitude, double longitude,
   final noon = (12 - _sun(day + .5).equationOfTime - longitude / 15) * 60;
 
   double side(double declination, double angle) => _hourAngle(angle, lat, declination) * 60;
-  double horizon(double part, int sign) {
+  double horizon(double part, int sign, [double angle = .833]) {
     final sun = _sun(day + part);
-    return (12 - sun.equationOfTime - longitude / 15) * 60 + sign * side(sun.declination, .833);
+    return (12 - sun.equationOfTime - longitude / 15) * 60 + sign * side(sun.declination, angle);
   }
 
   final sunrise = horizon(.25, -1);
@@ -47,21 +48,30 @@ UmmAlQuraTimes ummAlQuraTimes(DateTime date, double latitude, double longitude,
   // As the official tables: an adhan is never early, and sunrise never late.
   DateTime at(int minutes) => midnight.add(Duration(minutes: minutes)).toLocal();
   final sunset = maghrib.ceil();
+  // The far north in summer keeps some light all night, and the twilight there
+  // and in the north of the Kingdom can outlast the adhan of isha, which ends it.
+  final dark = horizon(.8, 1, _twilightAngle);
+  final isha = sunset + _ishaWait;
   return (
     fajr: at(fajr.ceil()),
     sunrise: at(sunrise.floor()),
     dhuhr: at(noon.ceil()),
     asr: at(asr.ceil()),
     maghrib: at(sunset),
-    isha: at(sunset + maghribLength.inMinutes + (ramadan ? 30 : 0)),
+    twilightEnd: at(dark.isNaN ? isha : math.min(dark.ceil(), isha)),
+    isha: at(isha + (ramadan ? 30 : 0)),
   );
 }
 
 const _fajrAngle = 18.5;
 
-/// From sunset until the red twilight is gone, when the time of maghrib ends.
-/// Umm al-Qura has isha begin then; in Ramadan only its adhan is put off.
-const maghribLength = Duration(minutes: 90);
+/// How deep the sun is when the red twilight is gone, and with it the time of
+/// maghrib. The Islamic Fiqh Council of the Muslim World League names 17 for
+/// the red twilight; at 18 the white one is gone too.
+const _twilightAngle = 17.0;
+
+/// Minutes from maghrib to the isha of Umm al-Qura, half an hour more in Ramadan.
+const _ishaWait = 90;
 
 double _radians(double degrees) => degrees * math.pi / 180;
 double _degrees(double radians) => radians * 180 / math.pi;
