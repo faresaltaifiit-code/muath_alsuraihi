@@ -32,7 +32,7 @@ class _Jeddah extends PrayerTimesProvider {
 void main() {
   test('maghrib ends with the red twilight, and the night is halved to fajr', () {
     final day = _jeddah(DateTime(2026, 12, 20));
-    expect(day.twilightEnd!.toUtc(), DateTime.utc(2026, 12, 20, 16, 16));
+    expect(day.twilightEnd!.toUtc(), DateTime.utc(2026, 12, 20, 16, 1));
     expect(day.midnight!.toUtc(), DateTime.utc(2026, 12, 20, 20, 40, 30));
   });
 
@@ -40,7 +40,7 @@ void main() {
     final day = _jeddah(DateTime(2027, 2, 15));
     final maghrib = day.timeFor(PrayerName.maghrib);
     expect(day.timeFor(PrayerName.isha).difference(maghrib), const Duration(minutes: 120));
-    expect(day.twilightEnd!.difference(maghrib), const Duration(minutes: 90));
+    expect(day.twilightEnd!.difference(maghrib), const Duration(minutes: 71));
   });
 
   test('every place and season has a midnight between isha and fajr', () {

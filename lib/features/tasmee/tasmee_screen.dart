@@ -30,6 +30,8 @@ import 'tasmee_quiz_screen.dart';
 import 'tasmee_quran.dart';
 import 'tasmee_review.dart';
 import 'tasmee_widgets.dart';
+import 'voice_ask.dart';
+import 'voice_share.dart';
 import '../mushaf/data/mushaf_full_catalog.dart';
 
 class TasmeeScreen extends StatefulWidget {
@@ -80,6 +82,11 @@ class _Leg {
   /// taken out of the result is taken out of both.
   ({String entry, List<WeakAyah> weak})? saved;
 
+  /// The voice of this surah, when the reader shares it, and the mistakes
+  /// they said they did not make.
+  final takes = <VoiceTake>[];
+  final denied = <SavedMistake>{};
+
   bool get isEmpty => progress.score == null && progress.errors.isEmpty;
   bool get helped => assisted || hinted.isNotEmpty || replayed.isNotEmpty;
   _Part get part => (
@@ -99,6 +106,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   late bool _opening = widget.passage != null;
   TilawaSession? _session;
   Microphone? _microphone;
+  VoiceTake? _take;
   StreamSubscription<TilawaEvent>? _events;
   StreamSubscription<AudioInterruptionEvent>? _interruptions;
   StreamSubscription<void>? _routeChanges;
@@ -111,7 +119,6 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   Timer? _quiet;
   // Set when the reader stops at a word: the next one is then shown.
   Timer? _pause;
-  bool _prompt = true;
   // A certain mistake holds the page until its word is said right.
   bool _stopAtMistakes = false;
   bool _unheard = false;
@@ -210,13 +217,16 @@ class _TasmeeScreenState extends State<TasmeeScreen>
         _range((surah: surah, first: passage.first, last: passage.last));
       }, onError: (Object _) {}); // The screen says why.
     }
+    VoiceShare.mustAsk().then((ask) async {
+      if (ask && mounted) await askForVoice(context);
+      unawaited(VoiceShare.send());
+    }, onError: (Object _) {}); // Tasmee works without it.
     SharedPreferences.getInstance().then((p) {
       if (mounted)
         setState(() {
           _tajweed = p.getBool('tasmee_tajweed') ?? false;
           _vibrate = p.getBool('tasmee_haptic') ?? true;
           _bell = p.getBool('tasmee_bell') ?? true;
-          _prompt = p.getBool('tasmee_prompt') ?? true;
           _stopAtMistakes = p.getBool('tasmee_stop_at_mistakes') ?? false;
           _readHistory(p);
         });
@@ -565,6 +575,11 @@ class _TasmeeScreenState extends State<TasmeeScreen>
           if (active()) unawaited(_finish());
         },
       );
+      if (await VoiceTake.start(_session!) case final take?) {
+        _take = take;
+        _leg?.takes.add(take);
+      }
+      if (!active()) return;
       _microphone = await _session!.listen();
       if (_vibrate) await _allowVibration(true);
       // The page is ready before it shows, so that nothing blinks.
@@ -628,7 +643,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   /// listener would prompt them. Each new word recited starts the wait again.
   void _watchPause() {
     _pause?.cancel();
-    if (!_prompt || !_listening || _stopping != null || _hearing != null) {
+    if (!_listening || _stopping != null || _hearing != null) {
       return;
     }
     _pause = Timer(const Duration(seconds: 6), () {
@@ -962,6 +977,10 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     final leg = _leg;
     if (leg == null) return;
     if (leg.isEmpty) {
+      for (final take in leg.takes) {
+        unawaited(take.drop());
+      }
+      leg.takes.clear();
       if (_legs.length == 1) return;
       _legs.removeLast();
       final part = _leg!.part;
@@ -1037,20 +1056,28 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   Future<void> _closeSession() async {
     final mic = _microphone;
     final session = _session;
+    final take = _take;
     _microphone = null;
     _session = null;
+    _take = null;
+    var ended = false;
     try {
       // Without a stop, disposing the session closes the microphone at once.
       if (mic != null && !_discard) {
         for (final event in await mic.stop()) {
           _apply(event);
         }
+        ended = true;
       }
     } catch (_) {
       _update(() => _error ??= 'انقطع الميكروفون أثناء الجلسة.');
     } finally {
       try {
+        // The last piece comes once the session ends, and what is closed
+        // without ending gives no more.
+        if (ended) await take?.finish();
         await session?.dispose();
+        if (!ended) await take?.finish();
       } finally {
         unawaited(_events?.cancel());
         _events = null;
@@ -1126,6 +1153,20 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     }
     _history = saved;
     leg.saved = (entry: entry, weak: weakBefore);
+    for (final (n, take) in leg.takes.indexed) {
+      await take.describe({
+        'part': n + 1,
+        'parts': leg.takes.length,
+        'tajweed': _tajweed,
+        'stops': _stopAtMistakes,
+        'helped': leg.helped,
+        'shown': {...jsonDecode(entry) as Map<String, Object?>}..remove('date'),
+        'denied': [
+          for (final m in leg.denied)
+            {'ayah': m.ayah, 'token': m.token, 'kind': m.kind},
+        ],
+      });
+    }
   }
 
   void _dismissMistake(_Leg leg, SavedMistake mistake) {
@@ -1146,6 +1187,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       _openMistake = null;
       undo = leg.progress.dismiss(mistake);
     });
+    leg.denied.add(mistake);
     save();
     showAppMessage(
       context,
@@ -1155,6 +1197,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       onAction: () {
         if (!mounted || !_legs.contains(leg) || !_finished) return;
         setState(undo);
+        leg.denied.remove(mistake);
         save();
       },
     );
@@ -1192,7 +1235,9 @@ class _TasmeeScreenState extends State<TasmeeScreen>
         }
       }),
     );
-    unawaited(_finish().whenComplete(TasmeeEngine.release));
+    unawaited(
+      _finish().whenComplete(TasmeeEngine.release).whenComplete(VoiceShare.send),
+    );
     super.dispose();
   }
 
@@ -1215,6 +1260,95 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     child: _scaffold(context),
   );
 
+  /// The same few choices for every recitation, wherever it is started from.
+  Future<void> _openSettings() => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (_) => StatefulBuilder(
+      builder: (context, refresh) {
+        Future<void> save(void Function() change, List<String> keys, bool on) async {
+          setState(change);
+          refresh(() {});
+          final prefs = await SharedPreferences.getInstance();
+          for (final key in keys) {
+            await prefs.setBool(key, on);
+          }
+        }
+
+        const line = Divider(height: 1, indent: 16, endIndent: 16);
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            child: Column(
+              children: [
+                Text(
+                  'إعدادات التسميع',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  title: const Text('التوقف عند الخطأ'),
+                  subtitle: Text(
+                    _stopAtMistakes
+                        ? 'يطلب إعادة الكلمة عند الخطأ أو الشك.'
+                        : 'تكمل القراءة ويُسجَّل الخطأ.',
+                  ),
+                  value: _stopAtMistakes,
+                  onChanged: (v) => save(
+                    () => _stopAtMistakes = v,
+                    const ['tasmee_stop_at_mistakes'],
+                    v,
+                  ),
+                ),
+                line,
+                SwitchListTile(
+                  title: const Text('التنبيه عند الخطأ'),
+                  subtitle: const Text('جرس قصير واهتزاز.'),
+                  value: _bell || _vibrate,
+                  onChanged: (v) {
+                    if (v) unawaited(ringMistakeBell());
+                    unawaited(
+                      save(
+                        () => _bell = _vibrate = v,
+                        const ['tasmee_bell', 'tasmee_haptic'],
+                        v,
+                      ),
+                    );
+                  },
+                ),
+                line,
+                SwitchListTile(
+                  title: const Text('فحص التجويد'),
+                  subtitle: const Text('للحركات والمدود، ولا يغني عن المعلم.'),
+                  value: _tajweed,
+                  onChanged: (v) =>
+                      save(() => _tajweed = v, const ['tasmee_tajweed'], v),
+                ),
+                if (VoiceShare.available) ...[
+                  line,
+                  ValueListenableBuilder(
+                    valueListenable: VoiceShare.allowed,
+                    builder: (context, on, _) => SwitchListTile(
+                      title: const Text('إرسال تسجيلي لتحسين التسميع'),
+                      subtitle: const Text('يُرسل تسجيل تسميعك إلينا بموافقتك.'),
+                      value: on,
+                      onChanged: (v) {
+                        // Its question and its message need the page itself.
+                        Navigator.pop(context);
+                        unawaited(changeVoice(this.context, v));
+                      },
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    ),
+  );
+
   Widget _scaffold(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text(
@@ -1225,7 +1359,12 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       actions: [
         if (_listening)
           ..._sessionActions()
-        else
+        else ...[
+          IconButton(
+            icon: const Icon(Icons.tune_rounded),
+            tooltip: 'إعدادات التسميع',
+            onPressed: _busy ? null : _openSettings,
+          ),
           IconButton(
             icon: const Icon(Icons.history),
             tooltip: 'جلسات التسميع',
@@ -1249,6 +1388,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
                     _update(() => _readHistory(prefs));
                   },
           ),
+        ],
       ],
     ),
     body: FutureBuilder<TasmeeQuran>(
@@ -2311,11 +2451,31 @@ class _TasmeeScreenState extends State<TasmeeScreen>
                 ),
               ],
             ),
+            if (_take != null) _sharing(),
           ],
         ),
       ],
     );
   }
+
+  /// Seen all the while that the recitation is being shared.
+  Widget _sharing() => Center(
+    child: TextButton.icon(
+      style: _statusButton,
+      icon: const Icon(Icons.cloud_upload_outlined, size: 18),
+      label: const Text('يُسجَّل لتحسين التسميع · إيقاف'),
+      onPressed: () {
+        setState(() => _take = null);
+        for (final leg in _legs) {
+          for (final take in leg.takes) {
+            unawaited(take.drop());
+          }
+          leg.takes.clear();
+        }
+        unawaited(changeVoice(context, false));
+      },
+    ),
+  );
 
   void _showNextWord(TasmeeQuran quran, TasmeeProgress progress) {
     final next = _nextWord(quran, progress);
@@ -2405,91 +2565,6 @@ class _TasmeeScreenState extends State<TasmeeScreen>
                   ? (value) => setState(() => _assist = value)
                   : null,
             ),
-            const Divider(height: 1, indent: 16, endIndent: 16),
-            SwitchListTile(
-              title: const Text('التوقف عند الخطأ'),
-              subtitle: Text(
-                _stopAtMistakes
-                    ? 'يطلب إعادة الكلمة عند الخطأ أو الشك.'
-                    : 'تكمل القراءة ويُسجَّل الخطأ.',
-              ),
-              value: _stopAtMistakes,
-              onChanged: !enabled
-                  ? null
-                  : (v) async {
-                      setState(() => _stopAtMistakes = v);
-                      await (await SharedPreferences.getInstance()).setBool(
-                        'tasmee_stop_at_mistakes',
-                        v,
-                      );
-                    },
-            ),
-            const Divider(height: 1, indent: 16, endIndent: 16),
-            ExpansionTile(
-              shape: const Border(),
-              title: const Text('إعدادات التسميع'),
-              children: [
-                SwitchListTile(
-                  title: const Text('فحص التجويد'),
-                  subtitle: const Text(
-                    'ملاحظات الحركات والمد المتصل واللازم مساعدة ولا تغني عن المعلم.',
-                  ),
-                  value: _tajweed,
-                  onChanged: !enabled
-                      ? null
-                      : (v) async {
-                          setState(() => _tajweed = v);
-                          await (await SharedPreferences.getInstance()).setBool(
-                            'tasmee_tajweed',
-                            v,
-                          );
-                        },
-                ),
-                SwitchListTile(
-                  title: const Text('التلقين عند التوقف'),
-                  subtitle: const Text(
-                    'إذا توقفت عن القراءة تظهر لك الكلمة التالية وحدها.',
-                  ),
-                  value: _prompt,
-                  onChanged: !enabled
-                      ? null
-                      : (v) async {
-                          setState(() => _prompt = v);
-                          await (await SharedPreferences.getInstance()).setBool(
-                            'tasmee_prompt',
-                            v,
-                          );
-                        },
-                ),
-                SwitchListTile(
-                  title: const Text('اهتزاز عند الخطأ في الآية'),
-                  value: _vibrate,
-                  onChanged: !enabled
-                      ? null
-                      : (v) async {
-                          setState(() => _vibrate = v);
-                          await (await SharedPreferences.getInstance()).setBool(
-                            'tasmee_haptic',
-                            v,
-                          );
-                        },
-                ),
-                SwitchListTile(
-                  title: const Text('جرس عند الخطأ في الآية'),
-                  value: _bell,
-                  onChanged: !enabled
-                      ? null
-                      : (v) async {
-                          setState(() => _bell = v);
-                          if (v) unawaited(ringMistakeBell());
-                          await (await SharedPreferences.getInstance()).setBool(
-                            'tasmee_bell',
-                            v,
-                          );
-                        },
-                ),
-              ],
-            ),
           ],
         ),
       ),
@@ -2526,7 +2601,9 @@ class _TasmeeScreenState extends State<TasmeeScreen>
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),
                   child: Text(
-                    'يُنزَّل نموذج التسميع مرة واحدة (نحو 34 ميجابايت)، وصوتك يبقى على جهازك.',
+                    VoiceShare.allowed.value
+                        ? 'يُنزَّل نموذج التسميع مرة واحدة (نحو 34 ميجابايت).'
+                        : 'يُنزَّل نموذج التسميع مرة واحدة (نحو 34 ميجابايت)، وصوتك يبقى على جهازك.',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
@@ -2945,14 +3022,19 @@ class _SurahPickerState extends State<_SurahPicker> {
     final weak = _weak.where((ref) => byNumber.containsKey(ref.surah)).length;
     final head = [
       if (query.isEmpty) ...[
-        GreenHeader(
-          icon: Icons.mic_none_rounded,
-          title: 'سمّع حفظك',
-          subtitle: 'صوتك يبقى على جهازك',
-          trailing: FilledButton(
-            style: goldButtonStyle,
-            onPressed: widget.quiz,
-            child: const Text('اختبرني'),
+        ValueListenableBuilder(
+          valueListenable: VoiceShare.allowed,
+          builder: (context, shared, _) => GreenHeader(
+            icon: Icons.mic_none_rounded,
+            title: 'سمّع حفظك',
+            subtitle: shared
+                ? 'تسجيلك يساعد في التحسين'
+                : 'صوتك يبقى على جهازك',
+            trailing: FilledButton(
+              style: goldButtonStyle,
+              onPressed: widget.quiz,
+              child: const Text('اختبرني'),
+            ),
           ),
         ),
         if (weak > 0) ...[

@@ -45,6 +45,9 @@ void main() {
     final entitlements = File('tooling/ios/PrayerWidget/Runner.entitlements').readAsStringSync();
     expect(workflow, contains('flutter create --platforms=ios'));
     expect(workflow, contains('tooling/ios/add_prayer_widget.rb'));
+    // The app and its widgets are for the iPhone only.
+    expect(RegExp("TARGETED_DEVICE_FAMILY'\\S* (=|=>) '1'").allMatches(ruby), hasLength(2));
+    expect(workflow, contains('IPHONE ONLY VERIFIED'));
     expect(workflow, contains('tooling/ios/configure_carplay.py'));
     expect(ruby, contains('CarPlayCatalog.swift'));
     expect(ruby, contains('CarPlaySceneDelegate.swift'));

@@ -58,16 +58,22 @@ class PrayerDay {
 class PrayerTimesService {
   const PrayerTimesService();
 
-  /// A mosque follows the table of its city, not of its own street. Within this
-  /// distance of a city its times are used, so the app agrees with the adhan.
+  /// A mosque follows the table of its city, not of its own street. The city
+  /// named on the page gives the times out to its farthest suburbs; the limit
+  /// keeps out a place of the same name elsewhere.
+  static const _namedCityRangeKilometres = 100.0;
+
+  /// Where the name has no table, as in a village, the nearest city within this
+  /// distance gives the times.
   static const _cityRangeKilometres = 30.0;
 
   PrayerDay dayFor(DateTime date, {
     required double latitude,
     required double longitude,
+    String? city,
     HijriCalendar calendar = const HijriCalendar(),
   }) {
-    final place = _tablePoint(latitude, longitude);
+    final place = _tablePoint(latitude, longitude, city);
     final times = ummAlQuraTimes(date, place.latitude, place.longitude,
         ramadan: calendar.dateOf(date)?.month == 9);
     final nextFajr = ummAlQuraTimes(DateTime(date.year, date.month, date.day + 1),
@@ -76,7 +82,7 @@ class PrayerTimesService {
       date: DateTime(date.year, date.month, date.day),
       hijriDate: calendar.labelOf(date),
       sunrise: times.sunrise,
-      twilightEnd: times.maghrib.add(maghribLength),
+      twilightEnd: times.twilightEnd,
       midnight: times.maghrib.add(nextFajr.difference(times.maghrib) ~/ 2),
       times: {
         PrayerName.fajr: times.fajr,
@@ -88,13 +94,21 @@ class PrayerTimesService {
     );
   }
 
-  static ({double latitude, double longitude}) _tablePoint(double latitude, double longitude) {
+  static ({double latitude, double longitude}) _tablePoint(double latitude, double longitude, String? name) {
+    double distanceTo(PrayerCity city) {
+      final north = (city.latitude - latitude) * 111.2;
+      final east = (city.longitude - longitude) * 111.2 * math.cos(latitude * math.pi / 180);
+      return math.sqrt(north * north + east * east);
+    }
+
+    final named = saudiCityNamed(name);
+    if (named != null && distanceTo(named) < _namedCityRangeKilometres) {
+      return (latitude: named.latitude, longitude: named.longitude);
+    }
     var nearest = (latitude: latitude, longitude: longitude);
     var range = _cityRangeKilometres;
     for (final city in saudiCities) {
-      final north = (city.latitude - latitude) * 111.2;
-      final east = (city.longitude - longitude) * 111.2 * math.cos(latitude * math.pi / 180);
-      final distance = math.sqrt(north * north + east * east);
+      final distance = distanceTo(city);
       if (distance < range) {
         range = distance;
         nearest = (latitude: city.latitude, longitude: city.longitude);

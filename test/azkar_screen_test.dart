@@ -30,6 +30,11 @@ void main() {
       await tester.tap(find.text('أذكار الصباح').last);
       await tester.pumpAndSettle();
       expect(find.textContaining('اللَّهُمَّ بِكَ أَصْبَحْنَا'), findsOneWidget);
+      // The first dhikr opened says once how it is read, also one said once.
+      expect(find.text('المس أي مكان للعد'), findsOneWidget);
+      await tester.tap(find.text('فهمت'));
+      await tester.pumpAndSettle();
+      expect((await SharedPreferences.getInstance()).getBool('azkar_touch_hint_seen'), isTrue);
       Finder current(int number) => find.text('الذكر $number من 17');
       // Said once, so going on from it records it; no button is needed.
       expect(_circle, findsNothing);
@@ -39,11 +44,7 @@ void main() {
         expect(find.text('$i من 17'), findsOneWidget);
         expect(tester.takeException(), isNull);
       }
-      // The first dhikr that is counted says once how that is done.
-      expect(find.text('المس أي مكان للعد'), findsOneWidget);
-      await tester.tap(find.text('فهمت'));
-      await tester.pumpAndSettle();
-      expect((await SharedPreferences.getInstance()).getBool('azkar_touch_hint_seen'), isTrue);
+      expect(find.text('المس أي مكان للعد'), findsNothing);
       expect(find.textContaining('بِسْمِ اللَّهِ الَّذِي'), findsOneWidget);
       // Going back and forth changes nothing.
       await _swipe(tester, back: true);
@@ -155,7 +156,10 @@ void main() {
         await tester.pumpAndSettle();
       }
       expect(find.text(first), findsOneWidget, reason: section);
-      for (final label in ['إعادة', 'المفضلة', 'مشاركة']) {
+      // Only what is counted can be started again.
+      final once = tester.widgetList(_circle).isEmpty;
+      expect(find.text('إعادة الذكر'), once ? findsNothing : findsOneWidget, reason: section);
+      for (final label in ['المفضلة', 'مشاركة']) {
         expect(find.text(label), findsOneWidget, reason: section);
       }
       expect(find.textContaining(RegExp('[٠-٩]')), findsNothing, reason: section);
@@ -382,9 +386,21 @@ void _countsWhatIsHeard() {
     await hear(221000);
     expect(count(3), findsOneWidget);
     expect(find.text('1 من 17'), findsOneWidget);
+    // Starting it again takes the reciter back to the start of this dhikr.
+    final id = '${tester.widget(_circle).key}'.split('azkar_read_').last.split("'").first;
+    await tester.ensureVisible(find.text('إعادة الذكر'));
+    await tester.tap(find.text('إعادة الذكر'));
+    await tester.pumpAndSettle();
+    expect(count(0), findsOneWidget);
+    expect(handler.sought.last.inMilliseconds, kAdhkarStarts['adhkar_morning']![id]);
     // Stopping saves the place, so no timer is left behind.
     handler.playbackState.add(PlaybackState(playing: false, updatePosition: const Duration(milliseconds: 221000), processingState: AudioProcessingState.ready));
     await tester.pumpAndSettle();
+    // With him silent it only clears the count.
+    final moves = handler.sought.length;
+    await tester.tap(find.text('إعادة الذكر'));
+    await tester.pumpAndSettle();
+    expect(handler.sought.length, moves);
     expect(tester.takeException(), isNull);
   });
 }

@@ -149,7 +149,8 @@ class PrayerTimesProvider extends ChangeNotifier {
 
   PrayerDay? _dayAt(int offset) => hasLocation
       ? _days.putIfAbsent(_dateAt(offset), () => _prayerTimesService.dayFor(
-          _dateAt(offset), latitude: _latitude!, longitude: _longitude!, calendar: _calendar))
+          _dateAt(offset), latitude: _latitude!, longitude: _longitude!,
+          city: _locationLabel, calendar: _calendar))
       : null;
 
   /// Brings the widget and the notifications up to the present day and place.

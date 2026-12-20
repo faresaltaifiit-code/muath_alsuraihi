@@ -188,7 +188,7 @@ jobs:
           python3 -c 'from pathlib import Path; p=Path("pubspec.yaml"); s=p.read_text(encoding="utf-8"); line="    - assets/mushaf-review-words/\n"; assert s.count(line)==1; p.write_text(s.replace(line,""), encoding="utf-8")'
 
       - name: Build unsigned iOS app
-        run: flutter build ios --release --no-codesign --build-number "$GITHUB_RUN_NUMBER" --dart-define=MUSHAF_REMOTE_PILOT=true --dart-define=MUSHAF_REMOTE_APPEARANCES="$REMOTE_MUSHAF_ONLY" --dart-define=MUSHAF_MARKER_PREVIEW="$EXPERIMENTAL_VERSE_MARKERS" --dart-define=MUSHAF_AYAH_HIGHLIGHT="$EXPERIMENTAL_VERSE_MARKERS" --dart-define=MUSHAF_REVIEW_MARKS="$EXPERIMENTAL_WORD_MARKS" --dart-define=FEEDBACK_ENDPOINT=https://recitation-feedback.fares-altaifi-it.workers.dev
+        run: flutter build ios --release --no-codesign --build-number "$GITHUB_RUN_NUMBER" --dart-define=MUSHAF_REMOTE_PILOT=true --dart-define=MUSHAF_REMOTE_APPEARANCES="$REMOTE_MUSHAF_ONLY" --dart-define=MUSHAF_MARKER_PREVIEW="$EXPERIMENTAL_VERSE_MARKERS" --dart-define=MUSHAF_AYAH_HIGHLIGHT="$EXPERIMENTAL_VERSE_MARKERS" --dart-define=MUSHAF_REVIEW_MARKS="$EXPERIMENTAL_WORD_MARKS" --dart-define=FEEDBACK_ENDPOINT=https://recitation-feedback.fares-altaifi-it.workers.dev --dart-define=VOICE_ENDPOINT=https://moeen-voice.fares-altaifi-it.workers.dev
 
       - name: Verify Mushaf in unsigned app bundle
         run: |
@@ -238,6 +238,7 @@ jobs:
           plutil -lint build/ios/iphoneos/Runner.app/Info.plist
           plutil -lint build/ios/iphoneos/Runner.app/PrivacyInfo.xcprivacy
           plutil -lint build/ios/iphoneos/Runner.app/PlugIns/PrayerWidget.appex/PrivacyInfo.xcprivacy
+          python3 -c 'import plistlib; a="build/ios/iphoneos/Runner.app/"; f=[plistlib.load(open(a+p,"rb")).get("UIDeviceFamily") for p in ("Info.plist","PlugIns/PrayerWidget.appex/Info.plist")]; assert f == [[1],[1]], f; print("IPHONE ONLY VERIFIED")'
           xcrun lipo build/ios/iphoneos/Runner.app/Runner -verify_arch arm64
           unzip -tq build/ios/ipa/MuathAlsuraihi-unsigned.ipa
           /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' build/ios/iphoneos/Runner.app/Info.plist

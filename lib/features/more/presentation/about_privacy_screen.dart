@@ -6,7 +6,8 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/constants/app_urls.dart';
 import '../../../widgets/app_design_widgets.dart';
-import 'rights_sources_screen.dart';
+import '../../tasmee/voice_share.dart';
+import 'app_licenses.dart';
 
 class AboutPrivacyScreen extends StatelessWidget {
   const AboutPrivacyScreen({super.key});
@@ -46,34 +47,16 @@ class AboutPrivacyScreen extends StatelessWidget {
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 14),
             _SectionCard(
               title: 'خصوصيتك',
-              child: const Column(
+              child: Column(
                 children: [
-                  _CheckRow('بدون إعلانات'),
-                  _CheckRow('بدون تتبع أو تحليلات'),
-                  _CheckRow('بدون حسابات أو اشتراكات'),
-                  _CheckRow('المفضلة والختمات وموضع الاستماع وسجل التسميع تبقى على جهازك'),
-                  _CheckRow('صوتك في التسميع يُعالج على جهازك ولا يُرسل'),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            _SectionCard(
-              title: 'ما الذي يُرسل عبر الإنترنت؟',
-              child: const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('مواقيت الصلاة: تُحسب على جهازك دون إنترنت، ولا يُرسل موقعك إلى أي خدمة مواقيت.'),
-                  SizedBox(height: 10),
-                  Text('التاريخ الهجري: يسأل التطبيق خدمة AlAdhan عن بداية الشهر حسب الإعلان في السعودية، ولا يُرسل معه موقعك أو أي معلومة عنك.'),
-                  SizedBox(height: 10),
-                  Text('اسم مدينتك: عند استخدام موقعك الحالي يُعرف اسم المدينة عبر خدمة الخرائط في جهازك.'),
-                  SizedBox(height: 10),
-                  Text('الملاحظات: يُرسل النص الذي تكتبه إلى فريق التطبيق عند ضغط «إرسال» فقط.'),
-                  SizedBox(height: 10),
-                  Text('التنزيل والبث: يتصل التطبيق بمصادر التلاوات والمصحف ونموذج التسميع لتحميلها.'),
+                  const _CheckRow('بدون إعلانات'),
+                  const _CheckRow('بدون تتبع أو تحليلات'),
+                  const _CheckRow('بدون حسابات أو اشتراكات'),
+                  const _CheckRow('المفضلة والختمات والسجل على جهازك'),
+                  _CheckRow(VoiceShare.available ? 'لا يُرسل صوتك إلا بموافقتك' : 'صوتك في التسميع يبقى على جهازك'),
                 ],
               ),
             ),
@@ -81,7 +64,7 @@ class AboutPrivacyScreen extends StatelessWidget {
             Card(
               child: ListTile(
                 leading: const Icon(Icons.policy_outlined),
-                title: const Text('سياسة الخصوصية كاملة'),
+                title: const Text('سياسة الخصوصية'),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => _open(context, AppUrls.privacyPolicy),
               ),
@@ -89,13 +72,10 @@ class AboutPrivacyScreen extends StatelessWidget {
             const SizedBox(height: 12),
             Card(
               child: ListTile(
-                leading: const Icon(Icons.workspace_premium_outlined),
-                title: const Text('الحقوق والمصادر'),
-                subtitle: const Text('التلاوات والمصحف والأذكار والتسميع'),
+                leading: const Icon(Icons.description_outlined),
+                title: const Text('التراخيص'),
                 trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const RightsSourcesScreen()),
-                ),
+                onTap: () => showAppLicenses(context),
               ),
             ),
           ],

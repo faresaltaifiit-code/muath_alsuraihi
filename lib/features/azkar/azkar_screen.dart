@@ -390,6 +390,12 @@ class _AzkarScreenState extends State<AzkarScreen> {
     _rollSessionDay();
     _heardTimes.remove(item.id);
     setState(() => _counts[item.id] = 0);
+    // The reciter, if he is reading, says this dhikr again from its start.
+    final player = _player, audio = _audio;
+    final start = kAdhkarStarts[audio?.id]?[item.id];
+    if (player != null && start != null && player.isPlaying && player.currentSurah?.id == audio!.id) {
+      unawaited(player.seek(Duration(milliseconds: start)));
+    }
     await _saveSession();
     await _syncCompletion();
   }
@@ -595,11 +601,11 @@ class _AzkarScreenState extends State<AzkarScreen> {
     if (shown != _index) _turned(shown);
   }
 
-  /// Says, the first time that there is something to count, how it is done.
+  /// Says once, on the first dhikr ever opened, how reading is recorded.
   Future<void> _showTouchHint() async {
     final prefs = _prefs, items = _forCategory(_category);
     if (prefs == null || !_reading || _hinting || prefs.getBool(_hintKey) == true) return;
-    if (_index >= items.length || (items[_index].repetitions ?? 1) == 1) return;
+    if (_index >= items.length) return;
     _hinting = true;
     await showDialog<void>(context: context, barrierColor: const Color(0xE6040C08), builder: (_) => const _TouchHint());
     _hinting = false;
@@ -725,7 +731,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
         Text(westernDigits(item.source), textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
         const Divider(height: 22),
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          _action(Icons.refresh, 'إعادة', ink, () => _resetCount(item)),
+          if (target > 1) _action(Icons.refresh, 'إعادة الذكر', ink, () => _resetCount(item)),
           _action(favorite ? Icons.favorite : Icons.favorite_border, 'المفضلة', ink, () => _favorite(item), iconColor: favorite ? AppColors.favoriteRed : null),
           Expanded(child: Builder(builder: (button) => _actionButton(Icons.share_outlined, 'مشاركة', ink, () => shareFrom(button, text: '${item.text}\n${westernDigits(item.source)}${item.id.startsWith('quran:') ? '\nالنص القرآني: Tanzil.net' : ''}')))),
         ]),
@@ -739,7 +745,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
           target: target,
           // Nothing follows the last one: the next touch closes the page.
           done: index + 1 == length && (target == 1 || !_moving && (_counts[item.id] ?? 0) >= target),
-          height: (box.maxHeight * .24).clamp(84.0, 118.0),
+          size: (box.maxHeight * .30).clamp(96.0, 168.0),
           onTap: () => _read(item, index, length),
         ),
       ),
@@ -769,51 +775,69 @@ class _AzkarScreenState extends State<AzkarScreen> {
   }
 }
 
-/// The count of a dhikr: its number, over a line that fills with each reading.
+/// The count of a dhikr, in a ring that has a part for each reading.
 class _Count extends StatelessWidget {
-  const _Count({super.key, required this.count, required this.target, required this.done, required this.height, required this.onTap});
+  const _Count({super.key, required this.count, required this.target, required this.done, required this.size, required this.onTap});
   final int count, target;
   final bool done;
-  final double height;
+  final double size;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final ink = dark ? Colors.white : AppColors.forestGreen;
-    final soft = dark ? AppColors.softGold : AppColors.goldAccent;
-    final line = dark ? AppColors.darkBorder : AppColors.lightBorder;
-    Widget bar(double width, double value) => SizedBox(width: width, child: TweenAnimationBuilder<double>(
-      tween: Tween(end: value),
-      duration: const Duration(milliseconds: 250),
-      curve: Curves.easeOutCubic,
-      builder: (context, value, _) => LinearProgressIndicator(
-        value: value, minHeight: 6, borderRadius: BorderRadius.circular(3), color: soft, backgroundColor: line)));
+    final line = Theme.of(context).brightness == Brightness.dark ? AppColors.darkBorder : AppColors.lightBorder;
+    final ring = size * .065;
     return Semantics(
       button: true,
       label: done ? 'تم' : 'اضغط للعد، $count من $target',
       onTap: onTap,
       excludeSemantics: true,
-      child: SizedBox(width: double.infinity, height: height, child: FittedBox(child: MediaQuery.withNoTextScaling(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          if (done) ...[
-            Icon(Icons.check_rounded, size: 60, color: ink),
-            Text('تم', style: TextStyle(fontSize: 18, color: soft)),
-          ] else ...[
-            Text('$count', style: TextStyle(fontSize: 58, height: 1.1, color: ink, fontWeight: FontWeight.w700, fontFeatures: const [FontFeature.tabularFigures()])),
-            Text('من $target', style: TextStyle(fontSize: 17, color: soft)),
-          ],
-          const SizedBox(height: 12),
-          // A part for each reading, as long as the parts can be told apart.
-          if (target <= 10)
-            Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
-              for (var i = 0; i < target; i++) bar(math.min(46, 220 / target - 6), i < count ? 1 : 0),
-            ])
-          else
-            bar(214, (count / target).clamp(0.0, 1.0)),
-        ])))),
+      child: Center(child: SizedBox.square(dimension: size, child: TweenAnimationBuilder<double>(
+        tween: Tween(end: done ? target.toDouble() : count.toDouble()),
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOutCubic,
+        builder: (context, read, child) => CustomPaint(painter: _Ring(read, target, ring, line), child: child),
+        child: Padding(padding: EdgeInsets.all(ring * 1.9), child: DecoratedBox(
+          decoration: const BoxDecoration(shape: BoxShape.circle, color: AppColors.forestGreen),
+          child: Padding(padding: EdgeInsets.all(size * .12), child: FittedBox(child: MediaQuery.withNoTextScaling(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              if (done) ...[
+                const Icon(Icons.check_rounded, size: 40, color: Colors.white),
+                const Text('تم', style: TextStyle(fontSize: 16, color: AppColors.softGold)),
+              ] else ...[
+                Text('$count', style: const TextStyle(fontSize: 40, height: 1.15, color: Colors.white, fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()])),
+                Text('من $target', style: const TextStyle(fontSize: 16, color: AppColors.softGold)),
+              ],
+            ])))))),
+      ))),
     );
   }
+}
+
+class _Ring extends CustomPainter {
+  const _Ring(this.read, this.target, this.width, this.line);
+  final double read, width;
+  final int target;
+  final Color line;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = (Offset.zero & size).deflate(width / 2);
+    // One whole ring where the parts could not be told apart.
+    final parts = target <= 10 ? target : 1;
+    final gap = parts == 1 ? 0.0 : width * 3.8 / rect.width;
+    final each = math.pi * 2 / parts;
+    final pen = Paint()..style = PaintingStyle.stroke..strokeWidth = width..strokeCap = StrokeCap.round;
+    for (var i = 0; i < parts; i++) {
+      final start = -math.pi / 2 + i * each + gap / 2;
+      canvas.drawArc(rect, start, each - gap, false, pen..color = line);
+      final part = (parts == 1 ? read / target : read - i).clamp(0.0, 1.0);
+      if (part > 0) canvas.drawArc(rect, start, (each - gap) * part, false, pen..color = AppColors.goldAccent);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Ring old) => read != old.read || target != old.target || width != old.width || line != old.line;
 }
 
 class _TouchHint extends StatelessWidget {
