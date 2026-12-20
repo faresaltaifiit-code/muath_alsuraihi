@@ -3,6 +3,9 @@ enum Devotion { morning, evening, sleep, duha, qiyam, salawat }
 /// The one reminder that arrives with its verse recited, in a calm voice.
 const istighfarTitle = 'حان وقت الاستغفار';
 
+/// Every other night says first what the reminder is for.
+const qiyamTitle = 'حان وقت قيام الليل';
+
 /// Civil dates keep the rotation stable across refreshes and DST changes.
 ({String title, String body}) devotionalMessage(Devotion group, DateTime date, {int fridaySlot = 0}) {
   final day = DateTime.utc(date.year, date.month, date.day).difference(DateTime.utc(2020, 1, 2)).inDays;
@@ -12,6 +15,9 @@ const istighfarTitle = 'حان وقت الاستغفار';
   }
   return _messages[group]![day % 30];
 }
+
+/// What the night of Friday says when its verse is recited.
+final istighfarMessage = _messages[Devotion.qiyam]!.firstWhere((message) => message.title == istighfarTitle);
 
 /// A call to the Quran every other day, or null on the day between. The same
 /// message comes back after thirty days.
@@ -211,35 +217,35 @@ const _messages = <Devotion, List<({String title, String body})>>{
     (title: 'ضحى مبارك', body: 'صلّ ركعتين، واسأل الله من فضله.'),
   ],
   Devotion.qiyam: [
-    (title: 'الثلث الأخير', body: 'بدأ الآن، فقم ولو بركعتين.'),
-    (title: 'قيام الليل', body: 'ركعتان الآن، والناس نيام.'),
-    (title: 'من يدعوني فأستجيب له', body: 'هذا وقتها، فارفع حاجتك إلى الله.\nمتفق عليه'),
-    (title: 'هل لك حاجة؟', body: 'اطلبها من الله في هذا الوقت.'),
-    (title: 'أفضل الصلاة بعد الفريضة', body: '«أفضل الصلاة بعد الفريضة صلاة الليل».\nمسلم'),
-    (title: 'ركعتان تكفي', body: 'ابدأ بما تستطيع، ولو كان قليلًا.'),
-    (title: 'دعوة لوالديك', body: 'ادعُ لهما الآن في سجودك.'),
+    (title: qiyamTitle, body: 'بدأ الثلث الأخير من الليل، فقم ولو بركعتين.'),
+    (title: qiyamTitle, body: 'ركعتان الآن، والناس نيام.'),
+    (title: qiyamTitle, body: '«من يدعوني فأستجيب له». هذا وقتها، فارفع حاجتك إلى الله.\nمتفق عليه'),
+    (title: qiyamTitle, body: 'هل لك حاجة؟ اطلبها من الله في هذا الوقت.'),
+    (title: qiyamTitle, body: '«أفضل الصلاة بعد الفريضة صلاة الليل».\nمسلم'),
+    (title: qiyamTitle, body: 'ابدأ بما تستطيع، ولو كان قليلًا.'),
+    (title: qiyamTitle, body: 'ادعُ لوالديك الآن في سجودك.'),
     (title: istighfarTitle, body: 'بدأ الثلث الأخير من الليل. قم واستغفر الله، ولو دقائق.\n﴿وَبِالْأَسْحَارِ هُمْ يَسْتَغْفِرُونَ﴾ الذاريات: 18'),
-    (title: 'الليل هادئ', body: 'اجعل لك فيه وقفة مع الله.'),
-    (title: 'قبل أن يؤذن الفجر', body: 'ما زال في الليل وقت لركعتين ودعاء.'),
-    (title: 'أوتر', body: '«اجعلوا آخر صلاتكم بالليل وترًا».\nمتفق عليه'),
-    (title: 'استيقظت الآن؟', body: 'لعلها فرصة لركعتين ودعوة.'),
-    (title: 'سجدة طويلة', body: 'أطل سجودك، وقل لله ما في قلبك.'),
-    (title: 'استغفر الله', body: 'استغفار السحر هدوء للقلب.'),
-    (title: 'همّ يشغلك؟', body: 'قم وصلّ، وحدّث به ربك.'),
-    (title: 'دون أن يراك أحد', body: 'صلاة بينك وبين الله وحده.'),
-    (title: 'أقرب ما تكون', body: '«أقرب ما يكون العبد من ربه وهو ساجد».\nمسلم'),
-    (title: 'اقرأ ما تحفظ', body: 'سورة قصيرة تكفي لتبدأ.'),
-    (title: 'ادعُ لمن تحب', body: 'اذكر أسماءهم في سجودك.'),
-    (title: 'ركعتان خفيفتان', body: 'افتتح بهما قيامك.\nمسلم'),
-    (title: 'العفو والعافية', body: 'اسأل الله إياهما هذه الليلة.'),
-    (title: 'لا تنم عنها', body: 'دقائق من ليلك، وأجرها عند الله.'),
-    (title: 'دعوة تنتظرها', body: 'كرّرها الليلة، ولا تيأس.'),
-    (title: 'راحة القلب', body: 'في الصلاة والناس نيام.'),
-    (title: 'أيقظ أهلك برفق', body: 'ركعتان معًا في آخر الليل.'),
-    (title: 'صلاة الليل', body: '«صلاة الليل مثنى مثنى».\nمتفق عليه'),
-    (title: 'ليلة جديدة', body: 'وفرصة جديدة لتقوم بين يدي الله.'),
-    (title: 'ابدأ الليلة', body: 'ولو بركعة الوتر.'),
-    (title: 'مع القرآن', body: 'اقرأ من وردك في صلاتك.'),
-    (title: 'قبل الفجر', body: 'صلّ ركعتين، ثم استعد لصلاة الفجر.'),
+    (title: qiyamTitle, body: 'الليل هادئ، فاجعل لك فيه وقفة مع الله.'),
+    (title: qiyamTitle, body: 'ما زال في الليل وقت لركعتين ودعاء قبل الفجر.'),
+    (title: qiyamTitle, body: '«اجعلوا آخر صلاتكم بالليل وترًا».\nمتفق عليه'),
+    (title: qiyamTitle, body: 'استيقظت الآن؟ لعلها فرصة لركعتين ودعوة.'),
+    (title: qiyamTitle, body: 'أطل سجودك، وقل لله ما في قلبك.'),
+    (title: qiyamTitle, body: 'صلّ ما تيسر لك، ثم استغفر الله في السحر.'),
+    (title: qiyamTitle, body: 'همّ يشغلك؟ قم وصلّ، وحدّث به ربك.'),
+    (title: qiyamTitle, body: 'صلاة بينك وبين الله وحده، دون أن يراك أحد.'),
+    (title: qiyamTitle, body: '«أقرب ما يكون العبد من ربه وهو ساجد».\nمسلم'),
+    (title: qiyamTitle, body: 'اقرأ في صلاتك ما تحفظ، ولو سورة قصيرة.'),
+    (title: qiyamTitle, body: 'ادعُ لمن تحب، واذكر أسماءهم في سجودك.'),
+    (title: qiyamTitle, body: 'افتتح قيامك بركعتين خفيفتين.\nمسلم'),
+    (title: qiyamTitle, body: 'اسأل الله العفو والعافية هذه الليلة.'),
+    (title: qiyamTitle, body: 'دقائق من ليلك، وأجرها عند الله.'),
+    (title: qiyamTitle, body: 'لك دعوة تنتظرها؟ كرّرها الليلة، ولا تيأس.'),
+    (title: qiyamTitle, body: 'راحة القلب في الصلاة، والناس نيام.'),
+    (title: qiyamTitle, body: 'أيقظ أهلك برفق، وصلّوا ركعتين معًا.'),
+    (title: qiyamTitle, body: '«صلاة الليل مثنى مثنى».\nمتفق عليه'),
+    (title: qiyamTitle, body: 'ليلة جديدة، وفرصة جديدة لتقوم بين يدي الله.'),
+    (title: qiyamTitle, body: 'ابدأ الليلة، ولو بركعة الوتر.'),
+    (title: qiyamTitle, body: 'اقرأ من وردك في صلاتك الليلة.'),
+    (title: qiyamTitle, body: 'صلّ ركعتين، ثم استعد لصلاة الفجر.'),
   ],
 };

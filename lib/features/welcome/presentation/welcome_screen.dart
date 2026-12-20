@@ -9,8 +9,11 @@ import '../../../providers/settings_provider.dart';
 import '../../../providers/prayer_times_provider.dart';
 import '../../../core/services/prayer_notifications_service.dart';
 import '../../../widgets/app_design_widgets.dart';
+import '../../more/presentation/notification_settings_screen.dart';
 import '../../navigation/presentation/root_navigation_screen.dart';
+import '../../prayer_times/presentation/prayer_adhan_settings.dart';
 import '../../prayer_times/presentation/prayer_settings_screen.dart';
+import 'welcome_widgets_preview.dart';
 
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
@@ -66,39 +69,45 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     ]),
     _WelcomePageData(icon: Icons.menu_book_rounded, title: 'المصحف والختمة', points: [
       (Icons.search_rounded, 'ابحث عن أي آية وانتقل إليها'),
-      (Icons.fit_screen_rounded, 'الصفحة تملأ شاشة جوالك دائمًا'),
+      (Icons.play_arrow_rounded, 'اسمع من أي آية في الصفحة'),
       (Icons.palette_rounded, 'تلوين التجويد مع دليل للألوان'),
       (Icons.bookmarks_rounded, 'أربعة فواصل ملونة، وقلم للتظليل'),
       (Icons.event_available_rounded, 'خطة ختمة وورد يومي مع تذكير'),
     ]),
     _WelcomePageData(icon: Icons.mic_rounded, title: 'الحفظ والتسميع', points: [
-      (Icons.repeat_rounded, '«كرّر للحفظ»: يعيد لك الآيات بصوت القارئ معاذ السريحي'),
       (Icons.record_voice_over_rounded, 'يتابعك كلمة بكلمة، ويلقّنك إذا توقفت'),
-      (Icons.notifications_active_rounded, 'جرس عند الخطأ، وتختار: تكمل أو تعيد الكلمة'),
-      (Icons.quiz_rounded, 'ترى أخطاءك على المصحف، و«اختبرني» يختبر حفظك'),
+      (Icons.touch_app_rounded, 'ابدأ التسميع من أي مكان في الصفحة'),
+      (Icons.replay_rounded, 'بعد الخطأ: أكمل من عنده أو أعد من البداية'),
+      (Icons.repeat_rounded, '«كرّر للحفظ» و«اختبرني» يثبّتان حفظك'),
       (Icons.lock_rounded, 'صوتك يبقى على جهازك'),
     ]),
     _WelcomePageData(icon: Icons.favorite_rounded, title: 'زادك اليومي', points: [
       (Icons.wb_twilight, 'أذكار الصباح والمساء والنوم وبعد الصلاة'),
-      (Icons.touch_app_rounded, 'عداد يتابع تقدمك، وسرعة الصوت حتى ×2'),
       (Icons.headphones_rounded, 'أذكار الصباح والمساء بصوت راشد الحليبة'),
+      (Icons.spa_rounded, 'آيات السكينة بصوت أحمد النفيس'),
+      (Icons.touch_app_rounded, 'عداد يتابع تقدمك'),
       (Icons.menu_book_rounded, 'أدعية من القرآن والسنة'),
     ]),
     _WelcomePageData(icon: Icons.explore_rounded, title: 'الصلاة والقبلة', points: [
-      (Icons.schedule_rounded, 'مواقيت الصلاة والإقامة حسب مدينتك'),
-      (Icons.volume_up_rounded, 'أذان كامل أو أول تكبيرتين، بصوت معاذ السريحي أو أحمد النفيس'),
-      (Icons.notifications_rounded, 'أو تنبيه بنغمة إشعارات جوالك'),
-      (Icons.explore_rounded, 'اتجاه القبلة ومواقيت النوافل'),
+      (Icons.schedule_rounded, 'مواقيت أم القرى حسب مدينتك، دون إنترنت'),
+      (Icons.volume_up_rounded, 'الأذان بصوت معاذ السريحي أو أحمد النفيس'),
+      (Icons.wb_sunny_rounded, 'الشروق والضحى وقيام الليل'),
+      (Icons.calendar_month_rounded, 'التاريخ الهجري يتحدث تلقائيًا'),
+      (Icons.explore_rounded, 'اتجاه القبلة'),
+    ]),
+    _WelcomePageData(title: 'أضف مُعين إلى شاشة جوالك', points: [
+      (Icons.schedule_rounded, 'الصلاة القادمة والوقت الباقي عليها'),
+      (Icons.event_available_rounded, 'ورد الختمة وما قرأته اليوم'),
     ]),
     _WelcomePageData(icon: Icons.tune_rounded, title: 'خصّص تجربتك'),
   ];
 
-  Future<void> _finish({bool applyChoices = true}) async {
+  Future<void> _finish() async {
     if (_finishing || _choosingNotifications) return;
     setState(() => _finishing = true);
     final settings = context.read<SettingsProvider>();
     final prayers = context.read<PrayerTimesProvider>();
-    if (applyChoices) unawaited(_applyChoices(prayers));
+    unawaited(_applyChoices(prayers));
     await settings.completeWelcome();
     if (!mounted) return;
     await Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => const RootNavigationScreen()));
@@ -119,6 +128,68 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   @override
   void dispose() { _controller.dispose(); super.dispose(); }
 
+  /// The choices of the person, all on one page.
+  Widget _choices(BuildContext context, bool animate, bool animationsAllowed) {
+    final prayers = context.watch<PrayerTimesProvider>();
+    final notifications = _prayers ?? prayers.alertsEnabled;
+    return _OnePage(
+      words: 545,
+      hero: (size) => size < 70 ? const SizedBox.shrink() : _WelcomeHero(
+        icon: _pages.last.icon!,
+        size: size,
+        animate: animate,
+        animationsAllowed: animationsAllowed,
+      ),
+      children: [
+        Text(_pages.last.title, textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.displaySmall?.copyWith(fontSize: 32)),
+        Text('يمكنك تغيير اختياراتك لاحقًا', style: Theme.of(context).textTheme.bodyMedium),
+        const SizedBox(height: 10),
+        AppListCard(children: [
+          AppListRow(
+            icon: Icons.location_on_rounded,
+            title: 'الموقع',
+            subtitle: prayers.hasLocation ? prayers.locationLabel : 'لمواقيت الصلاة واتجاه القبلة',
+            oneLine: true,
+            // A city that is already known is kept; it changes in the settings.
+            trailing: prayers.hasLocation
+                ? const Icon(Icons.check_circle_rounded, color: AppColors.emerald)
+                : Switch(key: const ValueKey('welcome-location'), value: _location, onChanged: _chooseLocation),
+          ),
+          AppListRow(
+            icon: Icons.notifications_active_outlined,
+            color: AppColors.goldAccent,
+            title: 'إشعارات الصلاة والأذكار',
+            subtitle: 'الأذان والأذكار وسورة الكهف',
+            oneLine: true,
+            trailing: Switch(
+              key: const ValueKey('welcome-notifications'),
+              value: notifications,
+              onChanged: _choosingNotifications ? null : _chooseNotification,
+            ),
+          ),
+          AdhanVoiceTile(enabled: notifications),
+          AppListRow(
+            icon: Icons.schedule_rounded,
+            title: 'تذكير قبل الأذان',
+            subtitle: 'لكل الصلوات، بالدقائق',
+            oneLine: true,
+            enabled: notifications,
+            footer: IgnorePointer(
+              ignoring: !notifications,
+              child: AppTabs<int>(
+                tabs: const {0: 'بدون', 5: '5', 10: '10', 15: '15'},
+                selected: prayers.preAdhanReminderMinutes,
+                onSelected: prayers.setPreAdhanReminderMinutes,
+              ),
+            ),
+          ),
+          QiyamVerseRow(prayers, enabled: notifications),
+        ]),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isLast = _page == _pages.length - 1;
@@ -132,44 +203,21 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 28),
           child: Column(
             children: [
-              Align(
-                alignment: AlignmentDirectional.topStart,
-                child: isLast
-                    ? const SizedBox(height: 48)
-                    : TextButton(
-                        onPressed: () => _finish(applyChoices: false),
-                        child: const Text('\u062a\u062e\u0637\u064e\u0651'),
-                      ),
-              ),
+              const SizedBox(height: 16),
               Expanded(
                 child: PageView.builder(
                   controller: _controller,
                   itemCount: _pages.length,
                   onPageChanged: (value) => setState(() => _page = value),
-                  itemBuilder: (context, index) => index == _pages.length - 1 ?
-                    SingleChildScrollView(padding: _topSpace(context), child: Column(children: [
-                      _WelcomeHero(
-                        icon: _pages[index].icon,
-                        animate: !reduceMotion && index == _page,
-                        animationsAllowed: !reduceMotion,
-                      ),
-                      const SizedBox(height: 22),
-                      Text(_pages[index].title, textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.displaySmall),
-                      const SizedBox(height: 12),
-                      const Text('يمكنك تغيير اختياراتك لاحقًا.', textAlign: TextAlign.center),
-                      SwitchListTile(title: const Text('الموقع'), subtitle: const Text('لمواقيت الصلاة واتجاه القبلة'), value: _location, onChanged: _chooseLocation),
-                      SwitchListTile(title: const Text('إشعارات الصلاة والأذكار'),
-                        subtitle: const Text('تذكيرات يومية بمواعيد الصلاة والأذكار والعبادات'),
-                        value: _prayers ?? context.watch<PrayerTimesProvider>().alertsEnabled,
-                        onChanged: _choosingNotifications ? null : _chooseNotification),
-                    ])) : _WelcomePage(
-                    data: _pages[index],
-                    animate: !reduceMotion && index == _page,
-                    animationsAllowed: !reduceMotion,
-                  ),
+                  itemBuilder: (context, index) {
+                    final animate = !reduceMotion && index == _page;
+                    return index == _pages.length - 1
+                        ? _choices(context, animate, !reduceMotion)
+                        : _WelcomePage(data: _pages[index], animate: animate, animationsAllowed: !reduceMotion);
+                  },
                 ),
               ),
+              const SizedBox(height: 12),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: List.generate(_pages.length, (index) => AnimatedContainer(
@@ -219,10 +267,36 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 }
 
-// The circle keeps its place from page to page.
-EdgeInsets _topSpace(BuildContext context) {
-  final height = MediaQuery.sizeOf(context).height;
-  return EdgeInsets.only(top: height < 700 ? 0 : height * .03);
+/// A page that is seen at once. The picture above takes the height that the
+/// words leave, and a very small phone shrinks the page a little. It scrolls
+/// only with enlarged text, or on a phone that is held sideways.
+class _OnePage extends StatelessWidget {
+  const _OnePage({required this.words, required this.hero, required this.children, this.largest = 190});
+
+  static const _rings = 14.0;
+
+  /// The usual height of what is under the picture.
+  final double words;
+  final double largest;
+  final Widget Function(double size) hero;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final page = Column(children: [
+          // The rings around the circle open into this space.
+          const SizedBox(height: _rings),
+          hero((box.maxHeight - words - _rings).clamp(0, largest)),
+          ...children,
+        ]);
+        return MediaQuery.textScalerOf(context).scale(16) > 18 || box.maxHeight < words * .8
+            ? SingleChildScrollView(child: page)
+            : FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.topCenter,
+                child: SizedBox(width: box.maxWidth, child: page),
+              );
+      });
 }
 
 class _WelcomePage extends StatelessWidget {
@@ -236,59 +310,65 @@ class _WelcomePage extends StatelessWidget {
   final bool animationsAllowed;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-        label: '${data.title}. ${data.points.map((point) => point.$2).join('. ')}',
-        child: SingleChildScrollView(padding: _topSpace(context), child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            _WelcomeHero(
-              icon: data.icon,
+  Widget build(BuildContext context) {
+    final icon = data.icon;
+    final points = [
+      ...data.points,
+      if (icon == null)
+        Theme.of(context).platform == TargetPlatform.iOS
+            ? (Icons.menu_book_rounded, 'آيات وأدعية متجددة')
+            : (Icons.phonelink_lock_rounded, 'تراها دون أن تفتح التطبيق'),
+    ];
+    return _OnePage(
+      // The circle keeps its place from page to page.
+      words: icon == null ? 270 : 390,
+      largest: icon == null ? 320 : 190,
+      hero: (size) => icon == null
+          ? SizedBox(height: size < 200 ? 200 : size, child: const FittedBox(fit: BoxFit.scaleDown, child: WelcomeWidgetsPreview()))
+          : _WelcomeHero(
+              icon: icon,
+              size: size < 110 ? 110 : size,
               animate: animate,
               animationsAllowed: animationsAllowed,
             ),
-            SizedBox(height: MediaQuery.sizeOf(context).height < 700 ? 10 : 22),
-            if (data.line != null) ...[
-              Text(data.line!, style: const TextStyle(color: AppColors.goldAccent, fontSize: 20, fontFamily: 'Amiri')),
-              const SizedBox(height: 12),
-            ],
-            Text(data.title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.displaySmall),
-            const SizedBox(height: 14),
-            for (final (icon, text) in data.points) Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Row(children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: AppColors.goldAccent.withValues(alpha: .14),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Icon(icon, size: 22, color: AppColors.goldAccent),
-                ),
-                const SizedBox(width: 14),
-                Expanded(child: Text(text, style: Theme.of(context).textTheme.bodyLarge?.copyWith(fontSize: 16, height: 1.4))),
-              ]),
-            ),
-          ],
-        )),
-      );
+      children: [
+        const SizedBox(height: 12),
+        if (data.line != null)
+          Text(data.line!, style: const TextStyle(color: AppColors.goldAccent, fontSize: 20, fontFamily: 'Amiri')),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(data.title, style: Theme.of(context).textTheme.displaySmall?.copyWith(fontSize: icon == null ? 30 : null)),
+        ),
+        const SizedBox(height: 10),
+        for (final (icon, text) in points) Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(children: [
+            TintedIconTile(icon: icon, color: AppColors.goldAccent, size: 42),
+            const SizedBox(width: 14),
+            Expanded(child: Text(text, style: Theme.of(context).textTheme.bodyLarge?.copyWith(fontSize: 16, height: 1.4))),
+          ]),
+        ),
+      ],
+    );
+  }
 }
 
 class _WelcomeHero extends StatelessWidget {
   const _WelcomeHero({
     required this.icon,
+    required this.size,
     required this.animate,
     required this.animationsAllowed,
   });
 
   final IconData icon;
+  final double size;
   final bool animate;
   final bool animationsAllowed;
 
   @override
   Widget build(BuildContext context) => SizedBox.square(
-        // Leaves room for the words on a small phone or with large text.
-        dimension: MediaQuery.sizeOf(context).height < 700 ? 110 : 190,
+        dimension: size,
         child: FittedBox(child: SizedBox.square(dimension: 276, child: Stack(
           alignment: Alignment.center,
           children: [
@@ -387,8 +467,9 @@ class _PulseRingState extends State<_PulseRing>
 }
 
 class _WelcomePageData {
-  const _WelcomePageData({required this.icon, this.line, required this.title, this.points = const []});
-  final IconData icon;
+  const _WelcomePageData({this.icon, this.line, required this.title, this.points = const []});
+  /// The page of the widgets has a picture of them instead.
+  final IconData? icon;
   final String? line;
   final String title;
   final List<(IconData, String)> points;

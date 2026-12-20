@@ -179,7 +179,7 @@ void main() {
     expect(active.where((c) => c.family == NotificationFamily.prayer).every((c) => !c.repeats), isTrue);
     expect(peak, lessThanOrEqualTo(64));
     // A Khatma reminder stands in for the call to the Quran; without it the
-    // call is there, and its own switch takes it away.
+    // call comes with the rest; there is nothing to choose.
     bool reading() => pending.keys.any((id) => notificationScope(id) == 'reading');
     Future<void> again() => unified.reconcileCalendar(prayerDays: dates.take(6).toList(), calendarDays: dates,
       completeCalendar: true, alertsEnabled: true, iqamaDelays: const {}, preAdhanReminderMinutes: 15);
@@ -188,10 +188,6 @@ void main() {
     await again();
     expect(reading(), isTrue);
     expect(peak, lessThanOrEqualTo(64));
-    await (await SharedPreferences.getInstance()).setBool(readingReminderKey, false);
-    await again();
-    expect(reading(), isFalse);
-    await (await SharedPreferences.getInstance()).setBool(readingReminderKey, true);
     await unified.scheduleKhatmaReminder(hour: 20, minute: 0);
     await again();
     expect(reading(), isFalse);

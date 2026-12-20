@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muath_alsuraihi/core/services/devotional_messages.dart';
 import 'package:muath_alsuraihi/core/services/notification_catalog.dart';
+import 'package:muath_alsuraihi/core/services/notification_plan.dart';
 import 'package:muath_alsuraihi/core/services/prayer_notifications_service.dart';
 import 'package:muath_alsuraihi/core/services/prayer_times_service.dart';
 
@@ -23,7 +24,8 @@ void main() {
         expect(devotionalMessage(group, date, fridaySlot: slot), message);
       }
       expect(bodies, hasLength(30));
-      expect(titles, hasLength(group == Devotion.salawat ? 6 : 30));
+      expect(titles, hasLength(switch (group) { Devotion.salawat => 6, Devotion.qiyam => 2, _ => 30 }));
+      if (group == Devotion.qiyam) expect(titles, {qiyamTitle, istighfarTitle});
     }
   });
 
@@ -48,7 +50,7 @@ void main() {
     expect(PrayerNotificationEvents.takePendingAction(), PrayerNotificationAction.openReading);
   });
 
-  test('only the istighfar of the last third recites its verse, and both apps ship it', () {
+  test('who asks for it hears the verse every Friday night, and both apps ship it', () {
     PrayerDay day(int offset) {
       final d = DateTime(2026, 12, 21 + offset);
       return PrayerDay(date: d, sunrise: d.add(const Duration(hours: 6)), times: {
@@ -59,19 +61,26 @@ void main() {
         PrayerName.isha: d.add(const Duration(hours: 20)),
       });
     }
-    for (final index in [0, 1]) {
-      final all = [for (var i = 0; i < 30; i++) ...buildNafilaCandidates(index: index, days: [day(i), day(i + 1)], now: DateTime(2026, 12, 20)).take(1)];
-      final voiced = all.where((c) => c.sound != null).toList();
-      expect(voiced, hasLength(index == 1 ? 1 : 0));
-      if (voiced.isEmpty) continue;
-      expect(voiced.single.title, istighfarTitle);
-      expect(voiced.single.body, contains('يَسْتَغْفِرُونَ'));
-      final sound = voiced.single.sound!;
-      expect(File('assets/audio/$sound').lengthSync(), greaterThan(100000));
-      final workflow = File('.github/workflows/ios-ipa.yml').readAsStringSync();
-      expect(sound.allMatches(workflow).length, 7);
-      final raw = Directory('android/app/src/main/res/raw');
-      if (raw.existsSync()) expect(File('${raw.path}/${sound.replaceFirst('.caf', '.ogg')}').existsSync(), isTrue);
+    final nights = [for (var i = 0; i < 31; i++) day(i)];
+    List<NotificationCandidate> plan(int index, {bool verse = true}) => [
+      for (var i = 0; i < 30; i++)
+        ...buildNafilaCandidates(index: index, days: [nights[i], nights[i + 1]], now: DateTime(2026, 12, 20), verse: verse).take(1),
+    ];
+    // Nobody hears it without asking, and the morning prayer never recites.
+    expect(plan(1, verse: false).where((c) => c.sound != null), isEmpty);
+    expect(plan(0).where((c) => c.sound != null), isEmpty);
+    final voiced = plan(1).where((c) => c.sound != null).toList();
+    expect(voiced, hasLength(nights.take(30).where((d) => d.date.weekday == DateTime.thursday).length));
+    for (final c in voiced) {
+      expect(c.time.weekday, DateTime.friday);
+      expect(c.title, istighfarTitle);
+      expect(c.body, contains('يَسْتَغْفِرُونَ'));
+      expect(c.sound, qiyamVerseSound);
     }
+    expect(File('assets/audio/$qiyamVerseSound').lengthSync(), greaterThan(100000));
+    final workflow = File('.github/workflows/ios-ipa.yml').readAsStringSync();
+    expect(qiyamVerseSound.allMatches(workflow).length, 7);
+    final raw = Directory('android/app/src/main/res/raw');
+    if (raw.existsSync()) expect(File('${raw.path}/${qiyamVerseSound.replaceFirst('.caf', '.ogg')}').existsSync(), isTrue);
   });
 }

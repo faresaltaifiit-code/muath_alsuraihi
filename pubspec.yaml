@@ -53,6 +53,8 @@ flutter:
     - assets/audio/
     - assets/images/carplay-artwork.png
     - assets/images/app-icon.png
+    - assets/images/widget-prayer.png
+    - assets/images/widget-khatma.png
     - assets/fonts/OFL.txt
   fonts:
     - family: Amiri
