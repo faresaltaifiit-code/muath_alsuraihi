@@ -53,11 +53,15 @@ UmmAlQuraTimes ummAlQuraTimes(DateTime date, double latitude, double longitude,
     dhuhr: at(noon.ceil()),
     asr: at(asr.ceil()),
     maghrib: at(sunset),
-    isha: at(sunset + (ramadan ? 120 : 90)),
+    isha: at(sunset + maghribLength.inMinutes + (ramadan ? 30 : 0)),
   );
 }
 
 const _fajrAngle = 18.5;
+
+/// From sunset until the red twilight is gone, when the time of maghrib ends.
+/// Umm al-Qura has isha begin then; in Ramadan only its adhan is put off.
+const maghribLength = Duration(minutes: 90);
 
 double _radians(double degrees) => degrees * math.pi / 180;
 double _degrees(double radians) => radians * 180 / math.pi;

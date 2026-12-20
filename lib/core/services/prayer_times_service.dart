@@ -35,11 +35,19 @@ class PrayerDay {
     required this.times,
     this.hijriDate,
     this.sunrise,
+    this.twilightEnd,
+    this.midnight,
   });
 
   final DateTime date;
   final String? hijriDate;
   final DateTime? sunrise;
+
+  /// When the red twilight is gone, and with it the time of maghrib.
+  final DateTime? twilightEnd;
+
+  /// Halfway from this maghrib to the next fajr, not twelve o'clock.
+  final DateTime? midnight;
   final Map<PrayerName, DateTime> times;
 
   DateTime timeFor(PrayerName prayer) => times[prayer]!;
@@ -62,10 +70,14 @@ class PrayerTimesService {
     final place = _tablePoint(latitude, longitude);
     final times = ummAlQuraTimes(date, place.latitude, place.longitude,
         ramadan: calendar.dateOf(date)?.month == 9);
+    final nextFajr = ummAlQuraTimes(DateTime(date.year, date.month, date.day + 1),
+        place.latitude, place.longitude, ramadan: false).fajr;
     return PrayerDay(
       date: DateTime(date.year, date.month, date.day),
       hijriDate: calendar.labelOf(date),
       sunrise: times.sunrise,
+      twilightEnd: times.maghrib.add(maghribLength),
+      midnight: times.maghrib.add(nextFajr.difference(times.maghrib) ~/ 2),
       times: {
         PrayerName.fajr: times.fajr,
         PrayerName.dhuhr: times.dhuhr,
