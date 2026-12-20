@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import WidgetKit
 
 // The app's star. Its outline fills as the next prayer approaches, or as the
@@ -15,7 +16,7 @@ private enum Tint {
         startPoint: .topTrailing, endPoint: .bottomLeading)
 }
 
-private enum Face {
+enum Face {
     static func amiri(_ size: CGFloat) -> Font { .custom("Amiri-Bold", fixedSize: size) }
     static func bold(_ size: CGFloat) -> Font { .custom("Tajawal-Bold", fixedSize: size) }
     static func medium(_ size: CGFloat) -> Font { .custom("Tajawal-Medium", fixedSize: size) }
@@ -57,6 +58,167 @@ struct StarRing: View {
     }
 }
 
+// MARK: The lock screen
+
+/// How much is left, in words: «7:23» was read as an hour of the day.
+enum Count {
+    typealias Forms = (one: String, two: String, twoAfter: String, few: String)
+    static let minute: Forms = ("دقيقة", "دقيقتان", "دقيقتين", "دقائق")
+    static let hour: Forms = ("ساعة", "ساعتان", "ساعتين", "ساعات")
+
+    /// One and two are words of their own, without a number.
+    static func value(_ count: Int, _ forms: Forms) -> String {
+        count == 1 ? forms.one : count == 2 ? forms.two : "\(count)"
+    }
+
+    static func unit(_ count: Int, _ forms: Forms) -> String? {
+        count < 3 ? nil : count <= 10 ? forms.few : forms.one
+    }
+
+    private static func phrase(_ count: Int, _ forms: Forms, after: Bool) -> String {
+        guard let noun = unit(count, forms) else { return after && count == 2 ? forms.twoAfter : value(count, forms) }
+        return "\(count) \(noun)"
+    }
+
+    /// `after` is for what follows «بعد».
+    static func minutes(_ count: Int, after: Bool = false) -> String { phrase(count, minute, after: after) }
+    static func hours(_ count: Int) -> String { phrase(count, hour, after: false) }
+}
+
+/// One line of Amiri, without the tall room the font keeps above and below.
+struct AmiriLine: View {
+    let text: String
+    let size: CGFloat
+
+    var body: some View {
+        Text(text).font(Face.amiri(size)).lineLimit(1).minimumScaleFactor(0.6).padding(.vertical, -size * 0.15)
+    }
+}
+
+/// Amiri as large as its space allows, in lines of about the same width.
+struct AmiriBlock: View {
+    let text: String
+    /// The height of a line, for each point of the font.
+    let lead: CGFloat
+    /// The most lines it may take.
+    let most: Int
+
+    var body: some View {
+        GeometryReader { area in
+            let fit = AmiriBlock.fit(text, in: area.size, lead: lead, most: most)
+            VStack(spacing: 0) {
+                ForEach(fit.lines.indices, id: \.self) { index in
+                    Text(fit.lines[index]).font(Face.amiri(fit.size)).lineLimit(1).fixedSize()
+                        .frame(height: fit.size * lead)
+                }
+            }
+            .frame(width: area.size.width, height: area.size.height)
+        }
+    }
+
+    private static func fit(_ text: String, in space: CGSize, lead: CGFloat, most: Int) -> (lines: [String], size: CGFloat) {
+        let font = UIFont(name: "Amiri-Bold", size: 100) ?? UIFont.boldSystemFont(ofSize: 100)
+        func width(_ line: String) -> CGFloat {
+            max((line as NSString).size(withAttributes: [.font: font]).width / 100, 0.01)
+        }
+        let words = text.split(separator: " ").map(String.init)
+        let whole = width(text)
+        var best: (lines: [String], size: CGFloat) = ([text], 1)
+        for count in 1...most {
+            // The narrowest width that holds the words in this many lines.
+            var limit = whole / CGFloat(count)
+            var lines = wrap(words, limit, width)
+            while lines.count > count {
+                limit *= 1.03
+                lines = wrap(words, limit, width)
+            }
+            let widest = lines.map(width).max() ?? whole
+            let size = min(22, space.width * 0.98 / widest, space.height / (CGFloat(lines.count) * lead))
+            if size > best.size * 1.04 { best = (lines, size) }
+        }
+        return best
+    }
+
+    private static func wrap(_ words: [String], _ limit: CGFloat, _ width: (String) -> CGFloat) -> [String] {
+        var lines: [String] = []
+        for word in words {
+            if let last = lines.last, width(last + " " + word) <= limit {
+                lines[lines.count - 1] = last + " " + word
+            } else {
+                lines.append(word)
+            }
+        }
+        return lines
+    }
+}
+
+/// The source of a text between two stars.
+struct SourceLine: View {
+    let text: String
+
+    private func row(star: Bool, dash: Bool) -> some View {
+        HStack(spacing: 4) {
+            if dash { Capsule().frame(width: 14, height: 1) }
+            if star { StarShape().stroke(lineWidth: 1.2).frame(width: 8, height: 8) }
+            Text(text).font(Face.medium(11)).lineLimit(1)
+            if star { StarShape().stroke(lineWidth: 1.2).frame(width: 8, height: 8) }
+            if dash { Capsule().frame(width: 14, height: 1) }
+        }
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            row(star: true, dash: true)
+            row(star: true, dash: false)
+            row(star: false, dash: false).minimumScaleFactor(0.6)
+        }
+        .opacity(0.85)
+    }
+}
+
+/// The star walks along the line, from the right, to the time of the prayer.
+struct StarBar: View {
+    let progress: Double
+    private let star: CGFloat = 12
+
+    var body: some View {
+        GeometryReader { area in
+            let room = max(area.size.width - star - 2, 0)
+            let done = room * CGFloat(min(max(progress, 0), 1))
+            HStack(spacing: 1) {
+                Capsule().fill(Color.primary).frame(width: done, height: 3.5)
+                StarShape().stroke(Color.primary, lineWidth: 1.5).frame(width: star, height: star)
+                Capsule().fill(Color.primary.opacity(0.28)).frame(width: room - done, height: 3.5)
+            }
+            .frame(width: area.size.width, height: star)
+        }
+        .frame(height: star)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The star with a title, a number and its unit, for the lock screen circle.
+struct StarValue: View {
+    let title: String
+    let value: String
+    let unit: String?
+    let progress: Double
+
+    var body: some View {
+        ZStack {
+            StarRing(progress: progress, color: .primary, width: 3.5)
+            VStack(spacing: -1) {
+                Text(title).font(Face.bold(10.5))
+                Text(value).font(Face.bold(unit == nil ? 13 : 20))
+                if let unit = unit { Text(unit).font(Face.bold(10.5)) }
+            }
+            .lineLimit(1).minimumScaleFactor(0.6).frame(width: 40)
+        }
+    }
+}
+
+// MARK: Prayer
+
 /// The star with a title and a value inside it, for the small square.
 private struct StarCard: View {
     let title: String
@@ -93,8 +255,12 @@ private struct PrayerStarView: View {
             case .accessoryCircular:
                 ZStack {
                     StarRing(progress: entry.progress, color: .primary, width: 3.5)
-                    Text(clockTime(target)).font(.system(size: 17, weight: .bold)).monospacedDigit()
-                        .lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: 40)
+                    VStack(spacing: -1) {
+                        if entry.isIqama { Text("إقامة").font(Face.bold(10.5)) }
+                        Text(prayer.name).font(Face.bold(entry.isIqama ? 10.5 : 13))
+                        Text(clockTime(target)).font(Face.bold(17))
+                    }
+                    .lineLimit(1).minimumScaleFactor(0.6).frame(width: 40)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(name) \(clockTime(target))")
@@ -208,9 +374,13 @@ private struct KhatmaStarView: View {
 
     var body: some View {
         if family == .accessoryCircular {
-            ZStack {
-                StarRing(progress: entry.progress, color: .primary, width: 3.5)
-                Image(systemName: "book.fill").font(.system(size: 20))
+            Group {
+                if let day = entry.day {
+                    StarValue(title: "وردك", value: "\(day.read)", unit: "من \(day.target)", progress: entry.progress)
+                } else {
+                    StarRing(progress: 0, color: .primary, width: 3.5)
+                        .overlay(Image(systemName: "book.fill").font(.system(size: 20)))
+                }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(label)
@@ -250,7 +420,7 @@ private extension WidgetConfiguration {
 struct PrayerStarWidget: Widget {
     let kind = "PrayerStarWidget"
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: kind, provider: PrayerProvider(fine: true)) { entry in
+        StaticConfiguration(kind: kind, provider: PrayerProvider()) { entry in
             PrayerStarView(entry: entry).modifier(StarBackground()).widgetURL(prayerPage)
         }
         .configurationDisplayName("الصلاة القادمة")

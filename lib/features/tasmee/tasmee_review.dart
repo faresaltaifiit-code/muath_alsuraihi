@@ -153,6 +153,17 @@ Map<int, DateTime> lastSessions(List<String> entries) {
   return dates;
 }
 
+/// The [TasmeeResult.score] of several surahs recited in one session.
+int? scoreOf(Iterable<TasmeeProgress> surahs) {
+  var mistaken = 0, total = 0;
+  for (final progress in surahs) {
+    final wrong = progress._mistaken;
+    mistaken += wrong.length;
+    total += progress.revealed.union(wrong).length;
+  }
+  return total == 0 ? null : (total - mistaken) * 100 ~/ total;
+}
+
 extension TasmeeResult on TasmeeProgress {
   Set<({int ayah, int token})> get _mistaken => {
     for (final MapEntry(key: id, value: m) in errors.entries)
@@ -166,11 +177,7 @@ extension TasmeeResult on TasmeeProgress {
   /// Share of the followed words without a memorization mistake, 0–100, or
   /// null when the engine followed nothing. Rounded down: 100 means no mistake.
   /// It says nothing of how much of the passage was recited: see [followed].
-  int? get score {
-    final mistaken = _mistaken;
-    final total = revealed.union(mistaken).length;
-    return total == 0 ? null : (total - mistaken.length) * 100 ~/ total;
-  }
+  int? get score => scoreOf([this]);
 
   /// Every ayah with a memorization mistake, all those of a skip included.
   Set<int> get mistakenAyahs => {for (final word in _mistaken) word.ayah};

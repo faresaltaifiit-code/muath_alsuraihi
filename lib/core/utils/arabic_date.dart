@@ -11,3 +11,6 @@ const _months = [
 String arabicDayMonth(DateTime date, {bool weekday = false}) =>
     '${weekday ? '${arabicWeekdays[date.weekday - 1]} ' : ''}'
     '${date.day} ${_months[date.month - 1]}';
+
+/// «يناير 2027».
+String arabicMonthYear(DateTime date) => '${_months[date.month - 1]} ${date.year}';

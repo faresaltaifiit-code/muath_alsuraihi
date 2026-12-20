@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
@@ -21,6 +22,7 @@ class TasmeePageView extends StatefulWidget {
     required this.fallback,
     this.current,
     this.onWord,
+    this.onAyah,
   });
 
   final int number;
@@ -38,6 +40,9 @@ class TasmeePageView extends StatefulWidget {
 
   /// Called with the word touched.
   final ValueChanged<TasmeeWord>? onWord;
+
+  /// Called with the ayah touched, wherever it is on the page.
+  final void Function(int surah, int ayah)? onAyah;
 
   @override
   State<TasmeePageView> createState() => _TasmeePageViewState();
@@ -143,7 +148,12 @@ class _TasmeePageViewState extends State<TasmeePageView>
                     looks,
                     _fresh,
                     colors,
-                    widget.inRange,
+                    {
+                      for (final row in page.rows)
+                        if (row is TasmeeLineRow)
+                          for (final (surah, ayah, _) in row.markers)
+                            if (widget.inRange(surah, ayah)) (surah, ayah),
+                    },
                   ),
                 ),
               ),
@@ -162,17 +172,21 @@ class _TasmeePageViewState extends State<TasmeePageView>
               ),
             ],
           );
-          final child = switch (widget.onWord) {
-            null => words,
-            final onWord => GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapUp: (tap) {
-                final word = layout.wordAt(page, tap.localPosition);
-                if (word != null) onWord(word);
-              },
-              child: words,
-            ),
-          };
+          final onWord = widget.onWord, onAyah = widget.onAyah;
+          final child = onWord == null && onAyah == null
+              ? words
+              : GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapUp: (tap) {
+                    final word = layout.wordAt(page, tap.localPosition);
+                    if (word != null) onWord?.call(word);
+                    if (layout.ayahAt(page, tap.localPosition)
+                        case (final surah, final ayah)?) {
+                      onAyah?.call(surah, ayah);
+                    }
+                  },
+                  child: words,
+                );
           if (size.height <= box.maxHeight + .5) return child;
           final row = switch (widget.current) {
             (final surah, final ayah, final word) => page.rowOf(
@@ -243,6 +257,31 @@ class TasmeePageLayout {
     return null;
   }
 
+  /// The ayah at [point]: that of the word or the number there, or the first
+  /// one below the head of a surah.
+  (int, int)? ayahAt(TasmeePage page, Offset point) {
+    if (wordAt(page, point) case final word?) return (word.surah, word.ayah);
+    for (final (index, row) in page.rows.indexed) {
+      if ((point.dy - middle(index)).abs() > gap / 2) continue;
+      if (row is! TasmeeLineRow) {
+        final word = page.rows
+            .skip(index)
+            .whereType<TasmeeLineRow>()
+            .firstOrNull
+            ?.words
+            .firstOrNull;
+        return word == null ? null : (word.surah, word.ayah);
+      }
+      for (final (surah, ayah, bounds) in row.markers) {
+        if ((point.dx - at(page, bounds.center.dx)).abs() <=
+            bounds.width / 2 * scale + 6) {
+          return (surah, ayah);
+        }
+      }
+    }
+    return null;
+  }
+
   /// Moves the canvas so that the line's words can be drawn as they are.
   void place(Canvas canvas, TasmeePage page, int row, TasmeeLineRow line) =>
       canvas
@@ -282,7 +321,7 @@ class _PagePainter extends CustomPainter {
   final Map<TasmeeWord, TasmeeLook> looks;
   final Set<TasmeeWord> fresh;
   final _Colors colors;
-  final bool Function(int surah, int ayah) inRange;
+  final Set<(int, int)> inRange;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -398,7 +437,7 @@ class _PagePainter extends CustomPainter {
         Offset(layout.at(page, bounds.center.dx), layout.middle(index)),
         ayah,
         math.min(layout.gap * .32, bounds.width / 2 * layout.scale + 1),
-        inRange(surah, ayah) ? 1 : .35,
+        inRange.contains((surah, ayah)) ? 1 : .35,
       );
     }
     canvas.save();
@@ -457,6 +496,7 @@ class _PagePainter extends CustomPainter {
       old.layout != layout ||
       old.colors != colors ||
       old.fresh != fresh ||
+      !setEquals(old.inRange, inRange) ||
       !_sameLooks(old.looks, looks);
 }
 

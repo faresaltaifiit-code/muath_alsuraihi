@@ -254,6 +254,9 @@ class TileTitle extends StatelessWidget {
         alignment: AlignmentDirectional.centerStart,
         child: Text(
           title,
+          // Scaled down, never broken: a page measured beforehand would keep
+          // room for a second line that is not there.
+          softWrap: false,
           style: Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: 21),
         ),
       );

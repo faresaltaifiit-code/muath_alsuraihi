@@ -49,7 +49,32 @@ class TasmeeJudge {
   final _read = <int>{};
   int _ids = 0, _away = 0;
 
+  /// How long after a word it counts as read though none has followed it.
+  static const _settled = 12; // About half a second.
+
+  /// The words read, once the reader has gone on past them or paused.
+  final heard = <({int ayah, int word})>{};
+
   bool get isReady => _words != null;
+
+  /// Whether a `sounds` event holds a voice and not silence alone: the engine
+  /// sends them all the while the microphone is open.
+  static bool hasVoice(String json) {
+    final event = jsonDecode(json) as Map<String, dynamic>;
+    final text = event['frames'] as String;
+    var voiced = 0;
+    for (var from = 0; from + _symbols <= text.length; from += _symbols) {
+      // The smaller the number, the likelier the sound.
+      final quiet = math.min(text.codeUnitAt(from), text.codeUnitAt(from + 1));
+      for (var j = 2; j < _symbols; j++) {
+        if (text.codeUnitAt(from + j) < quiet) {
+          if (++voiced == 3) return true;
+          break;
+        }
+      }
+    }
+    return false;
+  }
 
   /// Takes one `sounds` event of the engine and returns what changed.
   List<JudgedWord> hear(String json) {
@@ -140,6 +165,14 @@ class TasmeeJudge {
       final old = _open[at];
       // Before the first word heard, the microphone may have opened late.
       final missed = gap != null && !gap.opening;
+      final ref = (ayah: _words![at].ayah, word: _words![at].word);
+      if (gap == null &&
+          (_path.place - at >= 2 ||
+              _rows.length - (_path.last[at] ?? _rows.length) >= _settled)) {
+        heard.add(ref);
+      } else if (missed && !_read.contains(at)) {
+        heard.remove(ref);
+      }
       if (!missed) {
         _seen.remove(at);
         if (old == null && _path.place - at >= 6) _read.add(at);

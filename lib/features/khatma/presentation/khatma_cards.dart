@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/arabic_count.dart';
 import '../../../core/utils/arabic_date.dart';
+import '../../../widgets/app_day_picker.dart';
 import '../../../widgets/app_design_widgets.dart';
 import '../../mushaf/data/mushaf_full_catalog.dart';
 import '../data/khatma_store.dart';
@@ -19,6 +20,8 @@ class KhatmaProgressCard extends StatelessWidget {
     final gold = text.bodyMedium?.copyWith(color: AppColors.softGold);
     final late = store.pagesLate;
     final percent = store.progress * 100;
+    final hijri = hijriCalendarOf(context).dayMonthOf(store.finishDate);
+    final day = arabicDayMonth(store.finishDate);
     return GreenBanner(
       padding: const EdgeInsets.all(18),
       child: Row(children: [
@@ -48,11 +51,13 @@ class KhatmaProgressCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('تختم ${arabicDayMonth(store.finishDate, weekday: true)}',
+              Text('تختم ${arabicWeekdays[store.finishDate.weekday - 1]} ${hijri ?? day}',
                   style: text.titleMedium?.copyWith(color: Colors.white)),
+              if (hijri != null && store.pagesRead > 0)
+                Text('الموافق $day', style: gold),
               Text(
                   store.pagesRead == 0
-                      ? 'باقي ${pagesCount(KhatmaStore.pageCount)}'
+                      ? '${hijri == null ? '' : 'الموافق $day · '}باقي ${pagesCount(KhatmaStore.pageCount)}'
                       : 'قرأت ${pagesCount(store.pagesRead)} · باقي ${KhatmaStore.pageCount - store.pagesRead}',
                   style: gold),
               const SizedBox(height: 6),
@@ -399,7 +404,13 @@ class KhatmaHistoryList extends StatelessWidget {
   final List<KhatmaCompletion> history;
 
   @override
-  Widget build(BuildContext context) => AppListCard(children: [
+  Widget build(BuildContext context) {
+    final calendar = hijriCalendarOf(context);
+    String both(String Function(String? Function(DateTime)) line) => [
+          if (calendar.dateOf(history.last.start) != null) line(calendar.dayMonthOf),
+          line(arabicDayMonth),
+        ].join('\n');
+    return AppListCard(children: [
         for (final (index, entry) in history.indexed)
           AppListRow(
             icon: Icons.check_circle_outline,
@@ -411,9 +422,10 @@ class KhatmaHistoryList extends StatelessWidget {
             },
             subtitle: switch ((entry.completedAt, entry.actualDays)) {
               (final end?, final days?) =>
-                '${arabicDayMonth(entry.start)} - ${arabicDayMonth(end)} · ${daysCount(days)}',
-              _ => 'بدأت ${arabicDayMonth(entry.start)}',
+                '${both((date) => '${date(entry.start)} - ${date(end)}')} · ${daysCount(days)}',
+              _ => both((date) => 'بدأت ${date(entry.start)}'),
             },
           ),
       ]);
+  }
 }

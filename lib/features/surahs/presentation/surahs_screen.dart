@@ -96,18 +96,24 @@ class _SurahsScreenState extends State<SurahsScreen> {
                                 setState(() => _query = '');
                               },
                             ),
-                          PopupMenuButton<_SurahSort>(
+                          IconButton(
                             tooltip: 'ترتيب السور',
-                            initialValue: _sort,
-                            onSelected: (value) =>
-                                setState(() => _sort = value),
                             icon: const Icon(Icons.sort_rounded,
                                 color: AppColors.goldAccent),
-                            itemBuilder: (context) => [
-                              for (final sort in _SurahSort.values)
-                                PopupMenuItem(
-                                    value: sort, child: Text(sort.label)),
-                            ],
+                            onPressed: () async {
+                              final sort = await showAppChoice<_SurahSort>(
+                                context,
+                                title: 'ترتيب السور',
+                                options: {
+                                  for (final sort in _SurahSort.values)
+                                    sort: sort.label,
+                                },
+                                selected: _sort,
+                              );
+                              if (sort != null && mounted) {
+                                setState(() => _sort = sort);
+                              }
+                            },
                           ),
                         ],
                       ),

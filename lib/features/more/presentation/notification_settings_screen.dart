@@ -14,7 +14,7 @@ import '../../khatma/data/khatma_store.dart';
 import '../../prayer_times/presentation/prayer_settings_screen.dart';
 
 /// What the app reminds of: one switch for the prayer and the adhkar together,
-/// and the two reminders that are asked for.
+/// and the reminders that can be chosen one by one.
 class NotificationSettingsScreen extends StatelessWidget {
   const NotificationSettingsScreen({super.key});
 
@@ -75,6 +75,20 @@ class NotificationSettingsScreen extends StatelessWidget {
                               .setPreAdhanReminderMinutes(enabled ? 15 : 0),
                     ),
                     onTap: () => showPreAdhanReminderSheet(context, prayers),
+                  ),
+                  AppListRow(
+                    icon: Icons.auto_stories_outlined,
+                    color: AppColors.emerald,
+                    title: 'قراءة القرآن',
+                    subtitle: 'يومًا بعد يوم، بعد العصر',
+                    enabled: prayers.alertsEnabled,
+                    trailing: Switch(
+                      key: const ValueKey('notifications-reading'),
+                      value: prayers.alertsEnabled && prayers.readingReminder,
+                      onChanged: !prayers.alertsEnabled
+                          ? null
+                          : prayers.setReadingReminder,
+                    ),
                   ),
                   const _WirdReminderRow(),
                 ]),

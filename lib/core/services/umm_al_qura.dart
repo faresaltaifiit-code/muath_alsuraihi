@@ -159,6 +159,21 @@ class HijriCalendar {
     return null;
   }
 
+  static String _plainMonth(int month) =>
+      _hijriMonths[month - 1].replaceAll(RegExp('[\u064B-\u0652]'), '');
+
+  /// «24 رجب».
+  String? dayMonthOf(DateTime date) {
+    final hijri = dateOf(date);
+    return hijri == null ? null : '${hijri.day} ${_plainMonth(hijri.month)}';
+  }
+
+  /// «رجب 1448 هـ».
+  String? monthOf(DateTime date) {
+    final hijri = dateOf(date);
+    return hijri == null ? null : '${_plainMonth(hijri.month)} ${hijri.year} هـ';
+  }
+
   String? labelOf(DateTime date) {
     final hijri = dateOf(date);
     return hijri == null

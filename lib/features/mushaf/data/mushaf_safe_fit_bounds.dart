@@ -3,9 +3,11 @@ import 'dart:ui';
 /// Generated from hash-verified original PDF vector geometry.
 /// The lines of the page and nothing else, the same on every page. What is
 /// printed around them is seen in full mode, and [mushafSideMark] names it.
+/// The two opening pages keep their title and their whole circle, and the
+/// renderer continues the colour of their panel to the edges of the screen.
 const mushafSafeFitBounds = <int, Rect>{
-  1: Rect.fromLTRB(106.314000, 196.168000, 276.682000, 412.138000),
-  2: Rect.fromLTRB(105.985000, 196.122000, 276.382000, 412.326000),
+  1: Rect.fromLTRB(98.667000, 179.609000, 282.267000, 421.983000),
+  2: Rect.fromLTRB(100.187000, 179.609000, 283.787000, 421.983000),
   3: Rect.fromLTRB(40.318000, 69.015000, 295.875000, 478.520000),
   4: Rect.fromLTRB(86.402000, 67.318000, 342.706000, 478.915000),
   5: Rect.fromLTRB(41.558701, 67.437286, 294.698700, 479.131286),

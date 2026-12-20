@@ -20,7 +20,10 @@ import 'phone_time_zone.dart';
 import 'pending_notification_snapshot.dart';
 import '../../features/prayer_times/data/nafila_times.dart';
 
-enum PrayerNotificationAction { openAdhan, openNafisAdhan, openMorningAzkar, openEveningAzkar, openSleepAzkar, openKahf, openPrayerTimes, openKhatma }
+enum PrayerNotificationAction { openAdhan, openNafisAdhan, openMorningAzkar, openEveningAzkar, openSleepAzkar, openKahf, openPrayerTimes, openKhatma, openReading }
+
+/// Whether the Quran is recalled every other day; on until it is turned off.
+const readingReminderKey = 'quran_reading_reminder';
 
 const iqamaPayload = 'open_iqama_system';
 
@@ -51,8 +54,14 @@ int prayerNotificationBudget(Iterable<int> pendingIds) {
 ({String title, String body}) preAdhanReminderText(
     PrayerName prayer, int minutes) {
   return (
-    title: 'اقترب موعد صلاة ${prayer.arabicName}',
-    body: 'تبقّى على أذان ${prayer.arabicName} ${minutesCount(minutes)}، فتهيّأ للصلاة بقلب مطمئن.',
+    title: 'باقي ${minutesCount(minutes)} على أذان ${prayer.arabicName}',
+    body: switch (prayer) {
+      PrayerName.fajr => 'استيقظ بهدوء، واستعد للصلاة.',
+      PrayerName.dhuhr => 'رتّب شغلك، واستعد للصلاة.',
+      PrayerName.asr => 'أنهِ ما بيدك، وتوضأ للصلاة.',
+      PrayerName.maghrib => 'قرب الغروب، فاستعد للصلاة.',
+      PrayerName.isha => 'توضأ، واستعد للصلاة.',
+    },
   );
 }
 
@@ -64,15 +73,15 @@ bool isApproximateFridayPrayer(PrayerName prayer, DateTime adhan) =>
 ({String title, String body}) fridayPrayerNotificationText(
     {required bool reminder, int minutes = 0, bool iqama = false}) {
   if (reminder) {
-      return (title: 'اقترب موعد صلاة الجمعة',
-      body: 'تبقّى ${minutesCount(minutes)} على موعد الجمعة التقريبي، حسب وقت الظهر المحسوب.');
+    return (title: 'باقي ${minutesCount(minutes)} على صلاة الجمعة',
+      body: 'توجّه إلى مسجدك بسكينة. الوقت تقريبي، وقد يختلف في مسجدك.');
   }
   if (iqama) {
-    return (title: 'وقت إقامة الجمعة التقريبي',
-      body: 'الوقت تقديري حسب الظهر وإعدادات الإقامة؛ تحقّق من مسجدك.');
+    return (title: 'إقامة صلاة الجمعة',
+      body: 'قد قامت الصلاة. الوقت تقريبي، وقد يختلف في مسجدك.');
   }
   return (title: 'الأذان الثاني لصلاة الجمعة',
-    body: 'الوقت تقديري حسب وقت الظهر المحسوب؛ تحقّق من موعد مسجدك.');
+    body: 'أنصت للخطبة، وأقبل على صلاتك. الوقت تقريبي، وقد يختلف في مسجدك.');
 }
 
 /// The app uses one instance from launch through scheduling and playback.
@@ -134,6 +143,7 @@ class PrayerNotificationEvents {
       // Taps on the phone's own widgets arrive the same way.
       'open_prayer_times' => PrayerNotificationAction.openPrayerTimes,
       'open_khatma' => PrayerNotificationAction.openKhatma,
+      'open_reading' => PrayerNotificationAction.openReading,
       _ when payload?.startsWith('open_azkar_morning|') == true => PrayerNotificationAction.openMorningAzkar,
       'open_azkar_sleep' => PrayerNotificationAction.openSleepAzkar,
       _ when payload?.startsWith('open_azkar_evening|') == true => PrayerNotificationAction.openEveningAzkar,
@@ -198,7 +208,7 @@ List<NotificationCandidate> buildPrayerCandidates({
         result.add(NotificationCandidate(id: candidateId(day, prayer, 2), time: iqama, family: NotificationFamily.prayer,
           prayerKind: PrayerNotificationKind.iqama,
           title: text?.title ?? 'إقامة صلاة ${prayer.arabicName}',
-          body: text?.body ?? 'قد قامت الصلاة',
+          body: text?.body ?? 'قد قامت الصلاة. اترك ما بيدك، وأقبل على صلاتك.',
           // The phone's own tone; a tap only opens the app.
           payload: iqamaPayload));
       }
@@ -275,6 +285,7 @@ NotificationCandidate _nafilaCandidate(int index, int id, DateTime time, {bool d
   return NotificationCandidate(id: id, time: time, family: NotificationFamily.nafila,
     title: index == 2 ? 'تذكير الوتر' : message.title,
     body: index == 2 ? 'حان وقت الصلاة' : message.body,
+    sound: index == 1 && message.title == istighfarTitle ? 'istighfar_notification.caf' : null,
     repeats: daily, recurrence: daily ? 'daily' : null);
 }
 
@@ -291,6 +302,15 @@ List<NotificationCandidate> buildNafilaCandidates({required int index, required 
   }
   return result;
 }
+
+/// Every other day, a quarter of an hour after the Asr prayer.
+List<NotificationCandidate> buildReadingCandidates({required List<PrayerDay> days, required Duration asrIqama, required DateTime now}) => [
+  for (final day in days.take(7))
+    if (readingMessage(day.date) case final message?)
+      if (day.timeFor(PrayerName.asr).add(asrIqama + const Duration(minutes: 15)) case final time when time.isAfter(now))
+        NotificationCandidate(id: 45300 + day.date.weekday - 1, time: time, family: NotificationFamily.reading,
+          title: message.title, body: message.body, payload: 'open_reading'),
+];
 
 /// The same reminder, repeated by the phone itself at the hour it has now. Each
 /// opening of the app sets the hour again from the prayer times.
@@ -393,6 +413,7 @@ class PrayerNotificationsService {
       'adhan_nafis_notification' => ('adhan_nafis', 'الأذان بصوت أحمد النفيس'),
       'adhan_takbeer_notification' => ('adhan_takbeer', 'الأذان · أول تكبيرتين'),
       'adhan_nafis_takbeer_notification' => ('adhan_nafis_takbeer', 'أول تكبيرتين بصوت أحمد النفيس'),
+      'istighfar_notification' => ('istighfar', 'الاستغفار في آخر الليل'),
       _ when payload == iqamaPayload => ('iqama_system', 'الإقامة بنغمة الجوال'),
       _ when payload == AdhanVoice.system.payload => ('adhan_system', 'الأذان بنغمة الجوال'),
       _ => ('reminders', 'التذكيرات والأذكار'),
@@ -404,7 +425,7 @@ class PrayerNotificationsService {
       priority: Priority.high,
       color: const Color(0xff14503f),
       sound: name == null ? null : RawResourceAndroidNotificationSound(name),
-      category: name == null
+      category: name == null || name == 'istighfar_notification'
           ? AndroidNotificationCategory.reminder
           : AndroidNotificationCategory.alarm,
       // Android shows no more than fifty of one app, then drops the new ones,
@@ -598,7 +619,10 @@ class PrayerNotificationsService {
     }).map(int.parse).toSet();
     final external = actualIds.length - managed.length;
     final now = DateTime.now();
-    final desired = catalog.future(now).toList();
+    // The daily portion of a Khatma already calls to the Quran.
+    final hasKhatma = catalog.scopes['khatma']?.isNotEmpty ?? false;
+    final desired = catalog.future(now)
+        .where((c) => !hasKhatma || c.family != NotificationFamily.reading).toList();
     final khatma = unifiedOn ? desired.where((c) => c.family == NotificationFamily.khatma).take(_capacity - external).toList() : <NotificationCandidate>[];
     final reserved = external + khatma.length;
     final reserveRenewal = unifiedOn && reserved < _capacity - 1 &&
@@ -952,6 +976,10 @@ class PrayerNotificationsService {
       }
     }
     if (unified != null) {
+      changes['reading'] = enabled && (prefs.getBool(readingReminderKey) ?? true)
+          ? buildReadingCandidates(days: days, now: now,
+              asrIqama: iqamaDelays[PrayerName.asr] ?? PrayerName.asr.defaultIqamaDelay)
+          : [];
       changes['nafila2'] = [];
       final bedtime = _nextFixed(21 * 60 + 30);
       final sleepMessage = devotionalMessage(Devotion.sleep, bedtime);
@@ -1103,7 +1131,7 @@ class PrayerNotificationsService {
     await _disableScopes({'prayer', 'firstAdhan',
       if (prefs.containsKey('unified_notifications_v255')) ...{
         'fridayEvening','fridayLast','kahf','dhikrMorning','dhikrEvening','bedtime',
-        'nafila0','nafila1','nafila2','renewal',for(var i=45201;i<=45205;i++) 'salawat$i',
+        'nafila0','nafila1','nafila2','renewal','reading',for(var i=45201;i<=45205;i++) 'salawat$i',
       },
     });
   });

@@ -14,6 +14,7 @@ import 'package:tilawa_sdk/tilawa_sdk.dart';
 
 import '../../core/utils/western_digits.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/utils/arabic_count.dart';
 import '../../core/utils/arabic_date.dart';
 import '../../data/models/surah_model.dart';
 import '../../providers/player_provider.dart';
@@ -21,6 +22,7 @@ import '../../providers/recitations_provider.dart';
 import '../../widgets/app_design_widgets.dart';
 import 'ayah_audio.dart';
 import 'tasmee_engine.dart';
+import 'tasmee_judge.dart';
 import 'tasmee_page_view.dart';
 import 'tasmee_pages.dart';
 import 'tasmee_quiz_screen.dart';
@@ -45,6 +47,48 @@ class TasmeeScreen extends StatefulWidget {
 
   @override
   State<TasmeeScreen> createState() => _TasmeeScreenState();
+}
+
+/// Ayahs of one surah, as the reader recites them or is to recite them.
+typedef _Part = ({SurahModel surah, int first, int last});
+
+/// One surah of a session. The reader can go on to the next one, or touch an
+/// ayah of another: each is followed and saved as it would be alone, and the
+/// result tells of them all.
+class _Leg {
+  _Leg(
+    this.surah,
+    this.progress, {
+    required this.past,
+    required this.assisted,
+  });
+  final SurahModel surah;
+  final TasmeeProgress progress;
+
+  /// Words mistaken in earlier sessions, as they were when this one started.
+  final Set<({int ayah, int token})> past;
+
+  /// Whether the ayahs were shown, so they are not recited from memory.
+  bool assisted;
+
+  /// Ayahs with a word shown, and ayahs listened to: neither are they.
+  final hinted = <int>{}, replayed = <int>{};
+  DateTime? started;
+  int seconds = 0, lag = 0;
+
+  /// The saved record and the ayahs to review before it, so that a mistake
+  /// taken out of the result is taken out of both.
+  ({String entry, List<WeakAyah> weak})? saved;
+
+  bool get isEmpty => progress.score == null && progress.errors.isEmpty;
+  bool get helped => assisted || hinted.isNotEmpty || replayed.isNotEmpty;
+  _Part get part => (
+    surah: surah,
+    first: progress.passage.fromAyah,
+    last: progress.passage.toAyah,
+  );
+  bool has(int surah, int ayah) =>
+      surah == this.surah.number && ayah >= part.first && ayah <= part.last;
 }
 
 class _TasmeeScreenState extends State<TasmeeScreen>
@@ -72,9 +116,12 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   bool _stopAtMistakes = false;
   bool _unheard = false;
   bool _discard = false;
-  int _lag = 0;
   SurahModel? _surah;
-  TasmeeProgress? _progress;
+  // The surahs of the session in the order recited; the last is the live one.
+  // No surah is in it twice.
+  final _legs = <_Leg>[];
+  _Leg? get _leg => _legs.lastOrNull;
+  TasmeeProgress? get _progress => _leg?.progress;
   String? _error;
   int _first = 1, _last = 1, _generation = 0;
   // The Mushaf pages of the passage; each session opens them anew.
@@ -83,11 +130,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   PageController _resultPages = PageController();
   // The result as a list, in the place of the Mushaf pages.
   bool _details = false;
-  // Words mistaken in earlier sessions, as they were when this one started.
-  Set<({int ayah, int token})> _past = const {};
   int _firstPage = 1, _lastPage = 1;
-  // Keeps the page on the screen while the microphone is opened again.
-  bool _reconnecting = false;
   bool _tajweed = false;
   int _seconds = 0;
   int? _shownPage;
@@ -102,21 +145,15 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   // When the present session of the engine began to hear.
   DateTime? _followedSince;
   List<String> _history = const [];
-
-  /// The record of the session just finished and the ayahs to review before
-  /// it, so that a mistake taken out of the result is taken out of both.
-  ({String entry, DateTime started, List<WeakAyah> weak})? _saved;
   Future<void> _resaving = Future.value();
   List<WeakAyah> _weak = const [];
   // Further ranges of mistakes to practise after the current one.
-  List<(int, int)> _queue = const [];
+  List<_Part> _queue = const [];
+
+  /// The passage chosen, while a part of it is recited again.
+  _Part? _chosen;
   // True once the model has been downloaded on this device.
   bool _modelReady = false;
-  // Ayahs the reader was shown, so they do not count as recited from memory.
-  bool _assisted = false;
-  final _hinted = <int>{};
-  // Ayahs listened to during the session: neither do they.
-  final _replayed = <int>{};
 
   /// The ayah the reader listens to within the session, until the microphone
   /// is open again, and the one to say again after that.
@@ -170,7 +207,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
         setState(() => _opening = false);
         if (surah == null) return;
         _select(quran, surah);
-        _range(passage.first, passage.last);
+        _range((surah: surah, first: passage.first, last: passage.last));
       }, onError: (Object _) {}); // The screen says why.
     }
     SharedPreferences.getInstance().then((p) {
@@ -300,7 +337,8 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       _first = ayah == null ? 1 : (ayah - 1).clamp(1, count);
       _last = ayah ?? count;
       _queue = const [];
-      _progress = null;
+      _chosen = null;
+      _legs.clear();
       _finished = false;
       _error = null;
     });
@@ -319,36 +357,154 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     if (_busy || _listening || _surah == null) return;
     final generation = ++_generation;
     final cancelled = _cancelled = Completer<void>();
-    final passage = Passage(
-      surah: _surah!.number,
-      fromAyah: _first,
-      toAyah: _last,
-    );
+    final leg = _newLeg(quran, _surah!, _first, _last);
+    final passage = leg.progress.passage;
     _update(() {
       _hint = null;
-      _hinted.clear();
-      _replayed.clear();
       _sayAgain = null;
-      _past = pastMistakes(_history, _weak, passage.surah);
-      _saved = null;
       _details = false;
       _openMistake = null;
       _repeatAyah = false;
-      _assisted = _assist;
       _shownPage = null;
       _firstPage = tasmeePageOf(passage.surah, passage.fromAyah);
       _lastPage = tasmeePageOf(passage.surah, passage.toAyah);
-      _progress = TasmeeProgress(
-        quran,
-        passage,
-        tajweed: _tajweed,
-        stopAtMistakes: _stopAtMistakes,
-      );
+      _legs
+        ..clear()
+        ..add(leg);
       _error = null;
       _finished = false;
-      _lag = 0;
       _starting = _startSession(passage, generation, cancelled.future);
     });
+  }
+
+  _Leg _newLeg(
+    TasmeeQuran quran,
+    SurahModel surah,
+    int first,
+    int last, {
+    bool joined = false,
+  }) => _Leg(
+    surah,
+    TasmeeProgress(
+      quran,
+      Passage(surah: surah.number, fromAyah: first, toAyah: last),
+      tajweed: _tajweed,
+      stopAtMistakes: _stopAtMistakes,
+      joined: joined,
+    ),
+    past: pastMistakes(_history, _weak, surah.number),
+    assisted: _assist,
+  );
+
+  /// The surah a reader goes on to after the one being recited to its end.
+  SurahModel? _following(TasmeeQuran quran) {
+    final surah = _surah!.number;
+    if (_queue.isNotEmpty || _last < quran.verseCount(surah)) return null;
+    return _surahOf(surah + 1);
+  }
+
+  SurahModel? _surahOf(int number) => context
+      .read<RecitationsProvider>()
+      .surahs
+      .where((surah) => surah.number == number)
+      .firstOrNull;
+
+  /// Goes on from another place without ending the session: the next surah
+  /// when the reader is [joined] to it, the ayah touched, or the one reached
+  /// when the microphone was [lost].
+  Future<void> _goTo(
+    TasmeeQuran quran,
+    _Part to, {
+    bool joined = false,
+    bool lost = false,
+  }) async {
+    if (_busy || !_listening || _hearing != null) return;
+    final generation = ++_generation;
+    bool active() => generation == _generation && !_left;
+    _ending?.cancel();
+    _quiet?.cancel();
+    _pause?.cancel();
+    final cancelled = _cancelled = Completer<void>();
+    final moved = Completer<void>();
+    _update(() {
+      _hint = null;
+      _sayAgain = null;
+      _unheard = false;
+      _starting = moved.future;
+    });
+    try {
+      // Audio still waiting in a stalled engine is dropped, not worked through.
+      _discard = lost;
+      try {
+        await (lost ? _releaseAudio() : _closeSession());
+      } finally {
+        _discard = false;
+      }
+      await _closeLeg();
+      if (!active()) return;
+      final page = tasmeePageOf(to.surah.number, to.first);
+      await _prepare(page);
+      if (!active()) return;
+      final leg = _newLeg(quran, to.surah, to.first, to.last, joined: joined);
+      _update(() {
+        final chosen = _chosen ?? (surah: _surah!, first: _first, last: _last);
+        _legs.removeWhere(
+          (old) => old.isEmpty || old.surah.number == to.surah.number,
+        );
+        if (joined || lost) {
+          _chosen = chosen;
+        } else {
+          // Where the reader began is where «من جديد» goes back to.
+          _chosen = _legs.isEmpty ? null : chosen;
+          _queue = const [];
+          _shownPage = page;
+        }
+        _surah = to.surah;
+        _first = to.first;
+        _last = to.last;
+        _lastPage = math.max(
+          _lastPage,
+          tasmeePageOf(to.surah.number, to.last),
+        );
+        _legs.add(leg);
+      });
+      await _startSession(
+        leg.progress.passage,
+        generation,
+        cancelled.future,
+        resumed: true,
+        keepAudio: !lost,
+      );
+      if (active()) _watchEnd(leg.progress);
+    } catch (_) {
+      if (active()) {
+        _update(() => _error ??= 'توقّف التسميع. يمكنك البدء من جديد.');
+        unawaited(_finish());
+      }
+    } finally {
+      _update(() => _starting = null);
+      moved.complete();
+    }
+  }
+
+  /// An ayah touched on the page: the recitation goes on from it. Once words
+  /// have been recited a touch may be an accident, so it asks first.
+  void _touchAyah(TasmeeQuran quran, int number, int ayah) {
+    final surah = _surahOf(number);
+    if (surah == null || _busy || !_listening || _hearing != null) return;
+    final to = (surah: surah, first: ayah, last: quran.verseCount(number));
+    if (_legs.every((leg) => leg.isEmpty)) {
+      if (number != _surah!.number || ayah != _first) {
+        unawaited(_goTo(quran, to));
+      }
+      return;
+    }
+    showAppMessage(
+      context,
+      'سورة ${surah.name}، الآية $ayah',
+      action: 'سمّع من هنا',
+      onAction: () => unawaited(_goTo(quran, to)),
+    );
   }
 
   Future<void> _startSession(
@@ -356,6 +512,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     int generation,
     Future<void> cancelled, {
     bool resumed = false,
+    bool keepAudio = false,
   }) async {
     bool active() => generation == _generation && !_left;
     try {
@@ -369,17 +526,19 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       if (engine == null || !active()) return;
       _modelReady = true;
       final page = resumed ? null : _prepare(_firstPage);
-      final audio = await AudioSession.instance;
-      if (!active()) return;
-      _ownsAudio = true;
-      await _player.beginTasmeeAudio(_finish);
-      if (!active()) return;
-      _interruptions = audio.interruptionEventStream.listen((event) {
-        if (event.begin) unawaited(_finish());
-      });
-      _routeChanges = audio.becomingNoisyEventStream.listen(
-        (_) => unawaited(_finish()),
-      );
+      if (!keepAudio) {
+        final audio = await AudioSession.instance;
+        if (!active()) return;
+        _ownsAudio = true;
+        await _player.beginTasmeeAudio(_finish);
+        if (!active()) return;
+        _interruptions = audio.interruptionEventStream.listen((event) {
+          if (event.begin) unawaited(_finish());
+        });
+        _routeChanges = audio.becomingNoisyEventStream.listen(
+          (_) => unawaited(_finish()),
+        );
+      }
       _session = await engine.startMemorization(
         passage,
         policy: SessionPolicy(
@@ -412,6 +571,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       await page;
       if (!active()) return;
       _followedSince = DateTime.now();
+      _leg?.started ??= _followedSince;
       if (resumed) {
         _update(() {
           _sayAgain = _hearing;
@@ -530,7 +690,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       _loadingAyah = true;
       _unheard = false;
       _hint = null;
-      _replayed.add(ayah);
+      _leg!.replayed.add(ayah);
     });
     try {
       await (_pausing = _releaseAudio());
@@ -609,19 +769,11 @@ class _TasmeeScreenState extends State<TasmeeScreen>
 
   /// Opens the microphone and a session anew from the ayah reached. What was
   /// recited until then is saved as a session of its own.
-  Future<void> _reconnect(TasmeeQuran quran) async {
-    final from = _progress?.currentAyah ?? _first;
-    // Audio still waiting in the engine is dropped, not worked through.
-    _discard = true;
-    _reconnecting = true;
-    await _finish();
-    _discard = false;
-    if (!mounted || _left) return;
-    _range(from, _last, then: _queue);
-    _start(quran);
-    await _starting;
-    _update(() => _reconnecting = false);
-  }
+  Future<void> _reconnect(TasmeeQuran quran) => _goTo(quran, (
+    surah: _surah!,
+    first: _progress?.currentAyah ?? _first,
+    last: _last,
+  ), lost: true);
 
   /// The microphone hears the bell too, so alerts close together ring once.
   void _ringBell() {
@@ -637,14 +789,18 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   void _apply(TilawaEvent event) {
     final progress = _progress;
     if (progress == null) return;
+    // The engine tells its sounds all the while, in silence too, so they are
+    // no sign of recitation by themselves.
+    final sounds = event is OtherEvent && event.type == 'sounds';
     if (event case PositionEvent(:final timeMs) when _followedSince != null) {
       final heard = DateTime.now().difference(_followedSince!).inMilliseconds;
-      _lag = math.max(_lag, (heard - timeMs) ~/ 1000);
+      final leg = _leg!;
+      leg.lag = math.max(leg.lag, (heard - timeMs) ~/ 1000);
     }
     if (event is PositionEvent && event.state == 'locked' && _sayAgain != null) {
       _update(() => _sayAgain = null);
     }
-    _watchSilence();
+    if (!sounds) _watchSilence();
     final before = progress.revision;
     final place = (progress.currentAyah, progress.currentToken);
     final confirmed = progress.apply(event);
@@ -652,11 +808,19 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       if (_bell) _ringBell();
       if (_vibrate) unawaited(vibrateForMistake());
     }
-    _watchEnd(progress);
     // The word being recited is coloured, so going back to one counts too.
     final changed =
         before != progress.revision ||
         place != (progress.currentAyah, progress.currentToken);
+    if (changed ||
+        !(_ending?.isActive ?? false) ||
+        // Here the basmala alone shows that the reader goes on.
+        progress.joined &&
+            progress.revealed.isEmpty &&
+            sounds &&
+            TasmeeJudge.hasVoice(event.json)) {
+      _watchEnd(progress);
+    }
     if (changed) _watchPause();
     if (changed && mounted && !_left) {
       setState(() {});
@@ -672,14 +836,36 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     }
   }
 
+  /// Ends the session, or opens the next surah, once the last word is read
+  /// and the reader is silent.
   void _watchEnd(TasmeeProgress progress) {
     _ending?.cancel();
-    if (_listening &&
-        _stopping == null &&
-        _hearing == null &&
-        progress.held == null &&
-        progress.reachedEnd) {
-      // Time to go back and correct a word. Any further recitation restarts it.
+    if (!_listening ||
+        _starting != null ||
+        _stopping != null ||
+        _hearing != null ||
+        progress.held != null) {
+      return;
+    }
+    if (progress.joined && progress.revealed.isEmpty) {
+      // The reader ended with the surah before, and goes on no further.
+      _ending = Timer(const Duration(seconds: 5), () => unawaited(_finish()));
+      return;
+    }
+    if (!progress.reachedEnd) return;
+    // Time to go back and correct a word. Any further recitation restarts it.
+    if (_following(progress.quran) case final next?) {
+      _ending = Timer(
+        Duration(milliseconds: progress.isComplete ? 1200 : 2500),
+        () => unawaited(
+          _goTo(progress.quran, (
+            surah: next,
+            first: 1,
+            last: progress.quran.verseCount(next.number),
+          ), joined: true),
+        ),
+      );
+    } else {
       _ending = Timer(
         Duration(seconds: progress.isComplete ? 4 : 8),
         () => unawaited(_finish()),
@@ -745,15 +931,14 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       } catch (_) {
         _update(() => _error ??= 'تعذر إنهاء استخدام الميكروفون.');
       }
-      final progress = _progress;
       final started = _startedAt;
-      if (progress != null && started != null) {
+      if (_legs.isNotEmpty && started != null) {
         _seconds = DateTime.now().difference(started).inSeconds;
         _finished = true;
         try {
-          await _save(progress, started);
+          await _closeLeg();
         } finally {
-          await _openResult(progress);
+          await _openResult();
         }
       }
     } catch (_) {
@@ -771,15 +956,42 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     }
   }
 
+  /// Saves the surah being recited. One of which nothing was recited leaves
+  /// no trace beside the others.
+  Future<void> _closeLeg() async {
+    final leg = _leg;
+    if (leg == null) return;
+    if (leg.isEmpty) {
+      if (_legs.length == 1) return;
+      _legs.removeLast();
+      final part = _leg!.part;
+      _surah = part.surah;
+      _first = part.first;
+      _last = part.last;
+      return;
+    }
+    final started = leg.started ??= DateTime.now();
+    leg.seconds = DateTime.now().difference(started).inSeconds;
+    await _save(leg);
+  }
+
+  /// The surahs of the session as the Mushaf orders them.
+  List<_Leg> get _ordered =>
+      [..._legs]..sort((a, b) => a.surah.number - b.surah.number);
+
   /// Readies the page the result opens at, so that nothing blinks.
-  Future<void> _openResult(TasmeeProgress progress) async {
-    final ayahs = [
-      ...progress.mistakenAyahs,
-      for (final m in progress.errors.values) m.ayah,
+  Future<void> _openResult() async {
+    final pages = [
+      for (final leg in _legs)
+        for (final ayah in {
+          ...leg.progress.mistakenAyahs,
+          for (final m in leg.progress.errors.values) m.ayah,
+        })
+          tasmeePageOf(leg.surah.number, ayah),
     ];
-    final page = ayahs.isEmpty
+    final page = pages.isEmpty
         ? _shownPage ?? _firstPage
-        : tasmeePageOf(progress.passage.surah, ayahs.reduce(math.min));
+        : pages.reduce(math.min);
     await _prepare(page);
     if (_left) return;
     _resultPages.dispose();
@@ -804,6 +1016,25 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     _interruptions = null;
     await _routeChanges?.cancel();
     _routeChanges = null;
+    try {
+      await _closeSession();
+    } finally {
+      if (_ownsAudio) {
+        _ownsAudio = false;
+        await _allowVibration(false);
+        try {
+          await (await AudioSession.instance).configure(
+            AudioSessionConfiguration.music(),
+          );
+        } finally {
+          _player.endTasmeeAudio();
+        }
+      }
+    }
+  }
+
+  /// Ends the engine's session and its microphone, and takes its last words.
+  Future<void> _closeSession() async {
     final mic = _microphone;
     final session = _session;
     _microphone = null;
@@ -823,43 +1054,31 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       } finally {
         unawaited(_events?.cancel());
         _events = null;
-        if (_ownsAudio) {
-          _ownsAudio = false;
-          await _allowVibration(false);
-          try {
-            await (await AudioSession.instance).configure(
-              AudioSessionConfiguration.music(),
-            );
-          } finally {
-            _player.endTasmeeAudio();
-          }
-        }
       }
     }
   }
 
-  Future<void> _save(TasmeeProgress progress, DateTime started) async {
-    final before = _saved;
+  Future<void> _save(_Leg leg) async {
+    final progress = leg.progress;
+    final before = leg.saved;
     // Nothing was recited, so there is nothing to keep.
-    if (before == null && progress.score == null && progress.errors.isEmpty) {
-      return;
-    }
+    if (before == null && leg.isEmpty) return;
     final prefs = await SharedPreferences.getInstance();
     const key = 'tasmee_sessions_v1';
     final history = prefs.getStringList(key) ?? [];
     final clean = [
-      if (!_assisted)
+      if (!leg.assisted)
         for (final ayah in progress.cleanAyahs)
-          if (!_hinted.contains(ayah) && !_replayed.contains(ayah)) ayah,
+          if (!leg.hinted.contains(ayah) && !leg.replayed.contains(ayah)) ayah,
     ];
     final mistakes = progress.errors.values
         .where((m) => !pronunciationLabels.containsKey(m.kind))
         .toSet();
     final passage = progress.passage;
     final entry = jsonEncode({
-      'date': started.toIso8601String(),
-      'seconds': _seconds,
-      'lag': _lag,
+      'date': leg.started!.toIso8601String(),
+      'seconds': leg.seconds,
+      'lag': leg.lag,
       'surah': passage.surah,
       'first': passage.fromAyah,
       'last': passage.toAyah,
@@ -882,34 +1101,39 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       ],
     });
     final weakBefore = before?.weak ?? _weak;
-    final weak = reviewedWeak(
+    final reviewed = reviewedWeak(
       weakBefore,
       passage.surah,
       mistaken: progress.mistakenAyahs.toList()..sort(),
       clean: clean,
     );
+    // Saved again, it leaves alone what the surahs after it changed.
+    final weak = before == null
+        ? reviewed
+        : [
+            ...reviewed.where((ref) => ref.surah == passage.surah),
+            ..._weak.where((ref) => ref.surah != passage.surah),
+          ];
     if (!await prefs.setStringList(weakKey, encodeWeak(weak))) {
       throw StateError('Could not save the ayahs to review');
     }
     _weak = weak;
-    final saved = [
-      entry,
-      ...history.where((old) => old != before?.entry).take(99),
-    ];
+    final saved = before != null && history.contains(before.entry)
+        ? [for (final old in history) old == before.entry ? entry : old]
+        : [entry, ...history.take(99)];
     if (!await prefs.setStringList(key, saved)) {
       throw StateError('Could not save Tasmee session');
     }
     _history = saved;
-    _saved = (entry: entry, started: started, weak: weakBefore);
+    leg.saved = (entry: entry, weak: weakBefore);
   }
 
-  void _dismissMistake(TasmeeProgress progress, SavedMistake mistake) {
+  void _dismissMistake(_Leg leg, SavedMistake mistake) {
     void save() {
       _resaving = _resaving.then((_) async {
-        final started = _saved?.started;
-        if (started == null || _progress != progress) return;
+        if (leg.saved == null || !_legs.contains(leg)) return;
         try {
-          await _save(progress, started);
+          await _save(leg);
         } catch (_) {
           _update(() => _error = 'تعذر حفظ نتيجة الجلسة.');
         }
@@ -920,7 +1144,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     late final void Function() undo;
     setState(() {
       _openMistake = null;
-      undo = progress.dismiss(mistake);
+      undo = leg.progress.dismiss(mistake);
     });
     save();
     showAppMessage(
@@ -929,7 +1153,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       done: true,
       action: 'تراجع',
       onAction: () {
-        if (!mounted || _progress != progress || !_finished) return;
+        if (!mounted || !_legs.contains(leg) || !_finished) return;
         setState(undo);
         save();
       },
@@ -993,9 +1217,13 @@ class _TasmeeScreenState extends State<TasmeeScreen>
 
   Widget _scaffold(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(_surah?.displayName ?? 'تسميع'),
+      title: Text(
+        _finished && _legs.length > 1
+            ? [for (final leg in _ordered) leg.surah.name].join(' · ')
+            : _surah?.displayName ?? 'تسميع',
+      ),
       actions: [
-        if (_listening || _reconnecting)
+        if (_listening)
           ..._sessionActions()
         else
           IconButton(
@@ -1050,9 +1278,9 @@ class _TasmeeScreenState extends State<TasmeeScreen>
           );
         }
         final progress = _progress;
-        if ((_listening || _reconnecting) && progress != null)
+        if (_listening && progress != null)
           return _sessionView(quran, progress);
-        if (_finished && progress != null) return _result(quran, progress);
+        if (_finished && progress != null) return _result(quran);
         return _setup(quran, enabled);
       },
     ),
@@ -1087,15 +1315,28 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     });
   }
 
-  Widget _result(TasmeeQuran quran, TasmeeProgress progress) {
+  Widget _result(TasmeeQuran quran) {
     final surah = _surah!;
-    final issues = progress.errors.values.toSet();
-    final memorization = issues.where((m) => !_isTajweed(m.kind)).toList();
-    final tajweed = issues.where((m) => _isTajweed(m.kind)).toList();
-    final corrected = progress.corrected.values.toSet();
-    final score = progress.score;
-    final complete = progress.isComplete;
-    final helped = _assisted || _hinted.isNotEmpty || _replayed.isNotEmpty;
+    final legs = _ordered;
+    final several = legs.length > 1;
+    // The surah reached last, which the reader can go on with.
+    final progress = _progress!;
+    List<(_Leg, SavedMistake)> all(
+      Map<String, SavedMistake> Function(TasmeeProgress) from,
+      bool Function(String kind) which,
+    ) => [
+      for (final leg in legs)
+        for (final m in from(leg.progress).values.toSet())
+          if (which(m.kind)) (leg, m),
+    ];
+    final memorization = all((p) => p.errors, (kind) => !_isTajweed(kind));
+    final tajweed = all((p) => p.errors, _isTajweed);
+    final corrected = all((p) => p.corrected, (_) => true);
+    final score = scoreOf(legs.map((leg) => leg.progress));
+    final complete = legs.every((leg) => leg.progress.isComplete);
+    final helped = legs.any((leg) => leg.helped);
+    String place(_Leg leg, int ayah) =>
+        several ? 'الآية $ayah من ${leg.surah.name}' : 'الآية $ayah';
     final (title, subtitle) = score == null
         ? ('لم تُتابَع أي كلمة', 'اقرأ بصوت واضح وقرّب الجهاز منك.')
         : memorization.isNotEmpty
@@ -1108,8 +1349,10 @@ class _TasmeeScreenState extends State<TasmeeScreen>
             helped ? 'أحسنت' : 'ما شاء الله',
             'أتممت المقطع، ولم يُرصد خطأ في الحفظ.',
           );
-    final hinted = _hinted.toList()..sort();
-    final replayed = _replayed.toList()..sort();
+    String ayahs(_Leg leg, Set<int> set) =>
+        '${set.length == 1 ? 'الآية' : 'الآيات'} '
+        '${(set.toList()..sort()).join('، ')}'
+        '${several ? ' من ${leg.surah.name}' : ''}';
     final notes = [
       if (score != null)
         [
@@ -1117,19 +1360,39 @@ class _TasmeeScreenState extends State<TasmeeScreen>
           if (!complete) 'لا لإكمال المقطع',
           if (progress.tajweed) 'ولا تشمل ملاحظات التجويد',
         ].join('، '),
-      if (_assisted)
-        'ظهرت لك الآيات أثناء الجلسة، فلا تُعد محفوظة غيبًا.'
-      else if (hinted.isNotEmpty)
-        'ظهرت لك الكلمة التالية في ${hinted.length == 1 ? 'الآية' : 'الآيات'} ${hinted.join('، ')}، فلا تُعد محفوظة غيبًا.',
-      if (!_assisted && replayed.isNotEmpty)
-        'استمعت إلى ${replayed.length == 1 ? 'الآية' : 'الآيات'} ${replayed.join('، ')} أثناء الجلسة، فلا تُعد محفوظة غيبًا.',
+      if (legs.any((leg) => leg.assisted))
+        'ظهرت لك الآيات أثناء الجلسة، فلا تُعد محفوظة غيبًا.',
+      for (final leg in legs)
+        if (!leg.assisted) ...[
+          if (leg.hinted.isNotEmpty)
+            'ظهرت لك الكلمة التالية في ${ayahs(leg, leg.hinted)}، فلا تُعد محفوظة غيبًا.',
+          if (leg.replayed.isNotEmpty)
+            'استمعت إلى ${ayahs(leg, leg.replayed)} أثناء الجلسة، فلا تُعد محفوظة غيبًا.',
+        ],
     ];
     final reached = progress.currentAyah;
     final resume = !progress.reachedEnd && reached != null && reached <= _last
         ? reached
         : null;
-    Widget row(({int ayah, int token, String kind}) m, String state) {
-      final id = (m, state);
+    // Less than one ayah says nothing of how well it is known.
+    final brief =
+        score != null &&
+        !complete &&
+        memorization.isEmpty &&
+        tajweed.isEmpty &&
+        legs.every((leg) => leg.progress.cleanAyahs.isEmpty);
+    // Going on from the first mistake ends where the chosen ayahs do, also
+    // when that mistake was practised alone.
+    final mistaken = switch (legs
+        .where((leg) => leg.progress.mistakenAyahs.isNotEmpty)
+        .firstOrNull) {
+      final leg? => _onFrom(leg, leg.progress.mistakenAyahs.reduce(math.min)),
+      null => null,
+    };
+    final onward = resume == null ? null : _onFrom(_leg!, resume);
+    Widget row(_Leg leg, SavedMistake m, String state) {
+      final surah = leg.surah;
+      final id = (leg, m, state);
       final clip = _ayahTimes?.clipFor(surah, m.ayah);
       final playing = _playingAyah && _openMistake == id;
       return Padding(
@@ -1143,7 +1406,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
             final basmala =>
               quran.verse(surah.number, m.ayah).tokens[basmala].start,
           },
-          details: 'الآية ${m.ayah} · ${_mistakeLabel(m.kind)} · $state',
+          details: '${place(leg, m.ayah)} · ${_mistakeLabel(m.kind)} · $state',
           open: _openMistake == id,
           playing: playing,
           loading: playing && _loadingAyah,
@@ -1167,7 +1430,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
           },
           onDismiss: state == 'صُحح' || _busy
               ? null
-              : () => _dismissMistake(progress, m),
+              : () => _dismissMistake(leg, m),
         ),
       );
     }
@@ -1177,8 +1440,10 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       child: Text(text, style: Theme.of(context).textTheme.titleMedium),
     );
     final busy = _busy;
+    final followed = legs.fold(0, (sum, leg) => sum + leg.progress.followed);
+    final total = legs.fold(0, (sum, leg) => sum + leg.progress.total);
     // Where nothing was followed there is no page to show.
-    final pageable = progress.revealed.isNotEmpty || issues.isNotEmpty;
+    final pageable = legs.any((leg) => !leg.isEmpty);
     final paged = pageable && !_details;
     final hero = TasmeeHero(
       dense: pageable,
@@ -1198,8 +1463,11 @@ class _TasmeeScreenState extends State<TasmeeScreen>
           shape: BoxShape.circle,
           border: Border.all(color: AppColors.softGold, width: 2),
         ),
-        child: score == null
-            ? const Icon(Icons.mic_off, color: AppColors.softGold)
+        child: score == null || brief
+            ? Icon(
+                brief ? Icons.mic_none_rounded : Icons.mic_off,
+                color: AppColors.softGold,
+              )
             : Text(
                 '$score%',
                 textDirection: TextDirection.ltr,
@@ -1214,7 +1482,9 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       subtitle: !pageable
           ? subtitle
           : [
-              mistakeCountLabel(memorization.length),
+              brief
+                  ? 'قرأت ${wordsCount(followed)}'
+                  : mistakeCountLabel(memorization.length),
               durationLabel(_seconds),
             ].join(' · '),
     );
@@ -1224,10 +1494,12 @@ class _TasmeeScreenState extends State<TasmeeScreen>
         if (!pageable) ...[hero, const SizedBox(height: 10)],
         Row(
           children: [
-            TasmeeStat(value: '$_first–$_last', label: 'الآيات'),
+            several
+                ? TasmeeStat(value: '${legs.length}', label: 'السور')
+                : TasmeeStat(value: '$_first–$_last', label: 'الآيات'),
             const SizedBox(width: 8),
             TasmeeStat(
-              value: '${progress.followed}/${progress.total}',
+              value: '$followed/$total',
               label: 'كلمة متابَعة',
             ),
             const SizedBox(width: 8),
@@ -1245,29 +1517,47 @@ class _TasmeeScreenState extends State<TasmeeScreen>
           ),
         if (_error != null) _errorText(),
         heading('أخطاء الحفظ: ${memorization.length}'),
-        for (final m in memorization) row(m, 'للمراجعة'),
+        for (final (leg, m) in memorization) row(leg, m, 'للمراجعة'),
         if (progress.tajweed) ...[
           heading('ملاحظات التجويد: ${tajweed.length}'),
-          for (final m in tajweed) row(m, 'للمراجعة'),
+          for (final (leg, m) in tajweed) row(leg, m, 'للمراجعة'),
         ],
         if (corrected.isNotEmpty) ...[
           heading('صححتها أثناء التسميع: ${corrected.length}'),
-          for (final m in corrected) row(m, 'صُحح'),
+          for (final (leg, m) in corrected) row(leg, m, 'صُحح'),
         ],
         const SizedBox(height: 12),
         Wrap(
           alignment: WrapAlignment.center,
           children: [
-            if (resume != null)
+            if (onward != null)
               TextButton.icon(
                 icon: const Icon(Icons.mic_none_rounded),
                 onPressed: busy
                     ? null
                     : () {
-                        _range(resume, _last, then: _queue);
+                        _range(onward, then: _queue, part: true);
                         _start(quran);
                       },
-                label: Text('أكمل من الآية $resume'),
+                label: Text('أكمل من ${place(_leg!, onward.first)}'),
+              ),
+            if (memorization.isNotEmpty && _queue.isEmpty)
+              TextButton.icon(
+                icon: const Icon(Icons.replay),
+                label: const Text('مواضع الخطأ فقط'),
+                onPressed: busy
+                    ? null
+                    : () {
+                        final [first, ...rest] = [
+                          for (final leg in legs)
+                            for (final (from, to) in mistakeRanges(
+                              leg.progress.mistakenAyahs,
+                            ))
+                              (surah: leg.surah, first: from, last: to),
+                        ];
+                        _range(first, then: rest, part: true);
+                        _start(quran);
+                      },
               ),
             TextButton.icon(
               icon: const Icon(Icons.headphones),
@@ -1291,64 +1581,99 @@ class _TasmeeScreenState extends State<TasmeeScreen>
             child: hero,
           ),
         Expanded(
-          child: paged ? _resultPage(quran, progress, row, resume) : list,
+          child: paged
+              ? _resultPage(quran, row, mistaken ?? onward)
+              : list,
         ),
         TasmeeActionBar(
           children: [
-            if (_queue case [final next, ...final rest]) ...[
-              FilledButton.icon(
-                style: tasmeePrimaryStyle,
-                icon: const Icon(Icons.navigate_next_rounded),
-                label: Text(
-                  next.$1 == next.$2
-                      ? 'الموضع التالي: الآية ${next.$1}'
-                      : 'الموضع التالي: الآيات ${next.$1}–${next.$2}',
-                ),
-                onPressed: busy
-                    ? null
-                    : () {
-                        _range(next.$1, next.$2, then: rest);
-                        _start(quran);
-                      },
-              ),
-              if (!paged) ...[
-                const SizedBox(height: 8),
-                OutlinedButton(
-                  style: tasmeeSecondaryStyle,
-                  onPressed: busy ? null : () => _start(quran),
-                  child: const Text('إعادة هذا الموضع'),
-                ),
-              ],
-            ] else if (memorization.isNotEmpty) ...[
-              FilledButton.icon(
-                style: tasmeePrimaryStyle,
-                icon: const Icon(Icons.replay),
-                label: const Text('سمّع مواضع الخطأ'),
-                onPressed: busy
-                    ? null
-                    : () {
-                        final [first, ...rest] = mistakeRanges(
-                          progress.mistakenAyahs,
-                        );
-                        _range(first.$1, first.$2, then: rest);
-                        _start(quran);
-                      },
-              ),
-              if (!paged) ...[
-                const SizedBox(height: 8),
-                OutlinedButton(
-                  style: tasmeeSecondaryStyle,
-                  onPressed: busy ? null : () => _start(quran),
-                  child: const Text('إعادة التسميع'),
-                ),
-              ],
-            ] else
-              FilledButton(
-                style: tasmeePrimaryStyle,
-                onPressed: busy ? null : () => _start(quran),
-                child: const Text('إعادة التسميع'),
-              ),
+            _resultButtons(quran, mistaken: mistaken, resume: onward),
           ],
+        ),
+      ],
+    );
+  }
+
+  /// From [ayah] of a surah in the result to where its recitation should end:
+  /// with the ayahs chosen, though only a part of them was recited last. The
+  /// places to review are still taken one by one.
+  _Part _onFrom(_Leg leg, int ayah) => (
+    surah: leg.surah,
+    first: ayah,
+    last: switch (_chosen) {
+      final chosen?
+          when _queue.isEmpty && chosen.surah.number == leg.surah.number =>
+        math.max(chosen.last, leg.part.last),
+      _ => leg.part.last,
+    },
+  );
+
+  /// To go on from where it matters, or to begin the passage again.
+  Widget _resultButtons(TasmeeQuran quran, {_Part? mistaken, _Part? resume}) {
+    void recite(_Part to, {List<_Part> then = const []}) {
+      _range(to, then: then, part: true);
+      _start(quran);
+    }
+
+    void again() {
+      // One of the places to review is repeated alone.
+      if (_chosen case final chosen? when _queue.isEmpty) _range(chosen);
+      _start(quran);
+    }
+
+    // Named where it is not the surah the reader sees.
+    String of(_Part part) =>
+        _legs.length > 1 || part.surah.number != _surah!.number
+        ? ' من ${part.surah.name}'
+        : '';
+    final (String, VoidCallback)? main = switch ((_queue, mistaken, resume)) {
+      ([final next, ...final rest], _, _) => (
+        next.first == next.last
+            ? 'الموضع التالي: الآية ${next.first}${of(next)}'
+            : 'الموضع التالي: الآيات ${next.first}–${next.last}${of(next)}',
+        () => recite(next, then: rest),
+      ),
+      (_, final from?, _) => ('من عند الخطأ', () => recite(from)),
+      (_, _, final from?) => (
+        'أكمل من الآية ${from.first}${of(from)}',
+        () => recite(from),
+      ),
+      _ => null,
+    };
+    Widget label(String text) =>
+        FittedBox(fit: BoxFit.scaleDown, child: Text(text));
+    if (main == null) {
+      return FilledButton(
+        style: tasmeePrimaryStyle,
+        onPressed: _busy ? null : again,
+        child: const Text('إعادة التسميع'),
+      );
+    }
+    final padding = WidgetStateProperty.all<EdgeInsetsGeometry>(
+      const EdgeInsets.symmetric(horizontal: 12),
+    );
+    return Row(
+      children: [
+        Expanded(
+          child: FilledButton.icon(
+            style: tasmeePrimaryStyle.copyWith(padding: padding),
+            icon: Icon(
+              _queue.isEmpty
+                  ? Icons.mic_none_rounded
+                  : Icons.navigate_next_rounded,
+            ),
+            label: label(main.$1),
+            onPressed: _busy ? null : main.$2,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: OutlinedButton.icon(
+            style: tasmeeSecondaryStyle.copyWith(padding: padding),
+            icon: const Icon(Icons.replay),
+            label: label(_queue.isEmpty ? 'من جديد' : 'إعادة هذا الموضع'),
+            onPressed: _busy ? null : again,
+          ),
         ),
       ],
     );
@@ -1358,30 +1683,41 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   /// touching it opens the same card as in the list.
   Widget _resultPage(
     TasmeeQuran quran,
-    TasmeeProgress progress,
-    Widget Function(SavedMistake, String) card,
-    int? resume,
+    Widget Function(_Leg, SavedMistake, String) card,
+    _Part? from,
   ) {
+    // The ayah to go on from, to be heard before it is recited.
+    final clip = from == null
+        ? null
+        : _ayahTimes?.clipFor(from.surah, from.first);
+    const hearing = 'next';
+    final heard = _playingAyah && _openMistake == hearing;
     final text = Theme.of(context).textTheme;
     final colors = _reviewColors;
-    final places = <({int ayah, int token}), (SavedMistake, String)>{};
-    void add(Iterable<MapEntry<String, SavedMistake>> errors) {
-      for (final MapEntry(key: id, value: m) in errors) {
-        for (final ref in {
-          (ayah: m.ayah, token: m.token),
-          ...progress.skippedWords(id),
-        }) {
-          places.putIfAbsent(ref, () => (m, 'للمراجعة'));
+    final places = <(int, int, int), (_Leg, SavedMistake, String)>{};
+    // A memorization mistake wins over a tajweed note on the same word.
+    for (final note in const [false, true]) {
+      for (final leg in _legs) {
+        for (final MapEntry(key: id, value: m) in leg.progress.errors.entries) {
+          if (_isTajweed(m.kind) != note) continue;
+          for (final ref in {
+            (ayah: m.ayah, token: m.token),
+            ...leg.progress.skippedWords(id),
+          }) {
+            places.putIfAbsent((
+              leg.surah.number,
+              ref.ayah,
+              ref.token,
+            ), () => (leg, m, 'للمراجعة'));
+          }
         }
       }
     }
-
-    add(progress.errors.entries.where((e) => !_isTajweed(e.value.kind)));
-    add(progress.errors.entries.where((e) => _isTajweed(e.value.kind)));
-    final certain = progress.errors.values.any((m) => !_isTajweed(m.kind));
-    final unsure = [
-      if (progress.errors.values.any((m) => _isTajweed(m.kind))) 'تجويد',
-    ].join(' أو ');
+    final certain = places.values.any((place) => !_isTajweed(place.$2.kind));
+    final unsure = places.values.any((place) => _isTajweed(place.$2.kind))
+        ? 'تجويد'
+        : '';
+    final past = _legs.any((leg) => leg.past.isNotEmpty);
     Widget sample(Widget mark, String label) => Row(
       mainAxisSize: MainAxisSize.min,
       spacing: 6,
@@ -1415,7 +1751,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
           children: [
             Column(
               children: [
-                if (certain || unsure.isNotEmpty || _past.isNotEmpty)
+                if (certain || unsure.isNotEmpty || past)
                   FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Row(
@@ -1424,7 +1760,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
                         if (certain) sample(dots(colors.red), 'خطأ'),
                         if (unsure.isNotEmpty)
                           sample(dots(colors.gold), unsure),
-                        if (_past.isNotEmpty)
+                        if (past)
                           sample(
                             Container(
                               width: 16,
@@ -1443,16 +1779,16 @@ class _TasmeeScreenState extends State<TasmeeScreen>
                 Expanded(
                   child: _mushaf(
                     quran,
-                    progress,
-                    _looks(quran, progress, result: true),
+                    _looks(quran, result: true),
                     pages: _resultPages,
                     onWord: (word) {
                       if (!_inRange(word.surah, word.ayah)) return;
                       final verse = quran.verse(word.surah, word.ayah);
                       final place =
                           places[(
-                            ayah: word.ayah,
-                            token: _tokenOf(verse, word.word),
+                            word.surah,
+                            word.ayah,
+                            _tokenOf(verse, word.word),
                           )];
                       if (place == null) return;
                       unawaited(_stopAyah());
@@ -1466,22 +1802,23 @@ class _TasmeeScreenState extends State<TasmeeScreen>
                 if (_error != null && open == null) _errorText(),
                 // A short screen leaves the room to the page.
                 if (places.isNotEmpty &&
-                    (resume == null || box.maxHeight > 480))
+                    (clip == null || box.maxHeight > 480))
                   Text(
                     'اضغط على الكلمة الملوّنة لتفتح الآية',
                     style: text.bodySmall,
                   ),
-                if (resume != null)
+                if (clip != null)
                   TextButton.icon(
                     style: _statusButton,
-                    icon: const Icon(Icons.mic_none_rounded),
+                    icon: Icon(
+                      heard ? Icons.stop_rounded : Icons.headphones_rounded,
+                    ),
                     onPressed: _busy
                         ? null
-                        : () {
-                            _range(resume, _last, then: _queue);
-                            _start(quran);
-                          },
-                    label: Text('أكمل من الآية $resume'),
+                        : () => heard
+                              ? _stopAyah()
+                              : _playAyah(hearing, clip, from!.surah),
+                    label: Text(heard ? 'إيقاف' : 'استمع للآية ${from!.first}'),
                   ),
                 const SizedBox(height: 6),
               ],
@@ -1546,7 +1883,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              card(open.$1, open.$2),
+                              card(open.$1, open.$2, open.$3),
                               if (_error != null) _errorText(),
                             ],
                           ),
@@ -1586,8 +1923,10 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   static int _tokenOf(TasmeeVerse verse, int word) =>
       verse.mapping?.elementAtOrNull(word - 1) ?? word - 1;
 
-  bool _inRange(int surah, int ayah) =>
-      surah == _surah?.number && ayah >= _first && ayah <= _last;
+  _Leg? _legOf(int surah, int ayah) =>
+      _legs.where((leg) => leg.has(surah, ayah)).firstOrNull;
+
+  bool _inRange(int surah, int ayah) => _legOf(surah, ayah) != null;
 
   ({Color red, Color gold, Color green, Color past}) get _reviewColors {
     final theme = Theme.of(context);
@@ -1610,11 +1949,27 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   /// How the words of a page look. During a session a mistake marks the place
   /// without showing a word not yet recited; the [result] shows that word.
   TasmeeLook Function(TasmeeWord) _looks(
-    TasmeeQuran quran,
-    TasmeeProgress progress, {
+    TasmeeQuran quran, {
     bool result = false,
   }) {
-    final surah = _surah!.number;
+    final looks = {
+      for (final leg in _legs)
+        leg.surah.number: _legLooks(quran, leg, result: result),
+    };
+    return (word) =>
+        _inRange(word.surah, word.ayah)
+        ? looks[word.surah]!(word)
+        : (visible: false, tone: null, ink: null, mark: null);
+  }
+
+  TasmeeLook Function(TasmeeWord) _legLooks(
+    TasmeeQuran quran,
+    _Leg leg, {
+    required bool result,
+  }) {
+    final surah = leg.surah.number;
+    final progress = leg.progress;
+    final live = !result && leg == _leg;
     final colors = _reviewColors;
     // True for a memorization mistake, which wins when a word also has a
     // tajweed note.
@@ -1629,9 +1984,6 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       }
     }
     return (word) {
-      if (!_inRange(word.surah, word.ayah)) {
-        return (visible: false, tone: null, ink: null, mark: null);
-      }
       final ref = (
         ayah: word.ayah,
         token: _tokenOf(quran.verse(surah, word.ayah), word.word),
@@ -1639,9 +1991,9 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       final recited = result
           ? progress.revealed.contains(ref)
           : progress.shows(ref);
-      final prompted = !result && _hint == ref && !recited;
+      final prompted = live && _hint == ref && !recited;
       final current =
-          !result &&
+          live &&
           ref.ayah == progress.currentAyah &&
           ref.token == progress.currentToken;
       final visible =
@@ -1660,7 +2012,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
         visible: visible,
         tone: prompted
             ? AppColors.emerald.withValues(alpha: .16)
-            : visible && _past.contains(ref)
+            : visible && leg.past.contains(ref)
             ? colors.past
             : null,
         ink: mark ?? (current || prompted ? colors.green : null),
@@ -1672,23 +2024,24 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   /// Reads out what the page shows, and which words need review.
   String _describe(
     TasmeeQuran quran,
-    TasmeeProgress progress,
     TasmeePage page,
     TasmeeLook Function(TasmeeWord) look,
   ) {
     final marked = {
-      for (final m in progress.errors.values) (ayah: m.ayah, token: m.token),
+      for (final leg in _legs)
+        for (final m in leg.progress.errors.values)
+          (leg.surah.number, m.ayah, m.token),
     };
-    final ayahs = <int, List<String>>{};
+    final ayahs = <(int, int), List<String>>{};
     for (final row in page.rows) {
       if (row is! TasmeeLineRow) continue;
       for (final word in row.words) {
         if (!_inRange(word.surah, word.ayah)) continue;
         final verse = quran.verse(word.surah, word.ayah);
         final token = _tokenOf(verse, word.word);
-        (ayahs[word.ayah] ??= []).add(
+        (ayahs[(word.surah, word.ayah)] ??= []).add(
           (look(word).visible ? verse.tokens[token].group(0)! : 'كلمة مخفية') +
-              (marked.contains((ayah: word.ayah, token: token))
+              (marked.contains((word.surah, word.ayah, token))
                   ? ' تحتاج مراجعة'
                   : ''),
         );
@@ -1696,7 +2049,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     }
     return [
       'الصفحة ${page.number}',
-      for (final MapEntry(key: ayah, value: words) in ayahs.entries)
+      for (final MapEntry(key: (_, ayah), value: words) in ayahs.entries)
         words.every((word) => word == 'كلمة مخفية')
             ? 'الآية $ayah مخفية'
             : 'الآية $ayah: ${words.join(' ')}',
@@ -1785,7 +2138,12 @@ class _TasmeeScreenState extends State<TasmeeScreen>
               ] else if (_sayAgain case final ayah?)
                 Text('أعد الآية $ayah ثم أكمل', style: style)
               else if (words == 0 && alert == null)
-                Text('ابدأ القراءة من الآية $_first', style: style)
+                Text(
+                  progress.joined
+                      ? 'أكمل سورة ${_surah!.name}، أو اسكت لتظهر النتيجة'
+                      : 'اقرأ من الآية $_first، أو المس آية أخرى',
+                  style: style,
+                )
               else if (progress.isComplete && alert == null)
                 Text('أتممت المقطع', style: style)
               else ...[
@@ -1829,13 +2187,12 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   /// The Mushaf pages of the passage, as the session and its result show them.
   Widget _mushaf(
     TasmeeQuran quran,
-    TasmeeProgress progress,
     TasmeeLook Function(TasmeeWord) look, {
     required PageController pages,
     (int, int, int)? current,
     ValueChanged<TasmeeWord>? onWord,
+    void Function(int surah, int ayah)? onAyah,
   }) {
-    final surah = _surah!;
     final dark = Theme.of(context).brightness == Brightness.dark;
     return PageView.builder(
       key: ValueKey(pages),
@@ -1855,17 +2212,22 @@ class _TasmeeScreenState extends State<TasmeeScreen>
                   inRange: _inRange,
                   current: current,
                   onWord: onWord,
-                  semanticLabel: (page) =>
-                      _describe(quran, progress, page, look),
+                  onAyah: onAyah,
+                  semanticLabel: (page) => _describe(quran, page, look),
                   fallback: (_) => ListView(
                     padding: const EdgeInsets.all(6),
                     children: [
-                      for (var ayah = _first; ayah <= _last; ayah++)
-                        if (tasmeePageOf(surah.number, ayah) == number)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: _verse(quran, ayah, large: true),
-                          ),
+                      for (final leg in _ordered)
+                        for (
+                          var ayah = leg.part.first;
+                          ayah <= leg.part.last;
+                          ayah++
+                        )
+                          if (tasmeePageOf(leg.surah.number, ayah) == number)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: _verse(quran, ayah, leg: leg, large: true),
+                            ),
                     ],
                   ),
                 ),
@@ -1897,10 +2259,10 @@ class _TasmeeScreenState extends State<TasmeeScreen>
         Expanded(
           child: _mushaf(
             quran,
-            progress,
-            _looks(quran, progress),
+            _looks(quran),
             pages: _pages,
             current: _currentWord(quran, progress),
+            onAyah: (surah, ayah) => _touchAyah(quran, surah, ayah),
           ),
         ),
         TasmeeActionBar(
@@ -1915,7 +2277,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
                   label: _assist ? 'إخفاء' : 'إظهار',
                   onPressed: () => setState(() {
                     _assist = !_assist;
-                    _assisted = _assisted || _assist;
+                    _leg!.assisted |= _assist;
                   }),
                 ),
                 TasmeeControl(
@@ -1960,7 +2322,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     if (next == null) return;
     setState(() {
       _hint = next;
-      _hinted.add(next.ayah);
+      _leg!.hinted.add(next.ayah);
     });
     unawaited(_openPage(tasmeePageOf(_surah!.number, next.ayah)));
   }
@@ -2017,7 +2379,8 @@ class _TasmeeScreenState extends State<TasmeeScreen>
                     AppFilterChip(
                       label: 'السورة كاملة',
                       selected: whole,
-                      onSelected: () => _range(1, count),
+                      onSelected: () =>
+                          _range((surah: surah, first: 1, last: count)),
                     ),
                     AppFilterChip(
                       label: 'نطاق الآيات',
@@ -2220,13 +2583,14 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     }.toList()..sort();
   }
 
-  Widget _verse(TasmeeQuran quran, int ayah, {bool large = false}) {
-    final surah = _surah!.number;
+  Widget _verse(TasmeeQuran quran, int ayah, {_Leg? leg, bool large = false}) {
+    final surah = (leg?.surah ?? _surah!).number;
+    final progress = leg?.progress ?? _progress;
     final verse = quran.verse(surah, ayah);
     final basmala = quran.basmalaTokens(surah, ayah);
     final start = basmala == 0 ? 0 : verse.tokens[basmala].start;
     final errors =
-        _progress?.errors.values
+        progress?.errors.values
             .where((value) => value.ayah == ayah)
             .toList() ??
         [];
@@ -2253,8 +2617,8 @@ class _TasmeeScreenState extends State<TasmeeScreen>
             _assist ||
             surah == 1 && ayah == 1 ||
             index < (verse.mapping?.firstOrNull ?? 0) ||
-            _hint == (ayah: ayah, token: index) ||
-            _progress?.revealed.contains((ayah: ayah, token: index)) == true;
+            progress == _progress && _hint == (ayah: ayah, token: index) ||
+            progress?.revealed.contains((ayah: ayah, token: index)) == true;
         if (token.start > end)
           spans.add(TextSpan(text: verse.text.substring(end, token.start)));
         if (visible) {
@@ -2353,12 +2717,18 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     );
   }
 
-  void _range(int first, int last, {List<(int, int)> then = const []}) =>
+  /// Opens other ayahs to recite. They may be a [part] of those chosen, which
+  /// are then kept for «من جديد».
+  void _range(_Part to, {List<_Part> then = const [], bool part = false}) =>
       setState(() {
-        _first = first;
-        _last = last;
+        _chosen = part
+            ? _chosen ?? (surah: _surah!, first: _first, last: _last)
+            : null;
+        _surah = to.surah;
+        _first = to.first;
+        _last = to.last;
         _queue = then;
-        _progress = null;
+        _legs.clear();
         _finished = false;
       });
 
@@ -2367,7 +2737,9 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       context: context,
       builder: (_) => _RangeDialog(_first, _last, count),
     );
-    if (mounted && result != null) _range(result.$1, result.$2);
+    if (mounted && result != null) {
+      _range((surah: _surah!, first: result.$1, last: result.$2));
+    }
   }
 }
 

@@ -2,8 +2,10 @@ package com.faresaltaifi.mushaf_vector_view
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
+import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
@@ -99,7 +101,10 @@ internal class MushafPageRenderer(private val context: Context) {
                     canvasHeight = max(canvasHeight, 493.0)
                 }
                 val scale = min(width / canvasWidth, height / canvasHeight)
-                piece(rect, (width - rect.width * scale) / 2, (height - rect.height * scale) / 2, scale)
+                val left = (width - rect.width * scale) / 2
+                val top = (height - rect.height * scale) / 2
+                piece(rect, left, top, scale)
+                if (reading != null && page <= 2) surround(bitmap, left, top, rect.width * scale, rect.height * scale, scale)
                 return finish(
                     bitmap, canvasWidth, canvasHeight, scale,
                     (width - rect.width * scale) / 2 - rect.x * scale,
@@ -107,6 +112,27 @@ internal class MushafPageRenderer(private val context: Context) {
                 )
             }
         }
+    }
+
+    /**
+     * The two opening pages are a title and a circle on a coloured panel. Its
+     * colour, taken from the page itself, goes on to the edges of the view.
+     */
+    private fun surround(bitmap: Bitmap, left: Double, top: Double, width: Double, height: Double, scale: Double) {
+        val edge = 2 * scale
+        val panel = Rect(
+            ceil(left + edge).toInt(), ceil(top + edge).toInt(),
+            floor(left + width - edge).toInt(), floor(top + height - edge).toInt(),
+        )
+        if (panel.isEmpty || !panel.intersect(0, 0, bitmap.width, bitmap.height)) return
+        val paint = Paint().apply { color = bitmap.getPixel(panel.left, panel.top) }
+        val canvas = Canvas(bitmap)
+        val right = bitmap.width.toFloat()
+        val bottom = bitmap.height.toFloat()
+        canvas.drawRect(0f, 0f, right, panel.top.toFloat(), paint)
+        canvas.drawRect(0f, panel.bottom.toFloat(), right, bottom, paint)
+        canvas.drawRect(0f, 0f, panel.left.toFloat(), bottom, paint)
+        canvas.drawRect(panel.right.toFloat(), 0f, right, bottom, paint)
     }
 
     private fun background(appearance: String) = when (appearance) {

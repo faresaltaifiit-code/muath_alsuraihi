@@ -332,7 +332,7 @@ void main() {
       expect(find.textContaining('ملاحظات التجويد'), findsNothing);
       expect(saved['total'], 7);
       expect(prefs.getStringList('tasmee_weak_v1'), ['2:2']);
-      await tester.tap(find.text('إعادة التسميع'));
+      await tester.tap(find.text('من جديد'));
       await tester.pumpAndSettle();
       // Still unread, so the earlier mistake does not give its place away.
       expect(first(), (visible: false, tone: null, ink: null, mark: null));
@@ -698,7 +698,14 @@ void main() {
       100,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('سمّع مواضع الخطأ'), findsOneWidget);
+    Future<void> showDrill() => tester.scrollUntilVisible(
+      find.text('مواضع الخطأ فقط'),
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await showDrill();
+    expect(find.text('من عند الخطأ'), findsOneWidget);
+    expect(find.text('من جديد'), findsOneWidget);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getStringList('tasmee_sessions_v1'), hasLength(2));
     expect(prefs.getStringList('tasmee_weak_v1'), isNotEmpty);
@@ -717,14 +724,55 @@ void main() {
     await tester.tap(find.text('ما أخطأت'));
     await settle();
     expect(find.text('أخطاء الحفظ: 1'), findsNothing);
-    expect(find.text('سمّع مواضع الخطأ'), findsNothing);
+    expect(find.text('مواضع الخطأ فقط'), findsNothing);
     expect(saved(), isEmpty);
     expect(prefs.getStringList('tasmee_sessions_v1'), hasLength(2));
     await tester.tap(find.text('تراجع'));
     await settle();
-    expect(find.text('سمّع مواضع الخطأ'), findsOneWidget);
+    await showDrill();
     expect(saved(), hasLength(1));
     expect(prefs.getStringList('tasmee_sessions_v1'), hasLength(2));
+    // On from the mistake to the end, then again from where it all began.
+    final whole = passages.first as Map;
+    await tester.tap(find.text('من عند الخطأ'));
+    await settle();
+    expect((passages.last as Map)['fromAyah'], 3);
+    expect((passages.last as Map)['toAyah'], whole['toAyah']);
+    await tester.tap(find.text('إنهاء'));
+    await settle();
+    await tester.tap(find.text('إعادة التسميع'));
+    await settle();
+    expect((passages.last as Map)['fromAyah'], whole['fromAyah']);
+    // A place repeated alone is no dead end: going on reaches the same end.
+    await recite(3, 3);
+    await judge('n', 'confirmed', 2);
+    await tester.tap(find.text('إنهاء'));
+    await settle();
+    await tester.tap(find.byIcon(Icons.expand_more));
+    await settle();
+    await showDrill();
+    await tester.ensureVisible(find.text('مواضع الخطأ فقط'));
+    await settle();
+    await tester.tap(find.text('مواضع الخطأ فقط'));
+    await settle();
+    expect((passages.last as Map)['fromAyah'], 3);
+    expect((passages.last as Map)['toAyah'], 3);
+    await recite(3, 3);
+    await judge('o', 'confirmed', 2);
+    await tester.tap(find.text('إنهاء'));
+    await settle();
+    await tester.tap(find.text('من عند الخطأ'));
+    await settle();
+    expect((passages.last as Map)['fromAyah'], 3);
+    expect((passages.last as Map)['toAyah'], whole['toAyah']);
+    await tester.tap(find.text('إنهاء'));
+    await settle();
+    await tester.tap(find.text('إعادة التسميع'));
+    await settle();
+    expect((passages.last as Map)['fromAyah'], whole['fromAyah']);
+    expect((passages.last as Map)['toAyah'], whole['toAyah']);
+    await tester.tap(find.text('إنهاء'));
+    await settle();
     await tester.pumpWidget(app(const SizedBox()));
     await settle();
     await TasmeeEngine.unload();

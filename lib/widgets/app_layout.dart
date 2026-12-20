@@ -423,3 +423,55 @@ void showAppMessage(
             ),
     ));
 }
+
+/// One choice of [showAppMenu].
+typedef AppMenuItem<T> = ({T value, IconData icon, Color color, String title, String? subtitle});
+
+/// The choices behind a button, from the bottom as every list of the app.
+Future<T?> showAppMenu<T>(BuildContext context, {required String title, required List<AppMenuItem<T>> items}) =>
+    _showAppSheet<T>(context, title, (context) => [
+          for (final item in items)
+            AppListRow(
+              key: ValueKey(item.value),
+              icon: item.icon,
+              color: item.color,
+              title: item.title,
+              subtitle: item.subtitle,
+              trailing: const SizedBox.shrink(),
+              onTap: () => Navigator.of(context).pop(item.value),
+            ),
+        ]);
+
+/// One of [options], the present one marked.
+Future<T?> showAppChoice<T>(BuildContext context,
+        {required String title, required Map<T, String> options, required T selected}) =>
+    _showAppSheet<T>(context, title, (context) => [
+          for (final MapEntry(key: value, value: label) in options.entries)
+            AppChoiceRow(
+              title: label,
+              selected: value == selected,
+              onTap: () => Navigator.of(context).pop(value),
+            ),
+        ]);
+
+Future<T?> _showAppSheet<T>(BuildContext context, String title, List<Widget> Function(BuildContext) rows) =>
+    showModalBottomSheet<T>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 12),
+              AppListCard(children: rows(context)),
+            ],
+          ),
+        ),
+      ),
+    );

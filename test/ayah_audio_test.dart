@@ -520,7 +520,7 @@ void main() {
     await settle();
     expect(audio.log.last, 'stop');
     expect(calls.where((c) => c == 'listen'), hasLength(4));
-    expect(find.text('إعادة التسميع'), findsOneWidget);
+    expect(find.text('من جديد'), findsOneWidget);
     expect(player.stopBeforePlayback, isNull);
     final saved =
         jsonDecode(prefs.getStringList('tasmee_sessions_v1')!.single) as Map;
@@ -786,7 +786,7 @@ void main() {
     // Reciting again silences it before the microphone opens.
     await tester.tap(find.byIcon(Icons.play_arrow_rounded).first);
     await settle();
-    await tester.tap(find.text('إعادة التسميع'));
+    await tester.tap(find.text('من جديد'));
     await settle();
     expect(audio.log.last, 'stop');
     expect(find.text('إنهاء'), findsOneWidget);

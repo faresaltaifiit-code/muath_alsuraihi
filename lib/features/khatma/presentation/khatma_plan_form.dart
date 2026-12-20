@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/services/umm_al_qura.dart';
 import '../../../core/utils/arabic_clock.dart';
 import '../../../core/utils/arabic_count.dart';
 import '../../../core/utils/arabic_date.dart';
+import '../../../providers/prayer_times_provider.dart';
+import '../../../widgets/app_day_picker.dart';
 import '../../../widgets/app_design_widgets.dart';
 import '../../mushaf/data/mushaf_full_catalog.dart';
 import '../data/khatma_store.dart';
@@ -111,12 +115,33 @@ class _KhatmaPlanFormState extends State<KhatmaPlanForm> {
     }
   }
 
+  /// The day the Khatma ends, by both calendars.
+  static (String, String) _finish(HijriCalendar calendar, DateTime day) {
+    final hijri = calendar.dayMonthOf(day), other = arabicDayMonth(day);
+    return (
+      'تختم ${arabicWeekdays[day.weekday - 1]} ${hijri ?? other}',
+      hijri == null ? '' : 'الموافق $other',
+    );
+  }
+
   Future<void> _pickDate() async {
-    final date = await showDatePicker(
-      context: context,
-      initialDate: _date,
-      firstDate: _dayAfter(0),
-      lastDate: _dayAfter(_most - 1),
+    final calendar = context.read<PrayerTimesProvider?>()?.hijriCalendar ??
+        const HijriCalendar();
+    final today = _dayAfter(0);
+    final date = await showAppDayPicker(
+      context,
+      title: 'متى تريد أن تختم؟',
+      initial: _date,
+      first: today,
+      last: _dayAfter(_most - 1),
+      note: (day) {
+        final (line, other) = _finish(calendar, day);
+        final days = DateTime.utc(day.year, day.month, day.day)
+                .difference(DateTime.utc(today.year, today.month, today.day))
+                .inDays +
+            1;
+        return (line, [if (other.isNotEmpty) other, daysCount(days)].join(' · '));
+      },
     );
     if (date != null && mounted) setState(() => _date = date);
   }
@@ -140,6 +165,8 @@ class _KhatmaPlanFormState extends State<KhatmaPlanForm> {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final days = _chosenDays;
+    final calendar = hijriCalendarOf(context);
+    final (finish, other) = _finish(calendar, _dayAfter(days - 1));
     final daily = (_pages / days).round().clamp(1, KhatmaStore.pageCount);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -215,7 +242,11 @@ class _KhatmaPlanFormState extends State<KhatmaPlanForm> {
           _By.date => AppListCard(children: [
               AppListRow(
                 icon: Icons.event_outlined,
-                title: arabicDayMonth(_date, weekday: true),
+                title: [
+                  '${arabicWeekdays[_date.weekday - 1]} '
+                      '${calendar.dayMonthOf(_date) ?? arabicDayMonth(_date)}',
+                  if (calendar.dateOf(_date) != null) arabicDayMonth(_date),
+                ].join(' · '),
                 subtitle: 'اضغط لتغيير التاريخ',
                 onTap: _pickDate,
               ),
@@ -273,10 +304,12 @@ class _KhatmaPlanFormState extends State<KhatmaPlanForm> {
           ),
           child: Column(children: [
             Text(
-              'تختم ${arabicDayMonth(_dayAfter(days - 1), weekday: true)}',
+              finish,
               textAlign: TextAlign.center,
               style: text.titleMedium,
             ),
+            if (other.isNotEmpty)
+              Text(other, textAlign: TextAlign.center, style: text.bodyMedium),
             Text(
               'نحو ${pagesCount(daily)} كل يوم'
               '${_split && daily >= 5 ? ' · ${(daily / 5).round()} بعد كل صلاة' : ''}',
