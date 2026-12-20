@@ -14,6 +14,7 @@ import 'app_fonts.dart';
 
 void main() {
   setUpAll(loadAppFonts);
+  _countsWhatIsHeard();
   for (final brightness in Brightness.values) {
     testWidgets('overview and reader adapt to $brightness', (tester) async {
       SharedPreferences.setMockInitialValues({});
@@ -38,6 +39,11 @@ void main() {
         expect(find.text('$i من 17'), findsOneWidget);
         expect(tester.takeException(), isNull);
       }
+      // The first dhikr that is counted says once how that is done.
+      expect(find.text('المس أي مكان للعد'), findsOneWidget);
+      await tester.tap(find.text('فهمت'));
+      await tester.pumpAndSettle();
+      expect((await SharedPreferences.getInstance()).getBool('azkar_touch_hint_seen'), isTrue);
       expect(find.textContaining('بِسْمِ اللَّهِ الَّذِي'), findsOneWidget);
       // Going back and forth changes nothing.
       await _swipe(tester, back: true);
@@ -46,8 +52,10 @@ void main() {
       expect(find.text('7 من 17'), findsOneWidget);
       // Said three times: it moves on only once the count is complete, and a
       // tap too many does not count for the next dhikr.
-      for (var i = 0; i < 4; i++) {
-        await tester.tap(_circle);
+      // A touch counts on the words, beside them and on the number alike.
+      final words = tester.getCenter(find.textContaining('بِسْمِ اللَّهِ الَّذِي'));
+      for (final at in [words, Offset(4, words.dy), tester.getCenter(_circle), words]) {
+        await tester.tapAt(at);
         await tester.pump();
       }
       expect(current(8), findsOneWidget);
@@ -108,7 +116,7 @@ void main() {
     }
   });
   testWidgets('every section opens in the same page', (tester) async {
-    SharedPreferences.setMockInitialValues({'azkar_info_seen_v255': true});
+    SharedPreferences.setMockInitialValues({'azkar_info_seen_v255': true, 'azkar_touch_hint_seen': true});
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(MaterialApp(theme: AppTheme.light, home: const Directionality(textDirection: TextDirection.rtl, child: AzkarScreen())));
@@ -157,7 +165,7 @@ void main() {
     }
   });
   testWidgets('the last dhikr is closed by its circle', (tester) async {
-    SharedPreferences.setMockInitialValues({'azkar_info_seen_v255': true});
+    SharedPreferences.setMockInitialValues({'azkar_info_seen_v255': true, 'azkar_touch_hint_seen': true});
     await tester.binding.setSurfaceSize(const Size(360, 640));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(MaterialApp(theme: AppTheme.light, home: const Directionality(textDirection: TextDirection.rtl, child: AzkarScreen(initialCategory: 'المساء', initialDhikr: 'quran:evening:2:285'))));
@@ -174,7 +182,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
   testWidgets('taking the last favourite out leaves a page in place', (tester) async {
-    SharedPreferences.setMockInitialValues({'azkar_info_seen_v255': true, 'azkar_favorites_v1': ['protection', 'protection_evening']});
+    SharedPreferences.setMockInitialValues({'azkar_info_seen_v255': true, 'azkar_touch_hint_seen': true, 'azkar_favorites_v1': ['protection', 'protection_evening']});
     await tester.pumpWidget(MaterialApp(theme: AppTheme.light, home: const Directionality(textDirection: TextDirection.rtl, child: AzkarScreen(initialCategory: 'المفضلة'))));
     await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
     await tester.pumpAndSettle();
@@ -199,7 +207,7 @@ void main() {
     expect(dhikrItems.map((item) => item.id).toSet().length, dhikrItems.length);
   });
   testWidgets('saves favorites and counts and searches offline', (tester) async {
-    SharedPreferences.setMockInitialValues({'azkar_info_seen_v255': true});
+    SharedPreferences.setMockInitialValues({'azkar_info_seen_v255': true, 'azkar_touch_hint_seen': true});
     Future<void> open() async {
       await tester.pumpWidget(const MaterialApp(home: Directionality(textDirection: TextDirection.rtl, child: AzkarScreen())));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
@@ -251,7 +259,7 @@ void main() {
     expect(dhikrHeardAt('sakinah', Duration.zero), isNull);
   });
   testWidgets('the text follows the recording, and the arrows move it', (tester) async {
-    SharedPreferences.setMockInitialValues({'azkar_info_seen_v255': true});
+    SharedPreferences.setMockInitialValues({'azkar_info_seen_v255': true, 'azkar_touch_hint_seen': true});
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final handler = _Handler();
@@ -297,6 +305,88 @@ final _circle = find.byWidgetPredicate((widget) => '${widget.key}'.contains('azk
 Future<void> _swipe(WidgetTester tester, {bool back = false}) async {
   await tester.fling(find.byType(PageView), Offset(back ? -250 : 250, 0), 900);
   await tester.pumpAndSettle();
+}
+
+/// What the reciter reads is counted, each time he reads it.
+void _countsWhatIsHeard() {
+  testWidgets('one page holds everything while Sakinah plays', (tester) async {
+    SharedPreferences.setMockInitialValues({'azkar_info_seen_v255': true});
+    addTearDown(tester.view.reset);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final player = PlayerProvider.forTesting(handler: _Handler(), surah: kSakinahAudio, position: const Duration(seconds: 20));
+    addTearDown(player.dispose);
+    await tester.pumpWidget(ChangeNotifierProvider<PlayerProvider>.value(value: player,
+      child: MaterialApp(theme: AppTheme.light, home: const Directionality(textDirection: TextDirection.rtl, child: AzkarScreen()))));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+    final page = find.descendant(of: find.byType(SingleChildScrollView), matching: find.byType(Scrollable)).first;
+    for (final (size, top, bottom) in const [
+      (Size(375, 667), 20.0, 0.0), (Size(360, 640), 24.0, 0.0), (Size(360, 640), 24.0, 24.0),
+      (Size(360, 720), 24.0, 24.0), (Size(360, 740), 24.0, 24.0), (Size(360, 780), 24.0, 48.0),
+      (Size(375, 812), 47.0, 34.0), (Size(390, 844), 47.0, 34.0), (Size(393, 852), 59.0, 34.0),
+    ]) {
+      await tester.binding.setSurfaceSize(size);
+      final ratio = tester.view.devicePixelRatio;
+      tester.view.padding = tester.view.viewPadding = FakeViewPadding(top: top * ratio, bottom: bottom * ratio);
+      await tester.pumpAndSettle();
+      expect(find.byType(Slider), findsOneWidget);
+      expect(tester.state<ScrollableState>(page).position.maxScrollExtent, 0, reason: '$size $bottom');
+      expect(tester.takeException(), isNull);
+    }
+  });
+  test('every reading ends inside its own dhikr', () {
+    for (final audio in kAdhkarAudio) {
+      final readings = adhkarReadings(audio);
+      for (var i = 1; i < readings.length; i++) {
+        expect(readings[i].end, greaterThan(readings[i - 1].end), reason: '$i');
+      }
+      for (final (:id, nth: _, :end) in readings) {
+        expect(dhikrHeardAt(audio.id, Duration(milliseconds: end)), id);
+      }
+      expect(readings.map((reading) => reading.id).toSet(), kAdhkarStarts[audio.id]!.keys.toSet());
+      for (final (:id, :nth, end: _) in readings) {
+        final item = dhikrItems.where((item) => item.id == id).firstOrNull;
+        if (item != null) expect(nth, lessThanOrEqualTo(item.repetitions ?? 1), reason: id);
+      }
+    }
+  });
+  testWidgets('a repeated dhikr is counted with the reciter', (tester) async {
+    SharedPreferences.setMockInitialValues({'azkar_info_seen_v255': true, 'azkar_touch_hint_seen': true});
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final handler = _Handler();
+    final player = PlayerProvider.forTesting(handler: handler, surah: kMorningAdhkarAudio, position: Duration.zero, listen: true);
+    addTearDown(player.dispose);
+    Future<void> hear(int ms) async {
+      handler.playbackState.add(PlaybackState(playing: true, updatePosition: Duration(milliseconds: ms), processingState: AudioProcessingState.ready));
+      await tester.pumpAndSettle();
+    }
+    await tester.pumpWidget(ChangeNotifierProvider<PlayerProvider>.value(value: player,
+      child: MaterialApp(theme: AppTheme.light, home: const Directionality(textDirection: TextDirection.rtl, child: AzkarScreen(initialCategory: 'الصباح')))));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+    await tester.pumpAndSettle();
+    Finder count(int number) => find.descendant(of: _circle, matching: find.text('$number'));
+    await hear(197000);
+    expect(count(0), findsOneWidget);
+    await hear(198000);
+    expect(count(1), findsOneWidget);
+    // Touching along with the reciter does not count his reading twice.
+    await tester.tap(_circle);
+    await tester.pumpAndSettle();
+    await hear(208500);
+    await hear(209500);
+    expect(count(2), findsOneWidget);
+    // Moving along the recording counts nothing.
+    await hear(221000);
+    expect(count(2), findsOneWidget);
+    await hear(220000);
+    await hear(221000);
+    expect(count(3), findsOneWidget);
+    expect(find.text('1 من 17'), findsOneWidget);
+    // Stopping saves the place, so no timer is left behind.
+    handler.playbackState.add(PlaybackState(playing: false, updatePosition: const Duration(milliseconds: 221000), processingState: AudioProcessingState.ready));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 }
 
 class _Handler extends BaseAudioHandler {

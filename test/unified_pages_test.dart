@@ -111,8 +111,9 @@ void main() {
     for (final title in ['الأذان', 'أذكار الصباح', 'أذكار المساء', 'أذكار النوم', 'سورة الكهف']) {
       expect(find.text(title), findsOneWidget);
     }
-    // That one, and the two that are optional.
-    expect(find.byType(Switch), findsNWidgets(3));
+    // That one, and the three that are optional, all on one page.
+    expect(find.byType(Switch), findsNWidgets(4));
+    expect(tester.state<ScrollableState>(find.byType(Scrollable).first).position.maxScrollExtent, 0);
     final before = find.byKey(const ValueKey('notifications-before-adhan'));
     expect(tester.widget<Switch>(before).onChanged, isNull);
     await tester.tap(find.byKey(const ValueKey('notifications-together')));

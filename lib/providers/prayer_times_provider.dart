@@ -41,6 +41,7 @@ class PrayerTimesProvider extends ChangeNotifier {
   final PrayerNotificationsService _notificationsService;
   final HijriAnnouncements _announcements;
   HijriCalendar _calendar = const HijriCalendar();
+  HijriCalendar get hijriCalendar => _calendar;
   bool _disposed = false;
   final DateTime Function() _clock;
   /// Days already worked out for the present place, by date. The app, the
@@ -56,6 +57,7 @@ class PrayerTimesProvider extends ChangeNotifier {
   DateTime? _testNotificationScheduledAt;
   Future<void> _alertScheduleQueue = Future<void>.value();
   int _preAdhanReminderMinutes = 0;
+  bool _readingReminder = true;
   final Map<PrayerName, int> _iqamaDelayMinutes = {
     for (final prayer in PrayerName.values)
       prayer: prayer.defaultIqamaDelay.inMinutes,
@@ -85,6 +87,7 @@ class PrayerTimesProvider extends ChangeNotifier {
   String? get error => _error;
   DateTime? get testNotificationScheduledAt => _testNotificationScheduledAt;
   int get preAdhanReminderMinutes => _preAdhanReminderMinutes;
+  bool get readingReminder => _readingReminder;
   int get scheduledDaysCount => Platform.isAndroid ? 7 : 6; // maximum candidate horizon, not guaranteed coverage
 
   int iqamaDelayMinutesFor(PrayerName prayer) =>
@@ -126,6 +129,7 @@ class PrayerTimesProvider extends ChangeNotifier {
     _calendar = await _announcements.saved();
     _days.clear();
     await preferences.remove(_oldCacheKey);
+    _readingReminder = preferences.getBool(readingReminderKey) ?? true;
     _preAdhanReminderMinutes =
         preferences.getInt(_preAdhanReminderKey) ?? _preAdhanReminderMinutes;
     for (final prayer in PrayerName.values) {
@@ -379,6 +383,14 @@ class PrayerTimesProvider extends ChangeNotifier {
     notifyListeners();
     final preferences = await SharedPreferences.getInstance();
     await preferences.setInt(_preAdhanReminderKey, _preAdhanReminderMinutes);
+    if (_alertsEnabled) _rescheduleAlertsInBackground();
+  }
+
+  Future<void> setReadingReminder(bool enabled) async {
+    _readingReminder = enabled;
+    notifyListeners();
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setBool(readingReminderKey, enabled);
     if (_alertsEnabled) _rescheduleAlertsInBackground();
   }
 

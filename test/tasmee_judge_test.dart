@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muath_alsuraihi/features/tasmee/tasmee_judge.dart';
 import 'package:muath_alsuraihi/features/tasmee/tasmee_quran.dart';
+import 'package:muath_alsuraihi/features/tasmee/tasmee_review.dart';
 import 'package:tilawa_sdk/tilawa_sdk.dart';
 
 const _tokens = '|ءبتثجحخدذرزسشصضطظعغفقكلمنهويںaiuAIU~';
@@ -183,6 +184,36 @@ void main() {
       expect(p.apply(TilawaEvent.parse(reader.silence())), isTrue);
       expect(p.errors.values.single.ayah, 3);
       expect(p.errors.values.single.kind, 'omitted_word');
+    });
+
+    test('a word the judge heard shows, though the engine never named it', () {
+      final p = start();
+      p.apply(TilawaEvent.parse(reader.say(_read(0, 6))));
+      expect(p.revealed, contains((ayah: 1, token: 4)));
+      // The last word shows after a moment, with nothing said after it.
+      p.apply(TilawaEvent.parse(reader.say(_read(6, 15))));
+      p.apply(TilawaEvent.parse(reader.silence()));
+      p.apply(TilawaEvent.parse(reader.silence()));
+      expect(p.isComplete, isTrue);
+      expect(p.reachedEnd, isTrue);
+      expect(p.errors, isEmpty);
+    });
+
+    test('a word left out stays hidden until it is read', () {
+      final p = start();
+      p.apply(
+        TilawaEvent.parse(reader.say([..._read(0, 7), ..._read(8, 12)])),
+      );
+      p.apply(TilawaEvent.parse(reader.silence()));
+      p.apply(TilawaEvent.parse(reader.silence()));
+      expect(p.followed, 11);
+      expect(p.revealed, isNot(contains((ayah: 3, token: 1))));
+    });
+
+    test('silence holds no voice', () {
+      final silence = jsonDecode(reader.silence()) as Map;
+      expect(TasmeeJudge.hasVoice(jsonEncode(silence)), isFalse);
+      expect(TasmeeJudge.hasVoice(reader.say(_read(0, 1))), isTrue);
     });
 
     test('the engine decides where they do not', () {

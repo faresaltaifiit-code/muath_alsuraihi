@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muath_alsuraihi/core/constants/adhkar_audio.dart';
 import 'package:muath_alsuraihi/core/services/clip_repeat.dart';
-import 'package:muath_alsuraihi/features/player/presentation/player_screen.dart';
+import 'package:muath_alsuraihi/features/azkar/sakinah_card.dart';
 import 'package:muath_alsuraihi/data/models/surah_model.dart';
 import 'package:muath_alsuraihi/features/azkar/adhkar_listen_card.dart';
 import 'package:muath_alsuraihi/providers/player_provider.dart';
@@ -119,7 +119,7 @@ void main() {
           child: const MaterialApp(
             home: Directionality(
               textDirection: TextDirection.rtl,
-              child: PlayerScreen(surah: kSakinahAudio),
+              child: Scaffold(body: SakinahCard()),
             ),
           ),
         ),
@@ -149,9 +149,35 @@ void main() {
       await tap(repeat);
       expect(player.clipRepeat.times, 1);
       expect(find.text('∞'), findsNothing);
-      await tap(find.byTooltip('تشغيل'));
+      await tap(find.byTooltip('استمع إلى آيات السكينة'));
       expect(player.toggles, 1);
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('the line of time is there only while Sakinah is in use', (tester) async {
+    Future<_Player> show(SurahModel playing, int seconds) async {
+      final player = _Player(playing, Duration(seconds: seconds));
+      addTearDown(player.dispose);
+      await tester.pumpWidget(ChangeNotifierProvider<PlayerProvider>.value(
+        key: UniqueKey(),
+        value: player,
+        child: const MaterialApp(home: Directionality(
+          textDirection: TextDirection.rtl, child: Scaffold(body: SakinahCard()))),
+      ));
+      await tester.pumpAndSettle();
+      return player;
+    }
+    final other = await show(kMorningAdhkarAudio, 60);
+    expect(find.byType(Slider), findsNothing);
+    expect(find.text('أحمد النفيس'), findsOneWidget);
+    await tester.tap(find.byTooltip('استمع إلى آيات السكينة'));
+    expect(other.prepared, ['sakinah']);
+    await show(kSakinahAudio, 20);
+    expect(find.byType(Slider), findsOneWidget);
+    expect(find.byTooltip('تقديم 10 ثوانٍ'), findsOneWidget);
+    await show(kSakinahAudio, 261);
+    expect(find.byType(Slider), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

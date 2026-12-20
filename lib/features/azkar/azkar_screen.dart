@@ -11,11 +11,11 @@ import '../more/presentation/notification_settings_screen.dart';
 import '../../core/constants/app_colors.dart';
 import '../../widgets/app_design_widgets.dart';
 import '../../widgets/app_share.dart';
-import '../player/presentation/player_screen.dart';
 import '../../core/constants/adhkar_audio.dart';
 import '../../data/models/surah_model.dart';
 import 'adhkar_listen_card.dart';
 import 'azkar_progress_store.dart';
+import 'sakinah_card.dart';
 import '../../providers/player_provider.dart';
 import '../../providers/prayer_times_provider.dart';
 import 'package:provider/provider.dart';
@@ -288,6 +288,8 @@ class _AzkarScreenState extends State<AzkarScreen> {
   bool _searching = false;
   bool _reading = false, _moving = false;
   static const _textSize = 27.0;
+  static const _hintKey = 'azkar_touch_hint_seen';
+  bool _hinting = false, _squeezed = false;
   int _index = 0;
 
   /// The adhkar side by side. [_turning]: the app turns the page, not the
@@ -299,6 +301,14 @@ class _AzkarScreenState extends State<AzkarScreen> {
 
   /// The dhikr being recited now, while the recording of this section plays.
   String? _heard;
+
+  /// Where the recording was when last looked at, to count what was heard
+  /// since. Null while it is not playing.
+  ({String audio, int at, Duration when})? _listened;
+  final _clock = Stopwatch()..start();
+
+  /// How many readings of each dhikr were heard, in the present hearing of it.
+  final _heardTimes = <String, int>{};
   @override void initState() { super.initState(); _load(); }
   @override void didChangeDependencies() {
     super.didChangeDependencies();
@@ -310,6 +320,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
   /// Brings the dhikr just begun by the reciter. Until the next one the reader
   /// may look at any other.
   void _followAudio({bool move = true}) {
+    _countHeard();
     final player = _player, audio = _audio;
     if (!mounted || !_reading || player == null) return;
     final heard = audio != null && player.isPlaying && player.currentSurah?.id == audio.id
@@ -318,6 +329,29 @@ class _AzkarScreenState extends State<AzkarScreen> {
     final at = heard == null ? -1 : _forCategory(_category).indexWhere((item) => item.id == heard);
     setState(() => _heard = heard);
     if (move && at >= 0) _goTo(at);
+  }
+
+  /// Counts every reading that the reciter ended since the last look. Moving
+  /// along the recording counts nothing.
+  void _countHeard() {
+    final player = _player, audio = _audio;
+    if (!mounted || player == null || audio == null || !player.isPlaying || player.currentSurah?.id != audio.id) {
+      _listened = null;
+      return;
+    }
+    final last = _listened, when = _clock.elapsed, at = player.position.inMilliseconds;
+    _listened = (audio: audio.id, at: at, when: when);
+    if (last == null || last.audio != audio.id || at <= last.at) return;
+    final most = (when - last.when).inMilliseconds * player.speed + 1500;
+    if (at - last.at > most) return;
+    final items = _forCategory(_category);
+    for (final (:id, :nth, :end) in adhkarReadings(audio)) {
+      if (end <= last.at || end > at) continue;
+      final times = _heardTimes[id] = nth == 1 ? 1 : (_heardTimes[id] ?? 0) + 1;
+      final item = items.where((item) => item.id == id).firstOrNull;
+      // Who touches along with the reciter has counted this reading already.
+      if (item != null && (_counts[id] ?? 0) < math.min(times, item.repetitions ?? 1)) unawaited(_advance(item));
+    }
   }
   @override void dispose() { _player?.removeListener(_followAudio); _pages.dispose(); _search.dispose(); super.dispose(); }
   void _closeSearch() => setState(_clearSearch);
@@ -348,10 +382,13 @@ class _AzkarScreenState extends State<AzkarScreen> {
     final key = item.id;
     setState(() => _counts[key] = ((_counts[key] ?? 0) + 1).clamp(0, item.repetitions ?? 1));
     await _saveSession();
+    // The overview shows what is saved.
+    if (mounted && !_reading) setState(() {});
     await _syncCompletion();
   }
   Future<void> _resetCount(Dhikr item) async {
     _rollSessionDay();
+    _heardTimes.remove(item.id);
     setState(() => _counts[item.id] = 0);
     await _saveSession();
     await _syncCompletion();
@@ -386,10 +423,10 @@ class _AzkarScreenState extends State<AzkarScreen> {
   Future<bool> _openCategory(String category, {String? dhikr}) async {
     String? prayer;
     if (category == 'بعد الصلاة') {
-      prayer = await showModalBottomSheet<String>(context: context, showDragHandle: true, isScrollControlled: true, builder: (context) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const ListTile(title: Text('اختر الصلاة')),
-        for (final name in ['الفجر', 'الظهر', 'العصر', 'المغرب', 'العشاء']) ListTile(title: Text(name), onTap: () => Navigator.pop(context, name)),
-      ]))));
+      prayer = await showAppMenu<String>(context, title: 'اختر الصلاة', items: [
+        for (final name in const ['الفجر', 'الظهر', 'العصر', 'المغرب', 'العشاء'])
+          (value: name, icon: Icons.mosque_outlined, color: AppColors.emerald, title: name, subtitle: null),
+      ]);
       if (prayer == null || !mounted) return false;
     }
     await _pendingSave;
@@ -402,6 +439,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
     if (at >= 0) _goTo(at);
     _heard = null;
     _followAudio(move: at < 0);
+    unawaited(_showTouchHint());
     return true;
   }
   Future<void> _showReminderInfo() => showDialog<void>(
@@ -433,7 +471,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
   Widget _tile(String title, String category, IconData icon, {bool gold = false, bool tight = false}) {
     final progress = _progressOf(category);
     return _ZadTile(
-      tight: tight,
+      tight: tight, squeezed: _squeezed,
       icon: icon, color: gold ? AppColors.goldAccent : AppColors.emerald, title: title,
       subtitle: category.startsWith('أدعية') ? '${progress.total} دعاء'
           // The adhkar after prayer are counted for each prayer apart.
@@ -484,10 +522,16 @@ class _AzkarScreenState extends State<AzkarScreen> {
 
   /// Everything on one screen: the squares share the height that is left. Only
   /// when the phone's text is very large does the page scroll.
-  Widget _overview() => LayoutBuilder(builder: (context, box) {
+  Widget _overview() {
+    final listening = context.select<PlayerProvider?, bool>(SakinahCard.inUse);
+    return LayoutBuilder(builder: (context, box) {
     final bottom = MediaQuery.paddingOf(context).bottom;
-    // The smallest phones get lower squares, with the icon beside the name.
-    final tight = box.maxHeight - bottom < 620 * MediaQuery.textScalerOf(context).scale(1);
+    final room = (box.maxHeight - bottom) / MediaQuery.textScalerOf(context).scale(1);
+    // The squares leave room for the line of time of the recording, so that it
+    // opens without moving the page. The smallest phones get lower ones, with the icon beside the name.
+    final tight = room < 632;
+    // On the middle ones the icons give way while the line is open.
+    _squeezed = listening && !tight && room < 700;
     final gap = SizedBox(height: tight ? 7 : 10);
     Widget pair(Widget a, Widget b) => Expanded(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Expanded(child: a), const SizedBox(width: 10), Expanded(child: b)]));
@@ -505,19 +549,15 @@ class _AzkarScreenState extends State<AzkarScreen> {
           pair(_tile('أذكار النوم', 'النوم', Icons.bedtime_outlined, tight: tight), _tile('أذكار الاستيقاظ', 'الاستيقاظ', Icons.wb_sunny_outlined, gold: true, tight: tight)),
           gap,
           pair(_tile('أذكار بعد الصلاة', 'بعد الصلاة', Icons.mosque_outlined, tight: tight),
-            _ZadTile(icon: Icons.favorite_outline, color: AppColors.favoriteRed, title: 'المفضلة', subtitle: 'بالقلب', tight: tight, onTap: () => _openCategory('المفضلة'))),
+            _ZadTile(icon: Icons.favorite_outline, color: AppColors.favoriteRed, title: 'المفضلة', subtitle: 'بالقلب', tight: tight, squeezed: _squeezed, onTap: () => _openCategory('المفضلة'))),
           heading('آيات وأدعية'),
-          _ZadBanner(
-            tight: tight,
-            leading: const DecoratedBox(decoration: BoxDecoration(color: AppColors.softGold, shape: BoxShape.circle),
-              child: SizedBox.square(dimension: 46, child: Icon(Icons.spa_outlined, color: AppColors.forestGreen, size: 26))),
-            title: 'آيات السكينة', subtitle: kSakinahAudio.reciterName, action: 'استمع', icon: Icons.headphones_rounded,
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PlayerScreen(surah: kSakinahAudio)))),
+          SakinahCard(tight: tight),
           gap,
           pair(_tile('أدعية القرآن', 'أدعية القرآن', Icons.menu_book_outlined, tight: tight), _tile('أدعية السنة', 'أدعية السنة', Icons.auto_stories_outlined, gold: true, tight: tight)),
         ]))),
     );
-  });
+    });
+  }
 
   SurahModel? get _audio => switch (_category) {
     'الصباح' => kMorningAdhkarAudio,
@@ -529,6 +569,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
     setState(() => _index = index);
     _showIndex();
     _saveSession();
+    unawaited(_showTouchHint());
   }
 
   /// Brings the page of [_index]: the next one slides in, a far one is there.
@@ -554,6 +595,17 @@ class _AzkarScreenState extends State<AzkarScreen> {
     if (shown != _index) _turned(shown);
   }
 
+  /// Says, the first time that there is something to count, how it is done.
+  Future<void> _showTouchHint() async {
+    final prefs = _prefs, items = _forCategory(_category);
+    if (prefs == null || !_reading || _hinting || prefs.getBool(_hintKey) == true) return;
+    if (_index >= items.length || (items[_index].repetitions ?? 1) == 1) return;
+    _hinting = true;
+    await showDialog<void>(context: context, barrierColor: const Color(0xE6040C08), builder: (_) => const _TouchHint());
+    _hinting = false;
+    await prefs.setBool(_hintKey, true);
+  }
+
   /// The reader swiped. A dhikr said once is read when the reader goes on from
   /// it, one with a count only by counting.
   void _turned(int index) {
@@ -562,6 +614,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
     final from = _index;
     if (index == from || index >= items.length) return;
     setState(() => _index = index);
+    unawaited(_showTouchHint());
     final left = from < items.length ? items[from] : null;
     if (index > from && left != null && (left.repetitions ?? 1) == 1 && (_counts[left.id] ?? 0) == 0) {
       unawaited(_advance(left));
@@ -573,7 +626,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
   /// Counts one reading, and goes to the next dhikr once this one is complete.
   /// The last one closes the page.
   Future<void> _read(Dhikr item, int index, int length) async {
-    if (_moving) return;
+    if (_moving || _turning) return;
     final target = item.repetitions ?? 1;
     final day = _sessionKey;
     final last = index + 1 == length;
@@ -636,7 +689,8 @@ class _AzkarScreenState extends State<AzkarScreen> {
     ]);
   }
 
-  /// One dhikr, with its count below it, always in reach.
+  /// One dhikr, with its count below it. A touch anywhere but on a button is
+  /// one reading.
   Widget _page(Dhikr item, int index, int length) {
     final theme = Theme.of(context);
     final ink = theme.brightness == Brightness.dark ? AppColors.softGold : AppColors.forestGreen;
@@ -645,7 +699,11 @@ class _AzkarScreenState extends State<AzkarScreen> {
     final target = item.repetitions ?? 1;
     final bottom = MediaQuery.paddingOf(context).bottom;
     final counted = target > 1 || index + 1 == length;
-    return LayoutBuilder(builder: (context, box) => Column(children: [Expanded(child: ListView(
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onTap: () => _read(item, index, length),
+      child: LayoutBuilder(builder: (context, box) => Column(children: [Expanded(child: ListView(
       padding: EdgeInsets.fromLTRB(16, 0, 16, counted ? 10 : 16 + bottom), children: [
       Card(
         margin: EdgeInsets.zero,
@@ -674,18 +732,18 @@ class _AzkarScreenState extends State<AzkarScreen> {
       ]))),
     ])),
       if (counted) Padding(
-        padding: EdgeInsets.only(top: 6, bottom: 14 + bottom),
-        child: _CountCircle(
+        padding: EdgeInsets.only(top: 6, bottom: 18 + bottom),
+        child: _Count(
           key: ValueKey('azkar_read_${item.id}'),
           count: _counts[item.id] ?? 0,
           target: target,
-          // Nothing follows the last one: its circle closes the page.
+          // Nothing follows the last one: the next touch closes the page.
           done: index + 1 == length && (target == 1 || !_moving && (_counts[item.id] ?? 0) >= target),
-          size: (box.maxHeight * .26).clamp(92.0, 136.0),
+          height: (box.maxHeight * .24).clamp(84.0, 118.0),
           onTap: () => _read(item, index, length),
         ),
       ),
-    ]));
+    ])));
   }
 
   @override Widget build(BuildContext context) {
@@ -711,58 +769,80 @@ class _AzkarScreenState extends State<AzkarScreen> {
   }
 }
 
-/// The count of a dhikr: one tap for each reading, and a ring that fills.
-class _CountCircle extends StatelessWidget {
-  const _CountCircle({super.key, required this.count, required this.target, required this.done, required this.size, required this.onTap});
+/// The count of a dhikr: its number, over a line that fills with each reading.
+class _Count extends StatelessWidget {
+  const _Count({super.key, required this.count, required this.target, required this.done, required this.height, required this.onTap});
   final int count, target;
   final bool done;
-  final double size;
+  final double height;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final line = Theme.of(context).brightness == Brightness.dark ? AppColors.darkBorder : AppColors.lightBorder;
-    final ring = size * .07;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final ink = dark ? Colors.white : AppColors.forestGreen;
+    final soft = dark ? AppColors.softGold : AppColors.goldAccent;
+    final line = dark ? AppColors.darkBorder : AppColors.lightBorder;
+    Widget bar(double width, double value) => SizedBox(width: width, child: TweenAnimationBuilder<double>(
+      tween: Tween(end: value),
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, _) => LinearProgressIndicator(
+        value: value, minHeight: 6, borderRadius: BorderRadius.circular(3), color: soft, backgroundColor: line)));
     return Semantics(
       button: true,
       label: done ? 'تم' : 'اضغط للعد، $count من $target',
       onTap: onTap,
       excludeSemantics: true,
-      child: SizedBox.square(dimension: size, child: Stack(alignment: Alignment.center, children: [
-        Positioned.fill(child: Padding(padding: EdgeInsets.all(ring / 2), child: TweenAnimationBuilder<double>(
-          tween: Tween(end: (count / target).clamp(0.0, 1.0)),
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOutCubic,
-          builder: (context, value, _) => CircularProgressIndicator(
-            value: value, strokeWidth: ring, strokeCap: StrokeCap.round,
-            color: AppColors.goldAccent, backgroundColor: line)))),
-        Positioned.fill(child: Padding(padding: EdgeInsets.all(ring), child: Material(
-          color: AppColors.forestGreen,
-          shape: const CircleBorder(),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: Padding(padding: EdgeInsets.all(size * .12), child: FittedBox(child: MediaQuery.withNoTextScaling(
-              child: Column(mainAxisSize: MainAxisSize.min, children: done
-                ? const [
-                    Icon(Icons.check_rounded, size: 44, color: Colors.white),
-                    Text('تم', style: TextStyle(fontSize: 16, color: AppColors.softGold)),
-                  ]
-                : [
-                    Text('$count', style: const TextStyle(fontSize: 40, height: 1.15, color: Colors.white, fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()])),
-                    Text('من $target', style: const TextStyle(fontSize: 16, color: AppColors.softGold)),
-                  ]))))))),
-        ),
-      ])),
+      child: SizedBox(width: double.infinity, height: height, child: FittedBox(child: MediaQuery.withNoTextScaling(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (done) ...[
+            Icon(Icons.check_rounded, size: 60, color: ink),
+            Text('تم', style: TextStyle(fontSize: 18, color: soft)),
+          ] else ...[
+            Text('$count', style: TextStyle(fontSize: 58, height: 1.1, color: ink, fontWeight: FontWeight.w700, fontFeatures: const [FontFeature.tabularFigures()])),
+            Text('من $target', style: TextStyle(fontSize: 17, color: soft)),
+          ],
+          const SizedBox(height: 12),
+          // A part for each reading, as long as the parts can be told apart.
+          if (target <= 10)
+            Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+              for (var i = 0; i < target; i++) bar(math.min(46, 220 / target - 6), i < count ? 1 : 0),
+            ])
+          else
+            bar(214, (count / target).clamp(0.0, 1.0)),
+        ])))),
     );
   }
+}
+
+class _TouchHint extends StatelessWidget {
+  const _TouchHint();
+
+  @override
+  Widget build(BuildContext context) => Center(child: SingleChildScrollView(
+    padding: const EdgeInsets.all(32),
+    child: Material(type: MaterialType.transparency, child: Column(mainAxisSize: MainAxisSize.min, children: [
+      const DecoratedBox(decoration: BoxDecoration(color: AppColors.forestGreen, shape: BoxShape.circle),
+        child: SizedBox.square(dimension: 92, child: Icon(Icons.touch_app_outlined, color: AppColors.softGold, size: 48))),
+      const SizedBox(height: 18),
+      const Text('المس أي مكان للعد', textAlign: TextAlign.center, style: TextStyle(fontFamily: 'Amiri', fontSize: 27, height: 1.5, fontWeight: FontWeight.w700, color: Colors.white)),
+      const Text('كل لمسة تُحسب مرة\nواسحب للذكر التالي', textAlign: TextAlign.center, style: TextStyle(fontSize: 16, height: 1.7, color: AppColors.softGold)),
+      const SizedBox(height: 22),
+      FilledButton(
+        style: FilledButton.styleFrom(backgroundColor: AppColors.forestGreen, foregroundColor: Colors.white, minimumSize: const Size(150, 52), shape: const StadiumBorder(),
+          textStyle: const TextStyle(fontFamily: 'Tajawal', fontSize: 17, fontWeight: FontWeight.w700)),
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('فهمت')),
+    ])),
+  ));
 }
 
 /// A section of this page: its icon above its name, or beside it where the
 /// height is short.
 class _ZadTile extends StatelessWidget {
-  const _ZadTile({required this.icon, required this.color, required this.title, required this.subtitle, required this.onTap, this.tight = false});
-  final bool tight;
+  const _ZadTile({required this.icon, required this.color, required this.title, required this.subtitle, required this.onTap, this.tight = false, this.squeezed = false});
+  final bool tight, squeezed;
   final IconData icon;
   final Color color;
   final String title, subtitle;
@@ -779,10 +859,14 @@ class _ZadTile extends StatelessWidget {
     clipBehavior: Clip.antiAlias,
     child: InkWell(onTap: onTap, child: Stack(children: [
       PositionedDirectional(end: -28, bottom: -32, child: StarOrnament(color: color, size: 84)),
-      Container(
-        constraints: BoxConstraints(minHeight: tight ? 50 : 92),
+      TweenAnimationBuilder<double>(
+        tween: Tween(end: squeezed ? 1 : 0),
+        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : SakinahCard.opening,
+        curve: SakinahCard.openingCurve,
+        builder: (context, squeeze, _) => Container(
+        constraints: BoxConstraints(minHeight: tight ? 50 : 88 - 18 * squeeze),
         alignment: AlignmentDirectional.centerStart,
-        padding: EdgeInsets.symmetric(horizontal: tight ? 12 : 14, vertical: tight ? 0 : 4),
+        padding: EdgeInsets.symmetric(horizontal: tight ? 12 : 14, vertical: tight ? 0 : 4 - 4 * squeeze),
         child: tight
             ? Row(children: [
                 TintedIconTile(icon: icon, color: color, size: 38),
@@ -790,19 +874,18 @@ class _ZadTile extends StatelessWidget {
                 Expanded(child: _name(context)),
               ])
             : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                TintedIconTile(icon: icon, color: color, size: 36),
+                TintedIconTile(icon: icon, color: color, size: 36 - 10 * squeeze),
                 _name(context),
               ]),
-      ),
+      )),
     ])));
 }
 
 class _ZadBanner extends StatelessWidget {
-  const _ZadBanner({required this.leading, required this.title, required this.subtitle, required this.action, required this.onTap, this.icon, this.tight = false});
+  const _ZadBanner({required this.leading, required this.title, required this.subtitle, required this.action, required this.onTap, this.tight = false});
   final bool tight;
   final Widget leading;
   final String title, subtitle, action;
-  final IconData? icon;
   final VoidCallback onTap;
 
   @override
@@ -819,9 +902,6 @@ class _ZadBanner extends StatelessWidget {
       FilledButton(
         style: FilledButton.styleFrom(backgroundColor: AppColors.softGold, foregroundColor: AppColors.forestGreen, minimumSize: const Size(72, 44), padding: const EdgeInsets.symmetric(horizontal: 16), shape: const StadiumBorder()),
         onPressed: onTap,
-        child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
-          if (icon != null) Icon(icon, size: 19),
-          Text(action, style: const TextStyle(fontWeight: FontWeight.w700)),
-        ])),
+        child: Text(action, style: const TextStyle(fontWeight: FontWeight.w700))),
     ]));
 }

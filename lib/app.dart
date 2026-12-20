@@ -58,7 +58,7 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
   PrayerNotificationAction? _pendingPrayerNotification;
   bool _isOpeningPrayerNotification = false;
   bool _skipOpeningSplash = false;
-  Route<void>? _prayerTimesRoute;
+  Route<void>? _prayerTimesRoute, _readingRoute;
 
   @override
   void initState() {
@@ -175,6 +175,13 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
       unawaited(navigator.push(route).then<void>((_) {}));
       return;
     }
+    if (action == PrayerNotificationAction.openReading) {
+      if (_readingRoute?.isActive == true) return;
+      final route = MaterialPageRoute<void>(builder: (_) => const RootNavigationScreen(resumeReading: true));
+      _readingRoute = route;
+      unawaited(navigator.push(route).then<void>((_) {}));
+      return;
+    }
     if (action == PrayerNotificationAction.openKhatma) {
       khatmaOpenRequest.value = true;
       return;
@@ -183,7 +190,7 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
       PrayerNotificationAction.openAdhan => kAdhanAudio,
       PrayerNotificationAction.openNafisAdhan => kNafisAdhanAudio,
       PrayerNotificationAction.openMorningAzkar || PrayerNotificationAction.openEveningAzkar || PrayerNotificationAction.openSleepAzkar => throw StateError('Handled above'),
-      PrayerNotificationAction.openKahf || PrayerNotificationAction.openPrayerTimes || PrayerNotificationAction.openKhatma => throw StateError('Handled above'),
+      PrayerNotificationAction.openKahf || PrayerNotificationAction.openPrayerTimes || PrayerNotificationAction.openKhatma || PrayerNotificationAction.openReading => throw StateError('Handled above'),
     };
     // PlayerScreen owns the playback request.
     // Do not issue a second request from the notification route.

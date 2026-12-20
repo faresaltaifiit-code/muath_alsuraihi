@@ -16,6 +16,6 @@ void main() {
       expect(message.title, contains('الجمعة'));
       expect(message.body, anyOf(contains('تقريب'), contains('تقدير')));
     }
-    expect(before.body, contains('15'));
+    expect(before.title, contains('15'));
   });
 }

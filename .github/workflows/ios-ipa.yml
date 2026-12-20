@@ -171,6 +171,7 @@ jobs:
             cp "$SOURCE_DIR/adhan_nafis_notification.caf" "$DESTINATION_DIR/adhan_nafis_notification.caf"
             cp "$SOURCE_DIR/adhan_takbeer_notification.caf" "$DESTINATION_DIR/adhan_takbeer_notification.caf"
             cp "$SOURCE_DIR/adhan_nafis_takbeer_notification.caf" "$DESTINATION_DIR/adhan_nafis_takbeer_notification.caf"
+            cp "$SOURCE_DIR/istighfar_notification.caf" "$DESTINATION_DIR/istighfar_notification.caf"
           SCRIPT
           project.save
           RUBY
@@ -212,10 +213,12 @@ jobs:
           cp assets/audio/adhan_nafis_notification.caf build/ios/iphoneos/Runner.app/adhan_nafis_notification.caf
           cp assets/audio/adhan_takbeer_notification.caf build/ios/iphoneos/Runner.app/adhan_takbeer_notification.caf
           cp assets/audio/adhan_nafis_takbeer_notification.caf build/ios/iphoneos/Runner.app/adhan_nafis_takbeer_notification.caf
+          cp assets/audio/istighfar_notification.caf build/ios/iphoneos/Runner.app/istighfar_notification.caf
           test -s build/ios/iphoneos/Runner.app/adhan_notification.caf
           test -s build/ios/iphoneos/Runner.app/adhan_nafis_notification.caf
           test -s build/ios/iphoneos/Runner.app/adhan_takbeer_notification.caf
           test -s build/ios/iphoneos/Runner.app/adhan_nafis_takbeer_notification.caf
+          test -s build/ios/iphoneos/Runner.app/istighfar_notification.caf
 
       - name: Package IPA for AltStore or Sideloadly
         run: |
@@ -231,6 +234,7 @@ jobs:
           test -s build/ios/iphoneos/Runner.app/adhan_nafis_notification.caf
           test -s build/ios/iphoneos/Runner.app/adhan_takbeer_notification.caf
           test -s build/ios/iphoneos/Runner.app/adhan_nafis_takbeer_notification.caf
+          test -s build/ios/iphoneos/Runner.app/istighfar_notification.caf
           plutil -lint build/ios/iphoneos/Runner.app/Info.plist
           plutil -lint build/ios/iphoneos/Runner.app/PrivacyInfo.xcprivacy
           plutil -lint build/ios/iphoneos/Runner.app/PlugIns/PrayerWidget.appex/PrivacyInfo.xcprivacy
@@ -427,7 +431,7 @@ jobs:
           from pathlib import Path
           app = Path(sys.argv[1])
           assets = app / 'Frameworks/App.framework/flutter_assets/assets/audio'
-          expected = {'adhan_full.m4a': (3359260, 'e843e056987d28b41b251eeb9298568d3b8e2dee05758cdb69229df4cce382e0'), 'adhan_notification.caf': (2557946, 'f327d9e3fc6663a9d5a7f859c4a01cf345253df3cb5e1ecf1a6079198aa6fda0'), 'adhan_nafis_full.mp3': (3080925, 'fbd4ce2e8de02a7b18ec253fc3dbb9e81736aae319640f877a87d505b1200e7f'), 'adhan_nafis_notification.caf': (2557929, '81c9ec9909421b9307b484822139954f5ffbff57dd63143c2530dde58542e33e'), 'adhan_takbeer_notification.caf': (701282, '57dbb50d26bbc1c1911af46bbd15626bc32e2acf8c685b2ef847d8cdb0592c3e'), 'adhan_nafis_takbeer_notification.caf': (1574462, '6d9194750374c5a9e1d98d5117f226f92508fcd6c2baecad2bf141956a977146')}
+          expected = {'adhan_full.m4a': (3359260, 'e843e056987d28b41b251eeb9298568d3b8e2dee05758cdb69229df4cce382e0'), 'adhan_notification.caf': (2557946, 'f327d9e3fc6663a9d5a7f859c4a01cf345253df3cb5e1ecf1a6079198aa6fda0'), 'adhan_nafis_full.mp3': (3080925, 'fbd4ce2e8de02a7b18ec253fc3dbb9e81736aae319640f877a87d505b1200e7f'), 'adhan_nafis_notification.caf': (2557929, '81c9ec9909421b9307b484822139954f5ffbff57dd63143c2530dde58542e33e'), 'adhan_takbeer_notification.caf': (701282, '57dbb50d26bbc1c1911af46bbd15626bc32e2acf8c685b2ef847d8cdb0592c3e'), 'adhan_nafis_takbeer_notification.caf': (1574462, '6d9194750374c5a9e1d98d5117f226f92508fcd6c2baecad2bf141956a977146'), 'istighfar_notification.caf': (518708, '8141507ac3c25cdc557084e8c90994cadcb2cc60dd843d1b54470ac88fe8e88e')}
           for name, (size, digest) in expected.items():
               targets = [assets / name]
               if name.endswith('_notification.caf'):
@@ -439,7 +443,7 @@ jobs:
                   if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
                       raise SystemExit(f'Signed audio integrity mismatch: {path}')
                   print(f'PASS signed audio: {path.relative_to(app)}')
-          print('SIGNED IPA: 6 audio assets and 4 root CAF resources verified')
+          print('SIGNED IPA: 7 audio assets and 5 root CAF resources verified')
           PYTHON
           echo "TESTFLIGHT_IPA=$TESTFLIGHT_IPA" >> "$GITHUB_ENV"
 

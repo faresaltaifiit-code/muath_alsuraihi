@@ -45,3 +45,6 @@ String daysCount(int count, {String two = 'يومان'}) => arabicCount(count,
 
 String surahsCount(int count) => arabicCount(count,
     one: 'سورة واحدة', two: 'سورتان', few: 'سور', many: 'سورة');
+
+String wordsCount(int count) => arabicCount(count,
+    one: 'كلمة واحدة', two: 'كلمتين', few: 'كلمات', many: 'كلمة');

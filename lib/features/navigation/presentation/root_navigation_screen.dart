@@ -35,6 +35,7 @@ class RootNavigationScreen extends StatefulWidget {
     this.readerPageBuilder,
     this.destinationBuilder,
     this.initialMushafPage,
+    this.resumeReading = false,
   });
 
   @visibleForTesting
@@ -43,6 +44,9 @@ class RootNavigationScreen extends StatefulWidget {
   @visibleForTesting
   final Widget Function(Widget destination)? destinationBuilder;
   final int? initialMushafPage;
+
+  /// Opens the Mushaf at once, where the reader stopped.
+  final bool resumeReading;
 
   @override
   State<RootNavigationScreen> createState() => _RootNavigationScreenState();
@@ -54,7 +58,7 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
     super.initState();
     khatmaOpenRequest.addListener(_takeKhatmaRequest);
     _takeKhatmaRequest();
-    if (widget.initialMushafPage != null) WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _openReading(page: widget.initialMushafPage); });
+    if (widget.initialMushafPage != null || widget.resumeReading) WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _openReading(page: widget.initialMushafPage); });
   }
 
   @override

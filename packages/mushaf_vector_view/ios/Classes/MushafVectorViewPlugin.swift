@@ -290,6 +290,8 @@ private struct PageGeometry {
   let content: CGSize
   /// Height added between the lines, in PDF points, for one size of the view.
   var extra: CGFloat = 0
+  /// The size of the view this was drawn for, when the panel fills all of it.
+  var filled: CGSize?
 
   func scale(in bounds: CGRect) -> CGFloat {
     return min(bounds.width / canvas.width, bounds.height / canvas.height)
@@ -297,6 +299,12 @@ private struct PageGeometry {
 
   func frame(in bounds: CGRect) -> CGRect {
     let factor = scale(in: bounds)
+    if let filled = filled {
+      // Until another size is drawn, the page already sits where it will be.
+      let zoom = factor / scale(in: CGRect(origin: .zero, size: filled))
+      let size = CGSize(width: filled.width * zoom, height: filled.height * zoom)
+      return CGRect(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2, width: size.width, height: size.height)
+    }
     let width = content.width * factor
     let height = (content.height + extra) * factor
     return CGRect(x: bounds.midX - width / 2, y: bounds.midY - height / 2, width: width, height: height)
@@ -341,6 +349,7 @@ private struct PageSource {
     else { return nil }
     var geometry = printed
     geometry.extra = lineSpread?.extra(size: bounds.size, canvas: printed.canvas) ?? 0
+    if PDFDrawingView.hasPanel(pageID: pageID, readingBounds: readingBounds) { geometry.filled = bounds.size }
     let frame = geometry.frame(in: bounds)
     guard frame.width > 1, frame.height > 1 else { return nil }
     let format = UIGraphicsImageRendererFormat()
@@ -671,6 +680,9 @@ private final class PDFDrawingView: UIView {
   }
 
   func spreadKey(readingBounds: CGRect?, size: CGSize) -> String {
+    if PDFDrawingView.hasPanel(pageID: pageID, readingBounds: readingBounds) {
+      return "|panel \(Int(size.width.rounded()))x\(Int(size.height.rounded()))"
+    }
     guard let rect = readingBounds, let spread = lineSpread, size.width > 1, size.height > 1 else { return "" }
     let extra = spread.extra(size: size, canvas: rect.size)
     return extra > 0 ? "|\(Int((extra * 8).rounded())),\(Int(size.width.rounded()))" : ""
@@ -841,6 +853,13 @@ private final class PDFDrawingView: UIView {
     return PageGeometry(canvas: canvas, content: source.size)
   }
 
+  /// The two opening pages are a title and a circle on a coloured panel, which
+  /// goes on to the edges of the view.
+  static func hasPanel(pageID: String, readingBounds: CGRect?) -> Bool {
+    guard readingBounds != nil, let number = Int(pageID) else { return false }
+    return number == 1 || number == 2
+  }
+
   static func paper(_ appearance: String) -> UIColor {
     switch appearance {
     case "emerald": return UIColor(red: 13 / 255, green: 33 / 255, blue: 26 / 255, alpha: 1)
@@ -917,12 +936,26 @@ private final class PDFDrawingView: UIView {
           let printed = sourceRect(page: page, readingBounds: source.readingBounds)
     else { return }
     let scale = geometry.scale(in: bounds)
+    let panel = hasPanel(pageID: source.pageID, readingBounds: source.readingBounds)
+    if panel {
+      // A plain corner of the panel, enlarged over the whole view: the same
+      // colour as the page itself, whatever the appearance.
+      let art = page.getBoxRect(.artBox)
+      context.saveGState()
+      context.clip(to: CGRect(origin: .zero, size: bounds.size))
+      context.scaleBy(x: bounds.width / 8, y: bounds.height / 8)
+      context.translateBy(x: -(art.minX + 10), y: -(art.minY + 10))
+      context.drawPDFPage(page)
+      context.restoreGState()
+    }
     let x = (bounds.width - printed.width * scale) / 2
     let y = (bounds.height - printed.height * scale) / 2
     context.translateBy(x: x, y: y)
     context.scaleBy(x: scale, y: scale)
     context.translateBy(x: -printed.minX, y: -printed.minY)
     context.clip(to: printed)
+    // The title and the circle are openings in the panel.
+    if panel { context.fill(printed.insetBy(dx: 2, dy: 2)) }
     context.drawPDFPage(page)
     drawTajweed(page: page, source: source, context: context)
   }

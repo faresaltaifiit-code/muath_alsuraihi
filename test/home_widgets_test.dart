@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muath_alsuraihi/core/services/prayer_notifications_service.dart';
 import 'package:muath_alsuraihi/features/khatma/data/khatma_store.dart';
+import 'package:muath_alsuraihi/features/mushaf/data/mushaf_full_catalog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -80,6 +81,52 @@ void main() {
       expect(star, contains('"$font"'));
     }
     expect(File('tooling/ios/configure_carplay.py').readAsStringSync(), contains("info['FlutterDeepLinkingEnabled'] = False"));
+  });
+
+  test('the lock screen widgets use the app fonts and say what their time is', () {
+    final swift = File('tooling/ios/PrayerWidget/PrayerWidget.swift').readAsStringSync();
+    // Only symbols take a system font.
+    expect(swift, isNot(contains('weight: .bold')));
+    expect(swift, isNot(contains('weight: .semibold')));
+    // A bare «7:23» was read as an hour of the day.
+    expect('timerInterval:'.allMatches(swift), hasLength(1));
+    expect(swift, contains('Text("باقي ") + timer(entry, target)'));
+    for (final kind in ['PrayerCountdownWidget', 'PrayerProgressWidget']) {
+      final widget = swift.substring(swift.indexOf('struct $kind: Widget'));
+      expect(widget.substring(0, widget.indexOf('supportedFamilies')), contains('PrayerProvider(words: true)'));
+    }
+  });
+
+  test('the verses of the widgets are letter for letter from the Mushaf text', () {
+    final swift = File('tooling/ios/PrayerWidget/PrayerWidget.swift').readAsStringSync();
+    final surahs = {for (final page in fullMushafCatalog.pages) for (final range in page.ranges) range.name: range.surah};
+    // The pause signs, and the shadda that joins a word to the one before it.
+    String plain(String text) => text.replaceAll(RegExp('[\u06d6-\u06dc\u06de\u06e9]'), '').replaceAll(RegExp(' +'), ' ');
+    final mushaf = <String, String>{};
+    for (final line in File('assets/data/quran-uthmani.txt').readAsLinesSync()) {
+      final parts = line.split('|');
+      if (parts.length == 3) mushaf['${parts[0]}|${parts[1]}'] = plain(parts[2]);
+    }
+    for (final (name, next, count) in [('quranSupplications', 'supplications', 30), ('supplications', 'remembrance', 30),
+      ('remembrance', 'verses', 15), ('verses', null, 40)]) {
+      final from = swift.substring(swift.indexOf('case .$name:'));
+      final part = from.substring(0, from.indexOf(next == null ? 'func item' : 'case .$next:'));
+      final items = RegExp(r'\("([^"]+)", "([^"]+)"\)').allMatches(part).toList();
+      expect(items, hasLength(count), reason: name);
+      expect({for (final m in items) m[1]}, hasLength(count), reason: name);
+      if (name == 'supplications' || name == 'remembrance') continue;
+      for (final m in items) {
+        final source = RegExp(r'^(.+): (\d+)( • مقتطف)?$').firstMatch(m[2]!)!;
+        final ayah = mushaf['${surahs[source[1]!.replaceFirst('إبراهيم', 'ابراهيم')]}|${source[2]}']!;
+        final words = m[1]!.split(' '), all = ayah.split(' ');
+        final found = [for (var i = 0; i + words.length <= all.length; i++) i].where((i) {
+          final first = all[i].replaceFirst(RegExp('(?<=^.[\u064e\u0650\u064f]?)\u0651'), '');
+          return first == words.first && all.sublist(i + 1, i + words.length).join(' ') == words.skip(1).join(' ');
+        });
+        expect(found, isNotEmpty, reason: m[0]);
+        expect(words.length == all.length, source[3] == null, reason: m[0]);
+      }
+    }
   });
 
   test('widgets already placed by users keep their kinds', () {

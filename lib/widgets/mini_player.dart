@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import '../core/constants/adhkar_audio.dart';
 import '../core/constants/app_colors.dart';
 import '../core/constants/app_strings.dart';
+import '../core/services/clip_repeat.dart';
+import '../features/azkar/azkar_screen.dart';
 import '../features/player/presentation/player_screen.dart';
 import '../providers/player_provider.dart';
 
@@ -39,7 +41,10 @@ class MiniPlayer extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(22),
           onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => PlayerScreen(surah: surah, viewOnly: true)),
+            MaterialPageRoute<void>(builder: (_) => repeatsAsClip(surah)
+                // Its player is its card there.
+                ? const AzkarScreen()
+                : PlayerScreen(surah: surah, viewOnly: true)),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,

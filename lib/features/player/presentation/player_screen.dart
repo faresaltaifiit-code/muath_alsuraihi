@@ -18,7 +18,6 @@ import '../../../providers/player_provider.dart';
 import '../../../widgets/app_design_widgets.dart';
 import '../../../widgets/audio_options.dart';
 import '../../../widgets/app_share.dart';
-import '../../azkar/sakinah_screen.dart';
 
 class PlayerScreen extends StatefulWidget {
   const PlayerScreen({
@@ -66,7 +65,6 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   @override
   Widget build(BuildContext context) {
-    if (widget.surah.id == kSakinahAudio.id) return const SakinahScreen();
     final player = context.watch<PlayerProvider>();
     final downloads = context.watch<DownloadsProvider>();
     final favorites = context.watch<FavoritesProvider>();
@@ -310,19 +308,34 @@ class _PlayerScreenState extends State<PlayerScreen>
   Future<void> _chooseSleepTimer(
       BuildContext context, PlayerProvider player) async {
     final hasActiveTimer = player.hasSleepTimer || player.sleepAtEnd;
-    final result = await showModalBottomSheet<int>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => _OptionsSheet(
-        title: 'إيقاف التشغيل بعد',
-        options: [if (hasActiveTimer) -2, -1, 5, 10, 15, 30, 45, 60],
-        label: (value) =>
-            switch (value) {
-              -2 => 'إلغاء مؤقت النوم',
-              -1 => 'عند نهاية السورة · مع تلاشي',
-              _ => minutesCount(value),
-            },
-      ),
+    final result = await showAppMenu<int>(
+      context,
+      title: 'إيقاف التشغيل بعد',
+      items: [
+        if (hasActiveTimer)
+          (
+            value: -2,
+            icon: Icons.timer_off_outlined,
+            color: AppColors.favoriteRed,
+            title: 'إلغاء مؤقت النوم',
+            subtitle: null,
+          ),
+        (
+          value: -1,
+          icon: Icons.bedtime_outlined,
+          color: AppColors.goldAccent,
+          title: 'عند نهاية السورة',
+          subtitle: 'مع تلاشي الصوت',
+        ),
+        for (final minutes in const [5, 10, 15, 30, 45, 60])
+          (
+            value: minutes,
+            icon: Icons.timer_outlined,
+            color: AppColors.emerald,
+            title: minutesCount(minutes),
+            subtitle: null,
+          ),
+      ],
     );
     if (result == -2) {
       player.cancelSleepTimer();
@@ -1139,36 +1152,6 @@ class _OptionTile extends StatelessWidget {
               ),
             ),
           ),
-        ),
-      );
-}
-
-class _OptionsSheet<T> extends StatelessWidget {
-  const _OptionsSheet({
-    required this.title,
-    required this.options,
-    required this.label,
-  });
-  final String title;
-  final List<T> options;
-  final String Function(T value) label;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(20, 0, 20, 28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(title, style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 10),
-            ...options.map(
-              (value) => ListTile(
-                title: Text(label(value)),
-                onTap: () => Navigator.pop(context, value),
-              ),
-            ),
-          ],
         ),
       );
 }

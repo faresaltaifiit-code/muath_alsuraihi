@@ -164,23 +164,46 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
         )),
       );
 
-  Widget _menu(KhatmaStore store) => PopupMenuButton<VoidCallback>(
+  Widget _menu(KhatmaStore store) => IconButton(
         key: const ValueKey('khatma_menu'),
         tooltip: 'خيارات الختمة',
-        enabled: !_busy,
-        onSelected: (action) => action(),
-        itemBuilder: (_) => [
-          PopupMenuItem(
-              value: () => _editPlan(store), child: const Text('تعديل الخطة')),
-          PopupMenuItem(
-              key: const ValueKey('khatma_reset'),
-              value: () => _replacePlan(store, reset: true),
-              child: const Text('ابدأ من الصفحة الأولى')),
-          PopupMenuItem(
-              key: const ValueKey('khatma_cancel'),
-              value: () => _replacePlan(store, reset: false),
-              child: const Text('إلغاء الختمة')),
-        ],
+        icon: const Icon(Icons.more_vert_rounded),
+        onPressed: _busy
+            ? null
+            : () async {
+                final choice = await showAppMenu<String>(context, title: 'خيارات الختمة', items: const [
+                  (
+                    value: 'khatma_edit',
+                    icon: Icons.tune_rounded,
+                    color: AppColors.emerald,
+                    title: 'تعديل الخطة',
+                    subtitle: 'المدة والورد والتذكير',
+                  ),
+                  (
+                    value: 'khatma_reset',
+                    icon: Icons.restart_alt_rounded,
+                    color: AppColors.goldAccent,
+                    title: 'ابدأ من الصفحة الأولى',
+                    subtitle: 'نفس الخطة من جديد',
+                  ),
+                  (
+                    value: 'khatma_cancel',
+                    icon: Icons.delete_outline_rounded,
+                    color: AppColors.favoriteRed,
+                    title: 'إلغاء الختمة',
+                    subtitle: 'يوقف الختمة الحالية',
+                  ),
+                ]);
+                if (!mounted) return;
+                switch (choice) {
+                  case 'khatma_edit':
+                    await _editPlan(store);
+                  case 'khatma_reset':
+                    await _replacePlan(store, reset: true);
+                  case 'khatma_cancel':
+                    await _replacePlan(store, reset: false);
+                }
+              },
       );
 
   Future<KhatmaPlan?> _askPlan(KhatmaStore store) =>

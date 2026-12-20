@@ -98,6 +98,38 @@ const kAdhkarStarts = <String, Map<String, int>>{
   },
 };
 
+/// The millisecond at which the reciter ends each reading of a dhikr that he
+/// says more than once. The others he says once, whatever their number.
+const _readingEnds = <String, Map<String, List<int>>>{
+  'adhkar_morning': {
+    'protection': [197800, 209210, 220680],
+    'morning_witness': [241930, 262520, 283460, 304130],
+    'morning_tahlil': [317010, 329170, 341450, 353830, 366260, 378750, 391270, 403810, 416300, 428740],
+    'morning_salawat': [519250, 524950, 530660, 536400, 542070, 547700, 553410, 559060, 564790, 570520],
+  },
+  'adhkar_evening': {
+    'protection_evening': [135410, 146820, 158290],
+    'evening_tahlil': [172300, 184450, 196730, 209110, 221550, 234040, 246560, 259090, 271580, 284010],
+    'evening_salawat': [356250, 361710, 367440, 373150, 378830, 384450, 390160, 395840, 401540, 407310],
+    'quran:evening:112': [534800, 552160, 569360],
+    'quran:evening:113': [595870, 622580, 649250],
+    'quran:evening:114': [679850, 710660, 741580],
+  },
+};
+
+/// Every reading of the recording [audio], which one it is of its dhikr, and
+/// the millisecond it ends at.
+List<({String id, int nth, int end})> adhkarReadings(SurahModel audio) {
+  final starts = (kAdhkarStarts[audio.id] ?? const <String, int>{}).entries.toList();
+  return [
+    for (final (i, MapEntry(key: id)) in starts.indexed)
+      for (final (n, end) in (_readingEnds[audio.id]?[id] ??
+          // Just before the next one, or the end of the recording.
+          [i + 1 < starts.length ? starts[i + 1].value - 200 : audio.durationSeconds * 1000 - 1500]).indexed)
+        (id: id, nth: n + 1, end: end),
+  ];
+}
+
 /// The dhikr being recited at [position] of the recording [audio].
 String? dhikrHeardAt(String audio, Duration position) {
   String? heard;

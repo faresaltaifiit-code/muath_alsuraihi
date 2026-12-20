@@ -1255,7 +1255,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   Future<void>? _prepareControls() {
     final bounds = _fitBounds(_page);
     if (_orientation == Orientation.landscape ||
-        _pageWidth <= 1 || MushafLines.of(_page) == null) return null;
+        _pageWidth <= 1 || (_page > 2 && MushafLines.of(_page) == null)) return null;
     final height = _knownHeights[_heightKey(!_showControls)] ??
         _viewportHeight + (_showControls ? 1 : -1) * (_toolbarHeight - 24);
     return MushafVectorView.prepare(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:muath_alsuraihi/core/utils/arabic_date.dart';
 import 'package:muath_alsuraihi/features/khatma/data/khatma_store.dart';
 import 'package:muath_alsuraihi/features/khatma/presentation/khatma_screen.dart';
 
@@ -75,6 +76,70 @@ void main() {
     expect((store.isActive, store.duration, store.nextPage), (true, 20, 1));
     expect(find.text('ورد اليوم'), findsOneWidget);
     expect(find.text('أنت ماشٍ على خطتك'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the last day is chosen by either calendar', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    for (final size in const [Size(360, 640), Size(390, 844)]) {
+      await tester.pumpWidget(const SizedBox());
+      await open(tester);
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('بالتاريخ'));
+      await tester.tap(find.text('بالتاريخ'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('اضغط لتغيير التاريخ'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('اضغط لتغيير التاريخ'));
+      await tester.pumpAndSettle();
+      // All of it is in sight, without scrolling.
+      expect(find.descendant(of: find.byType(BottomSheet), matching: find.text('متى تريد أن تختم؟')), findsOneWidget);
+      final sheet = find.ancestor(of: find.byKey(const ValueKey('day_picker_done')), matching: find.byType(Scrollable)).first;
+      expect(tester.state<ScrollableState>(sheet).position.maxScrollExtent, 0, reason: '$size');
+      expect(find.textContaining(RegExp(r'^الموافق .* · 30 يومًا$')), findsOneWidget);
+      for (final name in ['هجري', 'ميلادي']) {
+        await tester.tap(find.text(name));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('الشهر التالي'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('الشهر السابق'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+      final now = DateTime.now(), day = DateTime(now.year, now.month, now.day + 30);
+      if (day.month != DateTime(now.year, now.month, now.day + 29).month) {
+        await tester.tap(find.byTooltip('الشهر التالي'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.bySemanticsLabel(RegExp('^${RegExp.escape(arabicDayMonth(day, weekday: true))}،')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(' · 31 يومًا'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('day_picker_done')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(' · ${arabicDayMonth(day)}'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('the choices of a running khatma open from the bottom', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final seed = await KhatmaStore.load();
+    await seed.start(30);
+    seed.dispose();
+    await open(tester);
+    expect(find.textContaining('الموافق '), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('khatma_menu')));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    for (final line in ['تعديل الخطة', 'المدة والورد والتذكير', 'ابدأ من الصفحة الأولى', 'إلغاء الختمة']) {
+      expect(find.text(line), findsOneWidget);
+    }
+    await tester.tap(find.byKey(const ValueKey('khatma_cancel')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'إلغاء الختمة'));
+    await tester.pumpAndSettle();
+    expect((await saved()).isActive, isFalse);
     expect(tester.takeException(), isNull);
   });
 
