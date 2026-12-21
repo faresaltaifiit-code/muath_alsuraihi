@@ -118,7 +118,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   // Set when nothing has been followed for a while: a pause, or a lost microphone.
   Timer? _quiet;
   // Set when the reader stops at a word: the next one is then shown.
-  Timer? _pause;
+  Timer? _pause, _coming;
   // A certain mistake holds the page until its word is said right.
   bool _stopAtMistakes = false;
   bool _unheard = false;
@@ -434,6 +434,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     _ending?.cancel();
     _quiet?.cancel();
     _pause?.cancel();
+    _coming?.cancel();
     final cancelled = _cancelled = Completer<void>();
     final moved = Completer<void>();
     _update(() {
@@ -699,6 +700,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     _ending?.cancel();
     _quiet?.cancel();
     _pause?.cancel();
+    _coming?.cancel();
     final hushed = _hushed = Completer<void>();
     _update(() {
       _hearing = ayah;
@@ -836,6 +838,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
             TasmeeJudge.hasVoice(event.json)) {
       _watchEnd(progress);
     }
+    _watchComing(progress);
     if (changed) _watchPause();
     if (changed && mounted && !_left) {
       setState(() {});
@@ -849,6 +852,16 @@ class _TasmeeScreenState extends State<TasmeeScreen>
         }
       }
     }
+  }
+
+  /// The last word before a silence shows without waiting for the next. While
+  /// a voice is heard, the engine speaks more often than this.
+  void _watchComing(TasmeeProgress progress) {
+    _coming?.cancel();
+    if (progress.coming == null) return;
+    _coming = Timer(const Duration(milliseconds: 700), () {
+      if (progress.settle() && mounted && !_left) setState(() {});
+    });
   }
 
   /// Ends the session, or opens the next surah, once the last word is read
@@ -924,6 +937,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     _ending?.cancel();
     _quiet?.cancel();
     _pause?.cancel();
+    _coming?.cancel();
     _unheard = false;
     if (_hearing != null) {
       _hush();
@@ -2042,7 +2056,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     TasmeeQuran quran,
     TasmeeProgress progress,
   ) {
-    if (progress.held case final held?) return held;
+    if (progress.held ?? progress.coming case final word?) return word;
     final surah = _surah!.number;
     for (var ayah = progress.currentAyah ?? _first; ayah <= _last; ayah++) {
       if (surah == 1 && ayah == 1) continue;
@@ -2132,10 +2146,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
           ? progress.revealed.contains(ref)
           : progress.shows(ref);
       final prompted = live && _hint == ref && !recited;
-      final current =
-          live &&
-          ref.ayah == progress.currentAyah &&
-          ref.token == progress.currentToken;
+      final current = live && ref == progress.place;
       final visible =
           _assist ||
           // Al-Fatihah's basmala is shown like that of the other surahs.

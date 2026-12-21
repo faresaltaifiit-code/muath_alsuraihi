@@ -142,6 +142,24 @@ void main() {
     expect(judge.hear(reader.silence()), isEmpty);
   });
 
+  test('a short vowel swallowed in quick recitation is no mistake', () {
+    // Wa-lam yakun lahu: the vowel after the waw is not heard.
+    judge.hear(reader.say([..._read(0, 8), 'ولaم', ..._read(9, 15)]));
+    expect(judge.hear(reader.silence()).where((w) => w.missed), isEmpty);
+    judge.hear(reader.silence());
+    expect(judge.heard, contains((ayah: 3, word: 3)));
+  });
+
+  test('a word is said whole only after its last sound', () {
+    judge.hear(reader.say(_read(0, 5)));
+    expect(judge.saidWhole(2, 1), isTrue);
+    expect(judge.saidWhole(2, 2), isFalse);
+    judge.hear(reader.say(['صa']));
+    expect(judge.saidWhole(2, 2), isFalse);
+    judge.hear(reader.say(['مaد']));
+    expect(judge.saidWhole(2, 2), isTrue);
+  });
+
   test('sounds that come twice are heard once', () {
     final event = reader.say(_read(0, 9));
     expect(judge.hear(event), isEmpty);
@@ -208,6 +226,60 @@ void main() {
       p.apply(TilawaEvent.parse(reader.silence()));
       expect(p.followed, 11);
       expect(p.revealed, isNot(contains((ayah: 3, token: 1))));
+    });
+
+    TilawaEvent at(int ayah, int word) {
+      final ref = {'surah': 112, 'ayah': ayah, 'word': word};
+      return TilawaEvent.parse(
+        jsonEncode({
+          'type': 'position',
+          'timeMs': 1,
+          'referenceVersion': TasmeeQuran.reference,
+          'state': 'locked',
+          'observed': [
+            {
+              'word': ref,
+              'span': {'start': ref, 'end': ref},
+              'confidence': 1,
+              'cost': 0,
+              'per': 0,
+            },
+          ],
+        }),
+      );
+    }
+
+    test('the word being said shows once it has been said', () {
+      final p = start();
+      const next = (ayah: 2, token: 0), before = (ayah: 1, token: 7);
+      p.apply(TilawaEvent.parse(reader.say(_read(0, 4))));
+      p.apply(at(1, 4));
+      expect(p.place, before);
+      // The engine names the next ayah as this one ends.
+      p.apply(at(2, 1));
+      expect(p.revealed, contains(next));
+      expect(p.shows(next), isFalse);
+      expect(p.coming, next);
+      expect(p.place, before);
+      final revision = p.revision;
+      p.apply(TilawaEvent.parse(reader.say(_read(4, 5))));
+      expect(p.shows(next), isTrue);
+      expect(p.place, next);
+      expect(p.revision, greaterThan(revision));
+      // Going back over it hides nothing.
+      p.apply(at(1, 1));
+      expect(p.shows(next), isTrue);
+      expect(p.coming, isNull);
+    });
+
+    test('a silence shows the word reached', () {
+      final p = start();
+      p.apply(TilawaEvent.parse(reader.say(_read(0, 4))));
+      p.apply(at(1, 4));
+      expect(p.settle(), isFalse);
+      p.apply(at(2, 1));
+      expect(p.settle(), isTrue);
+      expect(p.shows((ayah: 2, token: 0)), isTrue);
     });
 
     test('silence holds no voice', () {

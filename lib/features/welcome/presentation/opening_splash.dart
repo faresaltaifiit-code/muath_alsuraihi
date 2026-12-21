@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show ClipOp;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -78,31 +79,100 @@ class _SplashArt extends StatelessWidget {
   Widget build(BuildContext context) => AnimatedBuilder(animation: animation, builder: (context, child) {
     final t = animation.value * 3.6;
     final fade = 1 - ease(t, 3.0, 3.6);
-    final logo = ease(t, .08, .65);
-    final line = ease(t, 1.15, 1.65);
-    return FittedBox(fit: BoxFit.fill,
-      child: SizedBox(width: 390, height: 844, child: Stack(fit: StackFit.expand, children: [
-        if (fade > 0) Opacity(opacity: fade, child: DecoratedBox(
-          decoration: const BoxDecoration(gradient: RadialGradient(center: Alignment(0, -.16), radius: .85,
-            colors: [emerald, deep, deepest], stops: [0, .66, 1])),
-          child: Stack(clipBehavior: Clip.hardEdge, children: [
-            Positioned(top: -70, right: -70, child: _Corner(angle: t*2*math.pi/60)),
-            Positioned(bottom: -80, left: -80, child: _Corner(angle: -t*2*math.pi/60)),
-            Positioned(top: 177, left: 155, width: 80, height: 80,
-              child: Opacity(opacity: logo, child: Transform.scale(scale: .85+.15*logo,
-                child: ClipRRect(borderRadius: BorderRadius.circular(22), child: Image.asset(logoPath, fit: BoxFit.contain))))),
-            Positioned(top: 300, left: 24, right: 24, child: Column(children: [
-              reveal(ease(t, .65, 1.35), const AppNameText(style: TextStyle(fontFamily: 'Amiri',
-                  fontWeight: FontWeight.w700, fontSize: 54, height: 1.5, color: ivory))),
-              const SizedBox(height: 14), SizedBox(width: 84*line, height: 1, child: const ColoredBox(color: gold)),
-              const SizedBox(height: 18), reveal(ease(t, 1.45, 2.0), const Text('رفيقك في الطاعة',
-                textDirection: TextDirection.rtl, style: TextStyle(fontFamily: 'Tajawal',
-                  fontWeight: FontWeight.w500, color: softGold, fontSize: 22))),
-            ])),
-          ]),
-        )),
-      ])));
+    final logo = ease(t, .05, .55);
+    final ring = ease(t, .35, 1.7);
+    final line = ease(t, 1.35, 1.8);
+    if (fade <= 0) return const SizedBox.shrink();
+    return Opacity(opacity: fade, child: DecoratedBox(
+      decoration: const BoxDecoration(gradient: RadialGradient(center: Alignment(0, -.16), radius: .85,
+        colors: [emerald, deep, deepest], stops: [0, .66, 1])),
+      child: Stack(fit: StackFit.expand, clipBehavior: Clip.hardEdge, children: [
+        Positioned(top: -70, right: -70, child: _Corner(angle: t*2*math.pi/60)),
+        Positioned(bottom: -80, left: -80, child: _Corner(angle: -t*2*math.pi/60)),
+        // Shrinks as a whole on a small screen, so the circle stays a circle.
+        MediaQuery.withNoTextScaling(child: FittedBox(child: SizedBox(width: 390, height: 844, child: Stack(children: [
+          Positioned(top: 115, left: 15, width: 360, height: 360, child: Stack(alignment: Alignment.center, children: [
+            CustomPaint(size: const Size.square(_radius * 2), painter: _Ring(ring)),
+            Opacity(opacity: logo, child: Transform.scale(scale: .85+.15*logo,
+              child: ClipRRect(borderRadius: BorderRadius.circular(28),
+                child: Image.asset(logoPath, width: 104, height: 104, fit: BoxFit.contain)))),
+            for (final (i, (icon, label)) in _services.indexed)
+              _service(ease(t, .45 + .2 * i, .85 + .2 * i), i, icon, label),
+          ])),
+          Positioned(top: 535, left: 24, right: 24, child: Column(children: [
+            reveal(ease(t, .75, 1.4), const AppNameText(style: TextStyle(fontFamily: 'Amiri',
+                fontWeight: FontWeight.w700, fontSize: 52, height: 1.5, color: ivory))),
+            const SizedBox(height: 10), SizedBox(width: 84*line, height: 1, child: const ColoredBox(color: gold)),
+            const SizedBox(height: 16), reveal(ease(t, 1.5, 2.0), const Text('رفيقك في الطاعة',
+              textDirection: TextDirection.rtl, style: TextStyle(fontFamily: 'Tajawal',
+                fontWeight: FontWeight.w500, color: softGold, fontSize: 22))),
+          ])),
+        ])))),
+      ]),
+    ));
   });
+
+  static const _radius = 127.0;
+
+  /// What the app has, clockwise from the top.
+  static const _services = [
+    (Icons.menu_book_rounded, 'مصحف'),
+    (Icons.headphones_rounded, 'تلاوات'),
+    (Icons.wb_twilight_rounded, 'أذكار'),
+    (Icons.mic_none_rounded, 'تسميع'),
+    (Icons.bookmark_border_rounded, 'ختمتي'),
+    (Icons.mosque_outlined, 'أذان'),
+  ];
+
+  /// One star of the circle: the star itself sits on the ring, its name under it.
+  Widget _service(double p, int index, IconData icon, String label) {
+    final angle = 2 * math.pi / _services.length * index - math.pi / 2;
+    return Transform.translate(
+      offset: Offset(math.cos(angle), math.sin(angle)) * _radius + const Offset(0, 14),
+      child: Opacity(opacity: p, child: Transform.scale(scale: .7+.3*p, child: Column(
+        mainAxisSize: MainAxisSize.min, children: [
+          SizedBox.square(dimension: 62, child: CustomPaint(painter: const _ServiceStar(),
+            child: Icon(icon, color: softGold, size: 25))),
+          const SizedBox(height: 4),
+          SizedBox(height: 24, child: Text(label, textDirection: TextDirection.rtl, style: const TextStyle(
+            fontFamily: 'Tajawal', fontWeight: FontWeight.w500, color: ivory, fontSize: 17, height: 1.4))),
+        ]))),
+    );
+  }
+}
+
+/// The gold circle, drawn clockwise from the top as the stars light up.
+class _Ring extends CustomPainter {
+  const _Ring(this.part);
+  final double part;
+  @override
+  void paint(Canvas canvas, Size size) {
+    // It stops beside the two names it would run through.
+    for (final side in [-1, 1]) {
+      canvas.clipRect(Rect.fromCenter(center: size.center(Offset(110.0 * side, -17)), width: 68, height: 30),
+        clipOp: ClipOp.difference);
+    }
+    canvas.drawArc(Offset.zero & size, -math.pi/2, 2*math.pi*part, false,
+      Paint()..color = gold.withValues(alpha: .75)..style = PaintingStyle.stroke..strokeWidth = 1.2);
+  }
+  @override
+  bool shouldRepaint(_Ring old) => old.part != part;
+}
+
+class _ServiceStar extends CustomPainter {
+  const _ServiceStar();
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final path = Path()..addPolygon([
+      for (var i = 0; i < 16; i++)
+        center + Offset.fromDirection(i*math.pi/8 - math.pi/2, size.width/2 * (i.isEven ? 1 : .82)),
+    ], true);
+    canvas.drawPath(path, Paint()..color = const Color(0xff114738));
+    canvas.drawPath(path, Paint()..color = softGold..style = PaintingStyle.stroke..strokeWidth = 1.2);
+  }
+  @override
+  bool shouldRepaint(covariant _ServiceStar old) => false;
 }
 
 class _Corner extends StatelessWidget {

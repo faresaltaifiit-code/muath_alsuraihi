@@ -261,10 +261,55 @@ class TasmeeProgress {
   /// The mistaken word the reader is asked to say again.
   ({int ayah, int token})? get held => _held;
 
+  /// The word being recited, until it has been said to its end: it must not
+  /// prompt the reader. The place reached before it.
+  ({int ayah, int token})? _coming, _reached;
+  WordRef? _comingWord;
+  ({int ayah, int token})? get coming => _coming;
+
+  /// The last word that shows as said, where the page marks the reader.
+  ({int ayah, int token})? get place => _coming != null
+      ? _reached
+      : switch ((currentAyah, currentToken)) {
+          (final ayah?, final token?) => (ayah: ayah, token: token),
+          _ => null,
+        };
+
+  void _reach(WordRef word, ({int ayah, int token}) at) {
+    final before = (currentAyah, currentToken);
+    if (before != (at.ayah, at.token)) {
+      if (before case (final ayah?, final token?)) {
+        _reached = (ayah: ayah, token: token);
+      }
+      // What showed before stays when the reader goes back to it.
+      final hidden =
+          !_revealed.contains(at) &&
+          _judged.isReady &&
+          !_judged.saidWhole(word.ayah, word.word);
+      _coming = hidden ? at : null;
+      _comingWord = hidden ? word : null;
+    }
+  }
+
+  void _checkComing() {
+    final word = _comingWord;
+    if (word != null && _judged.saidWhole(word.ayah, word.word)) settle();
+  }
+
+  /// The reader is silent, so the word he was at has been said. The engine
+  /// tells nothing during a silence, so whoever keeps the time says so.
+  bool settle() {
+    if (_coming == null) return false;
+    _coming = _comingWord = null;
+    revision++;
+    return true;
+  }
+
   /// Whether a recited word shows: at a held mistake, nothing new after it
   /// does. What already showed stays, so that no word blinks.
   bool shows(({int ayah, int token}) word) =>
       _revealed.contains(word) &&
+      word != _coming &&
       (_held == null ||
           _compare(word, _held!) <= 0 ||
           _shownBefore.contains(word));
@@ -326,6 +371,7 @@ class TasmeeProgress {
     _before = {..._observed};
     _roundStart = null;
     _word = null;
+    _coming = _comingWord = null;
   }
 
   /// Whether the engine misses words that were recited before listening: a
@@ -467,6 +513,7 @@ class TasmeeProgress {
         _judgedRead = read;
         _syncRevealed();
       }
+      _checkComing();
       return mistaken;
     }
     // Our own judge decides on the words; the engine follows the reader, and
@@ -562,8 +609,10 @@ class TasmeeProgress {
         }
       }
       _word = word;
-      currentAyah = word.ayah;
-      currentToken = quran.tokenFor(word, passage);
+      final at = (ayah: word.ayah, token: quran.tokenFor(word, passage)!);
+      _reach(word, at);
+      currentAyah = at.ayah;
+      currentToken = at.token;
       _syncRevealed();
       if (_rounds > 0) {
         final from = (
