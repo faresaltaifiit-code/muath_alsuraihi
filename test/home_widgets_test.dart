@@ -2,8 +2,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muath_alsuraihi/core/services/prayer_notifications_service.dart';
+import 'package:muath_alsuraihi/core/services/prayer_times_service.dart';
 import 'package:muath_alsuraihi/features/khatma/data/khatma_store.dart';
 import 'package:muath_alsuraihi/features/mushaf/data/mushaf_full_catalog.dart';
+import 'package:muath_alsuraihi/providers/prayer_times_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -35,6 +37,24 @@ void main() {
       expect(days[offset]['target'], plan.todayTarget, reason: 'day $offset');
     }
     plan.dispose();
+  });
+
+  test('the widgets get the sunrise between fajr and dhuhr, with no iqama', () {
+    const service = PrayerTimesService();
+    final days = [for (var day = 21; day < 28; day++) service.dayFor(DateTime(2026, 12, day), latitude: 21.5, longitude: 39.17)];
+    final rows = PrayerTimesProvider.widgetTimes(days, (_) => const Duration(minutes: 25));
+    expect(rows, hasLength(42));
+    expect([for (final row in rows.take(6)) row['name']], ['الفجر', 'الشروق', 'الظهر', 'العصر', 'المغرب', 'العشاء']);
+    expect(rows[1]['adhan'], days.first.sunrise!.millisecondsSinceEpoch / 1000);
+    for (final row in rows) {
+      expect((row['iqama'] as double) - (row['adhan'] as double), row['name'] == 'الشروق' ? 0 : 1500);
+    }
+    // Sorted by time, so the widget takes them in order.
+    final times = [for (final row in rows) row['adhan'] as double];
+    expect(times, [...times]..sort());
+    final swift = File('tooling/ios/PrayerWidget/PrayerWidget.swift').readAsStringSync();
+    expect(swift, contains('name == "الشروق"'));
+    expect(swift, contains('entry.prayer?.isSunrise == true ? entry.following : entry.prayer'));
   });
 
   test('widget taps reach their own pages, also twice in a row', () {
