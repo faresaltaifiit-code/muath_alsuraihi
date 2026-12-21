@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -42,4 +43,26 @@ void main() {
     expect(find.text('تخطي'), findsNothing);
     expect(find.text('reader'), findsOneWidget);
   });
+
+  for (final size in const [Size(320, 568), Size(390, 844), Size(430, 932), Size(844, 390)]) {
+    testWidgets('all six services show in a round circle at $size', (tester) async {
+      tester.view.physicalSize = size; tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(MaterialApp(builder: (context, child) => OpeningSplash(child: child!),
+        home: const SizedBox()));
+      await tester.pump(const Duration(milliseconds: 2800));
+      expect(tester.takeException(), isNull);
+      final places = [for (final service in ['مصحف', 'تلاوات', 'أذكار', 'تسميع', 'ختمتي', 'أذان'])
+        tester.getRect(find.text(service))];
+      for (final place in places) {
+        expect((Offset.zero & size).contains(place.topLeft) && (Offset.zero & size).contains(place.bottomRight), isTrue);
+      }
+      final width = places[1].center.dx - places[5].center.dx;
+      final height = places[3].center.dy - places[0].center.dy;
+      expect(width / height, closeTo(math.sqrt(3) / 2, .02));
+      await tester.pump(const Duration(seconds: 3));
+    });
+  }
 }

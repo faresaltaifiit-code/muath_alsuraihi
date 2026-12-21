@@ -130,6 +130,20 @@ class TasmeeJudge {
         (_open.containsKey(at) || isReady && _path.last.containsKey(at));
   }
 
+  /// Whether this word has been said to its end. The engine names a word from
+  /// its first sound, and often with the end of the one before it.
+  bool saidWhole(int ayah, int word) {
+    final at = _index[(ayah, word)];
+    if (at == null || _words == null) return true;
+    if (at != _path.place) return at < _path.place;
+    // Its last sound may be swallowed: then the pause after it tells.
+    return _path.last.containsKey(at) && (_path.ended || _quiet >= _paused);
+  }
+
+  /// A pause longer than a long vowel leaves without a sound.
+  static const _paused = 38; // One and a half seconds.
+  int _quiet = 0;
+
   /// Whether something was added beside this word, as the engine claims.
   bool heardMore(int ayah, int word) {
     final at = _index[(ayah, word)];
@@ -153,6 +167,7 @@ class TasmeeJudge {
         if (row[j] > best) best = row[j];
       }
       row[_symbols] = best;
+      _quiet = best > row[0] ? 0 : _quiet + 1;
     }
     _rows.add(row);
     _next++;
@@ -287,6 +302,16 @@ class _Path {
   // Costs, in nats: passing over a word, something else said in its place,
   // and each moment of that something.
   static const _skip = 3.0, _other = 4.0, _leak = .4;
+
+  // A short vowel inside a word swallowed in quick recitation.
+  static const _swallow = 2.0;
+
+  // Sounds blur in quick recitation, so there a word is missed only when more
+  // speaks for it. In sounds a frame ordinary readers stay below [_quick].
+  // Measured on right recitation played 2.2 times as fast: 2 false alerts in
+  // 1101 words instead of 9, and ordinary recitation is judged as before.
+  static const _quick = .45, _quickest = .6, _mercy = 3.0;
+  double _ease = 0;
   static const _reach = 40,
       _more = 4.0,
       _back = 8.0,
@@ -315,6 +340,9 @@ class _Path {
   /// Where the reader is, and when each word was last heard.
   int place = 0;
   final last = <int, int>{};
+
+  /// Whether the word at [place] has been said to its last sound.
+  bool ended = false;
 
   int get until => _first + _count;
   bool sees(int word) =>
@@ -370,6 +398,7 @@ class _Path {
     final now = _now, then = _then;
     final from = Int16List(_states);
     final silence = row[0], anything = row[TasmeeJudge._symbols] - _leak;
+    final skipping = _skip + _ease, replacing = _other + _ease;
     for (var i = 0; i <= _count; i++) {
       var best = now[_pause + i], at = _pause + i;
       if (now[_else + i] > best) best = now[at = _else + i];
@@ -395,13 +424,13 @@ class _Path {
         _enter[j] = leap;
         _enterAt[j] = leapAt;
       }
-      if (_exit[j] - _skip - _leap > leap) {
-        leap = _exit[j] - _skip - _leap;
+      if (_exit[j] - skipping - _leap > leap) {
+        leap = _exit[j] - skipping - _leap;
         leapAt = _exitAt[j];
       }
       skip -= _more;
-      if (_exit[j] - _skip > skip) {
-        skip = _exit[j] - _skip;
+      if (_exit[j] - skipping > skip) {
+        skip = _exit[j] - skipping;
         skipAt = _exitAt[j];
       }
     }
@@ -433,6 +462,17 @@ class _Path {
           if (k.isEven && _sound[s] != _sound[s - 2] && now[s - 2] > best) {
             best = now[at = s - 2];
           }
+          if (k >= 4 && k.isEven && _isShortVowel(_sound[s - 2])) {
+            for (final before in [
+              s - 3,
+              if (_sound[s] != _sound[s - 4]) s - 4,
+            ]) {
+              if (now[before] - _swallow > best) {
+                best = now[before] - _swallow;
+                at = before;
+              }
+            }
+          }
         }
         final heard = k.isOdd ? silence : row[_sound[s]];
         then[s] = best + (k.isEven && heard < _floor ? _floor : heard);
@@ -443,8 +483,8 @@ class _Path {
       then[_pause + i] = _exit[i] + silence;
       from[_pause + i] = _exitAt[i];
       final s = _else + i;
-      if (_exit[i] - _other > now[s]) {
-        then[s] = _exit[i] - _other + anything;
+      if (_exit[i] - replacing > now[s]) {
+        then[s] = _exit[i] - replacing + anything;
         from[s] = _exitAt[i];
       } else {
         then[s] = now[s] + anything;
@@ -456,6 +496,26 @@ class _Path {
     _from.add(from);
   }
 
+  static final _shortVowels = {
+    for (final vowel in ['a', 'i', 'u']) TasmeeJudge._tokens.indexOf(vowel) + 1,
+  };
+  static bool _isShortVowel(int sound) => _shortVowels.contains(sound);
+
+  /// How much gentler to judge at the pace of the last words.
+  void _pace(List<({int word, int from, int to})> heard) {
+    var sounds = 0, frames = 0;
+    if (heard.length >= 4) {
+      // The last one may still be being said.
+      final end = heard.length - 1;
+      for (final h in heard.sublist(math.max(0, end - 6), end)) {
+        sounds += words[_first + h.word].forms.first.length;
+        frames += h.to - h.from;
+      }
+    }
+    final rate = frames == 0 ? 0.0 : sounds / frames;
+    _ease = _mercy * ((rate - _quick) / (_quickest - _quick)).clamp(0.0, 1.0);
+  }
+
   /// The words read on the best path so far, in the order heard.
   List<({int word, int from, int to})> _trace() {
     var best = _none, at = 0;
@@ -464,6 +524,7 @@ class _Path {
         if (_now[s] > best) best = _now[at = s];
       }
     }
+    ended = at >= _chains || _ends[_owner[at]].contains(at);
     final path = Int16List(_from.length);
     for (var t = _from.length - 1; t >= 0; t--) {
       path[t] = at;
@@ -496,6 +557,7 @@ class _Path {
       if (_from.length > 1000) seat(rows.length - 250, _first, jumped: _jumped);
       return const {};
     }
+    _pace(heard);
     final got = {for (final h in heard) h.word};
     final top = got.reduce(math.max), low = got.reduce(math.min);
     final out = <int, _Gap?>{};
