@@ -7,6 +7,10 @@ struct Prayer: Decodable {
     let name: String
     let adhan: Double
     let iqama: Double
+
+    /// It ends the time of fajr, and has no adhan or iqama.
+    var isSunrise: Bool { name == "الشروق" }
+    var label: String { isSunrise ? "نهاية وقت الفجر" : "الأذان" }
 }
 
 private struct PrayerSnapshot: Decodable {
@@ -124,7 +128,7 @@ private struct PrayerWidgetView: View {
 
     private func symbol(for name: String) -> String {
         switch name {
-        case "الفجر": return "sunrise.fill"
+        case "الفجر", "الشروق": return "sunrise.fill"
         case "الظهر": return "sun.max.fill"
         case "العصر": return "sun.haze.fill"
         case "المغرب": return "sunset.fill"
@@ -141,7 +145,8 @@ private struct PrayerWidgetView: View {
                     .frame(width: 58, height: 58)
                 VStack(alignment: .leading, spacing: 0) {
                     AmiriLine(text: entry.isIqama ? "إقامة \(prayer.name)" : prayer.name, size: 18)
-                    Text(entry.isIqama ? "الساعة" : "الأذان").font(Face.medium(11)).opacity(0.85)
+                    Text(entry.isIqama ? "الساعة" : prayer.label).font(Face.medium(11)).opacity(0.85)
+                        .lineLimit(1).minimumScaleFactor(0.7)
                     Text(clockTime(target)).font(Face.bold(24)).lineLimit(1).minimumScaleFactor(0.6)
                 }
                 Spacer(minLength: 0)
@@ -578,7 +583,7 @@ private struct PrayerProgressView: View {
                 HStack(spacing: 4) {
                     AmiriLine(text: entry.isIqama ? "إقامة \(prayer.name)" : prayer.name, size: 19)
                     Spacer(minLength: 2)
-                    Text("\(entry.isIqama ? "الساعة" : "الأذان") \(clockTime(target))")
+                    Text("\(entry.isIqama ? "الساعة" : prayer.label) \(clockTime(target))")
                         .font(Face.medium(12.5)).opacity(0.85).lineLimit(1).minimumScaleFactor(0.7)
                 }
                 StarBar(progress: entry.progress)
@@ -617,7 +622,8 @@ private struct PrayerTimesView: View {
     }
 
     var body: some View {
-        if let prayer = entry.prayer {
+        // This one is about the adhan and the iqama, so it passes over the sunrise.
+        if let prayer = entry.prayer?.isSunrise == true ? entry.following : entry.prayer {
             HStack(spacing: 2) {
                 time("الأذان", prayer.adhan)
                 ZStack {

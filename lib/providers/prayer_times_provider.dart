@@ -356,24 +356,31 @@ class PrayerTimesProvider extends ChangeNotifier {
     if (_alertsEnabled) { _rescheduleAlertsInBackground(); } else { unawaited(rescheduleDhikrReminders()); }
   }
 
+  /// The prayers and the sunrise, which ends the time of fajr. Without an adhan
+  /// or an iqama of its own, the sunrise carries one time for both.
+  @visibleForTesting
+  static List<Map<String, Object>> widgetTimes(Iterable<PrayerDay> days, Duration Function(PrayerName) iqamaDelay) {
+    Map<String, Object> row(String name, DateTime at, Duration wait) => {
+      'name': name,
+      'adhan': at.millisecondsSinceEpoch / 1000,
+      'iqama': at.add(wait).millisecondsSinceEpoch / 1000,
+    };
+    return [
+      for (final day in days)
+        for (final prayer in PrayerName.values) ...[
+          row(prayer.arabicName, day.timeFor(prayer), iqamaDelay(prayer)),
+          if (prayer == PrayerName.fajr && day.sunrise != null) row('الشروق', day.sunrise!, Duration.zero),
+        ],
+    ];
+  }
+
   Future<void> _updatePrayerWidget() async {
     if (!Platform.isIOS && !Platform.isAndroid) return;
     // A week keeps the widget correct without opening the app. An empty list
     // clears times that belong to another city.
     final days = [for (var offset = 0; offset < 7; offset++) _dayAt(offset)].nonNulls;
-    final prayers = <Map<String, Object>>[];
-    for (final day in days) {
-      for (final prayer in PrayerName.values) {
-        final adhan = day.timeFor(prayer);
-        prayers.add({
-          'name': prayer.arabicName,
-          'adhan': adhan.millisecondsSinceEpoch / 1000,
-          'iqama': adhan.add(iqamaDelayFor(prayer)).millisecondsSinceEpoch / 1000,
-        });
-      }
-    }
     try {
-      await _widgetChannel.invokeMethod<void>('savePrayerSnapshot', {'prayers': prayers});
+      await _widgetChannel.invokeMethod<void>('savePrayerSnapshot', {'prayers': widgetTimes(days, iqamaDelayFor)});
     } on PlatformException catch (_) {
       // The app remains usable if the widget extension is not installed.
     } on MissingPluginException catch (_) {}
