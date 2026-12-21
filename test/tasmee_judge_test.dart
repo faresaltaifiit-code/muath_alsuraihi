@@ -312,7 +312,10 @@ void main() {
       'android/app/src/main/assets/tilawa/tilawa-embedded.js',
     );
     if (android.existsSync()) {
-      expect(android.readAsStringSync(), contains('type: "sounds"'));
+      expect(
+        android.readAsStringSync(),
+        allOf(contains('type: "sounds"'), contains('type: "place"')),
+      );
     } else {
       expect(
         File('.github/workflows/ios-ipa.yml').readAsStringSync(),
