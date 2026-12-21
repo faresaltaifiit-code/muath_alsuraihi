@@ -73,6 +73,33 @@ PLACE = r'''const kept = [];
         if (sounds < 6 && next <= last && index.words[next].ayah !== ayah) at.word = next;
         return { ...at, text: text.slice(0, at.length).reverse().join("") };
       };
+      // How many sounds more the likest other place misses, of those heard.
+      const nearest = (from) => {
+        const heard = kept.flatMap((e) => e.phonemes).filter((p) => p.p !== "|" && p.start >= from.frame).slice(-120).map((p) => p.p).join("");
+        const text = index.phonemes, own = text.indexOf(from.text) + from.text.length - heard.length;
+        const votes = /* @__PURE__ */ new Map();
+        const lookup = gramLookup(index);
+        for (let i = 0; i + 4 <= heard.length; i++) {
+          for (const at of lookup(heard.slice(i, i + 4)) ?? []) {
+            const place = Math.round((at - i) / 6);
+            votes.set(place, (votes.get(place) ?? 0) + 1);
+          }
+        }
+        const missed = (start) => {
+          const there = text.slice(Math.max(0, start - 8), start + heard.length + 8);
+          let row = new Array(there.length + 1).fill(0);
+          for (let i = 1; i <= heard.length; i++) {
+            const next = [i];
+            for (let j = 1; j <= there.length; j++) next[j] = Math.min(row[j - 1] + (heard[i - 1] === there[j - 1] ? 0 : 1), row[j] + 1, next[j - 1] + 1);
+            row = next;
+          }
+          return Math.min(...row);
+        };
+        // Little was heard, and not all of it fits.
+        if (heard.length < 16 && missed(own) > 0) return 0;
+        const others = [...votes].filter(([place]) => Math.abs(place * 6 - own) > heard.length / 2 + 12).sort((a, b) => b[1] - a[1]).slice(0, 16);
+        return Math.min(...others.map(([place]) => missed(place * 6)), Infinity) - missed(own);
+      };
       const placeIn = (events) => {
         const event = events.filter((e) => e.type === "position").at(-1);
         if (!event || event.state !== "locked" || event.hold || event.observed.length !== 1) return null;
@@ -80,8 +107,8 @@ PLACE = r'''const kept = [];
         const from = recitedFrom(index.words.findIndex((w) => w.surah === surah && w.ayah === ayah && w.word === word));
         if (!from) return null;
         // What stands in two places of the Quran tells neither: the next words will.
-        if (index.phonemes.indexOf(from.text) !== index.phonemes.lastIndexOf(from.text)) return null;
-        return from;
+        // Nor may another place be nearly as like it, for some sounds are misheard.
+        return nearest(from) < 3 ? null : from;
       };
       const search = (e) => {
         if (e) kept.push(e);
@@ -97,6 +124,7 @@ PLACE = r'''const kept = [];
         const last = index.words.filter((w) => w.surah === surah && w.end > w.start).at(-1);
         passage = declare({ surah, fromAyah: ayah, toAyah: last.ayah });
         trackerOptions.mode = "memorization";
+        trackerOptions.acquireMs = TRACKER_ACQUIRE_MS;
         trackerOptions.passage = checkerOptions.passage = passage;
         tracker = createTracker(index, trackerOptions);
         checker = createChecker(index, checkerOptions);
@@ -105,7 +133,24 @@ PLACE = r'''const kept = [];
         return [...emit([{ type: "place", surah, ayah, word, to: last.ayah, timeMs: out.at(-1).timeMs }]), ...heard.flatMap(step)];
       };
       '''
+# A search looks at what was heard every quarter of a second, not every second.
+CELL = 'acquireMs: TRACKER_ACQUIRE_MS,'
+SOONER = 'acquireMs: passage ? TRACKER_ACQUIRE_MS : 250,'
+# The tables of the whole Quran are built with the engine, not while the reader waits.
+INDEX = 'reference: loadReferenceIndex(r.value),'
+READY = '''reference: ((index) => {
+          gramLookup(index);
+          lexicalWords(index).droppedSuffixes(0);
+          parallelPaths(index);
+          maddSites(index);
+          formulaSlots(index);
+          ayahOpenings(index);
+          wordStartFn(index);
+          return index;
+        })(loadReferenceIndex(r.value)),'''
 CHANGES = [
+    (CELL, SOONER),
+    (INDEX, READY),
     ('const tracker = createTracker(index, trackerOptions);', 'let tracker = createTracker(index, trackerOptions);'),
     ('const checker = createChecker(index, checkerOptions);', 'let checker = createChecker(index, checkerOptions);'),
     (CALL, 'return emit([...sounds(e), ...out, ...checker.push(e, out)]);'),

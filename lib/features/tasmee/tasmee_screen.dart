@@ -212,7 +212,8 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     TasmeeEngine.isDownloaded().then((ready) {
       if (!mounted) return;
       setState(() => _modelReady = ready || _modelReady);
-      if (_surah != null) _warmUp();
+      // Also among the surahs: «سمّع من أي آية» is one tap away.
+      _warmUp();
     });
     if (widget.passage case final passage?) {
       _quran.then((quran) {
@@ -2602,7 +2603,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
                     ),
                     const SizedBox(height: 30),
                     Text(
-                      _listening ? 'اقرأ من أي مكان' : 'لحظة ثم اقرأ',
+                      _listening ? 'اقرأ من أي آية' : 'لحظة ثم اقرأ',
                       style: theme.titleLarge?.copyWith(
                         fontSize: 28,
                         height: 1.5,
@@ -3297,7 +3298,7 @@ class _SurahPickerState extends State<_SurahPicker> {
       if (query.isEmpty) ...[
         GreenHeader(
           icon: Icons.mic_none_rounded,
-          title: 'سمّع من أي مكان',
+          title: 'سمّع من أي آية',
           subtitle: 'اقرأ، ونجد لك الموضع',
           trailing: FilledButton(
             style: goldButtonStyle,
