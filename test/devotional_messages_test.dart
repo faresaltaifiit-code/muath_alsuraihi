@@ -24,8 +24,19 @@ void main() {
         expect(devotionalMessage(group, date, fridaySlot: slot), message);
       }
       expect(bodies, hasLength(30));
-      expect(titles, hasLength(switch (group) { Devotion.salawat => 6, Devotion.qiyam => 2, _ => 30 }));
-      if (group == Devotion.qiyam) expect(titles, {qiyamTitle, istighfarTitle});
+      // One look at the title says which reminder it is.
+      expect(titles, switch (group) {
+        Devotion.morning => {'أذكار الصباح'},
+        Devotion.evening => {'أذكار المساء'},
+        Devotion.sleep => {'أذكار النوم'},
+        Devotion.duha => {'صلاة الضحى'},
+        Devotion.salawat => {'الصلاة على النبي ﷺ'},
+        Devotion.qiyam => {qiyamTitle, istighfarTitle},
+      });
+      for (final body in bodies) {
+        expect(body.split('\n').length, lessThanOrEqualTo(4), reason: body);
+        expect(titles, isNot(contains(body.split('\n').first)), reason: body);
+      }
     }
   });
 
@@ -35,6 +46,7 @@ void main() {
     final messages = [for (final day in days) readingMessage(day)];
     for (var i = 1; i < messages.length; i++) { expect(messages[i] == null, messages[i - 1] != null); }
     expect(messages.nonNulls.toSet(), hasLength(15));
+    expect({for (final message in messages.nonNulls) message.title}, {'قراءة القرآن'});
     final week = [for (final d in days.take(7)) PrayerDay(date: d, times: {
       for (final prayer in PrayerName.values) prayer: d.add(Duration(hours: [5, 12, 15, 18, 20][prayer.index]))})];
     final list = buildReadingCandidates(days: week, asrIqama: const Duration(minutes: 20), now: start);

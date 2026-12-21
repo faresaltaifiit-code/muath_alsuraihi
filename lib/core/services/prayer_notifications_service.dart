@@ -410,7 +410,7 @@ class PrayerNotificationsService {
 
   /// Android fixes the sound of a channel when it is created, so each sound
   /// has its own channel. The files are in android/app/src/main/res/raw.
-  static AndroidNotificationDetails _androidDetails(String? sound, String? payload) {
+  static AndroidNotificationDetails _androidDetails(String? sound, String? payload, String body) {
     final name = sound?.replaceFirst('.caf', '');
     final (id, title) = switch (name) {
       'adhan_notification' => ('adhan', 'الأذان'),
@@ -428,6 +428,8 @@ class PrayerNotificationsService {
       importance: Importance.high,
       priority: Priority.high,
       color: const Color(0xff14503f),
+      // Without it Android shows the first line only.
+      styleInformation: BigTextStyleInformation(body),
       sound: name == null ? null : RawResourceAndroidNotificationSound(name),
       category: name == null || name == 'istighfar_notification'
           ? AndroidNotificationCategory.reminder
@@ -706,7 +708,7 @@ class PrayerNotificationsService {
     await _plugin.zonedSchedule(
       id: candidate.id, title: candidate.title, body: candidate.body,
       scheduledDate: tz.TZDateTime.from(candidate.time, tz.local),
-      notificationDetails: NotificationDetails(android: _androidDetails(candidate.sound, candidate.payload), iOS: DarwinNotificationDetails(
+      notificationDetails: NotificationDetails(android: _androidDetails(candidate.sound, candidate.payload, candidate.body), iOS: DarwinNotificationDetails(
         presentAlert: true, presentSound: true, presentBanner: true, presentList: true,
         threadIdentifier: prayer ? 'prayer-times' : null, sound: candidate.sound,
       )),
@@ -1154,8 +1156,9 @@ class PrayerNotificationsService {
     final scheduledAt =
         tz.TZDateTime.now(tz.local).add(const Duration(seconds: 10));
     final voice = await readAdhanVoice();
+    const body = 'التنبيهات مفعّلة وستصلك عند الأذان والإقامة.';
     final details = NotificationDetails(
-      android: _androidDetails(voice.notificationSound, voice.payload),
+      android: _androidDetails(voice.notificationSound, voice.payload, body),
       iOS: DarwinNotificationDetails(
         presentAlert: true,
         presentSound: true,
@@ -1168,7 +1171,7 @@ class PrayerNotificationsService {
     await _plugin.zonedSchedule(
       id: testId,
       title: 'تنبيه تجريبي لمواقيت الصلاة',
-      body: 'التنبيهات مفعّلة وستصلك عند الأذان والإقامة.',
+      body: body,
       scheduledDate: scheduledAt,
       notificationDetails: details,
       payload: voice.payload,
