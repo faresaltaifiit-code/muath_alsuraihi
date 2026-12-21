@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
@@ -16,6 +18,13 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _ask = 'ساهم في تحسين التسميع';
+
+class _Player extends PlayerProvider {
+  @override
+  Future<void> beginTasmeeAudio(Future<void> Function() finishTasmee) async {}
+  @override
+  void endTasmeeAudio() {}
+}
 
 void main() {
   final messenger =
@@ -37,8 +46,12 @@ void main() {
   tearDown(() => VoiceShare.testEndpoint = null);
   setUp(rootBundle.clear);
 
-  Future<void> open(WidgetTester tester, Widget home) async {
-    final player = PlayerProvider.forTesting(
+  Future<void> open(
+    WidgetTester tester,
+    Widget home, {
+    PlayerProvider? player,
+  }) async {
+    player ??= PlayerProvider.forTesting(
       handler: BaseAudioHandler(),
       surah: kSakinahAudio,
       position: Duration.zero,
@@ -64,10 +77,83 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('sharing stopped while the place is looked for ends the recording', (
+    tester,
+  ) async {
+    VoiceShare.testEndpoint = 'https://voice.test';
+    SharedPreferences.setMockInitialValues({'tasmee_voice_share': true});
+    VoiceShare.allowed.value = true;
+    const methods = MethodChannel('dev.tilawa/methods');
+    const events = EventChannel('dev.tilawa/events');
+    const audio = MethodChannel('com.ryanheise.audio_session');
+    final log = <String>[];
+    messenger.setMockMethodCallHandler(audio, (_) async => null);
+    messenger.setMockStreamHandler(
+      events,
+      MockStreamHandler.inline(onListen: (_, sink) {}),
+    );
+    final report = Completer<Object?>();
+    messenger.setMockMethodCallHandler(methods, (call) async {
+      log.add(call.method);
+      return switch (call.method) {
+        'create' => {
+          'model': jsonEncode({
+            'id': 'lite',
+            'sha256':
+                '532f6195f75e4801ce4f99797de891debc5dc6bde27d9cfc4d9a8ab87409533a',
+            'backend': 'test',
+          }),
+          'capabilities': jsonEncode({
+            'type': 'capabilities',
+            'modelVersion': 'v3',
+            'referenceVersion': 'ref-v3',
+            'supported': [],
+            'unsupported': [],
+          }),
+        },
+        'start' => {'id': 'v', 'mode': 'free'},
+        'record' => 'r',
+        'report' => await report.future,
+        'stop' => <String>[],
+        _ => null,
+      };
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(methods, null);
+      messenger.setMockStreamHandler(events, null);
+      messenger.setMockMethodCallHandler(audio, null);
+    });
+    Future<void> settle() async {
+      for (var i = 0; i < 5; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 80)),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+    }
+
+    await open(tester, const TasmeeScreen(), player: _Player());
+    await tester.tap(find.text('ابدأ'));
+    await settle();
+    expect(find.text('اقرأ من أي مكان'), findsOneWidget);
+    expect(log, contains('record'));
+    expect(log, isNot(contains('disposeRecorder')));
+    await tester.tap(find.textContaining('يُسجَّل لتحسين التسميع'));
+    await settle();
+    expect(log, contains('disposeRecorder'));
+    expect(find.textContaining('يُسجَّل لتحسين التسميع'), findsNothing);
+    // The search itself goes on.
+    expect(find.text('اقرأ من أي مكان'), findsOneWidget);
+    final folder = Directory('${cache.path}/voice');
+    expect(folder.existsSync() ? folder.listSync() : const [], isEmpty);
+    report.complete(null);
+    await tester.pumpWidget(const SizedBox());
+    await settle();
+  });
+
   testWidgets('Tasmee asks nothing until recordings have a place', (tester) async {
     await open(tester, const TasmeeScreen());
     expect(find.text(_ask), findsNothing);
-    expect(find.text('صوتك يبقى على جهازك'), findsOneWidget);
   });
 
   testWidgets('the first Tasmee asks, once, and fits a small phone', (tester) async {
@@ -89,7 +175,6 @@ void main() {
       () => Future<void>.delayed(const Duration(milliseconds: 100)),
     );
     expect(VoiceShare.allowed.value, isFalse);
-    expect(find.text('صوتك يبقى على جهازك'), findsOneWidget);
     await open(tester, const TasmeeScreen());
     expect(find.text(_ask), findsNothing);
     expect(tester.takeException(), isNull);
@@ -107,7 +192,6 @@ void main() {
     await tester.tap(find.text('أوافق'));
     await tester.pumpAndSettle();
     expect(VoiceShare.allowed.value, isTrue);
-    expect(find.text('صوتك يبقى على جهازك'), findsNothing);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('tasmee_voice_code', 'a' * 32);
     // Stopped from the settings, where anyone can also agree later.

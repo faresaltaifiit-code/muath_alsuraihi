@@ -798,6 +798,202 @@ void main() {
     expect(log, contains('dispose'));
   });
 
+  testWidgets('a reader who chose no surah is found, and goes on there', (
+    tester,
+  ) async {
+    // The smallest iPhone.
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(320, 568);
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final messenger = tester.binding.defaultBinaryMessenger;
+    const methods = MethodChannel('dev.tilawa/methods');
+    const events = EventChannel('dev.tilawa/events');
+    const audio = MethodChannel('com.ryanheise.audio_session');
+    messenger.setMockMethodCallHandler(audio, (_) async => null);
+    messenger.setMockStreamHandler(
+      events,
+      MockStreamHandler.inline(onListen: (_, sink) {}),
+    );
+    final log = <String>[];
+    final passages = <Object?>[];
+    var denied = false;
+    messenger.setMockMethodCallHandler(methods, (call) async {
+      log.add(call.method);
+      switch (call.method) {
+        case 'create':
+          return {
+            'model': jsonEncode({
+              'id': 'lite',
+              'sha256':
+                  '532f6195f75e4801ce4f99797de891debc5dc6bde27d9cfc4d9a8ab87409533a',
+              'backend': 'test',
+            }),
+            'capabilities': jsonEncode({
+              'type': 'capabilities',
+              'modelVersion': 'v3',
+              'referenceVersion': 'ref-v3',
+              'supported': [],
+              'unsupported': [],
+            }),
+          };
+        case 'start':
+          passages.add((call.arguments as Map)['passage']);
+          return {'id': 'f${passages.length}', 'mode': 'free'};
+        case 'listen':
+          if (denied) {
+            throw PlatformException(code: 'MicrophoneError', details: 'denied');
+          }
+        case 'stop':
+          return <String>[];
+      }
+      return null;
+    });
+    final player = _Player([]);
+    final catalog = _Catalog();
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(methods, null);
+      messenger.setMockStreamHandler(events, null);
+      messenger.setMockMethodCallHandler(audio, null);
+      player.dispose();
+      catalog.dispose();
+    });
+    Future<void> settle() async {
+      for (var i = 0; i < 4; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 80)),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+    }
+
+    Future<void> tell(Map<String, Object?> event) =>
+        messenger.handlePlatformMessage(
+          events.name,
+          const StandardMethodCodec().encodeSuccessEnvelope({
+            'session': 'f${passages.length}',
+            'event': jsonEncode(event),
+          }),
+          (_) {},
+        );
+    Map<String, Object?> position(int surah, int ayah, int word, String state) {
+      final ref = {'surah': surah, 'ayah': ayah, 'word': word};
+      return {
+        'type': 'position',
+        'timeMs': 20,
+        'state': state,
+        'referenceVersion': 'ref-v3',
+        'observed': [
+          {
+            'word': ref,
+            'span': {
+              'start': {'surah': surah, 'ayah': ayah, 'word': 1},
+              'end': ref,
+            },
+            'confidence': .95,
+            'cost': 0,
+            'per': 0,
+          },
+        ],
+      };
+    }
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<PlayerProvider>.value(value: player),
+          ChangeNotifierProvider<RecitationsProvider>.value(value: catalog),
+        ],
+        child: const MaterialApp(home: TasmeeScreen()),
+      ),
+    );
+    await settle();
+    expect(find.text('اختبرني'), findsOneWidget);
+
+    // Without a microphone the reader is told, among the surahs.
+    denied = true;
+    await tester.tap(find.text('ابدأ'));
+    await settle();
+    expect(find.textContaining('إذن الميكروفون'), findsOneWidget);
+    expect(find.text('سمّع من أي مكان'), findsOneWidget);
+    denied = false;
+    ScaffoldMessenger.of(tester.element(find.text('سمّع من أي مكان')))
+        .removeCurrentSnackBar();
+    await settle();
+
+    // Back goes to the surahs, and nothing is kept.
+    await tester.tap(find.text('ابدأ'));
+    await settle();
+    expect(passages.last, isNull);
+    expect(find.text('اقرأ من أي مكان'), findsOneWidget);
+    expect(find.text('نبحث عن موضعك…'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await settle();
+    expect(find.text('سمّع من أي مكان'), findsOneWidget);
+    expect(find.textContaining('لم نجد موضعك'), findsNothing);
+    expect(log.last, 'disposeSession');
+
+    // Ended before anything was found.
+    await tester.tap(find.text('ابدأ'));
+    await settle();
+    await tell(position(2, 5, 1, 'ambiguous'));
+    await settle();
+    expect(find.text('اقرأ من أي مكان'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 7));
+    expect(find.textContaining('لم يتضح الموضع'), findsOneWidget);
+    await tester.tap(find.text('إنهاء'));
+    await settle();
+    expect(find.textContaining('لم نجد موضعك'), findsOneWidget);
+    ScaffoldMessenger.of(tester.element(find.text('سمّع من أي مكان')))
+        .removeCurrentSnackBar();
+    await settle();
+
+    await tester.tap(find.text('ابدأ'));
+    await settle();
+    await tell({
+      'type': 'place',
+      'surah': 2,
+      'ayah': 6,
+      'word': 1,
+      'to': 286,
+      'timeMs': 2500,
+    });
+    await tell(position(2, 6, 3, 'locked'));
+    await settle();
+    expect(find.widgetWithText(AppBar, 'البقرة'), findsOneWidget);
+    expect(find.text('وجدنا موضعك: الآية 6'), findsOneWidget);
+    final view = tester.widget<TasmeePageView>(
+      find.byType(TasmeePageView).first,
+    );
+    expect(view.number, 3);
+    TasmeeLook look(int ayah, int word) => view.look(
+      TasmeePages.instance
+          .ready(3)!
+          .rows
+          .whereType<TasmeeLineRow>()
+          .expand((row) => row.words)
+          .firstWhere((w) => w.ayah == ayah && w.word == word),
+    );
+    expect(look(6, 1).visible, isTrue);
+    expect(look(6, 5).visible, isFalse);
+    // Told for a moment only.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.textContaining('وجدنا موضعك'), findsNothing);
+    expect(log.where((m) => m == 'listen'), hasLength(4));
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('إنهاء'));
+    await settle();
+    final prefs = await SharedPreferences.getInstance();
+    final saved =
+        jsonDecode(prefs.getStringList('tasmee_sessions_v1')!.single) as Map;
+    expect((saved['surah'], saved['first'], saved['last']), (2, 6, 286));
+    await tester.pumpWidget(const SizedBox());
+    await settle();
+  });
+
   testWidgets('cancelling does not wait for the download', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final download = Completer<Object?>();
