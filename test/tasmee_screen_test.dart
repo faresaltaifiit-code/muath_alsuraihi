@@ -916,9 +916,9 @@ void main() {
     await tester.tap(find.text('ابدأ'));
     await settle();
     expect(find.textContaining('إذن الميكروفون'), findsOneWidget);
-    expect(find.text('سمّع من أي مكان'), findsOneWidget);
+    expect(find.text('سمّع من أي آية'), findsOneWidget);
     denied = false;
-    ScaffoldMessenger.of(tester.element(find.text('سمّع من أي مكان')))
+    ScaffoldMessenger.of(tester.element(find.text('سمّع من أي آية')))
         .removeCurrentSnackBar();
     await settle();
 
@@ -926,11 +926,11 @@ void main() {
     await tester.tap(find.text('ابدأ'));
     await settle();
     expect(passages.last, isNull);
-    expect(find.text('اقرأ من أي مكان'), findsOneWidget);
+    expect(find.text('اقرأ من أي آية'), findsOneWidget);
     expect(find.text('نبحث عن موضعك…'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await settle();
-    expect(find.text('سمّع من أي مكان'), findsOneWidget);
+    expect(find.text('سمّع من أي آية'), findsOneWidget);
     expect(find.textContaining('لم نجد موضعك'), findsNothing);
     expect(log.last, 'disposeSession');
 
@@ -939,13 +939,13 @@ void main() {
     await settle();
     await tell(position(2, 5, 1, 'ambiguous'));
     await settle();
-    expect(find.text('اقرأ من أي مكان'), findsOneWidget);
+    expect(find.text('اقرأ من أي آية'), findsOneWidget);
     await tester.pump(const Duration(seconds: 7));
     expect(find.textContaining('لم يتضح الموضع'), findsOneWidget);
     await tester.tap(find.text('إنهاء'));
     await settle();
     expect(find.textContaining('لم نجد موضعك'), findsOneWidget);
-    ScaffoldMessenger.of(tester.element(find.text('سمّع من أي مكان')))
+    ScaffoldMessenger.of(tester.element(find.text('سمّع من أي آية')))
         .removeCurrentSnackBar();
     await settle();
 
@@ -1250,14 +1250,15 @@ void main() {
       () => Future<void>.delayed(const Duration(milliseconds: 300)),
     );
     await tester.pumpAndSettle();
-    expect(log, isEmpty);
+    // Readied as Tasmee opens: a recitation is one tap away.
+    expect(log, ['create']);
     await tester.tap(find.text('مواضع تحتاج مراجعة'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('البقرة · الآية 5'));
     await tester.pumpAndSettle();
     expect(find.text('الآيات 4 إلى 5'), findsOneWidget);
     // Loading ahead never opens the microphone, and its failure stays quiet.
-    expect(log, ['create']);
+    expect(log.toSet(), {'create'});
     expect(find.textContaining('تعذر'), findsNothing);
     expect(find.text('ابدأ التسميع'), findsOneWidget);
   });

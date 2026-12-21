@@ -135,7 +135,7 @@ void main() {
     await open(tester, const TasmeeScreen(), player: _Player());
     await tester.tap(find.text('ابدأ'));
     await settle();
-    expect(find.text('اقرأ من أي مكان'), findsOneWidget);
+    expect(find.text('اقرأ من أي آية'), findsOneWidget);
     expect(log, contains('record'));
     expect(log, isNot(contains('disposeRecorder')));
     await tester.tap(find.textContaining('يُسجَّل لتحسين التسميع'));
@@ -143,7 +143,7 @@ void main() {
     expect(log, contains('disposeRecorder'));
     expect(find.textContaining('يُسجَّل لتحسين التسميع'), findsNothing);
     // The search itself goes on.
-    expect(find.text('اقرأ من أي مكان'), findsOneWidget);
+    expect(find.text('اقرأ من أي آية'), findsOneWidget);
     final folder = Directory('${cache.path}/voice');
     expect(folder.existsSync() ? folder.listSync() : const [], isEmpty);
     report.complete(null);
