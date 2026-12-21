@@ -6,14 +6,32 @@ const istighfarTitle = 'حان وقت الاستغفار';
 /// Every other night says first what the reminder is for.
 const qiyamTitle = 'حان وقت قيام الليل';
 
+/// Every other reminder has one title that says what it is for.
+const _names = {
+  Devotion.morning: 'أذكار الصباح',
+  Devotion.evening: 'أذكار المساء',
+  Devotion.sleep: 'أذكار النوم',
+  Devotion.duha: 'صلاة الضحى',
+  Devotion.salawat: 'الصلاة على النبي ﷺ',
+};
+const readingTitle = 'قراءة القرآن';
+
+typedef _Message = ({String title, String body});
+
+/// The phrase of the day goes under [name], on a line of its own.
+_Message _under(String name, _Message message) =>
+    (title: name, body: message.title == name ? message.body : '${message.title}\n${message.body}');
+
 /// Civil dates keep the rotation stable across refreshes and DST changes.
 ({String title, String body}) devotionalMessage(Devotion group, DateTime date, {int fridaySlot = 0}) {
   final day = DateTime.utc(date.year, date.month, date.day).difference(DateTime.utc(2020, 1, 2)).inDays;
   if (group == Devotion.salawat) {
     final index = ((day ~/ 7) * 6 + fridaySlot) % 30;
-    return (title: _salawatTitles[index % 6], body: _salawat[index]);
+    return _under(_names[group]!, (title: _salawatTitles[index % 6], body: _salawat[index]));
   }
-  return _messages[group]![day % 30];
+  final message = _messages[group]![day % 30];
+  final name = _names[group];
+  return name == null ? message : _under(name, message);
 }
 
 /// What the night of Friday says when its verse is recited.
@@ -23,7 +41,7 @@ final istighfarMessage = _messages[Devotion.qiyam]!.firstWhere((message) => mess
 /// message comes back after thirty days.
 ({String title, String body})? readingMessage(DateTime date) {
   final day = DateTime.utc(date.year, date.month, date.day).difference(DateTime.utc(2020, 1, 2)).inDays;
-  return day.isOdd ? null : _reading[(day ~/ 2) % _reading.length];
+  return day.isOdd ? null : _under(readingTitle, _reading[(day ~/ 2) % _reading.length]);
 }
 
 const _reading = [
@@ -86,7 +104,7 @@ const _salawat = [
   "اختم وقفتك بالصلاة والسلام على رسول الله.",
 ];
 
-// Each message has its own title; its source, if any, stands on a line alone.
+// Each message has its own phrase; its source, if any, stands on a line alone.
 const _messages = <Devotion, List<({String title, String body})>>{
   Devotion.morning: [
     (title: 'أذكار الصباح', body: 'دقائق قليلة تبدأ بها يومك مع الله.'),
