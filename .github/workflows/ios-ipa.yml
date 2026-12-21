@@ -135,19 +135,19 @@ jobs:
           /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName مُعين المسلم" ios/Runner/Info.plist
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" ios/Runner/Info.plist || true
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes: string audio" ios/Runner/Info.plist || true
-          LOCATION_USAGE="$(printf '%s' '2LPZhtiz2KrYrtiv2YUg2YXZiNmC2LnZgyDYo9ir2YbYp9ihINin2LPYqtiu2K/Yp9mFINin2YTYqti32KjZitmCINmE2K3Ys9in2Kgg2YXZiNin2YLZitiqINin2YTYtdmE2KfYqSDZgdmKINmF2K/ZitmG2KrZgy4=' | base64 -D)"
+          LOCATION_USAGE="$(printf '%s' '2LPZhtiz2KrYrtiv2YUg2YXZiNmC2LnZgyDYo9ir2YbYp9ihINin2LPYqtiu2K/Yp9mFINin2YTYqti32KjZitmCINmE2K3Ys9in2Kgg2YXZiNin2YLZitiqINin2YTYtdmE2KfYqSDZgdmKINmF2K/ZitmG2KrZgyDZiNin2KrYrNin2Ycg2KfZhNmC2KjZhNipLg==' | base64 -D)"
           /usr/libexec/PlistBuddy -c "Add :NSLocationWhenInUseUsageDescription string $LOCATION_USAGE" ios/Runner/Info.plist || /usr/libexec/PlistBuddy -c "Set :NSLocationWhenInUseUsageDescription $LOCATION_USAGE" ios/Runner/Info.plist
 
       - name: Apply localized iOS display text
         run: |
           DISPLAY_NAME='مُعين المسلم'
-          LOCATION_USAGE="$(printf '%s' '2YbYs9iq2K7Yr9mFINmF2YjZgti52YMg2KPYq9mG2KfYoSDYp9iz2KrYrtiv2KfZhSDYp9mE2KrYt9io2YrZgiDZhNit2LPYp9ioINmF2YjYp9mC2YrYqiDYp9mE2LXZhNin2Kkg2YHZiiDZhdiv2YrZhtiq2YMu' | base64 -D)"
+          LOCATION_USAGE="$(printf '%s' '2LPZhtiz2KrYrtiv2YUg2YXZiNmC2LnZgyDYo9ir2YbYp9ihINin2LPYqtiu2K/Yp9mFINin2YTYqti32KjZitmCINmE2K3Ys9in2Kgg2YXZiNin2YLZitiqINin2YTYtdmE2KfYqSDZgdmKINmF2K/ZitmG2KrZgyDZiNin2KrYrNin2Ycg2KfZhNmC2KjZhNipLg==' | base64 -D)"
           /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName $DISPLAY_NAME" ios/Runner/Info.plist
           /usr/libexec/PlistBuddy -c "Set :NSLocationWhenInUseUsageDescription $LOCATION_USAGE" ios/Runner/Info.plist
 
       - name: Add Privacy Usage Descriptions
         run: |
-          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'يستخدم مُعين المسلم الميكروفون لمتابعة تسميع القرآن على جهازك.'" ios/Runner/Info.plist || /usr/libexec/PlistBuddy -c "Set :NSMicrophoneUsageDescription 'يستخدم مُعين المسلم الميكروفون لمتابعة تسميع القرآن على جهازك.'" ios/Runner/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'يستخدم مُعين المسلم الميكروفون لمتابعة تسميعك على جهازك، ولا يُرسل تسجيلك إلا بموافقتك.'" ios/Runner/Info.plist || /usr/libexec/PlistBuddy -c "Set :NSMicrophoneUsageDescription 'يستخدم مُعين المسلم الميكروفون لمتابعة تسميعك على جهازك، ولا يُرسل تسجيلك إلا بموافقتك.'" ios/Runner/Info.plist
           /usr/libexec/PlistBuddy -c "Add :NSLocationAlwaysAndWhenInUseUsageDescription string 'يحتاج التطبيق إلى موقعك لحساب أوقات الصلاة واتجاه القبلة بدقة.'" ios/Runner/Info.plist || /usr/libexec/PlistBuddy -c "Set :NSLocationAlwaysAndWhenInUseUsageDescription 'يحتاج التطبيق إلى موقعك لحساب أوقات الصلاة واتجاه القبلة بدقة.'" ios/Runner/Info.plist
 
       - name: Bundle prayer notification sounds in every iOS build
