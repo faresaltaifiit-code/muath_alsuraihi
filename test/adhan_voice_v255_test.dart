@@ -62,7 +62,7 @@ void main() {
       expect(AdhanVoice.fromPayload(voice.payload), voice);
       expect(voice.audio, same(full.audio));
       expect(voice.notificationSound, '$sound.caf');
-      expect(File('assets/audio/$sound.caf').existsSync(), isTrue);
+      expect(File('assets/notification-sounds/$sound.caf').existsSync(), isTrue);
       PrayerNotificationEvents.handlePayload(voice.payload);
       expect(PrayerNotificationEvents.takePendingAction(), isNull);
     }

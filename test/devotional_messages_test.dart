@@ -89,7 +89,7 @@ void main() {
       expect(c.body, contains('يَسْتَغْفِرُونَ'));
       expect(c.sound, qiyamVerseSound);
     }
-    expect(File('assets/audio/$qiyamVerseSound').lengthSync(), greaterThan(100000));
+    expect(File('assets/notification-sounds/$qiyamVerseSound').lengthSync(), greaterThan(100000));
     final workflow = File('.github/workflows/ios-ipa.yml').readAsStringSync();
     expect(qiyamVerseSound.allMatches(workflow).length, 7);
     final raw = Directory('android/app/src/main/res/raw');
