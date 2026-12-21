@@ -260,7 +260,7 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (sheetContext) =>
       KhatmaScreen(onOpenPage: (page) async {
         if (page < 1 || page > fullMushafCatalog.pages.length) {
-          showAppMessage(sheetContext, 'هذه الصفحة غير متاحة في النسخة التجريبية بعد.');
+          showAppMessage(sheetContext, 'هذه الصفحة غير متاحة.');
           return;
         }
         if (!sheetContext.mounted || !mounted) return;
