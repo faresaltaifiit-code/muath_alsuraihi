@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'dart:ui' as ui;
@@ -51,6 +54,20 @@ void main() {
   });
    }
   }
+  test('every page has its words, and no sound is packed twice', () {
+    final hashes = jsonDecode(File('assets/data/mushaf-review-hashes.json').readAsStringSync())['files'] as Map;
+    final files = Directory('assets/mushaf-review-words').listSync().whereType<File>().toList();
+    expect(files, hasLength(604));
+    var total = 0;
+    for (final file in files) {
+      final bytes = file.readAsBytesSync();
+      total += bytes.length;
+      expect(sha256.convert(bytes).toString(), hashes[file.uri.pathSegments.last.split('.').first]);
+    }
+    expect(total, lessThan(56 * 1000 * 1000));
+    expect(Directory('assets/audio').listSync().where((f) => f.path.endsWith('.caf')), isEmpty);
+    expect(File('pubspec.yaml').readAsStringSync(), isNot(contains('notification-sounds')));
+  });
   testWidgets('experimental data loads only geometrically screened words', (tester) async {
     final pages = await tester.runAsync(() async => [
       await ExperimentalReviewGeometryStore.instance.load(1),

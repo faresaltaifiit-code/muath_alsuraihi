@@ -59,7 +59,8 @@ class BundledAdhanPreviewAudio implements AdhanPreviewAudio {
       await player.setAudioSource(AudioSource.uri(Uri.parse(
           'android.resource://com.faresaltaifi.muathalsuraihi/raw/$name')));
     } else {
-      await player.setAsset('assets/audio/$file');
+      // Beside the program itself, where iOS takes the notification's sound.
+      await player.setFilePath('${File(Platform.resolvedExecutable).parent.path}/$file');
     }
     if (_disposed || request != _request) return;
     final session = await AudioSession.instance;

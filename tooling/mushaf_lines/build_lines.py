@@ -19,6 +19,9 @@ import numpy as np
 
 import color_font
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from mushaf_words import unpack  # noqa: E402
+
 K = 4  # pixels for one PDF point
 UNITS = 162.0  # font units for one PDF point
 ROOT = Path(__file__).resolve().parents[2]
@@ -87,9 +90,9 @@ def extent(commands):
 
 
 def read_words(page):
-    raw = gzip.decompress((ROOT / f'assets/mushaf-review-words/{page:03}.json.gz').read_bytes())
+    raw = (ROOT / f'assets/mushaf-review-words/{page:03}.words.gz').read_bytes()
     found = [[tuple(int(v) for v in word['key'].split(':')), extent(word['commands']), word['commands']]
-             for word in json.loads(raw)['words']]
+             for word in unpack(raw)['words']]
     found.sort(key=lambda w: w[0])
     return found
 
