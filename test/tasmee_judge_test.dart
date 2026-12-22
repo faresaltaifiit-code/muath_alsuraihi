@@ -89,6 +89,20 @@ List<String> _read(int from, int to) => [
   for (final (_, _, text) in _words.sublist(from, to)) text,
 ];
 
+/// Twelve ayahs of eight words, none like another.
+final _long = [
+  for (var i = 0; i < 96; i++)
+    (
+      i ~/ 8 + 1,
+      i % 8 + 1,
+      '${'بتجحخدرز'[i % 8]}a${'سشصطعفقكلمنه'[i ~/ 8]}i${'مقفعطصشسنلكد'[(i + i ~/ 8) % 12]}',
+    ),
+];
+
+List<String> _some(int from, int to) => [
+  for (final (_, _, text) in _long.sublist(from, to)) text,
+];
+
 void main() {
   late TasmeeJudge judge;
   late _Reader reader;
@@ -121,6 +135,73 @@ void main() {
       (found.single.ayah, found.single.word, found.single.kind),
       (2, 2, 'wrong_word'),
     );
+  });
+
+  group('an ayah left out', () {
+    late List<JudgedWord> told;
+    setUp(() {
+      reader = _Reader(_long);
+      told = [];
+    });
+    // As in the app, word by word.
+    void say(List<String> words) {
+      for (final word in words) {
+        told.addAll(judge.hear(reader.say([word])));
+      }
+    }
+
+    test('is told once, at its first word, however far he reads on', () {
+      say(_some(0, 16));
+      say(_some(24, 30));
+      expect(told, hasLength(1));
+      say(_some(30, 80));
+      expect(told, hasLength(1));
+      expect(
+        (told.single.ayah, told.single.word, told.single.kind),
+        (3, 1, 'skipped_passage'),
+      );
+      expect(told.single.missed, isTrue);
+    });
+
+    test('and two are told once each', () {
+      say(_some(0, 16));
+      say(_some(24, 40));
+      say(_some(48, 64));
+      expect([for (final w in told) (w.ayah, w.word, w.missed)], [
+        (3, 1, true),
+        (6, 1, true),
+      ]);
+    });
+
+    test('is one correction when he goes back and reads it', () {
+      say(_some(0, 16));
+      say(_some(24, 32));
+      say(_some(16, 40));
+      expect([for (final w in told) (w.ayah, w.missed)], [
+        (3, true),
+        (3, false),
+      ]);
+      expect(told.last.id, told.first.id);
+    });
+
+    test('is seen too when he jumps far ahead', () {
+      say(_some(0, 16));
+      say(_some(64, 80));
+      expect(
+        (told.single.ayah, told.single.word, told.single.kind),
+        (3, 1, 'skipped_passage'),
+      );
+    });
+
+    test('is not one that was only heard unclearly', () {
+      say(_some(0, 16));
+      // The vowel of every word is lost.
+      say([
+        for (final word in _some(16, 24)) word.replaceFirst('a', ''),
+      ]);
+      say(_some(24, 40));
+      expect(told.where((w) => w.kind == 'skipped_passage'), isEmpty);
+    });
   });
 
   test('a word read after going back is no longer missed', () {

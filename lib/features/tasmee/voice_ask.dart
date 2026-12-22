@@ -15,43 +15,20 @@ Future<void> askForVoice(BuildContext context) async {
   await VoiceShare.answer(agreed ?? false);
 }
 
-/// Turns sharing on, or off with the choice of deleting what was sent.
+/// Turns sharing on, or off, which deletes what was sent before.
 Future<void> changeVoice(BuildContext context, bool on) async {
   if (on) return askForVoice(context);
   final sent = await VoiceShare.hasSent();
   await VoiceShare.answer(false);
-  if (!sent || !context.mounted) return;
-  final delete = await showDialog<bool>(
-    context: context,
-    builder: (context) => AppDialog(icon: Icons.mic_off_outlined,
-      title: 'توقف الإرسال',
-      content: const Text('هل تريد حذف التسجيلات التي أرسلتها من قبل؟'),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('أبقها'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, true),
-          child: const Text('احذفها'),
-        ),
-      ],
-    ),
-  );
-  if (delete != true) return;
-  var done = true;
-  try {
-    await VoiceShare.deleteSent();
-  } catch (_) {
-    done = false;
-  }
+  if (!sent) return;
+  final done = await VoiceShare.deleteSent();
   if (!context.mounted) return;
   showAppMessage(
     context,
-    done ? 'حُذفت تسجيلاتك.' : 'تعذر الحذف الآن. تأكد من اتصالك.',
+    done
+        ? 'توقف الإرسال، وحُذفت تسجيلاتك.'
+        : 'توقف الإرسال، وتُحذف تسجيلاتك عند اتصالك بالإنترنت.',
     done: done,
-    action: done ? null : 'إعادة المحاولة',
-    onAction: done ? null : () => changeVoice(context, false),
   );
 }
 

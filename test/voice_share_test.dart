@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -216,17 +217,63 @@ void main() {
     final back = _unpack(file);
     expect(back.length, spoken.length);
     expect(_noise(spoken, back), greaterThan(25));
-    // It can all be deleted, and then nothing ties the phone to it.
+    // While shared, nothing is deleted.
+    expect(await VoiceShare.deleteSent(), isTrue);
+    expect(sent, hasLength(2));
+    // Stopped, it all is, and then nothing ties the phone to it.
     await VoiceShare.answer(false);
-    expect(await VoiceShare.hasSent(), isTrue);
+    expect(await VoiceShare.hasSent(), isFalse);
     status = 503;
-    await expectLater(VoiceShare.deleteSent(), throwsA(isA<HttpException>()));
-    expect(await VoiceShare.hasSent(), isTrue);
+    expect(await VoiceShare.deleteSent(), isFalse);
+    VoiceShare.client = () => MockClient((_) => throw const SocketException('offline'));
+    expect(await VoiceShare.deleteSent(), isFalse);
+    // Tried again later, also by who agreed anew meanwhile: what they send
+    // from then on goes by another code.
+    await VoiceShare.answer(true);
+    final next = (await take())!;
+    await next.finish();
+    await next.describe({});
     status = 200;
-    await VoiceShare.deleteSent();
+    VoiceShare.client = () => MockClient((request) async {
+      sent.add(request);
+      return http.Response('{}', status);
+    });
+    await VoiceShare.send();
+    expect(sent.last.method, 'POST');
+    expect(sent.last.url, isNot(sent[1].url));
+    expect(await VoiceShare.deleteSent(), isTrue);
     expect(sent.last.method, 'DELETE');
     expect(sent.last.url, sent[1].url);
-    expect(await VoiceShare.hasSent(), isFalse);
+    final count = sent.length;
+    expect(await VoiceShare.deleteSent(), isTrue);
+    expect(sent, hasLength(count));
+    expect(await VoiceShare.hasSent(), isTrue);
+  });
+
+  test('stopping ends what is on its way, and it is deleted too', () async {
+    await VoiceShare.answer(true);
+    final it = (await take())!;
+    await it.finish();
+    await it.describe({});
+    final asked = <String>[];
+    final arrives = Completer<http.Response>(), begun = Completer<void>();
+    VoiceShare.client = () => MockClient((request) async {
+      asked.add(request.method);
+      if (request.method == 'DELETE') return http.Response('{}', 200);
+      begun.complete();
+      return arrives.future;
+    });
+    final sending = VoiceShare.send();
+    await begun.future;
+    final stopped = VoiceShare.answer(false);
+    final deleted = stopped.then((_) => VoiceShare.deleteSent());
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(asked, ['POST']); // Not before the other is over.
+    arrives.complete(http.Response('{}', 200));
+    await sending;
+    expect(await deleted, isTrue);
+    expect(asked, ['POST', 'DELETE']);
+    expect(kept(), isEmpty);
   });
 
   test('a piece the phone was too slow for leaves the times right', () async {
