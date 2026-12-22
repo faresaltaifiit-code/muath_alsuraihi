@@ -25,13 +25,15 @@ abstract final class VoiceShare {
   static String get _endpoint => testEndpoint ?? _built;
   static bool get available => _endpoint.isNotEmpty;
 
-  static const _allowedKey = 'tasmee_voice_share', _codeKey = 'tasmee_voice_code';
+  static const _allowedKey = 'tasmee_voice_share', _codeKey = 'tasmee_voice_code',
+      _deleteKey = 'tasmee_voice_delete';
   static const _keptFor = Duration(days: 14);
   static const _mostKept = 30;
 
   /// Whether the reader agreed. False until they do.
   static final allowed = ValueNotifier(false);
   static Future<void>? _sending;
+  static http.Client? _sender;
 
   /// Reads the answer. True when the reader has not been asked yet.
   static Future<bool> mustAsk() async {
@@ -41,10 +43,21 @@ abstract final class VoiceShare {
     return answer == null;
   }
 
+  /// Refusing also marks what was sent before for deletion: [deleteSent].
   static Future<void> answer(bool agreed) async {
     allowed.value = agreed;
-    await (await SharedPreferences.getInstance()).setBool(_allowedKey, agreed);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_allowedKey, agreed);
     if (agreed) return;
+    _sender?.close(); // What is on its way stops too.
+    // Who agrees again gets another code, which this deletion leaves alone.
+    if (prefs.getString(_codeKey) case final code?) {
+      await prefs.setStringList(_deleteKey, [
+        ...?prefs.getStringList(_deleteKey),
+        code,
+      ]);
+      await prefs.remove(_codeKey);
+    }
     await _sending;
     final folder = await _folder();
     if (await folder.exists()) await folder.delete(recursive: true);
@@ -76,21 +89,37 @@ abstract final class VoiceShare {
   static Future<bool> hasSent() async =>
       (await SharedPreferences.getInstance()).getString(_codeKey) != null;
 
-  /// Deletes all that this phone has sent. Throws when it could not be.
-  static Future<void> deleteSent() async {
+  static Future<bool>? _deleting;
+
+  /// Deletes what was sent by a reader who stopped sharing since. What fails,
+  /// as when there is no connection, waits for the next time. True when
+  /// nothing is left to delete.
+  static Future<bool> deleteSent() => _deleting ??= _deleteSent()
+      .catchError((Object _) => false)
+      .whenComplete(() => _deleting = null);
+
+  static Future<bool> _deleteSent() async {
+    if (!available) return false;
     final prefs = await SharedPreferences.getInstance();
-    final code = prefs.getString(_codeKey);
-    if (code == null) return;
-    final http.Client connection = client();
+    if (prefs.getStringList(_deleteKey)?.isEmpty ?? true) return true;
+    // A recording on its way is waited for, not to arrive after this.
+    await _sending;
+    final connection = client();
     try {
-      final reply = await connection
-          .delete(Uri.parse('$_endpoint/takes/$code'))
-          .timeout(const Duration(seconds: 30));
-      if (reply.statusCode != 200) throw HttpException('${reply.statusCode}');
+      for (final code in prefs.getStringList(_deleteKey)!) {
+        final reply = await connection
+            .delete(Uri.parse('$_endpoint/takes/$code'))
+            .timeout(const Duration(seconds: 30));
+        if (reply.statusCode != 200) return false;
+        await prefs.setStringList(_deleteKey, [
+          for (final left in prefs.getStringList(_deleteKey)!)
+            if (left != code) left,
+        ]);
+      }
     } finally {
       connection.close();
     }
-    await prefs.remove(_codeKey);
+    return prefs.getStringList(_deleteKey)!.isEmpty;
   }
 
   /// Sends what waits, over Wi-Fi or mobile data. What fails, as when there is
@@ -112,7 +141,9 @@ abstract final class VoiceShare {
         await old.file.delete();
       }
     }
-    final connection = client();
+    if (files.isEmpty) return;
+    final code = await _code();
+    final connection = _sender = client();
     try {
       for (final (:file, at: _) in files) {
         if (!file.path.endsWith('.json') || !await file.exists()) continue;
@@ -121,14 +152,17 @@ abstract final class VoiceShare {
           await file.delete();
           continue;
         }
+        final meta = await file.readAsString();
+        final voice = await audio.readAsBytes();
+        // Asked last, so that nothing leaves the phone once it is stopped.
         if (!allowed.value) return;
         final request =
-            http.MultipartRequest('POST', Uri.parse('$_endpoint/takes/${await _code()}'))
-              ..fields['meta'] = await file.readAsString()
+            http.MultipartRequest('POST', Uri.parse('$_endpoint/takes/$code'))
+              ..fields['meta'] = meta
               ..files.add(
                 http.MultipartFile.fromBytes(
                   'audio',
-                  await audio.readAsBytes(),
+                  voice,
                   filename: 'audio.wav',
                 ),
               );
@@ -142,6 +176,7 @@ abstract final class VoiceShare {
         await audio.delete();
       }
     } finally {
+      _sender = null;
       connection.close();
     }
   }

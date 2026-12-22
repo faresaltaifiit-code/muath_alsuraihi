@@ -244,15 +244,33 @@ class TasmeeControl extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onPressed,
+    this.flex = 1,
+    this.slim = false,
   });
   final IconData icon;
   final String label;
   final VoidCallback? onPressed;
+  final int flex;
+
+  /// Lower, to leave the room to the Mushaf page above it.
+  final bool slim;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final text = Text(
+      label,
+      textAlign: TextAlign.center,
+      maxLines: slim ? 1 : null,
+      style: theme.textTheme.bodyMedium?.copyWith(
+        color: theme.colorScheme.onSurface,
+        fontWeight: FontWeight.w500,
+        fontSize: slim ? 12.5 : null,
+        height: slim ? 1.15 : null,
+      ),
+    );
     return Expanded(
+      flex: flex,
       child: Opacity(
         opacity: onPressed == null ? .4 : 1,
         child: Semantics(
@@ -262,20 +280,22 @@ class TasmeeControl extends StatelessWidget {
             borderRadius: BorderRadius.circular(16),
             onTap: onPressed,
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+              padding: slim
+                  ? const EdgeInsets.fromLTRB(2, 5, 2, 4)
+                  : const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(icon, color: theme.colorScheme.secondary, size: 24),
-                  const SizedBox(height: 4),
-                  Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurface,
-                      fontWeight: FontWeight.w500,
-                    ),
+                  Icon(
+                    icon,
+                    color: theme.colorScheme.secondary,
+                    size: slim ? 22 : 24,
                   ),
+                  SizedBox(height: slim ? 2 : 4),
+                  if (slim)
+                    FittedBox(fit: BoxFit.scaleDown, child: text)
+                  else
+                    text,
                 ],
               ),
             ),

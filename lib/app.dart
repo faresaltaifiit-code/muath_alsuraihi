@@ -16,6 +16,7 @@ import 'features/azkar/azkar_screen.dart';
 import 'features/navigation/presentation/root_navigation_screen.dart';
 import 'features/welcome/presentation/welcome_screen.dart';
 import 'features/welcome/presentation/opening_splash.dart';
+import 'features/tasmee/voice_share.dart';
 import 'providers/recitations_provider.dart';
 import 'providers/player_provider.dart';
 import 'providers/favorites_provider.dart';
@@ -39,6 +40,8 @@ class AppRuntime {
     unawaited(player.initialize());
     unawaited(favorites.load());
     unawaited(downloads.load());
+    // What could not be deleted when sharing was stopped, as without internet.
+    unawaited(VoiceShare.deleteSent());
   }
 }
 

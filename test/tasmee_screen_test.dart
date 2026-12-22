@@ -609,13 +609,26 @@ void main() {
     await recite(6, 1);
     await settle();
     expect(page(), 1);
-    expect(find.text('٣'), findsOneWidget);
+    expect(find.text('البقرة ٣'), findsOneWidget);
+    // Turned back by the reader, who can go on where they were.
+    expect(find.text('ارجع لموضعك'), findsNothing);
+    await tester.tap(find.byTooltip('الصفحة السابقة'));
+    await settle();
+    expect(page(), 0);
+    expect(find.text('البقرة ٢'), findsOneWidget);
+    await recite(6, 2);
+    await settle();
+    expect(page(), 0);
+    await tester.tap(find.text('ارجع لموضعك'));
+    await settle();
+    expect(page(), 1);
+    expect(find.text('ارجع لموضعك'), findsNothing);
     await recite(3, 2);
     await settle();
     expect(page(), 0);
     expect(find.text('أعد الاتصال'), findsNothing);
     await tester.pump(const Duration(seconds: 13));
-    expect(find.text('لا أسمع قراءة الآن'), findsOneWidget);
+    expect(find.text('لا أسمعك'), findsOneWidget);
     await recite(3, 3);
     expect(find.text('أعد الاتصال'), findsNothing);
     TasmeeLook look(int word) {
@@ -650,7 +663,7 @@ void main() {
     expect(log, containsAllInOrder(['disposeSession', 'start', 'listen']));
     expect(log, isNot(contains('stop')));
     await recite(3, 4);
-    expect(find.text('لا أسمع قراءة الآن'), findsNothing);
+    expect(find.text('لا أسمعك'), findsNothing);
     final mistake = const StandardMethodCodec().encodeSuccessEnvelope({
       'session': 's${passages.length}',
       'event': jsonEncode({
@@ -961,7 +974,8 @@ void main() {
     });
     await tell(position(2, 6, 3, 'locked'));
     await settle();
-    expect(find.widgetWithText(AppBar, 'البقرة'), findsOneWidget);
+    expect(find.byType(AppBar), findsNothing);
+    expect(find.text('البقرة ٣'), findsOneWidget);
     expect(find.text('وجدنا موضعك: الآية 6'), findsOneWidget);
     final view = tester.widget<TasmeePageView>(
       find.byType(TasmeePageView).first,
