@@ -23,8 +23,8 @@ Future<void> changeVoice(BuildContext context, bool on) async {
   if (!sent || !context.mounted) return;
   final delete = await showDialog<bool>(
     context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('توقف الإرسال'),
+    builder: (context) => AppDialog(icon: Icons.mic_off_outlined,
+      title: 'توقف الإرسال',
       content: const Text('هل تريد حذف التسجيلات التي أرسلتها من قبل؟'),
       actions: [
         TextButton(

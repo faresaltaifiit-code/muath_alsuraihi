@@ -3132,9 +3132,8 @@ class _RangeDialogState extends State<_RangeDialog> {
   bool _invalid = false;
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('نطاق الآيات'),
-    scrollable: true,
+  Widget build(BuildContext context) => AppDialog(icon: Icons.format_list_numbered_rounded,
+    title: 'نطاق الآيات',
     content: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -3144,6 +3143,7 @@ class _RangeDialogState extends State<_RangeDialog> {
           decoration: const InputDecoration(labelText: 'من الآية'),
           onChanged: (value) => _first = int.tryParse(_digits(value)) ?? 0,
         ),
+        const SizedBox(height: 10),
         TextFormField(
           initialValue: '$_last',
           keyboardType: TextInputType.number,

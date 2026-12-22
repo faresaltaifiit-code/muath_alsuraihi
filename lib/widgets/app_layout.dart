@@ -378,11 +378,13 @@ class AppSearchField extends StatelessWidget {
 class AppChoiceRow extends StatelessWidget {
   const AppChoiceRow({
     super.key,
+    this.leading,
     required this.title,
     this.subtitle,
     required this.selected,
     required this.onTap,
   });
+  final Widget? leading;
   final String title;
   final String? subtitle;
   final bool selected;
@@ -395,6 +397,7 @@ class AppChoiceRow extends StatelessWidget {
       selected: selected,
       child: ListTile(
         contentPadding: const EdgeInsetsDirectional.fromSTEB(16, 2, 16, 2),
+        leading: leading,
         title: Text(title, style: text.bodyLarge?.copyWith(fontSize: 16)),
         subtitle:
             subtitle == null ? null : Text(subtitle!, style: text.bodyMedium),
@@ -514,3 +517,322 @@ Future<T?> _showAppSheet<T>(BuildContext context, String title, List<Widget> Fun
         ),
       ),
     );
+
+/// The one window of the app: its icon and title on the green of the cards,
+/// then what it says, then its buttons. Two buttons share a line, unless they
+/// are [stacked] because a name is long.
+class AppDialog extends StatelessWidget {
+  const AppDialog({
+    super.key,
+    required this.icon,
+    this.iconColor,
+    required this.title,
+    required this.content,
+    this.actions = const [],
+    this.stacked = false,
+  });
+  final IconData icon;
+  final Color? iconColor;
+  final String title;
+  final Widget content;
+  final List<Widget> actions;
+  final bool stacked;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    const label = TextStyle(
+        fontFamily: 'Tajawal', fontSize: 15, fontWeight: FontWeight.w700);
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(26),
+        side: dark ? BorderSide(color: theme.dividerColor) : BorderSide.none,
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 380),
+        child: Theme(
+          data: theme.copyWith(
+            filledButtonTheme: FilledButtonThemeData(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.forestGreen,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(0, 50),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                textStyle: label,
+              ),
+            ),
+            outlinedButtonTheme: OutlinedButtonThemeData(
+              style: secondButtonStyle(context),
+            ),
+            textButtonTheme: TextButtonThemeData(
+              style: TextButton.styleFrom(
+                foregroundColor:
+                    dark ? AppColors.softGold : AppColors.forestGreen,
+                minimumSize: const Size(0, 46),
+                textStyle: label,
+              ),
+            ),
+          ),
+          child: LayoutBuilder(builder: (context, box) {
+            final head =
+                GreenTitle(icon: icon, iconColor: iconColor, title: title);
+            final words = Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: DefaultTextStyle.merge(
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 15.5,
+                  height: 1.6,
+                  color: theme.textTheme.bodyLarge?.color,
+                ),
+                child: content,
+              ),
+            );
+            final buttons = Padding(
+              padding: EdgeInsets.fromLTRB(16, actions.isEmpty ? 0 : 16, 16, 12),
+              child: stacked || actions.length < 2
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: actions)
+                  : Row(children: [
+                      for (final (index, action) in actions.indexed) ...[
+                        if (index > 0) const SizedBox(width: 8),
+                        Expanded(child: action),
+                      ],
+                    ]),
+            );
+            // The buttons stay in sight, unless there is hardly any height, as
+            // on a phone on its side with the keyboard open.
+            final roomy = box.maxHeight >= 400;
+            final column = Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                head,
+                roomy
+                    ? Flexible(child: SingleChildScrollView(child: words))
+                    : words,
+                buttons,
+              ],
+            );
+            return roomy ? column : SingleChildScrollView(child: column);
+          }),
+        ),
+      ),
+    );
+  }
+}
+
+/// A title in white on the green of the cards, its icon in a gold circle.
+class GreenTitle extends StatelessWidget {
+  const GreenTitle({
+    super.key,
+    required this.icon,
+    this.iconColor,
+    required this.title,
+    this.radius = 0,
+  });
+  final IconData icon;
+  final Color? iconColor;
+  final String title;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+              colors: [AppColors.emerald, AppColors.forestGreen],
+            ),
+          ),
+          child: Stack(children: [
+            const PositionedDirectional(
+              end: -30,
+              top: -26,
+              child: StarOrnament(color: Colors.white, size: 130),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Row(children: [
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: const BoxDecoration(
+                      shape: BoxShape.circle, color: AppColors.softGold),
+                  child: Icon(icon,
+                      color: iconColor ?? AppColors.forestGreen, size: 26),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleLarge
+                        ?.copyWith(color: Colors.white, height: 1.4),
+                  ),
+                ),
+              ]),
+            ),
+          ]),
+        ),
+      );
+}
+
+/// A few words to read, from the bottom.
+Future<void> showAppNote(BuildContext context,
+        {required IconData icon, required String title, required String text}) =>
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              GreenTitle(icon: icon, title: title, radius: 22),
+              const SizedBox(height: 12),
+              AppListCard(children: [
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(text,
+                      style: Theme.of(context)
+                          .textTheme
+                          .bodyLarge
+                          ?.copyWith(fontSize: 15.5)),
+                ),
+              ]),
+            ],
+          ),
+        ),
+      ),
+    );
+
+/// One of many numbered things, as the surahs: opens at the present one.
+Future<int?> showAppNumberChoice(
+  BuildContext context, {
+  required String title,
+  int first = 1,
+  required int last,
+  required int selected,
+  required String Function(int number) label,
+  String Function(int number)? subtitle,
+}) =>
+    showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => _NumberChoice(
+        title: title,
+        first: first,
+        last: last,
+        selected: selected,
+        label: label,
+        subtitle: subtitle,
+      ),
+    );
+
+class _NumberChoice extends StatefulWidget {
+  const _NumberChoice({
+    required this.title,
+    required this.first,
+    required this.last,
+    required this.selected,
+    required this.label,
+    required this.subtitle,
+  });
+  final String title;
+  final int first, last, selected;
+  final String Function(int number) label;
+  final String Function(int number)? subtitle;
+
+  @override
+  State<_NumberChoice> createState() => _NumberChoiceState();
+}
+
+class _NumberChoiceState extends State<_NumberChoice> {
+  late final _rowHeight = widget.subtitle == null ? 60.0 : 72.0;
+  late final _scroll = ScrollController(
+    initialScrollOffset:
+        (widget.selected - widget.first - 2).clamp(0, 200) * _rowHeight,
+  );
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.sizeOf(context).height * .75,
+          child: Column(children: [
+            Text(widget.title, style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 12),
+            Expanded(
+              child: ListView.builder(
+                controller: _scroll,
+                padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+                itemExtent: _rowHeight,
+                itemCount: widget.last - widget.first + 1,
+                itemBuilder: (context, index) {
+                  final number = widget.first + index;
+                  return JoinedRow(
+                    index: index,
+                    count: widget.last - widget.first + 1,
+                    child: Center(
+                      child: AppChoiceRow(
+                        leading: StarNumberBadge(number: number, size: 40),
+                        title: widget.label(number),
+                        subtitle: widget.subtitle?.call(number),
+                        selected: number == widget.selected,
+                        onTap: () => Navigator.of(context).pop(number),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ]),
+        ),
+      );
+}
+
+/// Something went wrong, said in the colours of the app.
+class AppErrorNote extends StatelessWidget {
+  const AppErrorNote(this.message, {super.key});
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.goldAccent),
+      ),
+      child: Row(children: [
+        const Icon(Icons.info_outline_rounded, color: AppColors.goldAccent),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(message,
+              style: theme.textTheme.bodyLarge?.copyWith(fontSize: 15)),
+        ),
+      ]),
+    );
+  }
+}

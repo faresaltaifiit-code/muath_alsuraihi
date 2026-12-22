@@ -12,6 +12,7 @@ import CoreLocation
   private var carPlayChannel: FlutterMethodChannel?
   private var channelsConfigured = false
   private var bellPlayer: AVAudioPlayer?
+  private var clipMaker: ClipMaker?
   private(set) var sharedFlutterEngine: FlutterEngine?
   private var notificationSnapshot: [UNNotificationRequest]?
   private var notificationTransactionIDs = Set<String>()
@@ -80,6 +81,7 @@ import CoreLocation
   private func configureChannels(messenger: FlutterBinaryMessenger) {
     guard !channelsConfigured else { return }
     channelsConfigured = true
+    clipMaker = ClipMaker(messenger: messenger)
 
     // A Tasmee session has no touches, so iOS would lock the phone and end it.
     let screenChannel = FlutterMethodChannel(

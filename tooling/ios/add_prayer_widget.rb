@@ -22,6 +22,8 @@ runner_group = project.main_group.find_subpath('Runner', false) or abort 'Runner
 end
 FileUtils.cp(File.join(root, 'tooling/ios/MuathSceneDelegate.swift'), File.join(ios, 'Runner', 'MuathSceneDelegate.swift'))
 runner.source_build_phase.add_file_reference(runner_group.new_file('MuathSceneDelegate.swift'))
+FileUtils.cp(File.join(root, 'tooling/ios/ClipMaker.swift'), File.join(ios, 'Runner', 'ClipMaker.swift'))
+runner.source_build_phase.add_file_reference(runner_group.new_file('ClipMaker.swift'))
 # Apple requires each bundle to declare the system APIs it uses.
 FileUtils.cp(File.join(root, 'tooling/ios/PrivacyInfo.xcprivacy'), File.join(ios, 'Runner', 'PrivacyInfo.xcprivacy'))
 runner.resources_build_phase.add_file_reference(runner_group.find_file_by_path('PrivacyInfo.xcprivacy') || runner_group.new_file('PrivacyInfo.xcprivacy'), true)

@@ -450,12 +450,25 @@ class _AzkarScreenState extends State<AzkarScreen> {
   }
   Future<void> _showReminderInfo() => showDialog<void>(
     context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('رفيقك في ذكر الله'),
-      content: const SingleChildScrollView(child: Text('تذكيرات يومية تعينك على المداومة على ذكر الله.\n\nأذكار الصباح: بعد إقامة الفجر بساعة.\nأذكار المساء: قبل المغرب بساعة.\nأذكار النوم: الساعة 9:30 مساءً.\n\nالذكر في كل حين\nيمكنك قراءة الأذكار والأدعية في أي وقت من خلال زادك اليومي، دون انتظار التذكيرات، وحتى دون اتصال بالإنترنت.\n\nتصلك التذكيرات تلقائيًا عند تفعيل إشعارات الصلاة والأذكار.')),
-      actions: [
-        if (context.read<PrayerTimesProvider?>() != null)
-          TextButton(
+    builder: (context) {
+      final settings = context.read<PrayerTimesProvider?>() != null;
+      Widget at(IconData icon, Color color, String title, String time) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: AppListCard(children: [AppListRow(icon: icon, color: color, title: title, subtitle: time, height: 58, oneLine: true, trailing: const SizedBox.shrink())]),
+      );
+      return AppDialog(
+        icon: Icons.notifications_active_outlined,
+        title: 'رفيقك في ذكر الله',
+        stacked: true,
+        content: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          at(Icons.wb_twilight, AppColors.goldAccent, 'أذكار الصباح', 'بعد إقامة الفجر بساعة'),
+          at(Icons.nightlight_outlined, AppColors.emerald, 'أذكار المساء', 'قبل المغرب بساعة'),
+          at(Icons.bedtime_outlined, AppColors.emerald, 'أذكار النوم', 'الساعة 9:30 مساءً'),
+          const SizedBox(height: 4),
+          const Text('تصلك التذكيرات عند تفعيل الإشعارات، وتقرأ الأذكار في أي وقت دون إنترنت.'),
+        ]),
+        actions: [
+          if (settings) FilledButton(
             onPressed: () {
               Navigator.pop(context);
               if (mounted) Navigator.of(this.context).push(MaterialPageRoute<void>(
@@ -464,9 +477,10 @@ class _AzkarScreenState extends State<AzkarScreen> {
             },
             child: const Text('إشعارات الصلاة والأذكار'),
           ),
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('حسنًا')),
-      ],
-    ),
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('حسنًا')),
+        ],
+      );
+    },
   );
   ({int done, int total}) _progressOf(String category) {
     final items = _forCategory(category);
@@ -775,7 +789,8 @@ class _AzkarScreenState extends State<AzkarScreen> {
   }
 }
 
-/// The count of a dhikr, in a ring that has a part for each reading.
+/// The count of a dhikr, in a ring that has a part for each reading, or ten
+/// that fill little by little where there are more.
 class _Count extends StatelessWidget {
   const _Count({super.key, required this.count, required this.target, required this.done, required this.size, required this.onTap});
   final int count, target;
@@ -823,15 +838,14 @@ class _Ring extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rect = (Offset.zero & size).deflate(width / 2);
-    // One whole ring where the parts could not be told apart.
-    final parts = target <= 10 ? target : 1;
+    final parts = math.min(target, 10);
     final gap = parts == 1 ? 0.0 : width * 3.8 / rect.width;
     final each = math.pi * 2 / parts;
     final pen = Paint()..style = PaintingStyle.stroke..strokeWidth = width..strokeCap = StrokeCap.round;
     for (var i = 0; i < parts; i++) {
       final start = -math.pi / 2 + i * each + gap / 2;
       canvas.drawArc(rect, start, each - gap, false, pen..color = line);
-      final part = (parts == 1 ? read / target : read - i).clamp(0.0, 1.0);
+      final part = (read * parts / target - i).clamp(0.0, 1.0);
       if (part > 0) canvas.drawArc(rect, start, (each - gap) * part, false, pen..color = AppColors.goldAccent);
     }
   }

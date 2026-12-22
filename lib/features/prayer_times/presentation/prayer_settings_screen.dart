@@ -143,15 +143,15 @@ Future<void> showPrayerNotificationPermissionHelp(
 ) async {
   final open = await showDialog<bool>(
     context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('لا تفوّت تذكيراتك اليومية'),
+    builder: (context) => AppDialog(icon: Icons.notifications_active_outlined,
+      title: 'لا تفوّت تذكيراتك اليومية',
       content: const Text(
           'فعّل الإشعارات لتصلك تذكيرات الصلاة والأذكار في أوقاتها تلقائيًا.'),
       actions: [
         TextButton(
             onPressed: () => Navigator.pop(context, false),
             child: const Text('لاحقًا')),
-        TextButton(
+        FilledButton(
             onPressed: () => Navigator.pop(context, true),
             child: const Text('فتح الإعدادات')),
       ],

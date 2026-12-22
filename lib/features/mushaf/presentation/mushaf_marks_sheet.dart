@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../widgets/app_layout.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/constants/app_colors.dart';
@@ -274,13 +275,10 @@ class _MarkDialogState extends State<_MarkDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return AlertDialog(
-      scrollable: true,
-      title: Row(children: [
-        Icon(Icons.bookmark, color: mushafMarkColors[_color].$1, size: 30),
-        const SizedBox(width: 10),
-        const Expanded(child: Text('تخصيص الفاصل')),
-      ]),
+    return AppDialog(
+      icon: Icons.bookmark,
+      iconColor: mushafMarkColors[_color].$1,
+      title: 'تخصيص الفاصل',
       content: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         // The keyboard waits until the name is tapped.
         TextField(

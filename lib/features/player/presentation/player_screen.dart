@@ -18,6 +18,7 @@ import '../../../providers/player_provider.dart';
 import '../../../widgets/app_design_widgets.dart';
 import '../../../widgets/audio_options.dart';
 import '../../../widgets/app_share.dart';
+import '../clip/clip_page.dart';
 
 class PlayerScreen extends StatefulWidget {
   const PlayerScreen({
@@ -137,11 +138,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                   ],
                   if (player.error != null) ...[
                     const SizedBox(height: 14),
-                    Text(
-                      player.error!,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.redAccent),
-                    ),
+                    AppErrorNote(player.error!),
                     const SizedBox(height: 8),
                     OutlinedButton.icon(
                       onPressed: player.retryCurrent,
@@ -183,7 +180,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                     onSpeed: () => player.changeSpeed(
                         nextSpeed(player.speed, kRecitationSpeeds)),
                     onSleep: () => _chooseSleepTimer(context, player),
-                    onShare: () => _showShareCard(context, surah),
+                    onShare: () => _share(context, surah),
                   ),
                   const SizedBox(height: 12),
                   _UpcomingQueue(player: player, current: surah),
@@ -233,11 +230,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                   _PrayerNowChip(playing: player.isPlaying),
                   if (player.error != null) ...[
                     const SizedBox(height: 12),
-                    Text(
-                      player.error!,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.redAccent),
-                    ),
+                    AppErrorNote(player.error!),
                   ],
                   const SizedBox(height: 31),
                   _ProgressControl(
@@ -343,6 +336,29 @@ class _PlayerScreenState extends State<PlayerScreen>
       player.setSleepAtEnd();
     } else if (result != null) {
       player.setSleepTimer(Duration(minutes: result));
+    }
+  }
+
+  bool _openingClip = false;
+
+  /// Ayahs of a surah as a video; anything else, as the adhan, as its card.
+  Future<void> _share(BuildContext context, SurahModel surah) async {
+    if (_openingClip) return;
+    _openingClip = true;
+    ClipContents? contents;
+    try {
+      contents = await loadClip(surah);
+    } catch (_) {
+      // The card needs none of it.
+    } finally {
+      _openingClip = false;
+    }
+    if (!context.mounted) return;
+    if (contents case final contents?) {
+      await Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => ClipPage(contents: contents)));
+    } else {
+      await _showShareCard(context, surah);
     }
   }
 
@@ -453,30 +469,36 @@ class _QueueSheet extends StatelessWidget {
     final upcoming = player.upcomingSurahs;
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text('التالي', style: Theme.of(context).textTheme.headlineSmall),
-          ListTile(
-            leading: StarNumberBadge(number: current.number, inverted: true),
-            title: Text('سورة ${current.displayName}'),
-            subtitle: const Text('قيد التشغيل'),
-          ),
-          const Divider(),
+          Text('التالي', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 12),
           Flexible(
             child: ListView.builder(
               shrinkWrap: true,
-              itemCount: upcoming.length,
+              itemCount: upcoming.length + 1,
               itemBuilder: (context, index) {
-                final item = upcoming[index];
-                return ListTile(
-                  leading: StarNumberBadge(number: item.number),
-                  title: Text('سورة ${item.displayName}'),
-                  subtitle:
-                      Text(_format(Duration(seconds: item.durationSeconds))),
-                  onTap: () async {
-                    await player.playFromQueue(item);
-                    if (context.mounted) Navigator.pop(context);
-                  },
+                final item = index == 0 ? current : upcoming[index - 1];
+                return JoinedRow(
+                  index: index,
+                  count: upcoming.length + 1,
+                  child: ListTile(
+                    leading: StarNumberBadge(number: item.number),
+                    title: Text('سورة ${item.displayName}'),
+                    subtitle: Text(index == 0
+                        ? 'قيد التشغيل'
+                        : _format(Duration(seconds: item.durationSeconds))),
+                    trailing: index == 0
+                        ? const Icon(Icons.graphic_eq_rounded,
+                            color: AppColors.goldAccent)
+                        : null,
+                    onTap: index == 0
+                        ? null
+                        : () async {
+                            await player.playFromQueue(item);
+                            if (context.mounted) Navigator.pop(context);
+                          },
+                  ),
                 );
               },
             ),

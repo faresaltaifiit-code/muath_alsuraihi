@@ -250,7 +250,9 @@ abstract class AyahAudio {
 }
 
 class RecitedAyahAudio implements AyahAudio {
-  final _recordings = AyahRecordings();
+  RecitedAyahAudio({AyahRecordings? recordings}) : _recordings = recordings ?? AyahRecordings();
+
+  final AyahRecordings _recordings;
   final _player = AudioPlayer(
     handleAudioSessionActivation: false,
     handleInterruptions: false,

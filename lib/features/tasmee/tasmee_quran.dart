@@ -141,6 +141,49 @@ class TasmeeProgress {
   final _skipped = <String, Set<({int ayah, int token})>>{};
   WordRef? _word;
 
+  /// The engine's own claims of a skipped passage: those about words far ahead,
+  /// which wait until the reader is past them, and those taken as mistakes. The
+  /// engine can lose the place and claim a skip far ahead of him.
+  final _ahead = <String, CheckerEvent>{};
+  final _claimed = <String, CheckerEvent>{};
+
+  bool _settleClaims() {
+    var mistaken = false;
+    for (final MapEntry(key: id, value: event) in _ahead.entries.toList()) {
+      final at = event.location;
+      final covered = _judged.covers(at.ayah, at.word);
+      if (!covered && !_judged.isPast(at.ayah, at.word)) continue;
+      _ahead.remove(id);
+      // Once our judge has come to the word, the verdict is its own.
+      if (covered) {
+        _skipEnds.remove(id);
+        continue;
+      }
+      _claimed[id] = event;
+      mistaken |= _take(event);
+    }
+    // Read after all: the reader went back to it.
+    for (final MapEntry(key: id, value: event) in _claimed.entries.toList()) {
+      final at = event.location;
+      final token = quran.tokenFor(at, passage);
+      if (!_judgedRead.contains((ayah: at.ayah, token: token))) continue;
+      _claimed.remove(id);
+      _take(
+        _asChecked((
+          id: id,
+          ayah: at.ayah,
+          word: at.word,
+          missed: false,
+          kind: event.errorClass,
+          expected: '',
+          heard: '',
+          resumed: (ayah: at.ayah, word: at.word),
+        )),
+      );
+    }
+    return mistaken;
+  }
+
   /// The words a confirmed skipped passage left out.
   Set<({int ayah, int token})> skippedWords(String id) =>
       _skipped[id] ?? const {};
@@ -336,6 +379,8 @@ class TasmeeProgress {
   void continueFrom(int ayah) {
     final round = 'r${_rounds++}/';
     _judged = TasmeeJudge();
+    _ahead.clear();
+    _claimed.clear();
     _observed.addAll(_judgedRead);
     _judgedRead = const {};
     void rename<T>(Map<String, T> map) {
@@ -513,6 +558,7 @@ class TasmeeProgress {
         _judgedRead = read;
         _syncRevealed();
       }
+      mistaken |= _settleClaims();
       _checkComing();
       return mistaken;
     }
@@ -528,6 +574,24 @@ class TasmeeProgress {
                 event.state != 'resolved' &&
                 !_judged.heardMore(event.location.ayah, event.location.word))) {
       return false;
+    }
+    if (event is CheckerEvent &&
+        _judged.isReady &&
+        event.errorClass == 'skipped_passage') {
+      final at = event.location;
+      if (event.state == 'resolved' || event.state == 'uncertain') {
+        _ahead.remove(event.id);
+        _claimed.remove(event.id);
+      } else if (!_claimed.containsKey(event.id) &&
+          !_judged.isNear(at.ayah, at.word)) {
+        if (_word case final reached?) {
+          _skipEnds.putIfAbsent(event.id, () => reached);
+        }
+        _ahead[event.id] = event;
+        return false;
+      } else {
+        _claimed[event.id] = event;
+      }
     }
     final mistaken = _take(event);
     if (event is PositionEvent && event.state == 'locked' && event.hold == null) {
