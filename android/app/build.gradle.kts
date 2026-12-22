@@ -1,7 +1,14 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// The owner's own key, described in android/key.properties. It is never committed.
+val ownKey = rootProject.file("key.properties").takeIf { it.exists() }?.let { file ->
+    Properties().apply { file.reader().use { load(it) } }
 }
 
 android {
@@ -38,10 +45,19 @@ android {
         packaging.jniLibs.excludes += (abis.values + "x86" - targets.toSet()).map { "lib/$it/**" }
     }
 
+    signingConfigs {
+        if (ownKey != null) create("own") {
+            storeFile = file(ownKey.getProperty("storeFile"))
+            storePassword = ownKey.getProperty("storePassword")
+            keyAlias = ownKey.getProperty("keyAlias")
+            keyPassword = ownKey.getProperty("keyPassword") ?: ownKey.getProperty("storePassword")
+        }
+    }
+
     buildTypes {
         release {
-            // Trial builds only. Google Play needs the owner's own signing key.
-            signingConfig = signingConfigs.getByName("debug")
+            // Without the owner's key the build is a trial, which Google Play refuses.
+            signingConfig = signingConfigs.getByName(if (ownKey != null) "own" else "debug")
             isMinifyEnabled = false
             isShrinkResources = false
         }

@@ -770,27 +770,15 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
 
       final choice = await showDialog<int>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
-          scrollable: true,
-          title: Text(
-            exiting
-                ? 'قبل أن تغادر'
-                : 'تسجيل تقدم القراءة',
-            textAlign: TextAlign.center,
-          ),
+        builder: (dialogContext) => AppDialog(
+          icon: Icons.auto_stories_outlined,
+          title: exiting
+              ? 'قبل أن تغادر'
+              : 'تسجيل تقدم القراءة',
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Icon(
-                Icons.auto_stories_outlined,
-                size: 38,
-                color: Theme.of(dialogContext)
-                    .colorScheme.primary,
-              ),
-
-              const SizedBox(height: 12),
-
               Text(
                 first == page
                     ? 'هل أتممت قراءة الصفحة $page؟'

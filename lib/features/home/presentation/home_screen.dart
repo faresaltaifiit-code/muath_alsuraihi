@@ -59,7 +59,7 @@ class HomeScreen extends StatelessWidget {
                       title: page == null ? 'ابدأ القراءة' : 'أكمل القراءة',
                       subtitle: place == null
                           ? 'مصحف المدينة النبوية'
-                          : '${place.name} · ${place.ayah}\nصفحة $page',
+                          : '${place.name} · صفحة $page',
                       icon: Icons.auto_stories_outlined,
                       color: AppColors.emerald,
                       progress:
@@ -83,14 +83,14 @@ class HomeScreen extends StatelessWidget {
                             icon: Icons.menu_book_outlined,
                             color: AppColors.emerald,
                             title: 'القرآن الكريم',
-                            subtitle: 'المصحف والتلاوات والتسميع',
+                            subtitle: 'مصحف وتلاوات',
                             onTap: () => _push(context, _quranPage()),
                           ),
                           SquareTile(
                             icon: Icons.wb_twilight,
                             color: AppColors.goldAccent,
                             title: 'زادك اليومي',
-                            subtitle: 'الأذكار والأدعية',
+                            subtitle: 'أذكار وأدعية',
                             onTap: () =>
                                 _push(context, const AzkarScreen()),
                           ),
@@ -157,7 +157,7 @@ class HomeScreen extends StatelessWidget {
                     icon: Icons.menu_book_outlined,
                     color: AppColors.emerald,
                     title: 'المصحف',
-                    subtitle: 'قراءة القرآن الكريم',
+                    subtitle: 'قراءة القرآن',
                     onTap:
                         onOpenMushaf == null ? null : () => leaveTo(onOpenMushaf),
                   ),
@@ -179,7 +179,7 @@ class HomeScreen extends StatelessWidget {
                     icon: Icons.mic_none_rounded,
                     color: AppColors.emerald,
                     title: 'تسميع',
-                    subtitle: 'راجع حفظك بصوتك',
+                    subtitle: 'راجع حفظك',
                     onTap: () => _push(context, const TasmeeScreen()),
                   ),
                   SquareTile(
@@ -372,8 +372,7 @@ class _ListenTile extends StatelessWidget {
       icon: Icons.headphones_rounded,
       color: AppColors.goldAccent,
       title: 'تابع الاستماع',
-      subtitle:
-          '${surah.number > 0 ? 'سورة ' : ''}${surah.displayName} · $time',
+      subtitle: '${surah.displayName} · $time',
       progress: surah.durationSeconds <= 0
           ? 0
           : (at / surah.durationSeconds).clamp(0.0, 1.0).toDouble(),

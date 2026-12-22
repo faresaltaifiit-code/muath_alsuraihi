@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../widgets/app_layout.dart';
 import '../data/mushaf_appearance.dart';
 import '../data/mushaf_tajweed.dart';
 
@@ -12,34 +13,48 @@ Future<MushafAppearance?> showMushafAppearancePicker(
       useSafeArea: true,
       builder: (context) => SafeArea(
         child: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text('مظهر المصحف', style: Theme.of(context).textTheme.titleLarge),
-            for (final item in mushafAvailableAppearances)
-              ListTile(
-                title: Text(switch (item) {
-                  MushafAppearance.system => 'تلقائي — اتباع مظهر التطبيق',
-                  MushafAppearance.daytime => 'المصحف الأصلي',
-                  MushafAppearance.emerald => 'الليلي',
-                  MushafAppearance.black => 'الأسود',
-                  MushafAppearance.white => 'الأبيض النهاري',
-                  MushafAppearance.ivory => 'النهاري',
-                }),
-                leading: CircleAvatar(
-                  backgroundColor: mushafNightPalettes[item]?.background ??
-                      const Color(0xfff2ede1),
-                  child: Text('آ',
-                      style: TextStyle(
-                          color: mushafNightPalettes[item]?.ink ??
-                              const Color(0xff102a20))),
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('مظهر المصحف', textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 12),
+            AppListCard(children: [
+              for (final item in mushafAvailableAppearances)
+                AppChoiceRow(
+                  title: switch (item) {
+                    MushafAppearance.system => 'تلقائي — اتباع مظهر التطبيق',
+                    MushafAppearance.daytime => 'المصحف الأصلي',
+                    MushafAppearance.emerald => 'الليلي',
+                    MushafAppearance.black => 'الأسود',
+                    MushafAppearance.white => 'الأبيض النهاري',
+                    MushafAppearance.ivory => 'النهاري',
+                  },
+                  leading: Container(
+                    width: 38,
+                    height: 38,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: mushafNightPalettes[item]?.background ??
+                          const Color(0xfff2ede1),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Theme.of(context).dividerColor),
+                    ),
+                    child: Text('آ',
+                        style: TextStyle(
+                            fontFamily: 'Amiri',
+                            fontSize: 18,
+                            height: 1.2,
+                            color: mushafNightPalettes[item]?.ink ??
+                                const Color(0xff102a20))),
+                  ),
+                  selected: item == normalizeMushafAppearance(selected),
+                  onTap: () => Navigator.pop(context, item),
                 ),
-                trailing: item == normalizeMushafAppearance(selected)
-                    ? const Icon(Icons.check)
-                    : null,
-                onTap: () => Navigator.pop(context, item),
-              ),
+            ]),
             if (onTajweed != null) ...[
-              const Divider(height: 12),
-              _TajweedChoice(value: tajweed, onChanged: onTajweed),
+              const SizedBox(height: 12),
+              AppListCard(children: [
+                _TajweedChoice(value: tajweed, onChanged: onTajweed),
+              ]),
             ],
           ]),
         ),

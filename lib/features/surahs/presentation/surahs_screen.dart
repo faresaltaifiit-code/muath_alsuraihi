@@ -428,7 +428,7 @@ class _DownloadButton extends StatelessWidget {
       onPressed: () => downloads.download(surah),
       style: IconButton.styleFrom(
         minimumSize: const Size(36, 36),
-        foregroundColor: hasFailed ? Colors.orange : Theme.of(context).textTheme.bodyMedium?.color,
+        foregroundColor: hasFailed ? AppColors.goldAccent : Theme.of(context).textTheme.bodyMedium?.color,
         side: BorderSide(color: Theme.of(context).dividerColor),
       ),
       icon: Icon(hasFailed ? Icons.warning_amber_rounded : Icons.download_rounded, size: 18),
@@ -438,8 +438,8 @@ class _DownloadButton extends StatelessWidget {
   Future<void> _confirmDelete(BuildContext context) async {
     final approved = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('حذف تنزيل سورة ${surah.displayName}؟'),
+      builder: (context) => AppDialog(icon: Icons.delete_outline_rounded,
+        title: 'حذف تنزيل سورة ${surah.displayName}؟',
         content: const Text('سيُحذف الصوت المحفوظ على هذا الجهاز فقط.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),

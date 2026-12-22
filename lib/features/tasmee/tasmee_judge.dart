@@ -130,6 +130,19 @@ class TasmeeJudge {
         (_open.containsKey(at) || isReady && _path.last.containsKey(at));
   }
 
+  /// Whether the reader has gone on past this word, read or not.
+  bool isPast(int ayah, int word) => _within(ayah, word, -1);
+
+  /// Whether he has at least come close before it.
+  bool isNear(int ayah, int word) => _within(ayah, word, _near);
+
+  bool _within(int ayah, int word, int ahead) {
+    final at = _index[(ayah, word)];
+    return at == null || at <= _path.place + ahead;
+  }
+
+  static const _near = 4;
+
   /// Whether this word has been said to its end. The engine names a word from
   /// its first sound, and often with the end of the one before it.
   bool saidWhole(int ayah, int word) {
@@ -306,6 +319,10 @@ class _Path {
   // A short vowel inside a word swallowed in quick recitation.
   static const _swallow = 2.0;
 
+  // A hamza with a fatha joined to the long vowel before it: wa la ana, wa
+  // lana. Not with a kasra: a left out «illa» would pass for one.
+  static const _join = 2.0;
+
   // Sounds blur in quick recitation, so there a word is missed only when more
   // speaks for it. In sounds a frame ordinary readers stay below [_quick].
   // Measured on right recitation played 2.2 times as fast: 2 false alerts in
@@ -328,6 +345,9 @@ class _Path {
   late int _chains, _states;
   late Int16List _chainWord, _chainStart, _chainLength, _sound, _owner;
   late List<List<int>> _ends;
+
+  /// Whether each form can lose its first hamza to the word before it.
+  late List<bool> _joins;
   late Float64List _now, _then, _exit, _enter;
   late Int32List _exitAt, _enterAt;
   final _from = <Int16List>[];
@@ -356,11 +376,19 @@ class _Path {
     final chainWord = <int>[], chainStart = <int>[], chainLength = <int>[];
     final sound = <int>[], owner = <int>[];
     _ends = [for (var i = 0; i < _count; i++) []];
+    _joins = [];
     for (var i = 0; i < _count; i++) {
       for (final form in words[first + i].forms) {
         chainWord.add(i);
         chainStart.add(sound.length);
         chainLength.add(form.length * 2 - 1);
+        _joins.add(
+          first + i > 0 &&
+              form.length > 2 &&
+              form.first == _hamza &&
+              form[1] == _fatha &&
+              _longVowels.contains(words[first + i - 1].forms.first.last),
+        );
         for (var k = 0; k < form.length; k++) {
           if (k > 0) sound.add(0);
           sound.add(form[k]);
@@ -462,6 +490,13 @@ class _Path {
           if (k.isEven && _sound[s] != _sound[s - 2] && now[s - 2] > best) {
             best = now[at = s - 2];
           }
+          if (k == 4 && _joins[c]) {
+            final word = _chainWord[c];
+            if (_exit[word] - _join > best) {
+              best = _exit[word] - _join;
+              at = _exitAt[word];
+            }
+          }
           if (k >= 4 && k.isEven && _isShortVowel(_sound[s - 2])) {
             for (final before in [
               s - 3,
@@ -499,6 +534,11 @@ class _Path {
   static final _shortVowels = {
     for (final vowel in ['a', 'i', 'u']) TasmeeJudge._tokens.indexOf(vowel) + 1,
   };
+  static final _longVowels = {
+    for (final vowel in ['A', 'I', 'U']) TasmeeJudge._tokens.indexOf(vowel) + 1,
+  };
+  static final _hamza = TasmeeJudge._tokens.indexOf('ء') + 1;
+  static final _fatha = TasmeeJudge._tokens.indexOf('a') + 1;
   static bool _isShortVowel(int sound) => _shortVowels.contains(sound);
 
   /// How much gentler to judge at the pace of the last words.

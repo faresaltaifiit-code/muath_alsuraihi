@@ -290,8 +290,8 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
 
   Future<void> _replacePlan(KhatmaStore store, {required bool reset}) async {
     if (_editingPlan || _openingPage || _confirmingPage || !store.isActive) return;
-    final confirmed = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
-      title: Text(reset ? 'ابدأ من الصفحة الأولى؟' : 'إلغاء الختمة؟'),
+    final confirmed = await showDialog<bool>(context: context, builder: (context) => AppDialog(icon: reset ? Icons.restart_alt_rounded : Icons.auto_stories_outlined,
+      title: reset ? 'ابدأ من الصفحة الأولى؟' : 'إلغاء الختمة؟',
       content: Text(reset ? 'ستبدأ الختمة من الصفحة الأولى بتاريخ اليوم مع الاحتفاظ بالمدة والتذكير.' : 'ستُحذف الخطة النشطة وتذكيرها، ويُحفظ سجل الختمات.'),
       actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('رجوع')),
         FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(reset ? 'ابدأ من جديد' : 'إلغاء الختمة'))],
@@ -331,14 +331,12 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
       if (session != null) {
         final resume = await showDialog<bool>(
           context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: const Text('متابعة القراءة'),
+          builder: (dialogContext) => AppDialog(icon: Icons.auto_stories_outlined, stacked: true,
+            title: 'متابعة القراءة',
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Icon(Icons.auto_stories_outlined, size: 40),
-                const SizedBox(height: 16),
                 Text(
                   'توقفت في جلسة القراءة السابقة عند صفحة '
                   '${session.currentPage}، ولم تؤكد تقدمك بعد.',

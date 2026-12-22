@@ -264,9 +264,8 @@ class MoreScreen extends StatelessWidget {
   ) async {
     final approved = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text(
-            '\u062a\u0646\u0632\u064a\u0644 \u062c\u0645\u064a\u0639 \u0627\u0644\u062a\u0644\u0627\u0648\u0627\u062a\u061f'),
+      builder: (context) => AppDialog(icon: Icons.download_rounded,
+        title: '\u062a\u0646\u0632\u064a\u0644 \u062c\u0645\u064a\u0639 \u0627\u0644\u062a\u0644\u0627\u0648\u0627\u062a\u061f',
         content: const Text(
           '\u0633\u064a\u0633\u062a\u062e\u062f\u0645 \u0647\u0630\u0627 \u0645\u0633\u0627\u062d\u0629 \u0645\u0646 \u0627\u0644\u062c\u0647\u0627\u0632\u060c \u0648\u064a\u0645\u0643\u0646 \u062d\u0630\u0641 \u0627\u0644\u062a\u0646\u0632\u064a\u0644\u0627\u062a \u0644\u0627\u062d\u0642\u064b\u0627.',
         ),
@@ -291,8 +290,8 @@ class MoreScreen extends StatelessWidget {
       BuildContext context, DownloadsProvider downloads) async {
     final approved = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('حذف كل التنزيلات؟'),
+      builder: (context) => AppDialog(icon: Icons.delete_outline_rounded,
+        title: 'حذف كل التنزيلات؟',
         content: const Text(
             'سيُحذف الصوت المحفوظ على هذا الجهاز فقط، ويمكن تنزيله لاحقًا.'),
         actions: [

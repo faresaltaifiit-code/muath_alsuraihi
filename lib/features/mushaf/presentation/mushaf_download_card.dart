@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../widgets/app_layout.dart';
 
 import '../data/mushaf_download_controller.dart';
 import '../data/mushaf_remote_store.dart';
@@ -38,8 +39,8 @@ class _MushafDownloadCardState extends State<MushafDownloadCard> {
   Future<void> _confirmDelete() async {
     final approved = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('حذف المصحف المحمّل؟'),
+      builder: (context) => AppDialog(icon: Icons.delete_outline_rounded,
+        title: 'حذف المصحف المحمّل؟',
         content: const Text(
           'سيُحذف التحميل الدائم للمصحف. '
           'يمكنك القراءة عبر الإنترنت، ولن تُحذف العلامات '

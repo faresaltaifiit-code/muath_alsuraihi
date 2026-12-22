@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../widgets/app_layout.dart';
 import '../../../core/services/prayer_times_service.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/arabic_clock.dart';
@@ -36,10 +37,7 @@ class _NafilaCardState extends State<NafilaCard> {
           margin: EdgeInsets.zero,
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTap: () => showModalBottomSheet<void>(context: context, showDragHandle: true,
-              builder: (context) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 20), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Text(title, style: Theme.of(context).textTheme.titleLarge), const SizedBox(height: 12), Text(text),
-              ])))),
+            onTap: () => showAppNote(context, icon: icon, title: title, text: text),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Row(children: [

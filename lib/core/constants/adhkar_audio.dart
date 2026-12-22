@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../../data/models/surah_model.dart';
 
-/// The morning and evening adhkar recited by Rashid Al-Halibah, shipped with his
+/// The adhkar and the ruqyah recited by Rashid Al-Halibah, shipped with his
 /// permission. They stay outside the recitation catalog and its history.
 const kMorningAdhkarAudio = SurahModel(
   id: 'adhkar_morning',
   number: 0,
   name: 'أذكار الصباح',
-  reciterName: 'راشد الحليبة',
+  reciterName: 'د. راشد الحليبة',
   durationSeconds: 573,
   durationText: '9:33',
   audioPath: 'assets/audio/adhkar_morning_halibah.m4a',
@@ -22,13 +22,69 @@ const kEveningAdhkarAudio = SurahModel(
   id: 'adhkar_evening',
   number: 0,
   name: 'أذكار المساء',
-  reciterName: 'راشد الحليبة',
+  reciterName: 'د. راشد الحليبة',
   durationSeconds: 884,
   durationText: '14:44',
   audioPath: 'assets/audio/adhkar_evening_halibah.m4a',
   available: true,
   fileSizeBytes: 7267778,
   fileSizeText: '6.9 MB',
+  isBundled: true,
+);
+
+const kSleepAdhkarAudio = SurahModel(
+  id: 'adhkar_sleep',
+  number: 0,
+  name: 'أذكار النوم',
+  reciterName: 'د. راشد الحليبة',
+  durationSeconds: 92,
+  durationText: '1:32',
+  audioPath: 'assets/audio/adhkar_sleep_halibah.m4a',
+  available: true,
+  fileSizeBytes: 755776,
+  fileSizeText: '738 KB',
+  isBundled: true,
+);
+
+const kPrayerAdhkarAudio = SurahModel(
+  id: 'adhkar_prayer',
+  number: 0,
+  name: 'أذكار بعد الصلاة',
+  reciterName: 'د. راشد الحليبة',
+  durationSeconds: 99,
+  durationText: '1:39',
+  audioPath: 'assets/audio/adhkar_prayer_halibah.m4a',
+  available: true,
+  fileSizeBytes: 818866,
+  fileSizeText: '800 KB',
+  isBundled: true,
+);
+
+const kRuqyahQuranAudio = SurahModel(
+  id: 'ruqyah_quran',
+  number: 0,
+  name: 'الرقية من القرآن',
+  reciterName: 'د. راشد الحليبة',
+  durationSeconds: 515,
+  durationText: '8:35',
+  audioPath: 'assets/audio/ruqyah_quran_halibah.m4a',
+  available: true,
+  fileSizeBytes: 4247385,
+  fileSizeText: '4.1 MB',
+  isBundled: true,
+);
+
+const kRuqyahSunnahAudio = SurahModel(
+  id: 'ruqyah_sunnah',
+  number: 0,
+  name: 'الرقية من السنة',
+  reciterName: 'د. راشد الحليبة',
+  durationSeconds: 243,
+  durationText: '4:03',
+  audioPath: 'assets/audio/ruqyah_sunnah_halibah.m4a',
+  available: true,
+  fileSizeBytes: 1998679,
+  fileSizeText: '1.9 MB',
   isBundled: true,
 );
 
@@ -48,7 +104,7 @@ const kSakinahAudio = SurahModel(
   isBundled: true,
 );
 
-const kAdhkarAudio = [kMorningAdhkarAudio, kEveningAdhkarAudio];
+const kAdhkarAudio = [kMorningAdhkarAudio, kEveningAdhkarAudio, kSleepAdhkarAudio, kPrayerAdhkarAudio, kRuqyahQuranAudio, kRuqyahSunnahAudio];
 
 /// Every dhikr of a recording, in the order of the reciter, and the millisecond
 /// at which he begins it. The text of the app has the same words and order.
@@ -96,6 +152,56 @@ const kAdhkarStarts = <String, Map<String, int>>{
     'quran:evening:2:255': 742370,
     'quran:evening:2:285': 797210,
   },
+  'adhkar_sleep': {
+    'sleep': 0,
+    'sleep_side': 4940,
+    'sleep_soul': 21700,
+    'sleep_punishment': 40890,
+    'sleep_provision': 47580,
+    'sleep_surrender': 60720,
+  },
+  'adhkar_prayer': {
+    'istighfar': 0,
+    'prayer_salam': 8100,
+    'prayer_grant': 18650,
+    'prayer_favor': 40700,
+    'prayer_tasbih': 77120,
+    'prayer_hamd': 80020,
+    'prayer_takbir': 82990,
+    'prayer_help': 85900,
+    'prayer_punishment': 92400,
+  },
+  'ruqyah_quran': {
+    'quran:ruqyah:2:255': 0,
+    'quran:ruqyah:7:117': 49490,
+    'quran:ruqyah:10:79': 83860,
+    'quran:ruqyah:20:65': 127420,
+    'quran:ruqyah:109': 185290,
+    'quran:ruqyah:112': 217560,
+    'quran:ruqyah:113': 260420,
+    'quran:ruqyah:114': 328900,
+    'quran:ruqyah:1': 405380,
+    'quran:ruqyah:2:285': 437200,
+  },
+  // The recording as published, without three supplications whose narrations
+  // were found weak.
+  'ruqyah_sunnah': {
+    'ruqyah_ask': 0,
+    'ruqyah_name': 35870,
+    'ruqyah_power': 41100,
+    'ruqyah_healer': 84750,
+    'ruqyah_eye': 98290,
+    'ruqyah_created': 108980,
+    'ruqyah_anger': 114700,
+    'ruqyah_throne': 128040,
+    'ruqyah_jibril': 167140,
+    'ruqyah_cure': 179660,
+    'ruqyah_envy': 190460,
+    'ruqyah_soil': 200350,
+    'ruqyah_heart': 210810,
+    'ruqyah_relief': 222850,
+    'ruqyah_servant': 235610,
+  },
 };
 
 /// The millisecond at which the reciter ends each reading of a dhikr that he
@@ -114,6 +220,19 @@ const _readingEnds = <String, Map<String, List<int>>>{
     'quran:evening:112': [534800, 552160, 569360],
     'quran:evening:113': [595870, 622580, 649250],
     'quran:evening:114': [679850, 710660, 741580],
+  },
+  'adhkar_prayer': {
+    'istighfar': [2240, 4950, 7850],
+  },
+  'ruqyah_quran': {
+    'quran:ruqyah:112': [231960, 246160, 260160],
+    'quran:ruqyah:113': [283160, 305960, 328660],
+    'quran:ruqyah:114': [354060, 379360, 404760],
+  },
+  'ruqyah_sunnah': {
+    'ruqyah_ask': [5140, 10050, 15110, 20170, 25530, 30470, 35650],
+    'ruqyah_name': [37500, 39160, 40900],
+    'ruqyah_power': [47260, 53420, 59600, 65950, 72040, 78400, 84500],
   },
 };
 
@@ -144,6 +263,10 @@ String? dhikrHeardAt(String audio, Duration position) {
 IconData? adhkarAudioIcon(String id) => switch (id) {
   'adhkar_morning' => Icons.wb_twilight,
   'adhkar_evening' => Icons.nightlight_outlined,
+  'adhkar_sleep' => Icons.bedtime_outlined,
+  'adhkar_prayer' => Icons.mosque_outlined,
+  'ruqyah_quran' => Icons.auto_awesome_outlined,
+  'ruqyah_sunnah' => Icons.eco_outlined,
   'sakinah' => Icons.spa_outlined,
   _ => null,
 };

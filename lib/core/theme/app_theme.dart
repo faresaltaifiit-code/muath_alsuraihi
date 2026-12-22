@@ -111,6 +111,27 @@ abstract final class AppTheme {
         backgroundColor: scaffoldBackground,
         surfaceTintColor: Colors.transparent,
       ),
+      timePickerTheme: _timePicker(
+        dark: brightness == Brightness.dark,
+        background: scaffoldBackground,
+        surface: surface,
+        text: text,
+        border: border,
+        title: textTheme.titleMedium,
+      ),
+      // Off is the quiet colour of the cards, not the grey of the system.
+      switchTheme: SwitchThemeData(
+        trackColor: WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.selected)
+                ? null
+                : brightness == Brightness.dark
+                    ? AppColors.darkSecondarySurface
+                    : AppColors.lightSecondarySurface),
+        thumbColor: WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.selected) ? null : mutedText),
+        trackOutlineColor: WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.selected) ? null : border),
+      ),
       cardTheme: CardThemeData(
         color: surface,
         elevation: 0,
@@ -189,6 +210,44 @@ abstract final class AppTheme {
         space: 1,
       ),
       iconTheme: IconThemeData(color: accent, size: 22),
+    );
+  }
+
+  /// The clock that a reminder is set with.
+  static TimePickerThemeData _timePicker({
+    required bool dark,
+    required Color background,
+    required Color surface,
+    required Color text,
+    required Color border,
+    required TextStyle? title,
+  }) {
+    Color pick(Set<WidgetState> states, Color on, Color off) =>
+        states.contains(WidgetState.selected) ? on : off;
+    final action = dark ? AppColors.softGold : AppColors.forestGreen;
+    return TimePickerThemeData(
+      backgroundColor: background,
+      dialBackgroundColor: surface,
+      dialHandColor: AppColors.forestGreen,
+      dialTextColor: WidgetStateColor.resolveWith(
+          (states) => pick(states, Colors.white, text)),
+      hourMinuteColor: WidgetStateColor.resolveWith(
+          (states) => pick(states, AppColors.forestGreen, surface)),
+      hourMinuteTextColor: WidgetStateColor.resolveWith(
+          (states) => pick(states, Colors.white, text)),
+      dayPeriodColor: WidgetStateColor.resolveWith(
+          (states) => pick(states, AppColors.softGold, surface)),
+      dayPeriodTextColor: WidgetStateColor.resolveWith(
+          (states) => pick(states, AppColors.lightText, text)),
+      dayPeriodBorderSide: BorderSide(color: border),
+      entryModeIconColor: AppColors.goldAccent,
+      helpTextStyle: title,
+      cancelButtonStyle: TextButton.styleFrom(foregroundColor: action),
+      confirmButtonStyle: TextButton.styleFrom(
+        backgroundColor: AppColors.forestGreen,
+        foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(horizontal: 26),
+      ),
     );
   }
 }

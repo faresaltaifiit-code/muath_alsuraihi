@@ -1,8 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../../widgets/quiet_loading.dart';
+import '../../../widgets/app_layout.dart';
 import 'package:flutter/services.dart';
 
-import '../../../core/constants/app_strings.dart';
 import '../../mushaf/data/mushaf_verse_search.dart';
 
 bool _added = false;
@@ -82,5 +83,106 @@ SOFTWARE.
 
 void showAppLicenses(BuildContext context) {
   _addSources();
-  showLicensePage(context: context, applicationName: AppStrings.appName);
+  Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const _LicensesPage()));
+}
+
+String _count(int count) => switch (count) {
+      1 => 'ترخيص واحد',
+      2 => 'ترخيصان',
+      <= 10 => '$count تراخيص',
+      _ => '$count ترخيصًا',
+    };
+
+/// Everything the app is built with, by name.
+class _LicensesPage extends StatefulWidget {
+  const _LicensesPage();
+
+  @override
+  State<_LicensesPage> createState() => _LicensesPageState();
+}
+
+class _LicensesPageState extends State<_LicensesPage> {
+  late final _all = _read();
+
+  static Future<List<MapEntry<String, List<LicenseEntry>>>> _read() async {
+    final all = <String, List<LicenseEntry>>{};
+    await for (final entry in LicenseRegistry.licenses) {
+      for (final name in entry.packages) {
+        (all[name] ??= []).add(entry);
+      }
+    }
+    return all.entries.toList()
+      ..sort((a, b) => a.key.toLowerCase().compareTo(b.key.toLowerCase()));
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('التراخيص')),
+        body: FutureBuilder(
+          future: _all,
+          builder: (context, snapshot) {
+            final all = snapshot.data;
+            if (all == null) return const QuietLoading();
+            return SafeArea(
+              child: ListView.builder(
+                padding: const EdgeInsets.fromLTRB(18, 8, 18, 18),
+                itemCount: all.length,
+                itemBuilder: (context, index) {
+                  final MapEntry(key: name, value: entries) = all[index];
+                  return JoinedRow(
+                    index: index,
+                    count: all.length,
+                    child: AppListRow(
+                      icon: Icons.description_outlined,
+                      title: name,
+                      subtitle: _count(entries.length),
+                      onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                              builder: (_) => _LicensePage(name, entries))),
+                    ),
+                  );
+                },
+              ),
+            );
+          },
+        ),
+      );
+}
+
+/// The words of the licences of one name, as they were written.
+class _LicensePage extends StatelessWidget {
+  const _LicensePage(this.name, this.entries);
+  final String name;
+  final List<LicenseEntry> entries;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.bodyMedium;
+    final texts = [
+      for (final entry in entries)
+        [
+          for (final paragraph in entry.paragraphs) paragraph.text,
+        ],
+    ];
+    return Scaffold(
+      appBar: AppBar(title: Text(name)),
+      body: SafeArea(
+        child: ListView.separated(
+          padding: const EdgeInsets.fromLTRB(18, 8, 18, 18),
+          itemCount: texts.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 12),
+          itemBuilder: (context, index) => AppListCard(children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: Text(texts[index].join('\n\n'), style: style),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
 }

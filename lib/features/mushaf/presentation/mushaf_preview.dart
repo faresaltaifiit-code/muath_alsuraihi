@@ -171,8 +171,8 @@ class _MushafPreviewState extends State<MushafPreview> {
   Future<void> _saveBookmark() async {
     final verse = await showDialog<int>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(_page == 0 ? 'اختر آية من الفاتحة' : 'اختر آية من البقرة'),
+      builder: (context) => AppDialog(icon: Icons.bookmark_outline,
+        title: _page == 0 ? 'اختر آية من الفاتحة' : 'اختر آية من البقرة',
         content: Wrap(
           spacing: 8,
           children: List.generate(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../widgets/app_layout.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/constants/app_colors.dart';
@@ -79,14 +80,10 @@ class _HifzSetupState extends State<_HifzSetup> {
 
   Future<void> _chooseSurah({bool end = false}) async {
     final now = end ? _lastSurah : _surah;
-    final chosen = await showModalBottomSheet<int>(
-      context: context, isScrollControlled: true, useSafeArea: true, showDragHandle: true,
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      builder: (context) => FractionallySizedBox(heightFactor: .75, child: ListView(children: [
-        for (final MapEntry(:key, :value) in _surahs.entries)
-          if (!end || key >= _surah) ListTile(selected: key == now, title: Text('سورة ${value.$1}'),
-              subtitle: Text('عدد الآيات: ${value.$2}'), onTap: () => Navigator.pop(context, key)),
-      ])));
+    final chosen = await showAppNumberChoice(context,
+      title: 'اختر السورة', first: end ? _surah : 1, last: _surahs.length, selected: now,
+      label: (number) => 'سورة ${_surahs[number]!.$1}',
+      subtitle: (number) => 'عدد الآيات: ${_surahs[number]!.$2}');
     if (chosen == null || chosen == now || !mounted) return;
     setState(() {
       if (end) {
@@ -241,9 +238,8 @@ class _AyahDialogState extends State<_AyahDialog> {
   bool get _valid => _value != null && _value! >= 1 && _value! <= widget.count;
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    scrollable: true,
-    title: Text(widget.label),
+  Widget build(BuildContext context) => AppDialog(icon: Icons.format_list_numbered_rounded,
+    title: widget.label,
     content: TextField(autofocus: true, keyboardType: TextInputType.number,
       decoration: InputDecoration(labelText: 'رقم الآية (1–${widget.count})', hintText: '${widget.current}'),
       onChanged: (text) => setState(() => _value = int.tryParse(normalizeMushafSearch(text)))),

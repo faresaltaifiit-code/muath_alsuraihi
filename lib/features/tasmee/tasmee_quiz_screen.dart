@@ -239,8 +239,8 @@ class _TasmeeQuizScreenState extends State<TasmeeQuizScreen> {
     if (_finished) return setState(() => _quiz = const []);
     final leave = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('إنهاء الاختبار؟'),
+      builder: (context) => AppDialog(icon: Icons.flag_outlined,
+        title: 'إنهاء الاختبار؟',
         content: const Text('ما أخطأت فيه محفوظ في مواضع مراجعتك.'),
         actions: [
           TextButton(
@@ -465,16 +465,12 @@ class _TasmeeQuizScreenState extends State<TasmeeQuizScreen> {
         _note = null;
       });
     }
-    final picked = await showModalBottomSheet<int>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      builder: (_) => _NumberSheet(
-        count: 114,
-        selected: _surah,
-        label: _name,
-      ),
+    final picked = await showAppNumberChoice(
+      context,
+      title: 'اختر السورة',
+      last: 114,
+      selected: _surah,
+      label: _name,
     );
     if (picked == null || !mounted) return;
     setState(() {
@@ -1102,55 +1098,6 @@ class _WesternDigits extends TextInputFormatter {
 }
 
 /// A list of numbered places, opened at the one selected.
-class _NumberSheet extends StatefulWidget {
-  const _NumberSheet({
-    required this.count,
-    required this.selected,
-    required this.label,
-  });
-  final int count, selected;
-  final String Function(int number) label;
-  @override
-  State<_NumberSheet> createState() => _NumberSheetState();
-}
-
-class _NumberSheetState extends State<_NumberSheet> {
-  static const _rowHeight = 58.0;
-  late final _scroll = ScrollController(
-    initialScrollOffset: (widget.selected - 3).clamp(0, 200) * _rowHeight,
-  );
-
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => SafeArea(
-    child: SizedBox(
-      height: MediaQuery.sizeOf(context).height * .7,
-      child: ListView.builder(
-        controller: _scroll,
-        itemExtent: _rowHeight,
-        itemCount: widget.count,
-        itemBuilder: (context, index) => ListTile(
-          leading: StarNumberBadge(number: index + 1, size: 38),
-          title: Text(
-            widget.label(index + 1),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          trailing: index + 1 == widget.selected
-              ? const Icon(Icons.check_rounded, color: AppColors.emerald)
-              : null,
-          onTap: () => Navigator.pop(context, index + 1),
-        ),
-      ),
-    ),
-  );
-}
-
 /// Any number of ajza at once. Nothing changes until the reader presses done.
 class _JuzSheet extends StatefulWidget {
   const _JuzSheet({required this.selected});
@@ -1205,11 +1152,15 @@ class _JuzSheetState extends State<_JuzSheet> {
             Expanded(
               child: ListView.builder(
                 controller: _scroll,
+                padding: const EdgeInsets.symmetric(horizontal: 18),
                 itemExtent: _rowHeight,
                 itemCount: 30,
                 itemBuilder: (context, index) {
                   final juz = index + 1, chosen = _chosen.contains(juz);
-                  return Semantics(
+                  return JoinedRow(
+                    index: index,
+                    count: 30,
+                    child: Semantics(
                     selected: chosen,
                     child: ListTile(
                       leading: StarNumberBadge(number: juz, size: 38),
@@ -1219,11 +1170,12 @@ class _JuzSheetState extends State<_JuzSheet> {
                             ? Icons.check_circle_rounded
                             : Icons.circle_outlined,
                         color: chosen
-                            ? AppColors.emerald
+                            ? AppColors.goldAccent
                             : Theme.of(context).dividerColor,
                       ),
                       onTap: () => setState(() =>
                           chosen ? _chosen.remove(juz) : _chosen.add(juz)),
+                    ),
                     ),
                   );
                 },

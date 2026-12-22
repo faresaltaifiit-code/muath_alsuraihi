@@ -25,6 +25,7 @@ class MainActivity : AudioServiceActivity() {
     private var bellPool: SoundPool? = null
     private var bellSound = 0
     private var tapChannel: MethodChannel? = null
+    private var clipMaker: ClipMaker? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -88,6 +89,10 @@ class MainActivity : AudioServiceActivity() {
             else result.notImplemented()
         }
 
+        MethodChannel(messenger, "$PREFIX/clip").let { channel ->
+            clipMaker = ClipMaker(channel).also(channel::setMethodCallHandler)
+        }
+
         EventChannel(messenger, "$PREFIX/qibla_heading").setStreamHandler(QiblaHeadingHandler(this))
     }
 
@@ -148,6 +153,7 @@ class MainActivity : AudioServiceActivity() {
     override fun onDestroy() {
         bellPool?.release()
         bellPool = null
+        clipMaker?.close()
         super.onDestroy()
     }
 
