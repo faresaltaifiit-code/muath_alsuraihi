@@ -53,15 +53,15 @@ void main() {
         ChangeNotifierProvider<PlayerProvider>.value(
           key: UniqueKey(),
           value: player,
-          child: const MaterialApp(
+          child: MaterialApp(
             home: Directionality(
               textDirection: TextDirection.rtl,
-              child: Scaffold(body: AdhkarPlayer(kMorningAdhkarAudio, from: 'morning_kingdom')),
+              child: Scaffold(body: DhikrBar(audio: kMorningAdhkarAudio, from: 'morning_kingdom', restartLabel: 'إعادة الذكر', onRestart: () {}, onShare: (_) {}, ring: (size) => SizedBox.square(dimension: size))),
             ),
           ),
         ),
       );
-      await tester.tap(find.byTooltip('استمع إلى أذكار الصباح بصوت راشد الحليبة'));
+      await tester.tap(find.byTooltip('استمع إلى أذكار الصباح بصوت د. راشد الحليبة'));
       await tester.pump();
       return player;
     }
@@ -70,12 +70,14 @@ void main() {
     expect(other.prepared, ['adhkar_morning']);
     // From the dhikr on the screen.
     expect(other.from, const Duration(milliseconds: 51410));
-    expect(find.text('0:00 / 9:33'), findsOneWidget);
+    expect(find.text('0:00'), findsOneWidget);
+    expect(find.text('9:33'), findsOneWidget);
 
     final paused = await show(kMorningAdhkarAudio, 65);
     expect(paused.prepared, isEmpty);
     expect(paused.toggles, 1);
-    expect(find.text('1:05 / 9:33'), findsOneWidget);
+    expect(find.text('1:05'), findsOneWidget);
+    expect(find.text('9:33'), findsOneWidget);
 
     // Each press is one step up, with no list to choose from.
     expect(find.text('×1.5'), findsNothing);
@@ -171,11 +173,14 @@ void main() {
     final other = await show(kMorningAdhkarAudio, 60);
     expect(find.byType(Slider), findsNothing);
     expect(find.text('أحمد النفيس'), findsOneWidget);
+    final height = tester.getSize(find.byType(SakinahCard)).height;
     await tester.tap(find.byTooltip('استمع إلى آيات السكينة'));
     expect(other.prepared, ['sakinah']);
     await show(kSakinahAudio, 20);
     expect(find.byType(Slider), findsOneWidget);
-    expect(find.byTooltip('تقديم 10 ثوانٍ'), findsOneWidget);
+    expect(find.text('آيات السكينة'), findsOneWidget);
+    // The page around it stays where it is.
+    expect(tester.getSize(find.byType(SakinahCard)).height, height);
     await show(kSakinahAudio, 261);
     expect(find.byType(Slider), findsNothing);
     expect(tester.takeException(), isNull);

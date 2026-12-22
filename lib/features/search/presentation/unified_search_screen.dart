@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_colors.dart';
-import '../../../core/utils/western_digits.dart';
 import '../../../data/models/surah_model.dart';
 import '../../../providers/recitations_provider.dart';
 import '../../../widgets/app_design_widgets.dart';
@@ -253,7 +252,7 @@ class _UnifiedSearchScreenState extends State<UnifiedSearchScreen> {
                     style: const TextStyle(
                         fontFamily: 'Amiri', fontSize: 20, height: 1.8)),
                 subtitle:
-                    '${dhikrSectionTitle(dhikr.categories.first)} · ${westernDigits(dhikr.source)}',
+                    '${dhikrSectionTitle(dhikr.categories.first)} · ${dhikrSourceName(dhikr)}',
                 onTap: () => _push(AzkarScreen(
                     initialCategory: dhikr.categories.first,
                     initialDhikr: dhikr.id)),

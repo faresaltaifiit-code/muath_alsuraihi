@@ -97,7 +97,7 @@ class _SplashArt extends StatelessWidget {
               child: ClipRRect(borderRadius: BorderRadius.circular(28),
                 child: Image.asset(logoPath, width: 104, height: 104, fit: BoxFit.contain)))),
             for (final (i, (icon, label)) in _services.indexed)
-              _service(ease(t, .45 + .2 * i, .85 + .2 * i), i, icon, label),
+              _service(ease(t, .45 + .16 * i, .85 + .16 * i), i, icon, label),
           ])),
           Positioned(top: 535, left: 24, right: 24, child: Column(children: [
             reveal(ease(t, .75, 1.4), const AppNameText(style: TextStyle(fontFamily: 'Amiri',
@@ -119,16 +119,20 @@ class _SplashArt extends StatelessWidget {
     (Icons.menu_book_rounded, 'مصحف'),
     (Icons.headphones_rounded, 'تلاوات'),
     (Icons.wb_twilight_rounded, 'أذكار'),
+    (Icons.auto_awesome_outlined, 'رقية'),
     (Icons.mic_none_rounded, 'تسميع'),
     (Icons.bookmark_border_rounded, 'ختمتي'),
     (Icons.mosque_outlined, 'أذان'),
   ];
 
+  /// Where a star sits, from the middle of the circle.
+  static Offset _place(int index) => Offset.fromDirection(
+      2 * math.pi / _services.length * index - math.pi / 2, _radius);
+
   /// One star of the circle: the star itself sits on the ring, its name under it.
   Widget _service(double p, int index, IconData icon, String label) {
-    final angle = 2 * math.pi / _services.length * index - math.pi / 2;
     return Transform.translate(
-      offset: Offset(math.cos(angle), math.sin(angle)) * _radius + const Offset(0, 14),
+      offset: _place(index) + const Offset(0, 14),
       child: Opacity(opacity: p, child: Transform.scale(scale: .7+.3*p, child: Column(
         mainAxisSize: MainAxisSize.min, children: [
           SizedBox.square(dimension: 62, child: CustomPaint(painter: const _ServiceStar(),
@@ -147,10 +151,10 @@ class _Ring extends CustomPainter {
   final double part;
   @override
   void paint(Canvas canvas, Size size) {
-    // It stops beside the two names it would run through.
-    for (final side in [-1, 1]) {
-      canvas.clipRect(Rect.fromCenter(center: size.center(Offset(110.0 * side, -17)), width: 68, height: 30),
-        clipOp: ClipOp.difference);
+    // It stops beside the names it would run through, 47 below their stars.
+    for (var i = 0; i < _SplashArt._services.length; i++) {
+      canvas.clipRect(Rect.fromCenter(center: size.center(_SplashArt._place(i) + const Offset(0, 47)),
+        width: 62, height: 30), clipOp: ClipOp.difference);
     }
     canvas.drawArc(Offset.zero & size, -math.pi/2, 2*math.pi*part, false,
       Paint()..color = gold.withValues(alpha: .75)..style = PaintingStyle.stroke..strokeWidth = 1.2);

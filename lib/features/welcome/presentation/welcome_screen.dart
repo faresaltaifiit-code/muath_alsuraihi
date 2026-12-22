@@ -84,7 +84,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     ]),
     _WelcomePageData(icon: Icons.favorite_rounded, title: 'زادك اليومي', points: [
       (Icons.wb_twilight, 'أذكار الصباح والمساء والنوم وبعد الصلاة'),
-      (Icons.headphones_rounded, 'أذكار الصباح والمساء بصوت راشد الحليبة'),
+      (Icons.headphones_rounded, 'أذكار الصباح والمساء بصوت د. راشد الحليبة'),
       (Icons.spa_rounded, 'آيات السكينة بصوت أحمد النفيس'),
       (Icons.touch_app_rounded, 'عداد يتابع تقدمك'),
       (Icons.menu_book_rounded, 'أدعية من القرآن والسنة'),

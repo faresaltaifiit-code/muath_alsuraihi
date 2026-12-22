@@ -15,7 +15,7 @@ void main() {
     final surahs = List.generate(114, (index) => track(index + 1));
     final snapshot = buildCarPlaySnapshot(surahs: surahs, favorites: [], recent: [], isDownloaded: (_) => false);
     expect((snapshot['surahs'] as List).length, 114);
-    expect((snapshot['tracks'] as List).length, 114 + 2);
+    expect((snapshot['tracks'] as List).length, 114 + 6);
     expect((snapshot['surahs'] as List).first, 'track_1');
     expect((snapshot['surahs'] as List).last, 'track_114');
     expect(snapshot['kahfId'], 'track_18');
@@ -35,8 +35,8 @@ void main() {
     expect(snapshot['downloads'], ['track_1', 'track_2']);
     expect(snapshot['favorites'], ['track_2']);
     expect(snapshot['recent'], ['track_3', 'track_2']);
-    expect((snapshot['tracks'] as List).length, 3 + 2);
-    expect(snapshot['adhkar'], ['adhkar_morning', 'adhkar_evening']);
+    expect((snapshot['tracks'] as List).length, 3 + 6);
+    expect(snapshot['adhkar'], ['adhkar_morning', 'adhkar_evening', 'adhkar_sleep', 'adhkar_prayer', 'ruqyah_quran', 'ruqyah_sunnah']);
   });
 
   test('restores saved position and keeps unknown durations unknown', () {

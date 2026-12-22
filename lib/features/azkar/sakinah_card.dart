@@ -9,15 +9,12 @@ import '../../providers/player_provider.dart';
 import '../../widgets/app_design_widgets.dart';
 import '../../widgets/audio_options.dart';
 
-/// «آيات السكينة», played and repeated from its own card. The line of time is
-/// there only from the start of the recording to its end.
+/// «آيات السكينة», played and repeated from its own card. From the start of
+/// the recording to its end the line of time takes the place of the name; the
+/// card keeps one size, so that the page around it never moves.
 class SakinahCard extends StatefulWidget {
   const SakinahCard({super.key, this.tight = false});
   final bool tight;
-
-  /// How the line of time opens, and whatever makes room for it.
-  static const opening = Duration(milliseconds: 260);
-  static const openingCurve = Curves.easeInOutCubic;
 
   /// Whether the recording is in use, from its start to its end.
   static bool inUse(PlayerProvider? player) =>
@@ -55,64 +52,34 @@ class _SakinahCardState extends State<SakinahCard> {
     final player = context.watch<PlayerProvider?>();
     final current = player != null && player.currentSurah?.id == _audio.id;
     final playing = current && player.isPlaying;
-    final open = SakinahCard.inUse(player);
+    final error = current ? player.error : null;
     final repeat = player?.clipRepeat ?? (times: 1, time: 1);
+
+    final status = switch (repeat) {
+      (times: 1, time: _) => null,
+      (times: 0, time: _) => 'يتكرر حتى توقفه',
+      (:final times, time: 1) => 'يتكرر $times مرات',
+      (:final times, :final time) => 'المرة $time من $times',
+    };
 
     // Large text stays readable here without squeezing the buttons.
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.2,
-      child: GreenBanner(
-        padding: EdgeInsetsDirectional.fromSTEB(
-            14, widget.tight ? 4 : 8, 12, widget.tight ? 4 : 8),
-        child: AnimatedSize(
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : SakinahCard.opening,
-          curve: SakinahCard.openingCurve,
-          alignment: Alignment.topCenter,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(children: [
-                const DecoratedBox(
-                  decoration: BoxDecoration(
-                      color: AppColors.softGold, shape: BoxShape.circle),
-                  child: SizedBox.square(
-                      dimension: 44,
-                      child: Icon(Icons.spa_outlined,
-                          color: AppColors.forestGreen, size: 25)),
-                ),
-                const SizedBox(width: 10),
+      child: Builder(
+        builder: (context) => GreenBanner(
+          padding: EdgeInsetsDirectional.fromSTEB(
+              14, widget.tight ? 4 : 8, 12, widget.tight ? 4 : 8),
+          child: SizedBox(
+            height: MediaQuery.textScalerOf(context).scale(52),
+            child: Row(children: [
                 Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: AlignmentDirectional.centerStart,
-                        child: Text(_audio.name,
-                            style: const TextStyle(
-                                fontFamily: 'Amiri',
-                                fontSize: 22,
-                                height: 1.45,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white)),
-                      ),
-                      Text(
-                        switch (repeat) {
-                          _ when current && player.error != null => player.error!,
-                          (times: 1, time: _) => _audio.reciterName,
-                          (times: 0, time: _) => 'يتكرر حتى توقفه',
-                          (:final times, time: 1) => 'يتكرر $times مرات',
-                          (:final times, :final time) => 'المرة $time من $times',
-                        },
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            color: AppColors.softGold, fontSize: 13),
-                      ),
-                    ],
+                  child: AnimatedSwitcher(
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    child: player != null && error == null && SakinahCard.inUse(player)
+                        ? _timeLine(player, SakinahCard._lengthOf(player), status)
+                        : _name(error ?? status ?? _audio.reciterName),
                   ),
                 ),
                 _control(
@@ -155,17 +122,54 @@ class _SakinahCardState extends State<SakinahCard> {
                       playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
                       size: 29),
                 ),
-              ]),
-              if (open && player != null)
-                _timeLine(player, SakinahCard._lengthOf(player)),
-            ],
+            ]),
           ),
         ),
       ),
     );
   }
 
-  Widget _timeLine(PlayerProvider player, Duration length) {
+  Widget _name(String below) => Row(children: [
+        const DecoratedBox(
+          decoration:
+              BoxDecoration(color: AppColors.softGold, shape: BoxShape.circle),
+          child: SizedBox.square(
+              dimension: 44,
+              child: Icon(Icons.spa_outlined,
+                  color: AppColors.forestGreen, size: 25)),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(_audio.name,
+                    style: const TextStyle(
+                        fontFamily: 'Amiri',
+                        fontSize: 22,
+                        height: 1.45,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white)),
+              ),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(below,
+                    maxLines: 1,
+                    style: const TextStyle(
+                        color: AppColors.softGold, fontSize: 13, height: 1.3)),
+              ),
+            ],
+          ),
+        ),
+      ]);
+
+  /// The time, with the name, or how often it repeats, between its two ends.
+  Widget _timeLine(PlayerProvider player, Duration length, String? status) {
     final total = length.inMilliseconds.toDouble();
     final at = (_drag ?? player.position.inMilliseconds.toDouble())
         .clamp(0.0, total);
@@ -174,58 +178,49 @@ class _SakinahCardState extends State<SakinahCard> {
         fontSize: 12,
         height: 1.1,
         fontFeatures: [FontFeature.tabularFigures()]);
-    return SizedBox(
-      height: 44,
-      child: Row(children: [
-        _control('رجوع 10 ثوانٍ', const Icon(Icons.replay_10_rounded, size: 27),
-            () => player.skipBy(const Duration(seconds: -10))),
-        Expanded(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              SliderTheme(
-                data: SliderTheme.of(context).copyWith(
-                  trackHeight: 5,
-                  activeTrackColor: AppColors.softGold,
-                  inactiveTrackColor: Colors.white24,
-                  thumbColor: AppColors.softGold,
-                  overlayShape: SliderComponentShape.noOverlay,
-                  thumbShape:
-                      const RoundSliderThumbShape(enabledThumbRadius: 6),
-                ),
-                child: SizedBox(
-                  height: 26,
-                  child: Slider(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    value: at,
-                    max: total,
-                    semanticFormatterCallback: (value) =>
-                        audioTime(Duration(milliseconds: value.round())),
-                    onChanged: (value) => setState(() => _drag = value),
-                    onChangeEnd: (value) async {
-                      await player.seek(Duration(milliseconds: value.round()));
-                      if (mounted) setState(() => _drag = null);
-                    },
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Flexible(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Row(children: [
+              Text(audioTime(Duration(milliseconds: at.round())), style: small),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(status ?? _audio.name,
+                        style: status == null
+                            ? const TextStyle(
+                                fontFamily: 'Amiri',
+                                fontSize: 16,
+                                height: 1.4,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white)
+                            : const TextStyle(
+                                fontSize: 13, height: 1.4, color: Colors.white)),
                   ),
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(audioTime(Duration(milliseconds: at.round())),
-                        style: small),
-                    Text(audioTime(length), style: small),
-                  ],
-                ),
-              ),
-            ],
+              Text(audioTime(length), style: small),
+            ]),
           ),
         ),
-        _control('تقديم 10 ثوانٍ', const Icon(Icons.forward_10_rounded, size: 27),
-            () => player.skipBy(const Duration(seconds: 10))),
-      ]),
+        SizedBox(
+          height: 26,
+          child: AudioLine(
+            value: at,
+            max: total,
+            onChanged: (value) => setState(() => _drag = value),
+            onChangeEnd: (value) async {
+              await player.seek(Duration(milliseconds: value.round()));
+              if (mounted) setState(() => _drag = null);
+            },
+          ),
+        ),
+      ],
     );
   }
 }

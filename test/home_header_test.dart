@@ -191,11 +191,11 @@ void main() {
       expect(tester.takeException(), isNull);
       for (final text in [
         'القرآن الكريم', 'زادك اليومي',
-        'أكمل القراءة', 'البقرة · من الآية 106\nصفحة 17', 'ورد اليوم', '0 من 21 صفحة',
+        'أكمل القراءة', 'البقرة · صفحة 17', 'ورد اليوم', '0 من 21 صفحة',
       ]) {
         expect(find.text(text), findsOneWidget, reason: text);
       }
-      expect(find.text('سورة الفاتحة · 0:12'), findsOneWidget);
+      expect(find.text('الفاتحة · 0:12'), findsOneWidget);
       await tester.tap(find.text('تابع الاستماع'));
       expect(player.resumed, 1);
       expect(find.byKey(const ValueKey('home-dates')), findsOneWidget);

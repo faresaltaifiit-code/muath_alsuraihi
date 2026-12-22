@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +8,7 @@ import 'package:provider/provider.dart';
 import 'package:muath_alsuraihi/core/constants/adhkar_audio.dart';
 import 'package:muath_alsuraihi/providers/player_provider.dart';
 import 'package:muath_alsuraihi/core/utils/western_digits.dart';
+import 'package:muath_alsuraihi/features/azkar/adhkar_listen_card.dart';
 import 'package:muath_alsuraihi/features/azkar/azkar_screen.dart';
 import 'package:muath_alsuraihi/core/theme/app_theme.dart';
 
@@ -35,13 +37,13 @@ void main() {
       await tester.tap(find.text('فهمت'));
       await tester.pumpAndSettle();
       expect((await SharedPreferences.getInstance()).getBool('azkar_touch_hint_seen'), isTrue);
-      Finder current(int number) => find.text('الذكر $number من 17');
+      Finder current(int number) => _card('$number من 17');
       // Said once, so going on from it records it; no button is needed.
-      expect(_circle, findsNothing);
+      expect(find.descendant(of: _circle, matching: find.text('قرأته')), findsOneWidget);
       for (var i = 1; i < 8; i++) {
         expect(current(i), findsOneWidget);
         await _swipe(tester);
-        expect(find.text('$i من 17'), findsOneWidget);
+        expect(_done('$i من 17'), findsOneWidget);
         expect(tester.takeException(), isNull);
       }
       expect(find.text('المس أي مكان للعد'), findsNothing);
@@ -49,8 +51,9 @@ void main() {
       // Going back and forth changes nothing.
       await _swipe(tester, back: true);
       expect(current(7), findsOneWidget);
+      expect(find.descendant(of: _circle, matching: find.text('تم')), findsOneWidget);
       await _swipe(tester);
-      expect(find.text('7 من 17'), findsOneWidget);
+      expect(_done('7 من 17'), findsOneWidget);
       // Said three times: it moves on only once the count is complete, and a
       // tap too many does not count for the next dhikr.
       // A touch counts on the words, beside them and on the number alike.
@@ -64,11 +67,11 @@ void main() {
       await tester.pumpAndSettle(const Duration(milliseconds: 700));
       expect(current(9), findsOneWidget);
       expect(find.descendant(of: _circle, matching: find.text('0')), findsOneWidget);
-      expect(find.text('8 من 17'), findsOneWidget);
+      expect(_done('8 من 17'), findsOneWidget);
       // Swiping past a count records nothing.
       await _swipe(tester);
       expect(current(10), findsOneWidget);
-      expect(find.text('8 من 17'), findsOneWidget);
+      expect(_done('8 من 17'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
@@ -96,10 +99,16 @@ void main() {
     expect(daily.where((item) => !item.id.endsWith(':2:255')).every((item) => item.repetitions == 3 && item.source.contains('٥٠٨٢')), isTrue);
     expect(daily.map((item) => item.id).toSet().length, 4);
     for (final period in dailyDhikrOrder.keys) {
-      final set = [...dhikrItems, ...daily, ...sectionQuranAdhkar(lines.join('\n'))].where((item) => item.categories.contains(period)).toList();
+      final set = [...dhikrItems, ...daily, ...sectionQuranAdhkar(lines.join('\n')), ...ruqyahQuranAdhkar(lines.join('\n'))].where((item) => item.categories.contains(period)).toList();
       // Every dhikr has a place in the order, and every place has its dhikr.
       expect(orderDailyAdhkar(set, period).map((item) => item.id), dailyDhikrOrder[period]);
     }
+    // The ruqyah holds the verses as they are in the Mushaf file, complete.
+    final ruqyah = ruqyahQuranAdhkar(lines.join('\n'));
+    expect(ruqyah.length, 10);
+    expect(ruqyah.map((item) => item.text.split('\n').length), [1, 6, 4, 6, 6, 4, 5, 6, 7, 2]);
+    expect(ruqyah.expand((item) => item.text.split('\n')).every((text) => lines.any((line) => line.split('|').last == text)), isTrue);
+    expect(ruqyahQuranAdhkar(lines.where((line) => !line.startsWith('20|67|')).join('\n')).length, 9);
     final sections = sectionQuranAdhkar(lines.join('\n'));
     expect(sections.length, 10);
     expect(sections.map((item) => item.id).toSet().length, 10);
@@ -127,7 +136,7 @@ void main() {
     final page = find.descendant(of: find.byType(SingleChildScrollView), matching: find.byType(Scrollable)).first;
     addTearDown(tester.view.reset);
     for (final (size, top, bottom) in [
-      (const Size(375, 667), 20.0, 0.0), (const Size(360, 640), 24.0, 0.0),
+      (const Size(320, 568), 20.0, 0.0), (const Size(375, 667), 20.0, 0.0), (const Size(360, 640), 24.0, 0.0),
       (const Size(360, 780), 24.0, 48.0), (const Size(390, 844), 47.0, 34.0),
     ]) {
       await tester.binding.setSurfaceSize(size);
@@ -142,10 +151,11 @@ void main() {
     tester.view.reset();
     await tester.pumpAndSettle();
     for (final (section, first) in [
-      ('أذكار الصباح', 'الذكر 1 من 17'), ('أذكار المساء', 'الذكر 1 من 22'),
-      ('أذكار النوم', 'الذكر 1 من 11'), ('أذكار الاستيقاظ', 'الذكر 1 من 3'),
-      ('أذكار بعد الصلاة', 'الذكر 1 من 11'), ('أدعية القرآن', 'الدعاء 1 من 20'),
-      ('أدعية السنة', 'الدعاء 1 من 11'),
+      ('أذكار الصباح', '1 من 17'), ('أذكار المساء', '1 من 22'),
+      ('أذكار النوم', '1 من 14'), ('أذكار الاستيقاظ', '1 من 3'),
+      ('أذكار بعد الصلاة', '1 من 14'), ('أدعية القرآن', '1 من 20'),
+      ('أدعية السنة', '1 من 11'),
+      ('رقية من القرآن', '1 من 10'), ('رقية من السنة', '1 من 15'),
     ]) {
       await tester.ensureVisible(find.widgetWithText(Card, section));
       await tester.pumpAndSettle();
@@ -155,13 +165,13 @@ void main() {
         await tester.tap(find.text('الفجر'));
         await tester.pumpAndSettle();
       }
-      expect(find.text(first), findsOneWidget, reason: section);
-      // Only what is counted can be started again.
-      final once = tester.widgetList(_circle).isEmpty;
-      expect(find.text('إعادة الذكر'), once ? findsNothing : findsOneWidget, reason: section);
-      for (final label in ['المفضلة', 'مشاركة']) {
-        expect(find.text(label), findsOneWidget, reason: section);
-      }
+      expect(_card(first), findsOneWidget, reason: section);
+      // The same foot in every section, with a count only where there is one.
+      expect(_circle, findsOneWidget, reason: section);
+      expect(find.text('من 1'), findsNothing, reason: section);
+      expect(find.textContaining('إعادة'), findsOneWidget, reason: section);
+      expect(find.text('مشاركة'), findsOneWidget, reason: section);
+      expect(find.byTooltip('المفضلة'), findsOneWidget, reason: section);
       expect(find.textContaining(RegExp('[٠-٩]')), findsNothing, reason: section);
       expect(tester.takeException(), isNull);
       await tester.tap(find.byTooltip('رجوع'));
@@ -175,15 +185,65 @@ void main() {
     await tester.pumpWidget(MaterialApp(theme: AppTheme.light, home: const Directionality(textDirection: TextDirection.rtl, child: AzkarScreen(initialCategory: 'المساء', initialDhikr: 'quran:evening:2:285'))));
     await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
     await tester.pumpAndSettle();
-    expect(find.text('الذكر 22 من 22'), findsOneWidget);
+    expect(_card('22 من 22'), findsOneWidget);
     // Neither swiping on nor the pages passed over count.
     await _swipe(tester);
-    expect(find.text('0 من 22'), findsOneWidget);
-    await tester.tap(find.text('تم'));
+    expect(_done('0 من 22'), findsOneWidget);
+    expect(find.text('تم'), findsNothing);
+    await tester.tap(find.text('قرأته'));
     await tester.pumpAndSettle(const Duration(milliseconds: 700));
     expect(find.text('الأذكار اليومية'), findsOneWidget);
     expect(find.text('1 من 22'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+  testWidgets('the ruqyah turns between the Quran and the Sunnah', (tester) async {
+    SharedPreferences.setMockInitialValues({'azkar_info_seen_v255': true, 'azkar_touch_hint_seen': true});
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final size in const [Size(320, 568), Size(390, 844), Size(800, 1100)]) {
+      await tester.binding.setSurfaceSize(size);
+      final player = PlayerProvider.forTesting(handler: _Handler(), surah: kRuqyahQuranAudio, position: Duration.zero);
+      await tester.pumpWidget(ChangeNotifierProvider<PlayerProvider>.value(key: UniqueKey(), value: player,
+        child: MaterialApp(theme: AppTheme.light,
+          builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.8)), child: child!),
+          home: const Directionality(textDirection: TextDirection.rtl, child: AzkarScreen(initialCategory: 'الرقية من القرآن')))));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 600)));
+      await tester.pumpAndSettle();
+      expect(find.text('الرقية الشرعية'), findsOneWidget);
+      expect(_card('1 من 10'), findsOneWidget);
+      expect(find.text('إعادة الرقية'), findsOneWidget);
+      await tester.tap(find.text('من السنة'));
+      await tester.pumpAndSettle();
+      expect(_card('1 من 15'), findsOneWidget);
+      expect(tester.takeException(), isNull, reason: '$size');
+      await tester.pumpWidget(const SizedBox());
+      player.dispose();
+    }
+  });
+  testWidgets('two quick swipes are not turned back by the reciter', (tester) async {
+    SharedPreferences.setMockInitialValues({'azkar_info_seen_v255': true, 'azkar_touch_hint_seen': true});
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final handler = _SlowHandler();
+    final player = PlayerProvider.forTesting(handler: handler, surah: kMorningAdhkarAudio, position: Duration.zero, listen: true);
+    addTearDown(player.dispose);
+    await tester.pumpWidget(ChangeNotifierProvider<PlayerProvider>.value(value: player,
+      child: MaterialApp(theme: AppTheme.light, home: const Directionality(textDirection: TextDirection.rtl, child: AzkarScreen(initialCategory: 'الصباح')))));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+    await tester.pumpAndSettle();
+    handler.playbackState.add(PlaybackState(playing: true, updatePosition: const Duration(seconds: 2), processingState: AudioProcessingState.ready));
+    await tester.pumpAndSettle();
+    await _swipe(tester);
+    await _swipe(tester);
+    expect(handler.waiting.length, 2);
+    handler.waiting[0].complete();
+    await tester.pumpAndSettle();
+    expect(_card('3 من 17'), findsOneWidget);
+    handler.waiting[1].complete();
+    await tester.pumpAndSettle();
+    expect(_card('3 من 17'), findsOneWidget);
+    expect(find.text('يُقرأ الآن'), findsOneWidget);
+    handler.playbackState.add(PlaybackState(playing: false, updatePosition: const Duration(seconds: 53), processingState: AudioProcessingState.ready));
+    await tester.pumpAndSettle();
   });
   testWidgets('taking the last favourite out leaves a page in place', (tester) async {
     SharedPreferences.setMockInitialValues({'azkar_info_seen_v255': true, 'azkar_touch_hint_seen': true, 'azkar_favorites_v1': ['protection', 'protection_evening']});
@@ -191,11 +251,10 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
     await tester.pumpAndSettle();
     await _swipe(tester);
-    expect(find.text('الذكر 2 من 2'), findsOneWidget);
-    await tester.ensureVisible(find.text('المفضلة').first);
-    await tester.tap(find.text('المفضلة').first);
+    expect(_card('2 من 2'), findsOneWidget);
+    await tester.tap(find.byTooltip('المفضلة'));
     await tester.pumpAndSettle();
-    expect(find.text('الذكر 1 من 1'), findsOneWidget);
+    expect(_card('1 من 1'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
   test('Arabic search ignores vowel marks and normalizes hamza', () {
@@ -203,12 +262,19 @@ void main() {
     expect(quranPrayerReferences.length, 20);
     expect(dhikrItems.where((item) => item.categories.contains('الصباح')).length, 17);
     expect(dhikrItems.where((item) => item.categories.contains('المساء')).length, 17);
-    expect(dhikrItems.where((item) => item.categories.contains('النوم')).length, 6);
+    expect(dhikrItems.where((item) => item.categories.contains('النوم')).length, 9);
     expect(dhikrItems.where((item) => item.categories.contains('الاستيقاظ')).length, 3);
-    expect(dhikrItems.where((item) => item.categories.contains('بعد الصلاة')).length, 7);
+    expect(dhikrItems.where((item) => item.categories.contains('بعد الصلاة')).length, 10);
     expect(dhikrItems.where((item) => item.categories.contains('أدعية السنة')).length, 11);
     expect(dhikrItems.every((item) => item.source.isNotEmpty && (item.repetitions == null || item.repetitions! > 0)), isTrue);
     expect(dhikrItems.map((item) => item.id).toSet().length, dhikrItems.length);
+    // The book is named under a dhikr, without a number.
+    final shown = dhikrItems.map(dhikrSourceName).toSet();
+    expect(shown.where((name) => name.contains(RegExp(r'[0-9٠-٩/–:]')) || name.trim() != name || name.contains('  ') || name.isEmpty), isEmpty);
+    expect(shown, containsAll(['سنن أبي داود', 'سنن أبي داود · سنن الترمذي', 'الطبراني · صحيح الترغيب والترهيب', 'صحيح البخاري']));
+    expect(dhikrSourceName(const Dhikr('', '', 'البقرة: ٢٠١', [])), 'البقرة');
+    expect(dhikrSourceName(const Dhikr('', '', 'الأعراف ١١٧–١٢٢', [])), 'الأعراف');
+    expect(dhikrSourceName(const Dhikr('', '', 'آخر آيتين من سورة البقرة ٢٨٥ و٢٨٦ · صحيح البخاري ٥٠٠٩', [])), 'آخر آيتين من سورة البقرة · صحيح البخاري');
   });
   testWidgets('saves favorites and counts and searches offline', (tester) async {
     SharedPreferences.setMockInitialValues({'azkar_info_seen_v255': true, 'azkar_touch_hint_seen': true});
@@ -228,9 +294,7 @@ void main() {
     await tester.pumpAndSettle();
     final one = find.descendant(of: _circle, matching: find.text('1'));
     expect(one, findsOneWidget);
-    await tester.ensureVisible(find.text('المفضلة'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('المفضلة'));
+    await tester.tap(find.byTooltip('المفضلة'));
     await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox());
     await open();
@@ -253,16 +317,26 @@ void main() {
       final times = kAdhkarStarts[audio.id]!.values.toList();
       expect(times.first, 0);
       for (var i = 1; i < times.length; i++) {
-        expect(times[i], greaterThan(times[i - 1] + 4000));
+        expect(times[i], greaterThan(times[i - 1] + 2800));
       }
       expect(times.last, lessThan(audio.durationSeconds * 1000 - 4000));
     }
     expect(dhikrHeardAt('adhkar_morning', Duration.zero), 'morning_alive');
     expect(dhikrHeardAt('adhkar_morning', const Duration(seconds: 60)), 'morning_kingdom');
     expect(dhikrHeardAt('adhkar_evening', const Duration(hours: 1)), 'quran:evening:2:285');
+    expect(dhikrHeardAt('adhkar_sleep', const Duration(seconds: 45)), 'sleep_punishment');
+    expect(dailyDhikrOrder['النوم']!.take(6), kAdhkarStarts['adhkar_sleep']!.keys);
+    expect(dailyDhikrOrder['النوم']!.length, 14);
+    expect(dhikrHeardAt('adhkar_prayer', const Duration(seconds: 45)), 'prayer_favor');
+    expect(dhikrHeardAt('ruqyah_quran', const Duration(seconds: 410)), 'quran:ruqyah:1');
+    expect(dhikrHeardAt('ruqyah_sunnah', const Duration(seconds: 130)), 'ruqyah_throne');
+    // The recording after the prayer keeps the order of the page.
+    final prayer = dailyDhikrOrder['بعد الصلاة']!;
+    final heard = kAdhkarStarts['adhkar_prayer']!.keys.toList();
+    expect(prayer.where(heard.contains), heard);
     expect(dhikrHeardAt('sakinah', Duration.zero), isNull);
   });
-  testWidgets('the text follows the recording, and the arrows move it', (tester) async {
+  testWidgets('the text follows the recording, and a swipe moves it', (tester) async {
     SharedPreferences.setMockInitialValues({'azkar_info_seen_v255': true, 'azkar_touch_hint_seen': true});
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -280,28 +354,50 @@ void main() {
     final now = find.text('يُقرأ الآن');
     expect(now, findsNothing);
     await hear(20);
-    expect(find.text('الذكر 2 من 17'), findsOneWidget);
+    expect(_card('2 من 17'), findsOneWidget);
     expect(now, findsOneWidget);
     await hear(60);
-    expect(find.text('الذكر 3 من 17'), findsOneWidget);
-    // The reader may look at another until the reciter begins the next.
-    await _swipe(tester, back: true);
-    await hear(70);
-    expect(find.text('الذكر 2 من 17'), findsOneWidget);
-    expect(now, findsNothing);
-    await hear(100);
-    expect(find.text('الذكر 4 من 17'), findsOneWidget);
-    expect(now, findsOneWidget);
-    await tester.tap(find.byTooltip('الذكر التالي'));
-    await tester.tap(find.byTooltip('الذكر السابق'));
+    expect(_card('3 من 17'), findsOneWidget);
+    // Turning the page by itself never moves the recording.
+    expect(handler.sought, isEmpty);
+    // A swipe takes the reciter along with the reader.
     final starts = kAdhkarStarts['adhkar_morning']!.values.toList();
-    expect(handler.sought.map((time) => time.inMilliseconds), contains(starts[4]));
+    await _swipe(tester, back: true);
+    expect(handler.sought.single.inMilliseconds, starts[1]);
+    expect(_card('2 من 17'), findsOneWidget);
+    expect(now, findsOneWidget);
+    await hear(100);
+    expect(_card('4 من 17'), findsOneWidget);
+    expect(now, findsOneWidget);
+    await tester.tap(find.byTooltip('تقديم 10 ثوانٍ'));
+    expect(handler.sought.last, const Duration(seconds: 110));
+    await tester.tap(find.byTooltip('رجوع 10 ثوانٍ'));
+    await tester.pumpAndSettle();
+    // The bar keeps its size, playing or not.
+    final bar = tester.getRect(find.byType(DhikrBar));
     await hear(100, playing: false);
     expect(now, findsNothing);
+    expect(tester.getRect(find.byType(DhikrBar)), bar);
+    // Read on in silence, and he goes on from the dhikr on the screen.
+    await _swipe(tester);
+    final silent = handler.sought.length;
+    await _swipe(tester);
+    expect(handler.sought.length, silent);
+    expect(_card('6 من 17'), findsOneWidget);
+    await tester.tap(find.byTooltip('استمع إلى أذكار الصباح بصوت د. راشد الحليبة'));
+    await tester.pumpAndSettle();
+    expect(handler.sought.last.inMilliseconds, starts[5]);
+    // Stopping saves the place, so no timer is left behind.
+    await hear(110);
+    await hear(110, playing: false);
     expect(find.textContaining('قد يختلف'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }
+
+/// The place of the dhikr on its card, and how many are read above it.
+Finder _card(String text) => find.descendant(of: find.byType(Card), matching: find.text(text));
+Finder _done(String text) => find.byWidgetPredicate((widget) => widget is Text && widget.key == const ValueKey('azkar_done') && widget.data == text);
 
 final _circle = find.byWidgetPredicate((widget) => '${widget.key}'.contains('azkar_read_'));
 
@@ -324,7 +420,7 @@ void _countsWhatIsHeard() {
     await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
     final page = find.descendant(of: find.byType(SingleChildScrollView), matching: find.byType(Scrollable)).first;
     for (final (size, top, bottom) in const [
-      (Size(375, 667), 20.0, 0.0), (Size(360, 640), 24.0, 0.0), (Size(360, 640), 24.0, 24.0),
+      (Size(320, 568), 20.0, 0.0), (Size(375, 667), 20.0, 0.0), (Size(360, 640), 24.0, 0.0), (Size(360, 640), 24.0, 24.0),
       (Size(360, 720), 24.0, 24.0), (Size(360, 740), 24.0, 24.0), (Size(360, 780), 24.0, 48.0),
       (Size(375, 812), 47.0, 34.0), (Size(390, 844), 47.0, 34.0), (Size(393, 852), 59.0, 34.0),
     ]) {
@@ -385,7 +481,7 @@ void _countsWhatIsHeard() {
     await hear(220000);
     await hear(221000);
     expect(count(3), findsOneWidget);
-    expect(find.text('1 من 17'), findsOneWidget);
+    expect(_done('1 من 17'), findsOneWidget);
     // Starting it again takes the reciter back to the start of this dhikr.
     final id = '${tester.widget(_circle).key}'.split('azkar_read_').last.split("'").first;
     await tester.ensureVisible(find.text('إعادة الذكر'));
@@ -409,4 +505,11 @@ class _Handler extends BaseAudioHandler {
   final sought = <Duration>[];
   @override
   Future<void> seek(Duration position) async => sought.add(position);
+}
+
+/// Reaches a place only when the test says so.
+class _SlowHandler extends BaseAudioHandler {
+  final waiting = <Completer<void>>[];
+  @override
+  Future<void> seek(Duration position) => (waiting..add(Completer())).last.future;
 }

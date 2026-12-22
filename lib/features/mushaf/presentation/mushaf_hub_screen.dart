@@ -99,7 +99,7 @@ class MushafHubScreen extends StatelessWidget {
                 color: AppColors.emerald,
                 title: 'فواصل المصحف',
                 subtitle: switch (placed) {
-                  0 => 'ضع فواصلك من داخل المصحف',
+                  0 => 'ضعها داخل المصحف',
                   1 => 'فاصل واحد',
                   2 => 'فاصلان',
                   _ => '$placed فواصل',

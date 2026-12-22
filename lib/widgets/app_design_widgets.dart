@@ -279,7 +279,8 @@ class TileProgressBar extends StatelessWidget {
       );
 }
 
-/// The square every service of the app is opened from.
+/// The card every service of the app is opened from: its icon, and its words
+/// beside it.
 class SquareTile extends StatelessWidget {
   const SquareTile({
     super.key,
@@ -298,54 +299,86 @@ class SquareTile extends StatelessWidget {
   final VoidCallback? onTap;
   final double? progress;
 
-  /// Draws the mihrab and its lantern in place of the corner star.
+  /// Draws the mihrab and its lantern, faint, in place of the corner star.
   final bool mihrab;
 
   @override
-  Widget build(BuildContext context) => Card(
-        margin: EdgeInsets.zero,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Stack(
-            children: [
-              if (mihrab)
-                PositionedDirectional(
-                  end: 16, top: 12, width: 60, height: 51,
-                  child: CustomPaint(painter: _MihrabPainter(color)),
-                )
-              else
-                PositionedDirectional(
-                    end: -30, bottom: -34, child: StarOrnament(color: color)),
-              ConstrainedBox(
-                constraints: const BoxConstraints(
-                    minHeight: 136, minWidth: double.infinity),
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      TintedIconTile(icon: icon, color: color, size: 44),
-                      const SizedBox(height: 6),
-                      TileTitle(title),
-                      Text(subtitle,
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodyMedium
-                              ?.copyWith(fontSize: 12.5)),
-                      if (progress case final value?) ...[
-                        const SizedBox(height: 10),
-                        TileProgressBar(value: value, color: color),
+  Widget build(BuildContext context) {
+    // Half of the narrowest phone holds the words on two lines only.
+    final narrow = MediaQuery.sizeOf(context).width < 350;
+    final small = Theme.of(context)
+        .textTheme
+        .bodyMedium
+        ?.copyWith(fontSize: 12.5, height: 1.35);
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Stack(
+          children: [
+            if (mihrab)
+              PositionedDirectional(
+                end: 8, bottom: -8, width: 44, height: 44,
+                child: Opacity(
+                    opacity: .32,
+                    child: CustomPaint(painter: _MihrabPainter(color))),
+              )
+            else
+              PositionedDirectional(
+                  end: -30, bottom: -34, child: StarOrnament(color: color)),
+            Container(
+              constraints: const BoxConstraints(
+                  minHeight: 80, minWidth: double.infinity),
+              alignment: AlignmentDirectional.centerStart,
+              padding: EdgeInsets.symmetric(
+                  horizontal: narrow ? 10 : 12, vertical: 10),
+              child: Row(
+                children: [
+                  TintedIconTile(icon: icon, color: color, size: narrow ? 36 : 42),
+                  SizedBox(width: narrow ? 8 : 10),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        TileTitle(title),
+                        if (narrow)
+                          Text(subtitle,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: small)
+                        else
+                          // Drawn a little smaller to stay on its line; a
+                          // name far too long is cut instead.
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: AlignmentDirectional.centerStart,
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                  maxWidth: MediaQuery.textScalerOf(context)
+                                      .scale(150)),
+                              child: Text(subtitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: small),
+                            ),
+                          ),
+                        if (progress case final value?) ...[
+                          const SizedBox(height: 7),
+                          TileProgressBar(value: value, color: color),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
-      );
+      ),
+    );
+  }
 }
 
 /// Two squares side by side, or one above the other when the text is large.
