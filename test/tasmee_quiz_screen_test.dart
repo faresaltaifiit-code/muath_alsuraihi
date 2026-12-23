@@ -323,10 +323,36 @@ void main() {
     expect(find.text('لم أسمع التلاوة بوضوح. حاول مرة أخرى.'), findsOneWidget);
     expect(player.held, 0);
 
-    // Recited to the end, it stops by itself after a silence.
+    // Recited to the end, it stops by itself after a silence, of which the
+    // engine tells the sounds too.
     await listen();
     await reciteAll();
-    await tester.pump(const Duration(seconds: 3));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+      await send({
+        'type': 'sounds',
+        'start': i * 12,
+        'n': 0,
+        'frames': '',
+      });
+    }
+    await settle();
+    expect(find.text('أحسنت'), findsOneWidget);
+    expect(player.held, 0);
+    await tap(tester, find.text('السؤال التالي'));
+
+    // Gone on into another surah, it stops at once.
+    await listen();
+    await reciteAll();
+    await send({
+      'type': 'place',
+      'surah': 68,
+      'ayah': 1,
+      'word': 1,
+      'to': 52,
+      'fromMs': 9000,
+      'timeMs': 12000,
+    });
     await settle();
     expect(find.text('أحسنت'), findsOneWidget);
     expect(player.held, 0);

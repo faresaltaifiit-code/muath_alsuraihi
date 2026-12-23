@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/arabic_count.dart';
 import '../../../widgets/app_design_widgets.dart';
@@ -65,7 +66,7 @@ class WirdTile extends StatelessWidget {
     double? progress,
   }) {
     final small =
-        Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 12.5);
+        Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: AppText.small);
     return Card(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,

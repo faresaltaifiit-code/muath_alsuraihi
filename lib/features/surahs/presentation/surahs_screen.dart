@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:muath_alsuraihi/widgets/quiet_loading.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../mushaf/data/mushaf_catalog.dart';
 import 'package:provider/provider.dart';
 
@@ -273,7 +274,7 @@ class _SurahRow extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleLarge?.copyWith(
-                        fontSize: 22,
+                        fontSize: AppText.card,
                         height: 1.5,
                         color: nowPlaying ? AppColors.darkText : null,
                       ),
@@ -288,7 +289,7 @@ class _SurahRow extends StatelessWidget {
                           color: nowPlaying
                               ? AppColors.darkText.withValues(alpha: .8)
                               : null,
-                          fontSize: 12.5,
+                          fontSize: AppText.small,
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),

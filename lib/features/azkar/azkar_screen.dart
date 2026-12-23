@@ -5,11 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:muath_alsuraihi/widgets/quiet_loading.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/services/prayer_notifications_service.dart';
 import '../more/presentation/notification_settings_screen.dart';
 import '../../core/constants/app_colors.dart';
 import '../../widgets/app_design_widgets.dart';
 import '../../widgets/app_share.dart';
+import '../../widgets/text_size_choice.dart';
 import '../../core/constants/adhkar_audio.dart';
 import '../../data/models/surah_model.dart';
 import 'adhkar_listen_card.dart';
@@ -80,6 +82,8 @@ const dhikrItems = <Dhikr>[
   Dhikr('sleep_side', 'بِاسْمِكَ رَبِّي وَضَعْتُ جَنْبِي، وَبِكَ أَرْفَعُهُ، فَإِنْ أَمْسَكْتَ نَفْسِي فَارْحَمْهَا، وَإِنْ أَرْسَلْتَهَا فَاحْفَظْهَا بِمَا تَحْفَظُ بِهِ عِبَادَكَ الصَّالِحِينَ', 'سنن الترمذي ٣٤٠١ · صحيح البخاري ٦٣٢٠', ['النوم']),
   Dhikr('sleep_soul', 'اللَّهُمَّ إِنَّكَ خَلَقْتَ نَفْسِي وَأَنْتَ تَوَفَّاهَا، لَكَ مَمَاتُهَا وَمَحْيَاهَا، إِنْ أَحْيَيْتَهَا فَاحْفَظْهَا، وَإِنْ أَمَتَّهَا فَاغْفِرْ لَهَا، اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَافِيَةَ', 'مسند أحمد ٥٥٠٢ · صحيح مسلم ٢٧١٢', ['النوم']),
   Dhikr('sleep_provision', 'الْحَمْدُ لِلَّهِ الَّذِي أَطْعَمَنَا وَسَقَانَا، وَكَفَانَا وَآوَانَا، فَكَمْ مِمَّنْ لَا كَافِيَ لَهُ وَلَا مُؤْوِيَ', 'صحيح مسلم ٢٧١٥', ['النوم']),
+  Dhikr('sleep_heavens', 'اللَّهُمَّ رَبَّ السَّمَاوَاتِ السَّبْعِ، وَرَبَّ الْأَرْضِ، وَرَبَّ الْعَرْشِ الْعَظِيمِ، رَبَّنَا وَرَبَّ كُلِّ شَيْءٍ، فَالِقَ الْحَبِّ وَالنَّوَى، وَمُنْزِلَ التَّوْرَاةِ وَالْإِنْجِيلِ وَالْفُرْقَانِ، أَعُوذُ بِكَ مِنْ شَرِّ كُلِّ شَيْءٍ أَنْتَ آخِذٌ بِنَاصِيَتِهِ، اللَّهُمَّ أَنْتَ الْأَوَّلُ فَلَيْسَ قَبْلَكَ شَيْءٌ، وَأَنْتَ الْآخِرُ فَلَيْسَ بَعْدَكَ شَيْءٌ، وَأَنْتَ الظَّاهِرُ فَلَيْسَ فَوْقَكَ شَيْءٌ، وَأَنْتَ الْبَاطِنُ فَلَيْسَ دُونَكَ شَيْءٌ، اقْضِ عَنَّا الدَّيْنَ، وَأَغْنِنَا مِنَ الْفَقْرِ', 'صحيح مسلم ٢٧١٣', ['النوم']),
+  Dhikr('sleep_unseen', 'اللَّهُمَّ عَالِمَ الْغَيْبِ وَالشَّهَادَةِ، فَاطِرَ السَّمَاوَاتِ وَالْأَرْضِ، رَبَّ كُلِّ شَيْءٍ وَمَلِيكَهُ، أَشْهَدُ أَنْ لَا إِلَٰهَ إِلَّا أَنْتَ، أَعُوذُ بِكَ مِنْ شَرِّ نَفْسِي، وَمِنْ شَرِّ الشَّيْطَانِ وَشِرْكِهِ، وَأَنْ أَقْتَرِفَ عَلَى نَفْسِي سُوءًا، أَوْ أَجُرَّهُ إِلَى مُسْلِمٍ', 'سنن أبي داود ٥٠٦٧ · سنن الترمذي ٣٥٢٩', ['النوم']),
   Dhikr('sleep_surrender', 'اللَّهُمَّ أَسْلَمْتُ نَفْسِي إِلَيْكَ، وَفَوَّضْتُ أَمْرِي إِلَيْكَ، وَوَجَّهْتُ وَجْهِي إِلَيْكَ، وَأَلْجَأْتُ ظَهْرِي إِلَيْكَ، رَغْبَةً وَرَهْبَةً إِلَيْكَ، لَا مَلْجَأَ وَلَا مَنْجَا مِنْكَ إِلَّا إِلَيْكَ، آمَنْتُ بِكِتَابِكَ الَّذِي أَنْزَلْتَ، وَبِنَبِيِّكَ الَّذِي أَرْسَلْتَ', 'صحيح البخاري ٦٣١٣', ['النوم']),
   Dhikr('night_waking', 'لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ، الْحَمْدُ لِلَّهِ، وَسُبْحَانَ اللَّهِ، وَلَا إِلَٰهَ إِلَّا اللَّهُ، وَاللَّهُ أَكْبَرُ، وَلَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ', 'صحيح البخاري ١١٥٤ · عند الاستيقاظ ليلًا', ['الاستيقاظ']),
   Dhikr('wake_wellness', 'الْحَمْدُ لِلَّهِ الَّذِي عَافَانِي فِي جَسَدِي، وَرَدَّ عَلَيَّ رُوحِي، وَأَذِنَ لِي بِذِكْرِهِ', 'سنن الترمذي ٣٤٠١ · صححه الألباني', ['الاستيقاظ']),
@@ -113,39 +117,13 @@ const dhikrItems = <Dhikr>[
   Dhikr('dua_reform', 'اللَّهُمَّ أَصْلِحْ لِي دِينِي الَّذِي هُوَ عِصْمَةُ أَمْرِي، وَأَصْلِحْ لِي دُنْيَايَ الَّتِي فِيهَا مَعَاشِي، وَأَصْلِحْ لِي آخِرَتِي الَّتِي فِيهَا مَعَادِي، وَاجْعَلِ الْحَيَاةَ زِيَادَةً لِي فِي كُلِّ خَيْرٍ، وَاجْعَلِ الْمَوْتَ رَاحَةً لِي مِنْ كُلِّ شَرٍّ', 'صحيح مسلم ٢٧٢٠', ['أدعية السنة']),
 ];
 
-/// Reading order of each section. The morning, the evening and the sleep
-/// follow their recordings, as the owner chose; what a recording does not
-/// have comes beside it.
+/// Reading order of each section. What has a recording follows it, as the
+/// owner chose.
 final dailyDhikrOrder = <String, List<String>>{
   'الصباح': [...kAdhkarStarts['adhkar_morning']!.keys],
   'المساء': [...kAdhkarStarts['adhkar_evening']!.keys],
-  'بعد الصلاة': [
-    'istighfar',
-    'prayer_salam',
-    'prayer_grant',
-    'prayer_favor',
-    'prayer_tasbih',
-    'prayer_hamd',
-    'prayer_takbir',
-    'prayer_tahlil',
-    'prayer_help',
-    'prayer_punishment',
-    'quran:prayer:112',
-    'quran:prayer:113',
-    'quran:prayer:114',
-    'quran:prayer:2:255',
-  ],
-  'النوم': [
-    ...kAdhkarStarts['adhkar_sleep']!.keys,
-    'quran:sleep:112',
-    'quran:sleep:113',
-    'quran:sleep:114',
-    'quran:sleep:2:255',
-    'quran:sleep:2:285',
-    'sleep_tasbih',
-    'sleep_hamd',
-    'sleep_takbir',
-  ],
+  'بعد الصلاة': [...kAdhkarStarts['adhkar_prayer']!.keys],
+  'النوم': [...kAdhkarStarts['adhkar_sleep']!.keys],
   'الرقية من القرآن': [...kAdhkarStarts['ruqyah_quran']!.keys],
   'الرقية من السنة': [...kAdhkarStarts['ruqyah_sunnah']!.keys],
   'الاستيقاظ': ['wake', 'wake_wellness', 'night_waking'],
@@ -205,8 +183,6 @@ String dhikrSourceName(Dhikr item) =>
 /// repeat it.
 String _kindOf(Dhikr item) => item.categories.first.startsWith('أدعية') ? 'الدعاء'
     : item.categories.first.startsWith('الرقية') ? 'الرقية' : 'الذكر';
-
-String dhikrCountLabel(int count) => count > 10 ? '$count ذكرًا' : '$count أذكار';
 
 String normalizeDhikrSearch(String value) => value.replaceAll(RegExp(r'[\u064B-\u065F\u0670\u0640]'), '').replaceAll(RegExp('[أإآٱ]'), 'ا').replaceAll('ى', 'ي').toLowerCase();
 
@@ -339,6 +315,11 @@ class _AzkarScreenState extends State<AzkarScreen> {
   SharedPreferences? _prefs;
   Set<String> _favorites = {};
   Map<String, int> _counts = {};
+
+  /// The last dhikr where it has a number: reaching it completes the section,
+  /// and whoever wants to count it still may.
+  ({String id, int count})? _tail;
+  int _countOf(String id) => _tail?.id == id ? _tail!.count : _counts[id] ?? 0;
   AzkarProgressStore? _progressStore;
   String? _sessionKey;
   String? _prayer;
@@ -348,7 +329,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
   final _search = TextEditingController();
   bool _searching = false;
   bool _reading = false, _moving = false;
-  static const _textSize = 27.0;
+  static const _textSize = 24.0;
   static const _hintKey = 'azkar_touch_hint_seen';
   bool _hinting = false;
   int _index = 0;
@@ -370,6 +351,11 @@ class _AzkarScreenState extends State<AzkarScreen> {
 
   /// How many readings of each dhikr were heard, in the present hearing of it.
   final _heardTimes = <String, int>{};
+
+  /// What the reciter said once and the reader is counting: he rests until the
+  /// count is complete, or the reader goes on.
+  String? _waiting;
+  bool _rested = false;
   @override void initState() { super.initState(); _load(); }
   @override void didChangeDependencies() {
     super.didChangeDependencies();
@@ -384,6 +370,14 @@ class _AzkarScreenState extends State<AzkarScreen> {
     _countHeard();
     final player = _player, audio = _audio;
     if (!mounted || !_reading || player == null || _calling) return;
+    // Started again by hand, he waits no more.
+    if (_waiting != null) {
+      if (!player.isPlaying) {
+        _rested = true;
+      } else if (_rested) {
+        setState(() => _waiting = null);
+      }
+    }
     final heard = audio != null && player.isPlaying && player.currentSurah?.id == audio.id
         // A player may land a little before the place it was sent to.
         ? dhikrHeardAt(audio.id, player.position + const Duration(milliseconds: 60)) : null;
@@ -408,16 +402,21 @@ class _AzkarScreenState extends State<AzkarScreen> {
   bool _calling = false;
   int _calls = 0;
 
-  /// Takes the reciter, if he is reading, to the start of [item].
+  /// Takes the reciter, if he is reading or waiting, to the start of [item].
   void _reciteFrom(Dhikr item) {
     final player = _player, audio = _audio;
     final start = kAdhkarStarts[audio?.id]?[item.id];
-    if (player != null && start != null && player.isPlaying && player.currentSurah?.id == audio!.id) {
+    if (player != null && start != null && (player.isPlaying || _waiting != null) && player.currentSurah?.id == audio!.id) {
       final call = ++_calls;
       _calling = true;
       unawaited(player.seek(Duration(milliseconds: start)).whenComplete(() {
         if (call != _calls) return;
         _calling = false;
+        if (!mounted) return;
+        if (_waiting != null) {
+          setState(() => _waiting = null);
+          if (!player.isPlaying) unawaited(player.togglePlayPause());
+        }
         _followAudio();
       }));
     }
@@ -436,13 +435,25 @@ class _AzkarScreenState extends State<AzkarScreen> {
     if (last == null || last.audio != audio.id || at <= last.at) return;
     final most = (when - last.when).inMilliseconds * player.speed + 1500;
     if (at - last.at > most) return;
-    final items = _forCategory(_category);
-    for (final (:id, :nth, :end) in adhkarReadings(audio)) {
+    final items = _forCategory(_category), readings = adhkarReadings(audio);
+    for (final (:id, :nth, :end) in readings) {
       if (end <= last.at || end > at) continue;
       final times = _heardTimes[id] = nth == 1 ? 1 : (_heardTimes[id] ?? 0) + 1;
       final item = items.where((item) => item.id == id).firstOrNull;
       // Who touches along with the reciter has counted this reading already.
-      if (item != null && (_counts[id] ?? 0) < math.min(times, item.repetitions ?? 1)) unawaited(_advance(item));
+      if (item != null && _countOf(id) < math.min(times, item.repetitions ?? 1)) unawaited(_advance(item));
+      if (item == null || _countOf(id) >= (item.repetitions ?? 1) || readings.any((other) => other.id == id && other.nth > nth)) continue;
+      // The rest is the reader's to count. With the page out of sight nobody
+      // is counting, and the reciter goes on.
+      final state = WidgetsBinding.instance.lifecycleState;
+      if (_reading && (state ?? AppLifecycleState.resumed) == AppLifecycleState.resumed && (ModalRoute.of(context)?.isCurrent ?? true)) {
+        _rested = false;
+        setState(() => _waiting = id);
+        unawaited(player.togglePlayPause());
+      } else {
+        unawaited(_finish(item));
+      }
+      return;
     }
   }
   @override void dispose() { _player?.removeListener(_followAudio); _pages.dispose(); _search.dispose(); super.dispose(); }
@@ -472,15 +483,32 @@ class _AzkarScreenState extends State<AzkarScreen> {
   Future<void> _advance(Dhikr item) async {
     _rollSessionDay();
     final key = item.id;
+    if (_tail?.id == key) {
+      setState(() => _tail = (id: key, count: (_tail!.count + 1).clamp(0, item.repetitions ?? 1)));
+      return;
+    }
     setState(() => _counts[key] = ((_counts[key] ?? 0) + 1).clamp(0, item.repetitions ?? 1));
     await _saveSession();
     // The overview shows what is saved.
     if (mounted && !_reading) setState(() {});
     await _syncCompletion();
   }
+  /// Going on from a dhikr is having read it, whatever its number: the count
+  /// is there for whoever wants it.
+  Future<void> _finish(Dhikr item) async {
+    _rollSessionDay();
+    final target = item.repetitions ?? 1;
+    if (_tail?.id == item.id) setState(() => _tail = null);
+    if ((_counts[item.id] ?? 0) >= target) return _saveSession();
+    setState(() => _counts[item.id] = target);
+    await _saveSession();
+    if (mounted && !_reading) setState(() {});
+    await _syncCompletion();
+  }
   Future<void> _resetCount(Dhikr item) async {
     _rollSessionDay();
     _heardTimes.remove(item.id);
+    if (_tail?.id == item.id) return setState(() => _tail = (id: item.id, count: 0));
     setState(() => _counts[item.id] = 0);
     _reciteFrom(item);
     await _saveSession();
@@ -489,7 +517,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
   void _rollSessionDay() {
     if (_sessionKey == null) return;
     final todayKey = AzkarProgressStore.sessionKey(DateTime.now(), _category, prayer: _prayer);
-    if (_sessionKey != todayKey) { _sessionKey = todayKey; _counts = _progressStore?.counts(todayKey) ?? {}; _index = _progressStore?.index(todayKey) ?? 0; _showIndex(); }
+    if (_sessionKey != todayKey) { _sessionKey = todayKey; _tail = null; _counts = _progressStore?.counts(todayKey) ?? {}; _index = _progressStore?.index(todayKey) ?? 0; _showIndex(); }
   }
   Future<void> _syncCompletion() async {
     if ((_category != 'الصباح' && _category != 'المساء') || _sessionKey == null || _prefs == null) return;
@@ -499,7 +527,9 @@ class _AzkarScreenState extends State<AzkarScreen> {
     final wasCompleted = values.contains(key);
     if (completed) { values.add(key); } else { values.remove(key); }
     await _prefs!.setStringList('azkar_completed_v1', values.toList());
-    if (completed) await prayerNotificationsService.cancelDhikrForDate(morning: _category == 'الصباح', date: DateTime.now());
+    if (completed) {
+      try { await prayerNotificationsService.cancelDhikrForDate(morning: _category == 'الصباح', date: DateTime.now()); } catch (_) { /* The reading is saved all the same. */ }
+    }
     if (completed != wasCompleted && mounted) {
       try { await context.read<PrayerTimesProvider>().rescheduleDhikrReminders(); } catch (_) { /* Retry on the next prayer refresh. */ }
     }
@@ -525,7 +555,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
     await _pendingSave;
     if (!mounted) return false;
     final key = AzkarProgressStore.sessionKey(DateTime.now(), category, prayer: prayer);
-    setState(() { _category = category; _prayer = prayer; _sessionKey = key; _counts = _progressStore?.counts(key) ?? {}; _index = _progressStore?.index(key) ?? 0; _reading = true; _clearSearch(); });
+    setState(() { _category = category; _prayer = prayer; _sessionKey = key; _tail = null; _counts = _progressStore?.counts(key) ?? {}; _index = _progressStore?.index(key) ?? 0; _reading = true; _waiting = null; _clearSearch(); });
     _index = _index.clamp(0, math.max(0, _forCategory(category).length - 1));
     _showIndex();
     final at = dhikr == null ? -1 : _forCategory(category).indexWhere((item) => item.id == dhikr);
@@ -576,15 +606,9 @@ class _AzkarScreenState extends State<AzkarScreen> {
   }
 
   Widget _tile(String title, String category, IconData icon, {bool gold = false, bool tight = false}) {
-    final progress = _progressOf(category);
     return _ZadTile(
       tight: tight,
       icon: icon, color: gold ? AppColors.goldAccent : AppColors.emerald, title: title,
-      subtitle: category.startsWith('أدعية') ? '${progress.total} دعاء'
-          : category.startsWith('الرقية') && progress.done == 0 ? '${progress.total} ${category.endsWith('القرآن') ? 'مواضع' : 'دعاء'}'
-          // The adhkar after prayer are counted for each prayer apart.
-          : category != 'بعد الصلاة' && progress.done > 0 ? '${progress.done} من ${progress.total}'
-          : dhikrCountLabel(progress.total),
       onTap: () => _openCategory(category));
   }
 
@@ -621,30 +645,33 @@ class _AzkarScreenState extends State<AzkarScreen> {
       tight: tight,
       leading: SizedBox.square(dimension: 54, child: Stack(alignment: Alignment.center, children: [
         SizedBox.expand(child: CircularProgressIndicator(value: progress, strokeWidth: 5, backgroundColor: Colors.white24, color: AppColors.softGold)),
-        Text('${(progress * 100).round()}%', textScaler: TextScaler.noScaling, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
+        Text('${(progress * 100).round()}%', textScaler: TextScaler.noScaling, style: const TextStyle(color: Colors.white, fontSize: AppText.small, fontWeight: FontWeight.bold)),
       ])),
       title: 'أذكار $daily', subtitle: 'أكملت $done من $total',
       action: done == 0 ? 'ابدأ' : done < total ? 'أكمل' : 'افتح',
       onTap: () => _openCategory(daily));
   }
 
-  /// Everything on one screen: the cards share the height that is left. Only
-  /// when the phone's text is very large does the page scroll.
+  /// Everything on one screen, with cards of one height: on a short phone they
+  /// share what is left. Only when the text is very large does the page scroll.
   Widget _overview() {
     return LayoutBuilder(builder: (context, box) {
     final bottom = MediaQuery.paddingOf(context).bottom;
     final room = (box.maxHeight - bottom) / MediaQuery.textScalerOf(context).scale(1);
     // Smaller phones get lower cards.
-    final tight = room < 615, least = room < 520;
+    final tight = room < 620, least = room < 520;
     final gap = SizedBox(height: least ? 5 : tight ? 7 : 10);
-    Widget pair(Widget a, Widget b) => Expanded(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Expanded(child: a), const SizedBox(width: 10), Expanded(child: b)]));
-    Widget heading(String text) => Padding(padding: EdgeInsets.only(top: tight ? 0 : 4, bottom: tight ? 0 : 2), child: Text(text, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: least ? 16 : tight ? 19 : null, height: least ? 1.3 : null)));
+    Widget pair(Widget a, Widget b) {
+      final row = Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Expanded(child: a), const SizedBox(width: 10), Expanded(child: b)]);
+      return tight ? Expanded(child: row) : SizedBox(height: MediaQuery.textScalerOf(context).scale(67), child: row);
+    }
+    Widget heading(String text) => Padding(padding: EdgeInsets.only(top: tight ? 0 : 12, bottom: tight ? 0 : 4), child: Text(text, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: least ? AppText.row : tight ? AppText.card : AppText.section, height: least ? 1.3 : null)));
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(16, least ? 2 : 4, 16, (least ? 6 : 12) + bottom),
       child: ConstrainedBox(
-        // Squares taller than this would only be emptier, as on a tablet.
-        constraints: BoxConstraints(minHeight: (box.maxHeight - (least ? 8 : 16) - bottom).clamp(0.0, 820.0)),
+        // Taller cards would only be emptier.
+        constraints: BoxConstraints(minHeight: !tight ? 0 : math.min(box.maxHeight - (least ? 8 : 16) - bottom, MediaQuery.textScalerOf(context).scale(570))),
         child: IntrinsicHeight(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           _banner(tight),
           heading('الأذكار اليومية'),
@@ -653,7 +680,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
           pair(_tile('أذكار النوم', 'النوم', Icons.bedtime_outlined, tight: tight), _tile('أذكار الاستيقاظ', 'الاستيقاظ', Icons.wb_sunny_outlined, gold: true, tight: tight)),
           gap,
           pair(_tile('أذكار بعد الصلاة', 'بعد الصلاة', Icons.mosque_outlined, tight: tight),
-            _ZadTile(icon: Icons.favorite_outline, color: AppColors.favoriteRed, title: 'المفضلة', subtitle: 'بالقلب', tight: tight, onTap: () => _openCategory('المفضلة'))),
+            _ZadTile(icon: Icons.favorite_outline, color: AppColors.favoriteRed, title: 'المفضلة', tight: tight, onTap: () => _openCategory('المفضلة'))),
           // The green card parts the two halves where there is no room to say so.
           if (least) gap else heading('آيات وأدعية'),
           SakinahCard(tight: tight),
@@ -717,8 +744,8 @@ class _AzkarScreenState extends State<AzkarScreen> {
     await prefs.setBool(_hintKey, true);
   }
 
-  /// The reader swiped. A dhikr said once is read when the reader goes on from
-  /// it, one with a count only by counting. The reciter goes with the reader.
+  /// The reader swiped: what is left behind is read, and so is the last one on
+  /// reaching it. The reciter goes with the reader.
   void _turned(int index) {
     if (_turning) return;
     final items = _forCategory(_category);
@@ -727,12 +754,26 @@ class _AzkarScreenState extends State<AzkarScreen> {
     setState(() => _index = index);
     unawaited(_showTouchHint());
     _reciteFrom(items[index]);
-    final left = from < items.length ? items[from] : null;
-    if (index > from && left != null && (left.repetitions ?? 1) == 1 && (_counts[left.id] ?? 0) == 0) {
-      unawaited(_advance(left));
-    } else {
+    if (index < from || from >= items.length) {
       _saveSession();
+      return;
     }
+    unawaited(_finish(items[from]));
+    if (index + 1 == items.length) _reachedEnd(items[index]);
+  }
+
+  /// The last dhikr needs no touch, and no count.
+  void _reachedEnd(Dhikr last) {
+    if (_tail?.id == last.id) return;
+    final target = last.repetitions ?? 1, read = _counts[last.id] ?? 0;
+    unawaited(_finish(last));
+    if (read < target && target > 1) setState(() => _tail = (id: last.id, count: read));
+  }
+
+  void _leave() {
+    final items = _forCategory(_category);
+    if (_index + 1 == items.length) unawaited(_finish(items.last));
+    setState(() { _reading = false; _waiting = null; _tail = null; _clearSearch(); });
   }
 
   /// Counts one reading, and goes to the next dhikr once this one is complete.
@@ -742,9 +783,9 @@ class _AzkarScreenState extends State<AzkarScreen> {
     final target = item.repetitions ?? 1;
     final day = _sessionKey;
     final last = index + 1 == length;
-    if ((_counts[item.id] ?? 0) < target) {
+    if (_countOf(item.id) < target) {
       unawaited(_advance(item));
-      if (_sessionKey != day || (_counts[item.id] ?? 0) < target) return;
+      if (_sessionKey != day || _countOf(item.id) < target) return;
       // The reader may be tapping fast: show the full count before moving, so
       // that the next tap is not taken for the next dhikr.
       setState(() => _moving = true);
@@ -753,7 +794,12 @@ class _AzkarScreenState extends State<AzkarScreen> {
       setState(() => _moving = false);
       if (!_reading || _sessionKey != day || _index != index || last && target > 1) return;
     }
-    last ? setState(() { _reading = false; _clearSearch(); }) : _goTo(index + 1);
+    if (last) return _leave();
+    _goTo(index + 1);
+    final items = _forCategory(_category);
+    if (index + 1 >= items.length) return;
+    if (_waiting != null) _reciteFrom(items[index + 1]);
+    if (index + 2 == items.length) _reachedEnd(items[index + 1]);
   }
 
   Widget _reader() {
@@ -761,8 +807,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
     if (items.isEmpty) return const Center(child: Text('لا توجد أذكار هنا'));
     final index = _index.clamp(0, items.length - 1), item = items[index];
     final done = items.where((entry) => (_counts[entry.id] ?? 0) >= (entry.repetitions ?? 1)).length;
-    final kind = _kindOf(item), count = _counts[item.id] ?? 0, target = item.repetitions ?? 1;
-    final last = index + 1 == items.length;
+    final kind = _kindOf(item);
     return Column(children: [
       if (_category.startsWith('الرقية')) Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
@@ -770,10 +815,10 @@ class _AzkarScreenState extends State<AzkarScreen> {
           tabs: const {'الرقية من القرآن': 'من القرآن', 'الرقية من السنة': 'من السنة'},
           selected: _category,
           onSelected: (category) { if (category != _category) unawaited(_openCategory(category)); })),
-      Padding(padding: const EdgeInsets.fromLTRB(20, 4, 20, 12), child: Row(children: [
+      Padding(padding: const EdgeInsets.fromLTRB(20, 4, 20, 6), child: Row(children: [
         Expanded(child: LinearProgressIndicator(value: done / items.length, minHeight: 5, borderRadius: BorderRadius.circular(9), backgroundColor: AppColors.emerald.withValues(alpha: .15), color: AppColors.emerald)),
         const SizedBox(width: 12),
-        Text('$done من ${items.length}', key: const ValueKey('azkar_done'), style: const TextStyle(fontSize: 13.5)),
+        Text('$done من ${items.length}', key: const ValueKey('azkar_done'), style: const TextStyle(fontSize: AppText.small)),
       ])),
       Expanded(child: PageView.builder(
         controller: _pages,
@@ -781,7 +826,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
         itemCount: items.length,
         itemBuilder: (context, i) => _page(items[i], i, items.length))),
       Padding(
-        padding: EdgeInsets.fromLTRB(16, 12, 16, 8 + math.max(0, MediaQuery.paddingOf(context).bottom - 12)),
+        padding: EdgeInsets.fromLTRB(16, 4, 16, 8 + math.max(0, MediaQuery.paddingOf(context).bottom - 12)),
         child: DhikrBar(
           audio: _audio,
           from: item.id,
@@ -789,16 +834,6 @@ class _AzkarScreenState extends State<AzkarScreen> {
           restartLabel: 'إعادة $kind',
           onRestart: () => _resetCount(item),
           onShare: (button) => shareFrom(button, text: '${item.text}\n${dhikrSourceName(item)}${item.id.startsWith('quran:') ? '\nالنص القرآني: Tanzil.net' : ''}'),
-          ring: (size) => _Count(
-            key: ValueKey('azkar_read_${item.id}'),
-            count: count,
-            target: target,
-            unread: kind == 'الرقية' ? 'قرأتها' : 'قرأته',
-            // Nothing follows the last one: the next touch closes the page.
-            done: count >= target && (target == 1 || last && !_moving),
-            size: size,
-            onTap: () => _read(item, index, items.length),
-          ),
         ),
       ),
     ]);
@@ -810,25 +845,32 @@ class _AzkarScreenState extends State<AzkarScreen> {
     final dark = theme.brightness == Brightness.dark;
     final favorite = _favorites.contains(item.id);
     final heard = item.id == _heard;
+    final count = _countOf(item.id), target = item.repetitions ?? 1;
+    final ring = MediaQuery.sizeOf(context).width < 350 ? 78.0 : 92.0;
+    final note = item.id == _waiting ? 'أكمل العد' : heard ? 'يُقرأ الآن' : null;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       excludeFromSemantics: true,
       onTap: () => _read(item, index, length),
-      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Card(
+      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Stack(alignment: Alignment.topCenter, children: [
+        Positioned.fill(top: ring / 2 - 4, child: Card(
+        key: ValueKey('azkar_card_${index + 1}_$length'),
         margin: EdgeInsets.zero,
         clipBehavior: Clip.antiAlias,
-        shape: heard ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: const BorderSide(color: AppColors.goldAccent, width: 1.5)) : null,
+        shape: note != null ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: const BorderSide(color: AppColors.goldAccent, width: 1.5)) : null,
         child: Stack(children: [
           const PositionedDirectional(end: -40, bottom: -44, child: StarOrnament(color: AppColors.goldAccent, size: 130)),
-          Padding(padding: const EdgeInsets.fromLTRB(14, 4, 14, 8), child: Column(children: [
-            Row(children: [
-              Expanded(child: Text('${index + 1} من $length')),
-              if (heard) Container(
+          Padding(padding: const EdgeInsets.fromLTRB(14, 0, 14, 8), child: Column(children: [
+            // The ring of the count stands between the two.
+            SizedBox(height: ring / 2 + 8, child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(child: note == null ? const SizedBox.shrink() : Align(alignment: AlignmentDirectional.topStart, child: Container(
+                margin: const EdgeInsets.only(top: 12),
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
                 decoration: BoxDecoration(color: AppColors.goldAccent.withValues(alpha: .16), borderRadius: BorderRadius.circular(99)),
-                child: Text('يُقرأ الآن', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: dark ? AppColors.softGold : AppColors.goldAccent)),
-              ),
-              Expanded(child: Align(alignment: AlignmentDirectional.centerEnd, child: IconButton(
+                child: FittedBox(fit: BoxFit.scaleDown, child: Text(note, maxLines: 1, style: TextStyle(fontSize: AppText.small, fontWeight: FontWeight.w700, color: dark ? AppColors.softGold : AppColors.goldAccent))),
+              ))),
+              SizedBox(width: ring),
+              Expanded(child: Align(alignment: AlignmentDirectional.topEnd, child: IconButton(
                 tooltip: 'المفضلة',
                 isSelected: favorite,
                 onPressed: () => _favorite(item),
@@ -837,7 +879,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
                 constraints: const BoxConstraints.tightFor(width: 44, height: 44),
                 icon: Icon(favorite ? Icons.favorite : Icons.favorite_border, size: 23,
                   color: favorite ? AppColors.favoriteRed : dark ? AppColors.softGold : AppColors.forestGreen)))),
-            ]),
+            ])),
             Expanded(child: LayoutBuilder(builder: (context, room) {
               final style = theme.textTheme.headlineSmall!.copyWith(height: item.id.startsWith('quran:') ? 1.85 : 1.7, fontFamily: 'Amiri');
               final (size, width) = _fit(item, style, Size(room.maxWidth, room.maxHeight - 34), MediaQuery.textScalerOf(context));
@@ -850,7 +892,24 @@ class _AzkarScreenState extends State<AzkarScreen> {
               ])));
             })),
           ])),
-        ]))));
+        ]))),
+        Container(
+          width: ring,
+          height: ring,
+          padding: const EdgeInsets.all(5),
+          decoration: BoxDecoration(shape: BoxShape.circle, color: theme.scaffoldBackgroundColor),
+          child: _Count(
+            key: ValueKey('azkar_read_${item.id}'),
+            place: '${index + 1} من $length',
+            count: count,
+            target: target,
+            // Nothing follows the last one: the next touch closes the page.
+            done: count >= target && (target == 1 || index + 1 == length && !_moving),
+            size: ring - 10,
+            onTap: () => _read(item, index, length),
+          ),
+        ),
+      ])));
   }
 
   final _fits = <(String, Size, double), (double, double)>{};
@@ -874,7 +933,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
     var size = _textSize;
     final height = lay(size, room.width);
     if (height > 0 && height < room.height) {
-      size = math.min(_textSize * 1.45, _textSize * math.sqrt(room.height / height));
+      size = math.min(_textSize * 1.17, _textSize * math.sqrt(room.height / height));
       while (size > _textSize && lay(size, room.width) > room.height) {
         size -= 1;
       }
@@ -897,7 +956,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
     // On a short phone the search waits behind its icon, to leave its room.
     final short = media.size.height - media.viewPadding.vertical < 700;
     final busy = _searching || _query.isNotEmpty;
-    void back() => _reading ? setState(() { _reading = false; _clearSearch(); }) : _closeSearch();
+    void back() => _reading ? _leave() : _closeSearch();
     return PopScope(
       canPop: !_reading && !busy,
       onPopInvokedWithResult: (didPop, _) { if (!didPop) back(); },
@@ -906,6 +965,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
           leading: _reading || busy ? IconButton(icon: const Icon(Icons.arrow_back), tooltip: 'رجوع', onPressed: back) : null,
           actions: [
             if (!_reading && short && !busy && _prefs != null) IconButton(tooltip: 'بحث', icon: const Icon(Icons.search_rounded), onPressed: () => setState(() => _searching = true)),
+            if (_reading) IconButton(tooltip: 'حجم الخط', icon: TextSizeSign(color: Theme.of(context).brightness == Brightness.dark ? AppColors.softGold : AppColors.goldAccent), onPressed: () => showTextSizeChoice(context)),
             IconButton(tooltip: 'معلومات التذكيرات', icon: const Icon(Icons.info_outline), onPressed: _showReminderInfo),
           ]),
         body: _prefs == null ? const QuietLoading() : _reading ? _reader() : Column(children: [
@@ -918,12 +978,11 @@ class _AzkarScreenState extends State<AzkarScreen> {
 /// The count of a dhikr, in a ring that has a part for each reading, or ten
 /// that fill little by little where there are more.
 class _Count extends StatelessWidget {
-  const _Count({super.key, required this.count, required this.target, required this.unread, required this.done, required this.size, required this.onTap});
+  const _Count({super.key, required this.place, required this.count, required this.target, required this.done, required this.size, required this.onTap});
   final int count, target;
 
-  /// What is said once has nothing to count: this word stands in the ring
-  /// until it is read.
-  final String unread;
+  /// Which one it is of its section, for whoever hears the page.
+  final String place;
   final bool done;
   final double size;
   final VoidCallback onTap;
@@ -934,7 +993,7 @@ class _Count extends StatelessWidget {
     final ring = size * .055;
     return Semantics(
       button: true,
-      label: done ? 'تم' : target == 1 ? unread : 'اضغط للعد، $count من $target',
+      label: '$place، ${done ? 'تم' : target == 1 ? 'مرة واحدة' : 'اضغط للعد، $count من $target'}',
       onTap: onTap,
       excludeSemantics: true,
       child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: SizedBox.square(dimension: size, child: TweenAnimationBuilder<double>(
@@ -950,8 +1009,8 @@ class _Count extends StatelessWidget {
                 const Icon(Icons.check_rounded, size: 40, color: Colors.white),
                 const Text('تم', style: TextStyle(fontSize: 16, color: AppColors.softGold)),
               ] else if (target == 1) ...[
-                const Icon(Icons.check_rounded, size: 40, color: AppColors.softGold),
-                Text(unread, style: const TextStyle(fontSize: 14, color: Colors.white)),
+                const Text('مرة', style: TextStyle(fontSize: 22, height: 1.2, color: Colors.white, fontWeight: FontWeight.w700)),
+                const Text('واحدة', style: TextStyle(fontSize: 15, height: 1.2, color: AppColors.softGold)),
               ] else ...[
                 Text('$count', style: const TextStyle(fontSize: 40, height: 1.15, color: Colors.white, fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()])),
                 Text('من $target', style: const TextStyle(fontSize: 16, color: AppColors.softGold)),
@@ -998,25 +1057,24 @@ class _TouchHint extends StatelessWidget {
         child: SizedBox.square(dimension: 92, child: Icon(Icons.touch_app_outlined, color: AppColors.softGold, size: 48))),
       const SizedBox(height: 18),
       const Text('المس أي مكان للعد', textAlign: TextAlign.center, style: TextStyle(fontFamily: 'Amiri', fontSize: 27, height: 1.5, fontWeight: FontWeight.w700, color: Colors.white)),
-      const Text('كل لمسة تُحسب مرة\nواسحب للذكر التالي', textAlign: TextAlign.center, style: TextStyle(fontSize: 16, height: 1.7, color: AppColors.softGold)),
+      const Text('كل لمسة تُحسب مرة\nواسحب للذكر التالي', textAlign: TextAlign.center, style: TextStyle(fontSize: AppText.row, height: 1.7, color: AppColors.softGold)),
       const SizedBox(height: 22),
       FilledButton(
         style: FilledButton.styleFrom(backgroundColor: AppColors.forestGreen, foregroundColor: Colors.white, minimumSize: const Size(150, 52), shape: const StadiumBorder(),
-          textStyle: const TextStyle(fontFamily: 'Tajawal', fontSize: 17, fontWeight: FontWeight.w700)),
+          textStyle: const TextStyle(fontFamily: 'Tajawal', fontSize: AppText.row, fontWeight: FontWeight.w700)),
         onPressed: () => Navigator.of(context).pop(),
         child: const Text('فهمت')),
     ])),
   ));
 }
 
-/// A section of this page: its icon above its name, or beside it where the
-/// height is short.
+/// A section of this page: its icon and its name.
 class _ZadTile extends StatelessWidget {
-  const _ZadTile({required this.icon, required this.color, required this.title, required this.subtitle, required this.onTap, this.tight = false});
+  const _ZadTile({required this.icon, required this.color, required this.title, required this.onTap, this.tight = false});
   final bool tight;
   final IconData icon;
   final Color color;
-  final String title, subtitle;
+  final String title;
   final VoidCallback onTap;
 
   @override
@@ -1026,15 +1084,12 @@ class _ZadTile extends StatelessWidget {
     child: InkWell(onTap: onTap, child: Stack(fit: StackFit.passthrough, children: [
       PositionedDirectional(end: -28, bottom: -32, child: StarOrnament(color: color, size: 84)),
       Container(
-        constraints: BoxConstraints(minHeight: tight ? 40 : 58),
+        constraints: const BoxConstraints(minHeight: 40),
         padding: EdgeInsets.symmetric(horizontal: tight ? 9 : 12),
         child: Row(children: [
-          TintedIconTile(icon: icon, color: color, size: tight ? 34 : 40),
+          TintedIconTile(icon: icon, color: color, size: tight ? 34 : 42),
           SizedBox(width: tight ? 8 : 10),
-          Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            TileTitle(title),
-            Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 12.5, height: 1.2)),
-          ])),
+          Expanded(child: Align(alignment: AlignmentDirectional.centerStart, child: TileTitle(title))),
         ]),
       ),
     ])));
@@ -1054,8 +1109,8 @@ class _ZadBanner extends StatelessWidget {
       leading,
       const SizedBox(width: 12),
       Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: Text(title, style: const TextStyle(fontFamily: 'Amiri', fontSize: 23, height: 1.45, fontWeight: FontWeight.w700, color: Colors.white))),
-        Text(subtitle, style: const TextStyle(color: AppColors.softGold, fontSize: 13)),
+        FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: Text(title, style: const TextStyle(fontFamily: 'Amiri', fontSize: AppText.section, height: 1.45, fontWeight: FontWeight.w700, color: Colors.white))),
+        Text(subtitle, style: const TextStyle(color: AppColors.softGold, fontSize: AppText.small)),
       ])),
       const SizedBox(width: 8),
       FilledButton(

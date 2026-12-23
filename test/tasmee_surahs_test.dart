@@ -13,6 +13,8 @@ import 'package:muath_alsuraihi/providers/recitations_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'tasmee_reader.dart';
+
 SurahModel _surah(int number, String name) => SurahModel(
   id: 's$number',
   number: number,
@@ -30,9 +32,14 @@ SurahModel _surah(int number, String name) => SurahModel(
 class _Catalog extends RecitationsProvider {
   @override
   List<SurahModel> get surahs => [
+    _surah(1, 'الفاتحة'),
+    _surah(2, 'البقرة'),
+    _surah(74, 'المدثر'),
+    _surah(75, 'القيامة'),
     _surah(96, 'العلق'),
     _surah(97, 'القدر'),
     _surah(98, 'البينة'),
+    _surah(114, 'الناس'),
   ];
 }
 
@@ -51,13 +58,16 @@ void main() {
   setUp(rootBundle.clear);
   setUp(() async {
     TasmeePages.instance.clear();
-    for (final page in [597, 598, 599]) {
+    for (final page in [1, 2, 577, 597, 598, 599, 604]) {
       expect(await TasmeePages.instance.load(page), isNotNull);
     }
   });
 
+  // The passage of each session of the engine; none where it finds the place.
   late List<Map<Object?, Object?>> passages;
   late List<String> log;
+  // What the engine has left to tell once the microphone is closed.
+  late List<Map<String, Object?>> lastWords;
   late _Player player;
   late WidgetTester tester;
   const events = EventChannel('dev.tilawa/events');
@@ -67,11 +77,17 @@ void main() {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 60)),
       );
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 200));
     }
   }
 
-  Future<void> open(WidgetTester t, {int surah = 97, int last = 5}) async {
+  /// Without a [surah] it begins with «سمّع من أي آية».
+  Future<void> open(
+    WidgetTester t, {
+    int? surah = 97,
+    int first = 1,
+    int last = 5,
+  }) async {
     tester = t;
     tester.view
       ..devicePixelRatio = 1
@@ -79,6 +95,7 @@ void main() {
     addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues({'tasmee_bell': false});
     passages = [];
+    lastWords = [];
     log = [];
     const methods = MethodChannel('dev.tilawa/methods');
     const audio = MethodChannel('com.ryanheise.audio_session');
@@ -103,10 +120,13 @@ void main() {
             }),
           };
         case 'start':
-          passages.add((call.arguments as Map)['passage'] as Map);
-          return {'id': 's${passages.length}', 'mode': 'memorization'};
+          passages.add((call.arguments as Map)['passage'] as Map? ?? const {});
+          return {
+            'id': 's${passages.length}',
+            'mode': passages.last.isEmpty ? 'free' : 'memorization',
+          };
         case 'stop':
-          return <String>[];
+          return [for (final event in lastWords) jsonEncode(event)];
       }
       return null;
     });
@@ -126,12 +146,16 @@ void main() {
           ChangeNotifierProvider<RecitationsProvider>.value(value: catalog),
         ],
         child: MaterialApp(
-          home: TasmeeScreen(passage: (surah: surah, first: 1, last: last)),
+          home: TasmeeScreen(
+            passage: surah == null
+                ? null
+                : (surah: surah, first: first, last: last),
+          ),
         ),
       ),
     );
     await settle();
-    await tester.tap(find.text('ابدأ التسميع'));
+    await tester.tap(find.text(surah == null ? 'ابدأ' : 'ابدأ التسميع'));
     await settle();
   }
 
@@ -148,7 +172,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 20));
   }
 
-  Future<void> recite(int surah, int ayah, int words) => send({
+  Map<String, Object?> recited(int surah, int ayah, int words) => {
     'type': 'position',
     'timeMs': 20,
     'state': 'locked',
@@ -165,7 +189,22 @@ void main() {
         'per': 0,
       },
     ],
-  });
+  };
+
+  Future<void> recite(int surah, int ayah, int words) =>
+      send(recited(surah, ayah, words));
+
+  /// The engine has found the reader at an ayah, and follows them to the end
+  /// of its surah.
+  Map<String, Object?> place(int surah, int ayah, int to) => {
+    'type': 'place',
+    'surah': surah,
+    'ayah': ayah,
+    'word': 1,
+    'to': to,
+    'fromMs': 1000,
+    'timeMs': 3000,
+  };
 
   Future<void> miss(String id, int surah, int ayah, int word) => send({
     'type': 'checker',
@@ -185,6 +224,22 @@ void main() {
     return send({'type': 'sounds', 'start': 0, 'n': 4, 'frames': frame * 4});
   }
 
+  /// The engine tells silence too, but only every eight seconds of it.
+  Future<void> silence(int seconds) async {
+    for (var i = 1; i <= seconds; i++) {
+      await tester.pump(const Duration(seconds: 1));
+      if (i >= 10 && i % 8 == 2) await sounds(false);
+    }
+  }
+
+  Future<List<int>> saved() async {
+    final prefs = await SharedPreferences.getInstance();
+    return [
+      for (final entry in prefs.getStringList('tasmee_sessions_v1') ?? const [])
+        (jsonDecode(entry) as Map)['surah'] as int,
+    ];
+  }
+
   Future<void> qadr() async {
     for (final (ayah, words) in [(1, 5), (2, 5), (3, 6), (4, 9), (5, 5)]) {
       await recite(97, ayah, words);
@@ -197,9 +252,23 @@ void main() {
     passage['toAyah'] as int,
   );
 
-  TasmeePageView view() => tester
+  TasmeePageView view([int page = 598]) => tester
       .widgetList<TasmeePageView>(find.byType(TasmeePageView))
-      .firstWhere((view) => view.number == 598);
+      .firstWhere((view) => view.number == page);
+
+  /// Whether a word shows, on the page it is printed on.
+  bool shows(int page, int surah, int ayah, int word) => view(page)
+      .look(
+        TasmeePages.instance
+            .ready(page)!
+            .rows
+            .whereType<TasmeeLineRow>()
+            .expand((row) => row.words)
+            .firstWhere(
+              (w) => w.surah == surah && w.ayah == ayah && w.word == word,
+            ),
+      )
+      .visible;
 
   Offset number(int surah, int ayah) {
     final page = TasmeePages.instance.ready(598)!;
@@ -277,32 +346,36 @@ void main() {
   testWidgets('reading on goes into the next surah by itself', (tester) async {
     await open(tester);
     await qadr();
-    expect(passages, hasLength(1));
-    // Silence is told by the engine too, and does not hold the session open.
-    for (var i = 0; i < 8; i++) {
-      await sounds(false);
-      await tester.pump(const Duration(milliseconds: 200));
-    }
-    await settle();
-    expect(at(passages.last), (98, 1, 8));
-    expect(find.textContaining('أكمل سورة البينة'), findsOneWidget);
-    // The basmala is heard, so the session waits for the first words.
-    for (var i = 0; i < 4; i++) {
+    // It is there to go on to at once, its words hidden.
+    expect(find.text('أكمل سورة البينة'), findsOneWidget);
+    expect(view().inRange(98, 1), isTrue);
+    expect(shows(598, 98, 1, 1), isFalse);
+    // The first words are heard before the surah is known: the session waits.
+    for (var i = 0; i < 6; i++) {
       await sounds(true);
-      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(const Duration(seconds: 4));
     }
     expect(find.text('إنهاء'), findsOneWidget);
-    // The first word said while the microphone opened is no mistake.
-    await miss('a', 98, 1, 1);
+    await send(place(98, 1, 8));
+    // Nothing of what comes next blinks away meanwhile.
+    expect(find.text('لا أخطاء'), findsOneWidget);
+    expect(find.text('100%'), findsOneWidget);
     await recite(98, 1, 5);
     expect(find.text('لا أخطاء'), findsOneWidget);
+    expect(shows(598, 98, 1, 5), isTrue);
+    expect(shows(598, 97, 5, 5), isTrue);
     await miss('b', 98, 1, 7);
     expect(find.text('خطأ واحد'), findsOneWidget);
-    expect(view().inRange(97, 5), isTrue);
+    // The microphone was open all the while.
+    expect(passages, hasLength(1));
+    expect(log.where((m) => m == 'listen'), hasLength(1));
     expect(player.audio, ['begin']);
+    // The one before is kept already.
+    expect(await saved(), [97]);
     await tester.tap(find.text('إنهاء'));
     await settle();
     expect(find.text('القدر · البينة'), findsOneWidget);
+    expect(await saved(), [98, 97]);
     await tester.tap(find.text('من جديد'));
     await settle();
     expect(at(passages.last), (97, 1, 5));
@@ -310,25 +383,437 @@ void main() {
     await settle();
   });
 
-  testWidgets('a reader who stops with the surah gets its result alone', (
+  // Whether the surah was chosen, or found from the ayah recited.
+  for (final found in [false, true]) {
+    testWidgets('a surah ${found ? 'found' : 'chosen'} goes on into the next, '
+        'however long the reader rests between them', (tester) async {
+      await open(tester, surah: found ? null : 74, first: 50, last: 56);
+      if (found) await send(place(74, 50, 56));
+      for (final (ayah, words) in [
+        (50, 3), (51, 3), (52, 9), (53, 5), (54, 3), (55, 3), (56, 11), //
+      ]) {
+        await recite(74, ayah, words);
+      }
+      await silence(60);
+      expect(find.text('أكمل سورة القيامة'), findsOneWidget);
+      expect(find.text('إنهاء'), findsOneWidget);
+      expect(find.text('لا أسمعك'), findsNothing);
+      await send(place(75, 1, 40));
+      await recite(75, 1, 4);
+      await settle();
+      // Both stand on the same page of the Mushaf.
+      expect(find.text('القيامة ٥٧٧'), findsOneWidget);
+      expect(shows(577, 74, 56, 11), isTrue);
+      expect(shows(577, 75, 1, 4), isTrue);
+      expect(shows(577, 75, 2, 1), isFalse);
+      expect(passages, hasLength(1));
+      await tester.tap(find.text('إنهاء'));
+      await settle();
+      expect(find.text('المدثر · القيامة'), findsOneWidget);
+      expect(await saved(), [75, 74]);
+    });
+  }
+
+  testWidgets('a reader who goes on no further ends the session', (
     tester,
   ) async {
     await open(tester);
     await qadr();
-    for (var i = 0; i < 45; i++) {
-      await sounds(false);
-      await tester.pump(const Duration(milliseconds: 200));
-      if (i % 5 == 0) await settle();
-    }
+    await silence(20);
+    await tester.tap(find.text('إنهاء'));
     await settle();
-    expect(find.text('إنهاء'), findsNothing);
     expect(find.text('ما شاء الله'), findsOneWidget);
     expect(find.text('القدر'), findsOneWidget);
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getStringList('tasmee_sessions_v1'), hasLength(1));
+    expect(view().inRange(98, 1), isFalse);
+    expect(await saved(), [97]);
     await tester.tap(find.text('إعادة التسميع'));
     await settle();
     expect(at(passages.last), (97, 1, 5));
+    await tester.tap(find.text('إنهاء'));
+    await settle();
+  });
+
+  testWidgets('begun from any ayah, only the reader ends the session', (
+    tester,
+  ) async {
+    await open(tester, surah: null);
+    await send(place(97, 1, 5));
+    await qadr();
+    await settle();
+    // However long they pause after a surah.
+    await silence(90);
+    expect(find.text('إنهاء'), findsOneWidget);
+    expect(find.text('أكمل سورة البينة'), findsOneWidget);
+    expect(find.text('لا أسمعك'), findsNothing);
+    await send(place(98, 1, 8));
+    for (final (ayah, words) in [(1, 11), (2, 6), (3, 3), (8, 18)]) {
+      await recite(98, ayah, words);
+    }
+    await settle();
+    await silence(30);
+    expect(find.text('إنهاء'), findsOneWidget);
+    // Back to one before it, whose page stands before theirs.
+    await send(place(96, 1, 19));
+    await recite(96, 1, 5);
+    await settle();
+    expect(find.text('العلق ٥٩٧'), findsOneWidget);
+    expect(find.text('وجدنا موضعك: الآية 1'), findsOneWidget);
+    expect(shows(597, 96, 1, 5), isTrue);
+    // The pages recited stand in the order of the Mushaf.
+    await tester.tap(find.byTooltip('الصفحة التالية'));
+    await settle();
+    expect(shows(598, 97, 5, 5), isTrue);
+    await tester.tap(find.text('إنهاء'));
+    await settle();
+    expect(find.text('العلق · القدر · البينة'), findsOneWidget);
+    expect(await saved(), [96, 98, 97]);
+    expect(passages, [isEmpty]);
+    // From here on it is the same kind of session.
+    await tester.tap(find.text('من جديد'));
+    await settle();
+    expect(at(passages.last), (97, 1, 5));
+    await qadr();
+    await silence(30);
+    expect(find.text('إنهاء'), findsOneWidget);
+    // One who left it open does not find it so the next day.
+    await tester.pump(const Duration(minutes: 10));
+    await settle();
+    expect(find.text('إنهاء'), findsNothing);
+    expect(await saved(), [97, 96, 98, 97]);
+  });
+
+  testWidgets('any surah may follow, however far', (tester) async {
+    await open(tester, surah: 1, last: 7);
+    for (final (ayah, words) in [(2, 4), (3, 2), (4, 3), (5, 4), (6, 3), (7, 9)]) {
+      await recite(1, ayah, words);
+    }
+    expect(find.text('أكمل سورة البقرة'), findsOneWidget);
+    await tester.tap(find.byTooltip('الصفحة التالية'));
+    await settle();
+    expect(find.text('البقرة ٢'), findsOneWidget);
+    await send(place(114, 1, 6));
+    await recite(114, 1, 4);
+    await settle();
+    expect(find.text('الناس ٦٠٤'), findsOneWidget);
+    expect(shows(604, 114, 1, 4), isTrue);
+    // Al-Fatihah stands beside it, not six hundred pages before it.
+    await tester.tap(find.byTooltip('الصفحة السابقة'));
+    await settle();
+    await tester.tap(find.byTooltip('الصفحة السابقة'));
+    await settle();
+    expect(find.text('الفاتحة ١'), findsOneWidget);
+    expect(find.text('ارجع لموضعك'), findsOneWidget);
+    await tester.tap(find.text('ارجع لموضعك'));
+    await settle();
+    expect(find.text('الناس ٦٠٤'), findsOneWidget);
+    // Al-Fatihah again: the newer one counts, and nothing is after An-Nas.
+    await send(place(1, 1, 7));
+    await recite(1, 2, 4);
+    await settle();
+    expect(find.text('الفاتحة ١'), findsOneWidget);
+    await tester.tap(find.text('إنهاء'));
+    await settle();
+    expect(find.text('الفاتحة · الناس'), findsOneWidget);
+    expect(await saved(), [1, 114, 1]);
+  });
+
+  testWidgets('words told while the microphone closes may be of the next', (
+    tester,
+  ) async {
+    await open(tester);
+    await qadr();
+    lastWords = [place(98, 1, 8), recited(98, 1, 5)];
+    await tester.tap(find.text('إنهاء'));
+    await settle();
+    expect(find.text('القدر · البينة'), findsOneWidget);
+    expect(await saved(), [98, 97]);
+  });
+
+  // What is said before a recitation, or between two, can be in the Quran too.
+  for (final found in [false, true]) {
+    testWidgets('a place left after a few words is forgotten, where the surah '
+        'was ${found ? 'found' : 'chosen'}', (tester) async {
+      await open(tester, surah: found ? null : 97);
+      if (!found) await qadr();
+      await send(place(96, 9, 19));
+      await recite(96, 9, 2);
+      await settle();
+      expect(find.text('وجدنا موضعك: الآية 9'), findsOneWidget);
+      await send({...place(98, 1, 8), 'instead': true});
+      await recite(98, 1, 5);
+      await settle();
+      expect(find.text('البينة ٥٩٨'), findsOneWidget);
+      expect(find.text('وجدنا موضعك: الآية 1'), findsOneWidget);
+      expect(shows(598, 98, 1, 5), isTrue);
+      await tester.tap(find.text('إنهاء'));
+      await settle();
+      expect(find.text(found ? 'البينة' : 'القدر · البينة'), findsOneWidget);
+      expect(await saved(), [98, if (!found) 97]);
+      await tester.tap(find.text('من جديد'));
+      await settle();
+      expect(at(passages.last), found ? (98, 1, 8) : (97, 1, 5));
+      await tester.tap(find.text('إنهاء'));
+      await settle();
+    });
+  }
+
+  // He may forget the last ayah of a surah on his way to the next one.
+  for (final found in [false, true]) {
+    testWidgets('an ayah forgotten at the end of a surah '
+        '${found ? 'found' : 'chosen'} is told, until he goes back to it', (
+      tester,
+    ) async {
+      await open(tester, surah: found ? null : 97);
+      if (found) {
+        await send(place(97, 1, 5));
+        await settle();
+        await tester.pump(const Duration(seconds: 5));
+      }
+      final words = [
+        for (final (ayah, count) in [(1, 5), (2, 5), (3, 6), (4, 9), (5, 5)])
+          for (var word = 1; word <= count; word++)
+            (
+              ayah,
+              word,
+              '${'بتجحخ'[ayah - 1]}a${'سشصطعفقكل'[word - 1]}i${'مندرزمندر'[word - 1]}',
+            ),
+      ];
+      List<String> of(int ayah) => [
+        for (final (at, _, text) in words)
+          if (at == ayah) text,
+      ];
+      Future<void> hear(TasmeeReader reader, List<String> words) async =>
+          send(jsonDecode(reader.say(words)) as Map<String, Object?>);
+
+      final reader = TasmeeReader(words);
+      for (final (ayah, count) in [(1, 5), (2, 5), (3, 6), (4, 9)]) {
+        await recite(97, ayah, count);
+        await hear(reader, of(ayah));
+      }
+      final left = reader.at * 40;
+      await hear(reader, ['غuضuظ', 'ثuذuض']);
+      expect(find.text('لا أخطاء'), findsOneWidget);
+      await send({...place(98, 1, 8), 'leftMs': left});
+      await recite(98, 1, 5);
+      await tester.pump(const Duration(seconds: 6));
+      await settle();
+      expect(find.text('خطأ واحد'), findsOneWidget);
+      expect(find.text('إنهاء'), findsOneWidget);
+      expect(await saved(), [97]);
+
+      // He says it after all, and begins the next one anew.
+      await send(place(97, 5, 5));
+      expect(shows(598, 97, 4, 9), isTrue);
+      await hear(TasmeeReader(words.sublist(25)), of(5));
+      await recite(97, 5, 5);
+      await send(place(98, 1, 8));
+      await recite(98, 1, 7);
+      await tester.pump(const Duration(seconds: 6));
+      await settle();
+      expect(find.text('لا أخطاء'), findsOneWidget);
+      await tester.tap(find.text('إنهاء'));
+      await settle();
+      expect(find.text('القدر · البينة'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.expand_more));
+      await settle();
+      expect(find.text('صححتها أثناء التسميع: 1'), findsOneWidget);
+      // Al-Qadr is one result, whole.
+      final prefs = await SharedPreferences.getInstance();
+      final qadr = prefs
+          .getStringList('tasmee_sessions_v1')!
+          .map((entry) => jsonDecode(entry) as Map)
+          .where((session) => session['surah'] == 97)
+          .single;
+      expect((qadr['first'], qadr['revealed']), (1, 30));
+      expect(qadr['errors'], isEmpty);
+      expect(qadr['corrected'], hasLength(1));
+    });
+  }
+
+  // The place is told once, when it is found, and not in the session after.
+  for (final found in [false, true]) {
+    testWidgets('a place ${found ? 'found' : 'gone on to'} by the last words is '
+        'not told in the next session', (tester) async {
+      await open(tester, surah: found ? null : 97);
+      if (!found) await qadr();
+      lastWords = [place(96, 1, 19), recited(96, 1, 5)];
+      await tester.tap(find.text('إنهاء'));
+      await settle();
+      expect(await saved(), [96, if (!found) 97]);
+      lastWords = [];
+      await tester.tap(find.text('من جديد'));
+      await settle();
+      expect(find.text('إنهاء'), findsOneWidget);
+      expect(find.textContaining('وجدنا موضعك'), findsNothing);
+      await miss('a', found ? 96 : 97, 1, 2);
+      expect(find.text('خطأ واحد'), findsOneWidget);
+      await tester.tap(find.text('إنهاء'));
+      await settle();
+    });
+
+    testWidgets('leaving keeps the words of a surah just '
+        '${found ? 'found' : 'gone on to'}', (tester) async {
+      await open(tester, surah: found ? null : 97);
+      if (!found) await qadr();
+      lastWords = [place(98, 1, 8), recited(98, 1, 5)];
+      await tester.pumpWidget(const SizedBox());
+      await settle();
+      expect(await saved(), [98, if (!found) 97]);
+    });
+  }
+
+  testWidgets('the word after the last is the first of the next surah', (
+    tester,
+  ) async {
+    await open(tester);
+    await qadr();
+    await tester.tap(find.text('الكلمة التالية'));
+    await settle();
+    expect(shows(598, 98, 1, 1), isTrue);
+    expect(shows(598, 98, 1, 2), isFalse);
+    // Shown, it does not blink before it is heard.
+    await send(place(98, 1, 8));
+    expect(shows(598, 98, 1, 1), isTrue);
+    await recite(98, 1, 5);
+    await tester.tap(find.text('إنهاء'));
+    await settle();
+    await tester.tap(find.byIcon(Icons.expand_more));
+    await settle();
+    expect(find.textContaining('الكلمة التالية في الآية 1 من البينة'), findsOneWidget);
+  });
+
+  testWidgets('a surah recited again is not taken for its end', (tester) async {
+    await open(tester, surah: null);
+    await send(place(97, 1, 5));
+    await settle();
+    await tester.pump(const Duration(seconds: 5));
+    await qadr();
+    await miss('a', 97, 5, 2);
+    expect(find.text('أكمل سورة البينة'), findsOneWidget);
+    // Back to its beginning: the next surah waits, and shows nothing.
+    await recite(97, 1, 5);
+    await settle();
+    expect(find.textContaining('أكمل سورة'), findsNothing);
+    expect(find.text('خطأ واحد'), findsOneWidget);
+    await tester.tap(find.text('الكلمة التالية'));
+    await settle();
+    expect(shows(598, 98, 1, 1), isFalse);
+    await qadr();
+    expect(find.text('أكمل سورة البينة'), findsOneWidget);
+    await tester.tap(find.text('إنهاء'));
+    await settle();
+  });
+
+  testWidgets('a session left open does not listen for ever', (tester) async {
+    await open(tester);
+    await recite(97, 2, 4);
+    for (var i = 0; i < 9; i++) {
+      await sounds(false);
+      await tester.pump(const Duration(minutes: 1));
+    }
+    expect(find.text('إنهاء'), findsOneWidget);
+    // Each word followed begins the time anew.
+    await recite(97, 3, 6);
+    await tester.pump(const Duration(minutes: 9));
+    expect(find.text('إنهاء'), findsOneWidget);
+    await tester.pump(const Duration(minutes: 2));
+    await settle();
+    expect(find.text('إنهاء'), findsNothing);
+    expect(await saved(), [97]);
+  });
+
+  testWidgets('who seeks refuge in Allah first is heard, and no word shows', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.pump(const Duration(seconds: 10));
+    await send({'type': 'opening'});
+    await tester.pump(const Duration(seconds: 10));
+    expect(find.text('لا أسمعك'), findsNothing);
+    expect(shows(598, 97, 1, 1), isFalse);
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.text('لا أسمعك'), findsOneWidget);
+    await recite(97, 1, 1);
+    expect(find.text('لا أسمعك'), findsNothing);
+    expect(shows(598, 97, 1, 1), isTrue);
+    await tester.tap(find.text('إنهاء'));
+    await settle();
+    expect(await saved(), [97]);
+  });
+
+  testWidgets('a microphone lost after the last word opens at the next surah', (
+    tester,
+  ) async {
+    await open(tester, surah: null);
+    await send(place(97, 1, 5));
+    await qadr();
+    // Not even silence is told.
+    await tester.pump(const Duration(seconds: 13));
+    expect(find.text('لا أسمعك'), findsOneWidget);
+    await tester.tap(find.text('أعد الاتصال'));
+    await settle();
+    expect(at(passages.last), (98, 1, 8));
+    expect(find.text('اقرأ من الآية 1، أو المس آية أخرى'), findsOneWidget);
+    await recite(98, 1, 5);
+    await tester.tap(find.text('إنهاء'));
+    await settle();
+    expect(await saved(), [98, 97]);
+  });
+
+  testWidgets('places to review end where they do, though the reader goes on', (
+    tester,
+  ) async {
+    await open(tester);
+    await qadr();
+    await miss('a', 97, 5, 2);
+    await send(place(98, 1, 8));
+    await recite(98, 1, 5);
+    await miss('b', 98, 1, 7);
+    await tester.tap(find.text('إنهاء'));
+    await settle();
+    await tester.tap(find.byIcon(Icons.expand_more));
+    await settle();
+    await tester.scrollUntilVisible(find.text('مواضع الخطأ فقط'), 200);
+    await tester.tap(find.text('مواضع الخطأ فقط'));
+    await settle();
+    expect(at(passages.last), (97, 5, 5));
+    await recite(97, 5, 5);
+    expect(find.textContaining('أكمل سورة'), findsNothing);
+    await send(place(98, 1, 8));
+    await recite(98, 1, 3);
+    await settle();
+    expect(find.text('القدر'), findsOneWidget);
+    expect(find.textContaining('الموضع التالي: الآية 1'), findsOneWidget);
+    expect(await saved(), [97, 98, 97]);
+  });
+
+  testWidgets('the last place to review ends by itself in every surah', (
+    tester,
+  ) async {
+    await open(tester);
+    await qadr();
+    await miss('a', 97, 5, 2);
+    await tester.tap(find.text('إنهاء'));
+    await settle();
+    await tester.tap(find.byIcon(Icons.expand_more));
+    await settle();
+    await tester.scrollUntilVisible(find.text('مواضع الخطأ فقط'), 200);
+    await tester.tap(find.text('مواضع الخطأ فقط'));
+    await settle();
+    expect(at(passages.last), (97, 5, 5));
+    await recite(97, 5, 5);
+    expect(find.textContaining('أكمل سورة'), findsNothing);
+    await silence(5);
+    await settle();
+    expect(find.text('إنهاء'), findsNothing);
+    expect(await saved(), [97, 97]);
+    // From the beginning, the surah is recited as before.
+    await tester.tap(find.text('إعادة التسميع'));
+    await settle();
+    expect(at(passages.last), (97, 1, 5));
+    await qadr();
+    await silence(20);
+    expect(find.text('إنهاء'), findsOneWidget);
     await tester.tap(find.text('إنهاء'));
     await settle();
   });

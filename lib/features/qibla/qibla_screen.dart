@@ -5,6 +5,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/utils/device_vibrate.dart';
 import 'magnetic_declination.dart';
@@ -334,7 +335,7 @@ class _CompassPainter extends CustomPainter {
     for (final entry in [('شمال', 0.0), ('شرق', 90.0), ('جنوب', 180.0), ('غرب', 270.0)]) {
       // A letter under the Kaaba would hide the only thing that matters here.
       if (qiblaRelativeAngle(entry.$2 - heading, relative).abs() < 22) continue;
-      final text = TextPainter(text: TextSpan(text: entry.$1, style: TextStyle(color: entry.$2 == 0 ? AppColors.softGold : Colors.white.withValues(alpha: .85), fontSize: 13, fontFamily: 'Tajawal')), textDirection: TextDirection.rtl)..layout();
+      final text = TextPainter(text: TextSpan(text: entry.$1, style: TextStyle(color: entry.$2 == 0 ? AppColors.softGold : Colors.white.withValues(alpha: .85), fontSize: AppText.small, fontFamily: 'Tajawal')), textDirection: TextDirection.rtl)..layout();
       text.paint(canvas, at(entry.$2 - heading, .70) - Offset(text.width / 2, text.height / 2));
     }
 

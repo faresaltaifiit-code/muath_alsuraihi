@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/theme/app_theme.dart';
 import '../core/constants/app_colors.dart';
 import '../core/services/umm_al_qura.dart';
 import '../core/utils/arabic_date.dart';
@@ -127,7 +128,7 @@ class _DayPickerState extends State<_DayPicker> {
                   const SizedBox(height: 4),
                   Text(_hijri ? hijriDay : '${day.day}',
                       style: text.bodyLarge?.copyWith(
-                          fontSize: 16,
+                          fontSize: AppText.row,
                           height: 1.2,
                           fontWeight: FontWeight.w500,
                           color: chosen ? Colors.white : null)),

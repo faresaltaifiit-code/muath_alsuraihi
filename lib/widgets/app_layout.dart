@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/theme/app_theme.dart';
 import '../core/constants/app_colors.dart';
 import 'app_design_widgets.dart';
 
@@ -71,7 +72,7 @@ final goldButtonStyle = FilledButton.styleFrom(
   minimumSize: const Size(0, 44),
   padding: const EdgeInsets.symmetric(horizontal: 20),
   textStyle: const TextStyle(
-      fontFamily: 'Tajawal', fontSize: 15, fontWeight: FontWeight.w700),
+      fontFamily: 'Tajawal', fontSize: AppText.body, fontWeight: FontWeight.w700),
 );
 
 /// The one main button of a page, and the second beside it or below it.
@@ -81,7 +82,7 @@ final mainButtonStyle = FilledButton.styleFrom(
   minimumSize: const Size(0, 52),
   padding: const EdgeInsets.symmetric(horizontal: 12),
   textStyle: const TextStyle(
-      fontFamily: 'Tajawal', fontSize: 16, fontWeight: FontWeight.w700),
+      fontFamily: 'Tajawal', fontSize: AppText.row, fontWeight: FontWeight.w700),
 );
 
 ButtonStyle secondButtonStyle(BuildContext context) {
@@ -94,7 +95,7 @@ ButtonStyle secondButtonStyle(BuildContext context) {
     minimumSize: const Size(0, 52),
     padding: const EdgeInsets.symmetric(horizontal: 12),
     textStyle: const TextStyle(
-        fontFamily: 'Tajawal', fontSize: 16, fontWeight: FontWeight.w700),
+        fontFamily: 'Tajawal', fontSize: AppText.row, fontWeight: FontWeight.w700),
   );
 }
 
@@ -143,7 +144,7 @@ class AppTabs<T> extends StatelessWidget {
                           child: Text(
                             label,
                             style: theme.textTheme.bodyMedium?.copyWith(
-                              fontSize: 15,
+                              fontSize: AppText.body,
                               color: value == selected
                                   ? AppColors.softGold
                                   : null,
@@ -319,7 +320,7 @@ class AppListRow extends StatelessWidget {
                 icon: icon, color: color, size: low ? (height - 14).clamp(30, 42) : 42),
           ),
         ),
-        title: _words(title, text.bodyLarge?.copyWith(fontSize: 16)),
+        title: _words(title, text.bodyLarge?.copyWith(fontSize: AppText.row)),
         subtitle: subtitle == null
             ? null
             : footer == null
@@ -398,7 +399,7 @@ class AppChoiceRow extends StatelessWidget {
       child: ListTile(
         contentPadding: const EdgeInsetsDirectional.fromSTEB(16, 2, 16, 2),
         leading: leading,
-        title: Text(title, style: text.bodyLarge?.copyWith(fontSize: 16)),
+        title: Text(title, style: text.bodyLarge?.copyWith(fontSize: AppText.row)),
         subtitle:
             subtitle == null ? null : Text(subtitle!, style: text.bodyMedium),
         trailing: Icon(
@@ -449,7 +450,7 @@ void showAppMessage(
             style: const TextStyle(
               fontFamily: 'Tajawal',
               color: Colors.white,
-              fontSize: 15,
+              fontSize: AppText.body,
               height: 1.5,
               fontWeight: FontWeight.w500,
             ),
@@ -543,7 +544,7 @@ class AppDialog extends StatelessWidget {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     const label = TextStyle(
-        fontFamily: 'Tajawal', fontSize: 15, fontWeight: FontWeight.w700);
+        fontFamily: 'Tajawal', fontSize: AppText.body, fontWeight: FontWeight.w700);
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
       clipBehavior: Clip.antiAlias,
@@ -584,7 +585,7 @@ class AppDialog extends StatelessWidget {
               child: DefaultTextStyle.merge(
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 15.5,
+                  fontSize: AppText.row,
                   height: 1.6,
                   color: theme.textTheme.bodyLarge?.color,
                 ),
@@ -709,7 +710,7 @@ Future<void> showAppNote(BuildContext context,
                       style: Theme.of(context)
                           .textTheme
                           .bodyLarge
-                          ?.copyWith(fontSize: 15.5)),
+                          ?.copyWith(fontSize: AppText.row)),
                 ),
               ]),
             ],
@@ -830,7 +831,7 @@ class AppErrorNote extends StatelessWidget {
         const SizedBox(width: 10),
         Expanded(
           child: Text(message,
-              style: theme.textTheme.bodyLarge?.copyWith(fontSize: 15)),
+              style: theme.textTheme.bodyLarge?.copyWith(fontSize: AppText.body)),
         ),
       ]),
     );

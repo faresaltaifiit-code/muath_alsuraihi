@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:muath_alsuraihi/core/utils/ready_preferences.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/constants/app_colors.dart';
 import '../data/mushaf_full_catalog.dart';
 import '../data/mushaf_appearance.dart';
@@ -154,7 +155,7 @@ class _SearchField extends StatelessWidget {
             child: Row(spacing: 12, children: [
               const Icon(Icons.search_rounded, color: AppColors.emerald),
               Expanded(child: Text('سورة، جزء، حزب، صفحة، أو آية',
-                  style: theme.textTheme.bodyMedium?.copyWith(fontSize: 15))),
+                  style: theme.textTheme.bodyMedium?.copyWith(fontSize: AppText.body))),
             ]),
           ),
         ),

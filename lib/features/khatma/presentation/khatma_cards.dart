@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/arabic_count.dart';
 import '../../../core/utils/arabic_date.dart';
@@ -124,7 +125,7 @@ class KhatmaTodayCard extends StatelessWidget {
             else ...[
               Text('${khatmaPlace(start)} ← ${khatmaPlace(end, end: true)}',
                   style: text.bodyLarge?.copyWith(
-                      fontSize: 17, fontWeight: FontWeight.w700)),
+                      fontSize: AppText.row, fontWeight: FontWeight.w700)),
               Text(
                   'الجزء ${fullMushafCatalog.page(start)!.juz} · صفحة $start'
                   '${start == end ? '' : ' إلى $end'}',
@@ -337,7 +338,7 @@ class KhatmaCompletedCard extends StatelessWidget {
               child: Column(children: [
                 Text(value,
                     style: text.bodyLarge
-                        ?.copyWith(fontSize: 19, fontWeight: FontWeight.w700)),
+                        ?.copyWith(fontSize: AppText.card, fontWeight: FontWeight.w700)),
                 Text(label, style: text.bodyMedium),
               ]),
             ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../widgets/app_layout.dart';
 import '../data/mushaf_appearance.dart';
 import '../data/mushaf_tajweed.dart';
@@ -41,7 +42,7 @@ Future<MushafAppearance?> showMushafAppearancePicker(
                     child: Text('آ',
                         style: TextStyle(
                             fontFamily: 'Amiri',
-                            fontSize: 18,
+                            fontSize: AppText.card,
                             height: 1.2,
                             color: mushafNightPalettes[item]?.ink ??
                                 const Color(0xff102a20))),
@@ -118,7 +119,7 @@ class _TajweedChoiceState extends State<_TajweedChoice> {
                             Expanded(
                                 child: Text(rule.label,
                                     style: const TextStyle(
-                                        fontSize: 14, height: 1.4))),
+                                        fontSize: AppText.body, height: 1.4))),
                           ]),
                         ),
                     ],

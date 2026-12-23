@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/theme/app_theme.dart';
 import '../../core/constants/adhkar_audio.dart';
 import '../../core/constants/app_colors.dart';
 import '../../providers/player_provider.dart';
@@ -96,7 +97,7 @@ class _SakinahCardState extends State<SakinahCard> {
                       child: Text(speedLabel(player?.speed ?? 1),
                           textDirection: TextDirection.ltr,
                           style: const TextStyle(
-                              fontSize: 15,
+                              fontSize: AppText.body,
                               color: AppColors.softGold,
                               fontWeight: FontWeight.w700)),
                     ),
@@ -150,7 +151,7 @@ class _SakinahCardState extends State<SakinahCard> {
                 child: Text(_audio.name,
                     style: const TextStyle(
                         fontFamily: 'Amiri',
-                        fontSize: 22,
+                        fontSize: AppText.section,
                         height: 1.45,
                         fontWeight: FontWeight.w700,
                         color: Colors.white)),
@@ -161,7 +162,7 @@ class _SakinahCardState extends State<SakinahCard> {
                 child: Text(below,
                     maxLines: 1,
                     style: const TextStyle(
-                        color: AppColors.softGold, fontSize: 13, height: 1.3)),
+                        color: AppColors.softGold, fontSize: AppText.small, height: 1.3)),
               ),
             ],
           ),
@@ -175,7 +176,7 @@ class _SakinahCardState extends State<SakinahCard> {
         .clamp(0.0, total);
     const small = TextStyle(
         color: AppColors.softGold,
-        fontSize: 12,
+        fontSize: AppText.small,
         height: 1.1,
         fontFeatures: [FontFeature.tabularFigures()]);
     return Column(
@@ -195,12 +196,12 @@ class _SakinahCardState extends State<SakinahCard> {
                         style: status == null
                             ? const TextStyle(
                                 fontFamily: 'Amiri',
-                                fontSize: 16,
+                                fontSize: AppText.row,
                                 height: 1.4,
                                 fontWeight: FontWeight.w700,
                                 color: Colors.white)
                             : const TextStyle(
-                                fontSize: 13, height: 1.4, color: Colors.white)),
+                                fontSize: AppText.small, height: 1.4, color: Colors.white)),
                   ),
                 ),
               ),

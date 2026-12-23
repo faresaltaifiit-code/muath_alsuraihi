@@ -962,6 +962,16 @@ void main() {
         .removeCurrentSnackBar();
     await settle();
 
+    // Left open, it does not listen for ever.
+    await tester.tap(find.text('ابدأ'));
+    await settle();
+    await tester.pump(const Duration(minutes: 11));
+    await settle();
+    expect(find.textContaining('لم نجد موضعك'), findsOneWidget);
+    ScaffoldMessenger.of(tester.element(find.text('سمّع من أي آية')))
+        .removeCurrentSnackBar();
+    await settle();
+
     await tester.tap(find.text('ابدأ'));
     await settle();
     await tell({
@@ -995,7 +1005,7 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.textContaining('وجدنا موضعك'), findsNothing);
-    expect(log.where((m) => m == 'listen'), hasLength(4));
+    expect(log.where((m) => m == 'listen'), hasLength(5));
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.text('إنهاء'));

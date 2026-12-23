@@ -215,7 +215,11 @@ class VoiceTake {
   final String id;
   final _wav = ImaWav();
   late final Future<void> _working;
-  bool _dropped = false;
+  bool _dropped = false, _finished = false;
+
+  /// What the app showed for each surah recited in it, in their order.
+  final _shown = <Object, Map<String, Object?>>{};
+  bool get isDescribed => _shown.isNotEmpty;
 
   /// The engine gives 15 seconds around a moment, so moments 15 seconds apart
   /// give it all. It keeps 45, which leaves time when the phone is slow.
@@ -253,13 +257,30 @@ class VoiceTake {
   Future<void> finish() async {
     await _working.timeout(const Duration(seconds: 5), onTimeout: () => _dropped = true);
     unawaited(_recorder.dispose().catchError((Object _) {}));
+    _finished = true;
+    if (isDescribed) await _keep();
   }
 
-  /// Keeps it for sending, with what the app showed for it.
-  Future<void> describe(Map<String, Object?> about) async {
+  /// Keeps it for sending, with what the app showed for one [surah] of it. The
+  /// reader may have gone on to another, so it waits until all is recorded.
+  Future<void> describe(Object surah, Map<String, Object?> about) async {
+    _shown[surah] = about;
+    if (_finished) await _keep();
+  }
+
+  Future<void> _keeping = Future.value();
+  Future<void> _keep() => _keeping = _keeping.then((_) => _write());
+
+  Future<void> _write() async {
     if (_dropped) return drop();
     try {
       if (_wav.samples < ImaWav.rate) return await drop();
+      // One recited after the longest recording ended is not in it.
+      final length = _wav.samples * 1000 ~/ ImaWav.rate;
+      final [first, ...more] = [
+        for (final about in _shown.values)
+          if ((about['fromMs'] as int? ?? 0) < length) about,
+      ];
       if (!_ended) {
         _ended = true;
         await _file.writeAsBytes(_wav.end(), mode: FileMode.append);
@@ -273,7 +294,13 @@ class VoiceTake {
       }
       if (!await _file.exists()) return; // Already sent.
       await File('${_file.parent.path}/$id.json').writeAsString(
-        jsonEncode({'v': 1, 'id': id, 'os': Platform.operatingSystem, ...about}),
+        jsonEncode({
+          'v': 1,
+          'id': id,
+          'os': Platform.operatingSystem,
+          ...first,
+          if (more.isNotEmpty) 'more': more,
+        }),
       );
     } catch (_) {
       await drop();

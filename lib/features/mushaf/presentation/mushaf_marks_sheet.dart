@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../widgets/app_layout.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -81,7 +82,7 @@ class _MarksSheetState extends State<_MarksSheet> {
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text('فواصل المصحف', textAlign: TextAlign.center,
-            style: theme.textTheme.titleLarge?.copyWith(fontFamily: 'Amiri', fontSize: 25)),
+            style: theme.textTheme.titleLarge?.copyWith(fontFamily: 'Amiri', fontSize: AppText.page)),
         Text('اضغط الفاصل لتنتقل إلى موضعه', textAlign: TextAlign.center,
             style: theme.textTheme.bodyMedium?.copyWith(color: theme.hintColor)),
         for (final mark in MushafMark.values) _row(theme, mark),
@@ -169,7 +170,7 @@ class _AyahPickerState extends State<_AyahPicker> {
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .72),
       child: SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text('اختر الآية', style: theme.textTheme.titleLarge?.copyWith(fontFamily: 'Amiri', fontSize: 25)),
+        Text('اختر الآية', style: theme.textTheme.titleLarge?.copyWith(fontFamily: 'Amiri', fontSize: AppText.page)),
         Text('${single ? 'سورة ${widget.ranges.single.name} · ' : ''}صفحة ${widget.page}',
             style: theme.textTheme.bodyMedium?.copyWith(color: theme.hintColor)),
         const SizedBox(height: 8),
@@ -180,7 +181,7 @@ class _AyahPickerState extends State<_AyahPicker> {
               if (!single) Padding(
                 padding: const EdgeInsets.fromLTRB(4, 12, 4, 2),
                 child: Text('سورة ${range.name}',
-                    style: theme.textTheme.titleMedium?.copyWith(fontFamily: 'Amiri', fontSize: 20))),
+                    style: theme.textTheme.titleMedium?.copyWith(fontFamily: 'Amiri', fontSize: AppText.card))),
               for (var n = range.firstVerse; n <= range.lastVerse; n++) _card(theme, range.surah, n),
             ],
           ]),
@@ -216,7 +217,7 @@ class _AyahPickerState extends State<_AyahPicker> {
                   decoration: BoxDecoration(shape: BoxShape.circle,
                       color: chosen ? AppColors.goldAccent : AppColors.emerald.withValues(alpha: .13)),
                   child: FittedBox(child: Text('$ayah', semanticsLabel: 'الآية $ayah', style: TextStyle(
-                      fontSize: 14, fontWeight: FontWeight.w700,
+                      fontSize: AppText.body, fontWeight: FontWeight.w700,
                       color: chosen ? Colors.white : dark ? AppColors.softGold : AppColors.forestGreen))),
                 ),
                 const SizedBox(width: 12),

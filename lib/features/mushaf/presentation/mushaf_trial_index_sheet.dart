@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../widgets/app_design_widgets.dart';
 import '../../tasmee/tasmee_review.dart' show ayahCountLabel;
@@ -458,7 +459,7 @@ class _TrialIndexState extends State<_TrialIndex> {
                       ayahCountLabel(verseResults.length),
                       key: const ValueKey('mushaf_verse_count'),
                       style: theme.textTheme.bodyLarge?.copyWith(
-                        fontSize: 16,
+                        fontSize: AppText.row,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -637,7 +638,7 @@ class _IndexTabs extends StatelessWidget {
                           child: Text(
                             tab.label,
                             style: theme.textTheme.bodyLarge?.copyWith(
-                              fontSize: 15,
+                              fontSize: AppText.body,
                               fontWeight: FontWeight.w700,
                               color: tab == selected
                                   ? (dark ? Colors.white : AppColors.softGold)
@@ -675,7 +676,7 @@ class _StarNumber extends StatelessWidget {
               child: Text(
                 '$number',
                 style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      fontSize: 14,
+                      fontSize: AppText.body,
                       height: 1.2,
                       fontWeight: FontWeight.w700,
                     ),
@@ -720,13 +721,13 @@ class _PageNumber extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = Theme.of(context).textTheme.bodyMedium?.copyWith(
-          fontSize: 12, height: 1.35, color: AppColors.goldAccent);
+          fontSize: AppText.small, height: 1.35, color: AppColors.goldAccent);
     return Text.rich(
       TextSpan(children: [
         const TextSpan(text: 'صفحة\n'),
         TextSpan(
           text: '$page',
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+          style: const TextStyle(fontSize: AppText.row, fontWeight: FontWeight.w700),
         ),
       ]),
       style: style,
@@ -777,11 +778,11 @@ class _IndexRow extends StatelessWidget {
                 children: [
                   Text(title,
                       style: theme.textTheme.titleMedium
-                          ?.copyWith(fontSize: 21, height: 1.45)),
+                          ?.copyWith(fontSize: AppText.card, height: 1.45)),
                   if (subtitle.isNotEmpty)
                     Text(subtitle,
                         style: theme.textTheme.bodyMedium
-                            ?.copyWith(fontSize: 12.5)),
+                            ?.copyWith(fontSize: AppText.small)),
                 ],
               ),
             ),
@@ -831,13 +832,13 @@ class _JuzTile extends StatelessWidget {
                           fit: BoxFit.scaleDown,
                           child: Text('الجزء $juz',
                               style: theme.textTheme.titleMedium
-                                  ?.copyWith(fontSize: 19)),
+                                  ?.copyWith(fontSize: AppText.card)),
                         ),
                         FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(place,
                               style: theme.textTheme.bodyMedium
-                                  ?.copyWith(fontSize: 12)),
+                                  ?.copyWith(fontSize: AppText.small)),
                         ),
                       ],
                     ),
@@ -906,12 +907,12 @@ class _HizbCard extends StatelessWidget {
                                 TextSpan(
                                   text: 'صفحة ${mushafQuarterPage(hizb, i + 1)}',
                                   style: theme.textTheme.bodyMedium
-                                      ?.copyWith(fontSize: 11.5),
+                                      ?.copyWith(fontSize: AppText.small),
                                 ),
                               ]),
                               textAlign: TextAlign.center,
                               style: theme.textTheme.bodyLarge
-                                  ?.copyWith(fontSize: 13, height: 1.5),
+                                  ?.copyWith(fontSize: AppText.small, height: 1.5),
                             ),
                           ),
                         ),
@@ -961,7 +962,7 @@ class _VerseTile extends StatelessWidget {
                     semanticsLabel:
                         'سورة ${verse.surahName}، الآية ${verse.verse}',
                     style: style?.copyWith(
-                      fontSize: 14,
+                      fontSize: AppText.body,
                       fontWeight: FontWeight.w700,
                       color: green,
                     ),

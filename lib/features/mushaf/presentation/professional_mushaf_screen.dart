@@ -21,6 +21,7 @@ import '../data/mushaf_marks.dart';
 import '../data/mushaf_side_marks.dart';
 import '../hifz/hifz_card.dart';
 import '../hifz/hifz_setup_sheet.dart';
+import '../../../widgets/text_size_choice.dart';
 import 'mushaf_ayah_bar.dart';
 import 'mushaf_marks_sheet.dart';
 import 'mushaf_appearance_picker.dart';
@@ -1621,7 +1622,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     final paper = palette?.background ?? const Color(0xfff2ede1);
     final foreground = palette?.ink ?? const Color(0xff102a20);
     if (_showControls) _measureToolbar();
-    return PopScope(
+    return AppTextSize.withoutIt(context, child: PopScope(
       canPop: !_isKhatmaReader,
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop && _isKhatmaReader) {
@@ -1737,7 +1738,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         ),
       ),
       ),
-    )));
+    ))));
   }
 }
 

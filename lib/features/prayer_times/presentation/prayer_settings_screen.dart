@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/services/prayer_times_service.dart';
 import '../../../core/utils/arabic_count.dart';
@@ -248,7 +249,7 @@ Future<void> showIqamaDelaysSheet(
                       contentPadding:
                           const EdgeInsetsDirectional.fromSTEB(16, 0, 6, 0),
                       title: Text(prayer.arabicName,
-                          style: text.bodyLarge?.copyWith(fontSize: 16)),
+                          style: text.bodyLarge?.copyWith(fontSize: AppText.row)),
                       subtitle: Text(
                           values[prayer] == 0
                               ? 'مع الأذان'

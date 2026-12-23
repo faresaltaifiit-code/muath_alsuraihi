@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../core/theme/app_theme.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_strings.dart';
 import 'tasmee_quran.dart';
@@ -14,7 +15,7 @@ final tasmeePrimaryStyle = FilledButton.styleFrom(
   foregroundColor: Colors.white,
   textStyle: const TextStyle(
     fontFamily: 'Tajawal',
-    fontSize: 17,
+    fontSize: AppText.row,
     fontWeight: FontWeight.w700,
   ),
 );
@@ -26,7 +27,7 @@ final tasmeeSecondaryStyle = OutlinedButton.styleFrom(
   side: const BorderSide(color: AppColors.emerald),
   textStyle: const TextStyle(
     fontFamily: 'Tajawal',
-    fontSize: 15,
+    fontSize: AppText.body,
     fontWeight: FontWeight.w700,
   ),
 );
@@ -351,7 +352,7 @@ class TasmeeStat extends StatelessWidget {
               value,
               textDirection: TextDirection.ltr,
               style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                fontSize: 20,
+                fontSize: AppText.card,
                 height: 1.3,
                 fontWeight: FontWeight.w700,
               ),
@@ -515,7 +516,7 @@ class TasmeeMistakeCard extends StatelessWidget {
                     textDirection: TextDirection.rtl,
                     style: text.titleMedium?.copyWith(
                       fontWeight: FontWeight.w400,
-                      fontSize: 23,
+                      fontSize: AppText.section,
                       height: 2,
                     ),
                   ),
@@ -558,7 +559,7 @@ class TasmeeMistakeCard extends StatelessWidget {
                           label: const Text('تكرار الآية'),
                           labelStyle: TextStyle(
                             fontFamily: 'Tajawal',
-                            fontSize: 12.5,
+                            fontSize: AppText.small,
                             fontWeight: FontWeight.w700,
                             color: repeat ? AppColors.forestGreen : strong,
                           ),
