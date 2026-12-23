@@ -622,16 +622,20 @@ private struct PrayerTimesView: View {
     }
 
     var body: some View {
-        // This one is about the adhan and the iqama, so it passes over the sunrise.
-        if let prayer = entry.prayer?.isSunrise == true ? entry.following : entry.prayer {
+        if let prayer = entry.prayer {
             HStack(spacing: 2) {
-                time("الأذان", prayer.adhan)
+                time(prayer.isSunrise ? "نهاية الفجر" : "الأذان", prayer.adhan)
                 ZStack {
                     StarRing(progress: 1, color: .primary, width: 3)
-                    AmiriLine(text: prayer.name, size: 17).frame(width: 40)
+                    AmiriLine(text: prayer.name, size: 17).frame(width: prayer.isSunrise ? 35 : 40)
                 }
                 .frame(width: 62, height: 62)
-                time("الإقامة", prayer.iqama)
+                // The sunrise has no iqama, so the next adhan takes its place.
+                if !prayer.isSunrise {
+                    time("الإقامة", prayer.iqama)
+                } else if let next = entry.following {
+                    time("أذان \(next.name)", next.adhan)
+                }
             }
             .environment(\.layoutDirection, .rightToLeft)
             .accessibilityElement(children: .combine)
