@@ -451,6 +451,28 @@ class PrayerNotificationsService {
           ? AndroidScheduleMode.exactAllowWhileIdle
           : AndroidScheduleMode.inexactAllowWhileIdle;
 
+  /// Whether the phone still holds back the exact time of the adhan. Only
+  /// Android 14 and later do, until the person allows it.
+  Future<bool> needsExactPermission() async {
+    try {
+      return !(await _android?.canScheduleExactNotifications() ?? true);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Opens the setting of the phone, then sets again at the exact time what
+  /// was scheduled roughly before.
+  Future<void> requestExactPermission() async {
+    try {
+      if (await _android?.requestExactAlarmsPermission() ?? false) {
+        await reconcileNotifications({});
+      }
+    } catch (_) {
+      // The next opening of the app schedules everything again.
+    }
+  }
+
   Future<bool> requestPermission() async {
     await initialize();
     final ios = _plugin.resolvePlatformSpecificImplementation<

@@ -400,7 +400,7 @@ class _AdhanPill extends StatelessWidget {
 
 /// The height of everything on the page but the rows of the table, with a few
 /// points to spare: each system rounds the height of its lines its own way.
-const _restOfPage = 353.0;
+const _restOfPage = 358.0;
 
 class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
   Timer? _ticker;

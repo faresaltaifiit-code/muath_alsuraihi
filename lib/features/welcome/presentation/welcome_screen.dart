@@ -14,6 +14,7 @@ import '../../../widgets/text_size_choice.dart';
 import '../../more/presentation/notification_settings_screen.dart';
 import '../../navigation/presentation/root_navigation_screen.dart';
 import '../../prayer_times/presentation/prayer_adhan_settings.dart';
+import '../../prayer_times/presentation/exact_adhan.dart';
 import '../../prayer_times/presentation/prayer_settings_screen.dart';
 import '../../tasmee/voice_share.dart';
 import 'welcome_widgets_preview.dart';
@@ -54,6 +55,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       if (!mounted) return;
       if (_notificationsGranted) {
         setState(() { _prayers = true; _notificationChoiceMade = true; });
+        await askForExactAdhan(context);
       } else {
         await showPrayerNotificationPermissionHelp(context, context.read<PrayerTimesProvider>());
       }

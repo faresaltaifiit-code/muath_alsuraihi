@@ -103,7 +103,7 @@ void main() {
       expect(list.position.maxScrollExtent, 0);
       // Lines are a point or so taller on some systems, so a few must be left.
       final spare = size.height - bottom - tester.getRect(find.byType(NafilaCard)).bottom;
-      expect(spare, greaterThanOrEqualTo(2));
+      expect(spare, greaterThanOrEqualTo(4));
       expect(find.text('غروب الشفق\nالأحمر'), findsOneWidget);
       expect(find.text('منتصف الليل'), findsOneWidget);
       expect(find.byKey(const ValueKey('adhan-time')), findsOneWidget);

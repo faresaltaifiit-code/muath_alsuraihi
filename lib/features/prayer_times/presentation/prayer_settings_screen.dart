@@ -11,6 +11,7 @@ import '../../../core/utils/arabic_count.dart';
 import '../../../providers/prayer_times_provider.dart';
 import '../../../widgets/app_design_widgets.dart';
 import '../../../widgets/quiet_loading.dart';
+import 'exact_adhan.dart';
 import 'prayer_adhan_settings.dart';
 import 'prayer_city_sheet.dart';
 
@@ -106,6 +107,7 @@ class PrayerSettingsScreen extends StatelessWidget {
                     onTap: prayers.openNotificationSettings,
                   ),
                 ]),
+                const ExactAdhanTile(),
                 const SizedBox(height: 16),
                 Text(
                   'المواقيت على تقويم أم القرى، وتُحسب على جهازك دون إنترنت.',
@@ -128,10 +130,9 @@ Future<void> setPrayerAlerts(
   bool enabled,
 ) async {
   await prayers.setAlertsEnabled(enabled);
-  if (!enabled ||
-      !context.mounted ||
-      prayers.alertsEnabled ||
-      prayers.error != 'يلزم السماح بالإشعارات لتفعيل تنبيهات الصلاة.') {
+  if (!enabled || !context.mounted) return;
+  if (prayers.alertsEnabled) return askForExactAdhan(context);
+  if (prayers.error != 'يلزم السماح بالإشعارات لتفعيل تنبيهات الصلاة.') {
     return;
   }
   await showPrayerNotificationPermissionHelp(context, prayers);
