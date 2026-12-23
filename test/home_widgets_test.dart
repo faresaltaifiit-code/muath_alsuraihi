@@ -54,7 +54,10 @@ void main() {
     expect(times, [...times]..sort());
     final swift = File('tooling/ios/PrayerWidget/PrayerWidget.swift').readAsStringSync();
     expect(swift, contains('name == "الشروق"'));
-    expect(swift, contains('entry.prayer?.isSunrise == true ? entry.following : entry.prayer'));
+    // No widget passes over it, and the next adhan stands where the iqama would.
+    expect(swift, isNot(contains('isSunrise == true ? entry.following')));
+    expect(swift, contains('time(prayer.isSunrise ? "نهاية الفجر" : "الأذان", prayer.adhan)'));
+    expect(swift, contains(r'time("أذان \(next.name)", next.adhan)'));
   });
 
   test('widget taps reach their own pages, also twice in a row', () {
