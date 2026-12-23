@@ -17,6 +17,7 @@ import 'features/navigation/presentation/root_navigation_screen.dart';
 import 'features/welcome/presentation/welcome_screen.dart';
 import 'features/welcome/presentation/opening_splash.dart';
 import 'features/tasmee/voice_share.dart';
+import 'widgets/text_size_choice.dart';
 import 'providers/recitations_provider.dart';
 import 'providers/player_provider.dart';
 import 'providers/favorites_provider.dart';
@@ -244,7 +245,10 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
             textDirection: TextDirection.rtl,
             child: OpeningSplash(
               skip: _skipOpeningSplash,
-              child: child ?? const SizedBox.shrink(),
+              child: AppTextSize(
+                size: settings.textSize,
+                child: child ?? const SizedBox.shrink(),
+              ),
             ),
           ),
           home: !settings.isLoaded

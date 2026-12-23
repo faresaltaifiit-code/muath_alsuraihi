@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/theme/app_theme.dart';
 import '../../core/constants/app_colors.dart';
 import '../../widgets/app_design_widgets.dart';
 import 'voice_share.dart';
@@ -52,7 +53,7 @@ class _VoiceAsk extends StatelessWidget {
           Expanded(
             child: Text(
               text,
-              style: TextStyle(fontSize: 16, height: 1.4, color: ink),
+              style: TextStyle(fontSize: AppText.row, height: 1.4, color: ink),
             ),
           ),
         ],
@@ -60,7 +61,7 @@ class _VoiceAsk extends StatelessWidget {
     );
     const label = TextStyle(
       fontFamily: 'Tajawal',
-      fontSize: 18,
+      fontSize: AppText.row,
       fontWeight: FontWeight.w700,
     );
     return SafeArea(
@@ -94,7 +95,7 @@ class _VoiceAsk extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontFamily: 'Amiri',
-                fontSize: 26,
+                fontSize: AppText.page,
                 height: 1.5,
                 fontWeight: FontWeight.w700,
                 color: ink,
@@ -105,7 +106,7 @@ class _VoiceAsk extends StatelessWidget {
               'بموافقتك يُرسل إلينا تسجيل تسميعك كاملًا، لنجعله أدق لك ولغيرك.',
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontSize: 16,
+                fontSize: AppText.row,
                 height: 1.6,
                 color: ink.withValues(alpha: .8),
               ),

@@ -159,7 +159,9 @@ int? scoreOf(Iterable<TasmeeProgress> surahs) {
   for (final progress in surahs) {
     final wrong = progress._mistaken;
     mistaken += wrong.length;
-    total += progress.revealed.union(wrong).length;
+    total +=
+        progress.revealed.length +
+        wrong.where((word) => !progress.revealed.contains(word)).length;
   }
   return total == 0 ? null : (total - mistaken) * 100 ~/ total;
 }
@@ -200,16 +202,24 @@ extension TasmeeResult on TasmeeProgress {
 
   bool get isComplete => followed >= total;
 
+  int? get _lastToken => quran.tokenFor((
+    surah: passage.surah,
+    ayah: passage.toAyah,
+    word: quran.wordCount(passage.surah, passage.toAyah),
+  ), passage);
+
   /// Whether the last word of the passage was followed, whatever came before.
   bool get reachedEnd {
-    final last = quran.tokenFor((
-      surah: passage.surah,
-      ayah: passage.toAyah,
-      word: quran.wordCount(passage.surah, passage.toAyah),
-    ), passage);
+    final last = _lastToken;
     return last != null &&
         revealed.contains((ayah: passage.toAyah, token: last));
   }
+
+  /// Whether the reader is still at that word, and has not gone back.
+  bool get isAtEnd =>
+      reachedEnd &&
+      currentAyah == passage.toAyah &&
+      currentToken == _lastToken;
 
   /// Ayahs followed to the last word without a memorization mistake.
   List<int> get cleanAyahs {

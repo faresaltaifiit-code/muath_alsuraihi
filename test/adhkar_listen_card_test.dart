@@ -56,7 +56,7 @@ void main() {
           child: MaterialApp(
             home: Directionality(
               textDirection: TextDirection.rtl,
-              child: Scaffold(body: DhikrBar(audio: kMorningAdhkarAudio, from: 'morning_kingdom', restartLabel: 'إعادة الذكر', onRestart: () {}, onShare: (_) {}, ring: (size) => SizedBox.square(dimension: size))),
+              child: Scaffold(body: DhikrBar(audio: kMorningAdhkarAudio, from: 'morning_kingdom', restartLabel: 'إعادة الذكر', onRestart: () {}, onShare: (_) {})),
             ),
           ),
         ),

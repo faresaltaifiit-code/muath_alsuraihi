@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/services/umm_al_qura.dart';
 import '../../../core/utils/arabic_clock.dart';
@@ -364,7 +365,7 @@ class _PortionTile extends StatelessWidget {
             child: Column(children: [
               Text(title,
                   style: text.bodyLarge
-                      ?.copyWith(fontSize: 16, fontWeight: FontWeight.w700)),
+                      ?.copyWith(fontSize: AppText.row, fontWeight: FontWeight.w700)),
               Text(days, style: text.bodyMedium),
             ]),
           ),

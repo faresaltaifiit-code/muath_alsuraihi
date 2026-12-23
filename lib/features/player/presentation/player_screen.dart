@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/arabic_count.dart';
 import '../../../core/constants/adhkar_audio.dart';
 import '../../../core/constants/app_colors.dart';
@@ -430,7 +431,7 @@ class _ShareCard extends StatelessWidget {
               style: const TextStyle(color: AppColors.softGold)),
           const Spacer(),
           const Text('مجاني · بدون إعلانات ولا تتبع',
-              style: TextStyle(color: AppColors.softGold, fontSize: 12)),
+              style: TextStyle(color: AppColors.softGold, fontSize: AppText.small)),
         ]),
       );
 }
@@ -532,7 +533,7 @@ class _TopBar extends StatelessWidget {
               child: Center(
                   child: Text('قيد التشغيل',
                       style: TextStyle(
-                          fontSize: 17, fontWeight: FontWeight.w700))),
+                          fontSize: AppText.row, fontWeight: FontWeight.w700))),
             ),
             if (onFavorite == null) const SizedBox(width: 48) else IconButton(
               tooltip: favorite ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة',
@@ -568,7 +569,7 @@ class _PrayerTopBar extends StatelessWidget {
               child: Center(
                 child: Text(
                   title,
-                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                  style: const TextStyle(fontSize: AppText.row, fontWeight: FontWeight.w700),
                 ),
               ),
             ),
@@ -655,7 +656,7 @@ class _PrayerNowChip extends StatelessWidget {
             const SizedBox(width: 7),
             Text(
               playing ? 'يُشغّل الآن' : 'متوقف مؤقتًا',
-              style: const TextStyle(fontSize: 12.5, color: AppColors.emerald),
+              style: const TextStyle(fontSize: AppText.small, color: AppColors.emerald),
             ),
           ],
         ),
@@ -827,7 +828,7 @@ class _DownloadedChip extends StatelessWidget {
             Icon(Icons.check_rounded, size: 14, color: AppColors.emerald),
             SizedBox(width: 6),
             Text('محمّلة · تعمل بدون إنترنت',
-                style: TextStyle(fontSize: 12.5, color: AppColors.emerald)),
+                style: TextStyle(fontSize: AppText.small, color: AppColors.emerald)),
           ],
         ),
       );
@@ -902,7 +903,7 @@ class _TimeText extends StatelessWidget {
   Widget build(BuildContext context) => Text(
         value,
         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          fontSize: 13,
+          fontSize: AppText.small,
           fontFeatures: const [FontFeature.tabularFigures()],
         ),
       );
@@ -1166,7 +1167,7 @@ class _OptionTile extends StatelessWidget {
                       maxLines: 1,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                             color: Theme.of(context).colorScheme.onSurface,
-                            fontSize: 13,
+                            fontSize: AppText.small,
                           ),
                     ),
                   ),

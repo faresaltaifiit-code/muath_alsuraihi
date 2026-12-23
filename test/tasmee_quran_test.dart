@@ -406,6 +406,56 @@ void main() {
     expect(shows(2), isTrue);
   });
 
+  test('a mere doubt hides no word that showed already', () {
+    TilawaEvent sounds() => TilawaEvent.parse(
+      jsonEncode({'type': 'sounds', 'start': 0, 'n': 0, 'frames': ''}),
+    );
+    TilawaEvent skip(String state) => TilawaEvent.parse(
+      jsonEncode({
+        'type': 'checker',
+        'state': state,
+        'id': 's',
+        'timeMs': 20,
+        'confidence': .9,
+        'errorClass': 'skipped_passage',
+        'location': {'surah': 103, 'ayah': 3, 'word': 8},
+      }),
+    );
+    for (final before in [true, false]) {
+      final p = TasmeeProgress(
+        quran,
+        const Passage(surah: 103, fromAyah: 1, toAyah: 3),
+      );
+      p.apply(sounds());
+      p.apply(placed(103, (3, 1), (3, 8)));
+      // Told apart from it, the doubt comes after the word was seen. It may
+      // be of the words of the next surah.
+      if (before) p.apply(sounds());
+      p.apply(skip('suspected'));
+      const word = (ayah: 3, token: 7);
+      expect(p.revealed.contains(word), before);
+      p.apply(skip('confirmed'));
+      expect(p.revealed.contains(word), isFalse);
+      expect(p.errors, hasLength(1));
+    }
+  });
+
+  test('a surah gone on from keeps what was followed of it', () {
+    final p = TasmeeProgress(
+      quran,
+      const Passage(surah: 97, fromAyah: 1, toAyah: 5),
+    );
+    p.apply(placed(97, (1, 1), (5, 4)));
+    expect(p.reachedEnd, isFalse);
+    p.apply(placed(97, (5, 1), (5, 5)));
+    expect(p.isAtEnd, isTrue);
+    p.close();
+    expect(p.followed, p.total);
+    // Back at an earlier ayah: read to the end, though not at it.
+    p.apply(placed(97, (2, 1), (2, 3)));
+    expect((p.reachedEnd, p.isAtEnd), (true, false));
+  });
+
   test('a mistake is reported from the measured confidence up', () {
     for (final (confidence, reported) in [(.64, false), (.66, true)]) {
       final p = TasmeeProgress(

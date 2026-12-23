@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/arabic_count.dart';
 import '../../../providers/player_provider.dart';
@@ -154,10 +155,10 @@ class _JuzRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('جزء $name', style: theme.textTheme.titleMedium?.copyWith(fontSize: 22, height: 1.5, color: nowPlaying ? AppColors.darkText : null)),
+                    Text('جزء $name', style: theme.textTheme.titleMedium?.copyWith(fontSize: AppText.card, height: 1.5, color: nowPlaying ? AppColors.darkText : null)),
                     Text(
                       nowPlaying ? 'تستمع الآن · الجزء $number' : 'الجزء $number · ${_surahName(range.$1)}${range.$1 == range.$2 ? '' : ' – ${_surahName(range.$2)}'}',
-                      style: theme.textTheme.bodyMedium?.copyWith(color: nowPlaying ? AppColors.darkText.withValues(alpha: .85) : null, fontSize: 12.5),
+                      style: theme.textTheme.bodyMedium?.copyWith(color: nowPlaying ? AppColors.darkText.withValues(alpha: .85) : null, fontSize: AppText.small),
                     ),
                   ],
                 ),

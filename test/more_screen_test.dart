@@ -34,6 +34,7 @@ void main() {
     }
 
     await checkSection('المظهر');
+    await checkSection('حجم الخط');
     await checkSection('الإعدادات');
     await checkSection('التنزيلات');
     await checkSection('التلاوات');

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../core/theme/app_theme.dart';
 import '../core/constants/app_colors.dart';
 
 export 'app_layout.dart';
@@ -257,7 +258,7 @@ class TileTitle extends StatelessWidget {
           // Scaled down, never broken: a page measured beforehand would keep
           // room for a second line that is not there.
           softWrap: false,
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: 21),
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: AppText.card),
         ),
       );
 }
@@ -309,7 +310,7 @@ class SquareTile extends StatelessWidget {
     final small = Theme.of(context)
         .textTheme
         .bodyMedium
-        ?.copyWith(fontSize: 12.5, height: 1.35);
+        ?.copyWith(fontSize: AppText.small, height: 1.35);
     return Card(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,

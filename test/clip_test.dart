@@ -294,11 +294,7 @@ void main() {
     });
   });
 
-  test('an iPhone names no other store', () {
-    addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-    expect(ClipArt.stores, ['آب ستور']);
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+  test('the clip names both stores on every phone', () {
     expect(ClipArt.stores, ['آب ستور', 'قوقل بلاي']);
   });
 

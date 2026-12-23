@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/services/hifz_repeat.dart';
 import '../../../providers/player_provider.dart';
@@ -69,7 +70,7 @@ class HifzCard extends StatelessWidget {
     _play(player, 36),
     const SizedBox(width: 8),
     Expanded(child: Text('${plan.lastSurah != plan.surah ? '' : '${plan.name} · '}${status(plan, state)}', maxLines: 1, overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 14, color: Colors.white))),
+        style: const TextStyle(fontSize: AppText.body, color: Colors.white))),
     _close(player, plan),
   ]));
 
@@ -79,9 +80,9 @@ class HifzCard extends StatelessWidget {
       Row(children: [
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(plan.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontFamily: 'Amiri', fontSize: 20, height: 1.4, color: Colors.white)),
+              style: const TextStyle(fontFamily: 'Amiri', fontSize: AppText.card, height: 1.4, color: Colors.white)),
           Text(status(plan, state), maxLines: 2, overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 13.5, color: AppColors.softGold)),
+              style: const TextStyle(fontSize: AppText.small, color: AppColors.softGold)),
         ])),
         if (onSettings != null) IconButton(tooltip: plan.flows ? 'تغيير النطاق' : 'تغيير التكرار', color: Colors.white,
             onPressed: onSettings, icon: const Icon(Icons.tune_rounded)),
@@ -92,7 +93,7 @@ class HifzCard extends StatelessWidget {
         IconButton(tooltip: 'السرعة', constraints: const BoxConstraints.tightFor(width: 56, height: 48), padding: EdgeInsets.zero,
           onPressed: () => player.changeSpeed(audio.nextSpeed(player.speed, audio.kRecitationSpeeds)),
           icon: FittedBox(child: Text(speedLabel(player.speed),
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Colors.white)))),
+              style: const TextStyle(fontSize: AppText.row, fontWeight: FontWeight.w700, color: Colors.white)))),
         IconButton(tooltip: 'الآية السابقة', color: Colors.white, iconSize: 32,
             onPressed: () => player.stepHifz(-1), icon: const Icon(Icons.skip_previous_rounded)),
         _play(player, 52),

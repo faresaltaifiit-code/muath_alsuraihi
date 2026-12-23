@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../data/models/surah_model.dart';
 import '../../../providers/recitations_provider.dart';
@@ -410,7 +411,7 @@ class _ResultCard extends StatelessWidget {
                           style: Theme.of(context)
                               .textTheme
                               .bodyMedium
-                              ?.copyWith(fontSize: 12.5)),
+                              ?.copyWith(fontSize: AppText.small)),
                     ],
                   ),
                 ),

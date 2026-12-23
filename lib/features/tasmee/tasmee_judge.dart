@@ -9,6 +9,9 @@ typedef JudgedWord = ({
 
   /// False once it has been read after all.
   bool missed,
+
+  /// Whether it never was a mistake, so that nothing was corrected either.
+  bool undone,
   String kind,
   String expected,
   String heard,
@@ -16,6 +19,9 @@ typedef JudgedWord = ({
   /// The word the reader went on from, after a whole passage left out.
   ({int ayah, int word}) resumed,
 });
+
+/// From the moment a voice was heard again after a rest, in moments of 40 ms.
+typedef Breath = ({int from, int to});
 
 /// Decides by itself which words of the passage were read.
 ///
@@ -27,7 +33,8 @@ typedef JudgedWord = ({
 ///
 /// On 195 minutes of 57 ordinary recordings with 496 known mistakes, half of
 /// them never used in choosing the costs, it raised a small part of the false
-/// alerts the engine raises and missed fewer mistakes.
+/// alerts the engine raises and missed fewer mistakes. In 26 minutes of one
+/// quick reader the second ear took its unfair marks from about 53 to 16.
 class TasmeeJudge {
   static const _symbols = 38;
   static const _tokens = '|ءبتثجحخدذرزسشصضطظعغفقكلمنهويںaiuAIU~';
@@ -35,6 +42,15 @@ class TasmeeJudge {
   List<_Word>? _words;
   late _Path _path;
   final _rows = <Float32List>[]; // One more column: the likeliest sound.
+
+  /// The same moments as a second ear hears them: the last layer of the
+  /// engine's model. Where sounds blur it hears more, but also what should have
+  /// been said and was not. So it finds no mistakes: it is asked before one is
+  /// told.
+  final _again = <Float32List>[];
+
+  /// How much had been heard when each was found to have been read after all.
+  final _cleared = <int, int>{};
   int _next = 0;
   int? _offset;
   final _open = <int, JudgedWord>{};
@@ -100,21 +116,46 @@ class TasmeeJudge {
     if (_words == null) return const [];
     final text = event['frames'] as String;
     final start = event['start'] as int, count = event['n'] as int;
+    final top = switch (event['top']) {
+      final String top when top.length == count * _kept * 2 => top,
+      _ => '',
+    };
     _offset ??= start;
     for (var k = 0; k < count; k++) {
       final at = start + k - _offset!;
       if (at < _next) continue; // Heard already.
       while (_next < at) {
-        _add(null, 0); // Nothing is known of these.
+        _add(null, '', 0); // Nothing is known of these.
       }
-      _add(text, k * _symbols);
+      _add(text, top, k);
     }
-    return _changes();
+    final changes = _changes();
+    _letGo();
+    return changes;
   }
 
-  /// The engine's place. The path sees a stretch of the passage only, so a
-  /// reader who jumps far beyond it is found again by the engine.
-  void follow(int ayah, int word) {
+  /// Forgets the sounds behind the stretch the path looks at, which are not
+  /// asked for again: a long surah would fill the phone's memory with them.
+  void _letGo() {
+    final until = math.min(_path.start, _rows.length - _recent) - _around;
+    for (; _gone < until; _gone++) {
+      _rows[_gone] = _forgotten;
+      if (_gone < _again.length) _again[_gone] = _forgotten;
+    }
+  }
+
+  int _gone = 0;
+  static final _forgotten = Float32List(_symbols + 1)
+    ..fillRange(0, _symbols + 1, -9);
+
+  /// Where the reader is looked for anew: in the last ten seconds. And how much
+  /// before a gap is laid over the words around it too.
+  static const _recent = 250, _around = 24;
+
+  /// The engine's place, and the first word it heard there. The path sees a
+  /// stretch of the passage only, so a reader who jumps far beyond it is found
+  /// again by the engine.
+  void follow(int ayah, int word, {(int, int)? since}) {
     final at = _index[(ayah, word)];
     if (at == null || _words == null) return;
     if (_path.sees(at)) {
@@ -122,13 +163,188 @@ class TasmeeJudge {
     } else if (++_away >= 2) {
       _away = 0;
       _leaveOut(at);
+      _left = at > _path.place ? _leftOff() : null;
+      _weighed = 0;
+      // Where he went on tells what he left out. Who only began there may have
+      // begun with any word of it.
+      final first = _left == null ? at : _index[since] ?? at;
+      final near = first <= at && at - first < 40;
       _path.seat(
-        math.max(0, _rows.length - 250),
-        math.max(0, at - 2),
+        math.max(0, _rows.length - _recent),
+        math.max(0, (near ? first : at) - 2),
         jumped: true,
       );
     }
   }
+
+  /// The word after the last one read when the reader was found far ahead of
+  /// it, and the moment, until it is sure that he goes on there.
+  ({int word, int row})? _left;
+  int _weighed = 0;
+
+  /// Who chose a whole surah may begin in the middle of it. Until then a word
+  /// here and there seemed read, but never several in a row.
+  ({int word, int row})? _leftOff() {
+    final read = _path.inOrder;
+    for (var k = read.length - 1; k >= _inRow - 1; k--) {
+      if (!_follow(read, k)) continue;
+      final word = _words![read[k].word].word;
+      // They may be the first words of the ayah he jumped to.
+      final last = word > 4 ? k : k - word;
+      if (last < 0 || read[last].word != read[k].word - (k - last)) return null;
+      return (word: read[last].word + 1, row: read[last].to);
+    }
+    return null;
+  }
+
+  static const _inRow = 4;
+
+  /// Whether the word heard at [k] was the last of several in a row.
+  static bool _follow(List<_Heard> read, int k) {
+    for (var i = 1; i < _inRow; i++) {
+      if (read[k - i].word != read[k].word - i) return false;
+    }
+    return true;
+  }
+
+  /// The passage left out by a jump the path did not see, once several words
+  /// are read after it. What was read of it before is not left out.
+  List<JudgedWord> _jumpedOver() {
+    if (_left == null) return const [];
+    final read = _path.inOrder;
+    final k = [
+      for (var k = _inRow - 1; k < read.length; k++)
+        if (_follow(read, k)) k,
+    ].firstOrNull;
+    if (k == null || read.length <= _weighed) return const [];
+    _weighed = read.length;
+    final (word: from, :row) = _left!;
+    final to = read[k].word - _inRow + 1;
+    // Two ayahs may be alike: he may be reading on where he was.
+    final on = _Path(
+      _words!,
+      _again.length < _rows.length ? _rows : _again,
+      from: math.max(0, row - _around),
+      first: math.max(0, from - 2),
+    )..read((_) => true);
+    final here = read.length - k + _inRow - 1;
+    final there = on.last.keys.where((i) => i >= from && i < from + here * 2);
+    if (there.length * 2 > here) return const [];
+    _left = null;
+    final left = {
+      for (var i = from; i < to; i++)
+        if (!heard.contains(_ref(i))) i,
+    };
+    if (left.length < 4 ||
+        _passages.any((old) => left.first >= old.from && left.first < old.to)) {
+      return const [];
+    }
+    final at = left.first, word = _words![at], after = _words![to];
+    // What he went on with was first taken for the next words, said wrong.
+    final taken = [
+      for (final i in left)
+        if (_open.containsKey(i)) _corrected(i, undone: true),
+    ];
+    _passages.add(_Passage(at, at, to)..left.retainAll(left));
+    _since[at] = _rows.length;
+    return [
+      ...taken,
+      _open[at] = _missed(
+        word,
+        'skipped_passage',
+        resumed: (ayah: after.ayah, word: after.word),
+      ),
+    ];
+  }
+
+  JudgedWord _missed(
+    _Word word,
+    String kind, {
+    String heard = '',
+    required ({int ayah, int word}) resumed,
+  }) => (
+    id: 'judge${_ids++}',
+    ayah: word.ayah,
+    word: word.word,
+    missed: true,
+    undone: false,
+    kind: kind,
+    expected: _text(word.forms.first),
+    heard: heard,
+    resumed: resumed,
+  );
+
+  /// The reader has gone on to another surah, [ms] into the recording, without
+  /// reading this one to its end. What was taken since then for words of it is
+  /// given back. To the surah [after] it he went on by heart: an end that is
+  /// short, and shorter than what he read, was forgotten. Who stops far from it
+  /// chose to.
+  List<JudgedWord> leave(num ms, {required bool after}) {
+    final words = _words;
+    if (words == null) return const [];
+    final row = ms ~/ 40 - _offset!;
+    final later = {
+      for (final MapEntry(key: at, value: until) in _path.last.entries)
+        if (until > row) at,
+    };
+    // Without a pause the end of the one blurs with the start of the next.
+    final until = row + _settled;
+    if (until > _path.start && until < _rows.length) {
+      _rows.length = _next = until;
+      if (_again.length > until) _again.length = until;
+      _path.again();
+    }
+    final read = _path.inOrder;
+    if (read.isNotEmpty && !_path.ended) read.removeLast();
+    while (read.isNotEmpty && read.last.from > row - _sure ~/ 2) {
+      read.removeLast();
+    }
+    var top = _path.before;
+    for (final (:word, from: _, to: _) in read) {
+      top = math.max(top, word + 1);
+      if (!_open.containsKey(word)) heard.add(_ref(word));
+    }
+    final out = [
+      for (final at in _open.keys.toList())
+        if (at >= top && (_since[at] ?? 0) > row) _corrected(at, undone: true),
+    ];
+    for (final at in later) {
+      if (at >= top) heard.remove(_ref(at));
+    }
+    var from = words.length;
+    while (from > top && !heard.contains(_ref(from - 1))) {
+      from--;
+    }
+    if (from == words.length ||
+        words.length - from >= heard.length ||
+        words.last.ayah - words[from].ayah >= 3) {
+      return out;
+    }
+    final start = read.isEmpty ? _path.start : read.last.to;
+    final gap = (
+      from: from,
+      to: words.length,
+      heard: _path.said(start, _rows.length),
+      opening: false,
+      start: start,
+      end: _rows.length,
+    );
+    if (_blurred(gap) || _misheard(gap)) {
+      heard.addAll([for (var i = from; i < words.length; i++) _ref(i)]);
+    } else if (after) {
+      out.add(
+        _missed(
+          words[from],
+          'skipped_passage',
+          resumed: (ayah: words.last.ayah + 1, word: 1),
+        ),
+      );
+    }
+    return out;
+  }
+
+  ({int ayah, int word}) _ref(int at) =>
+      (ayah: _words![at].ayah, word: _words![at].word);
 
   /// The few words heard of an ayah he then jumped away from were those of the
   /// ayah he jumped to.
@@ -142,27 +358,6 @@ class TasmeeJudge {
     }
   }
 
-  /// Whether the judge heard this word or holds it missed, so the engine's
-  /// opinion is not needed.
-  bool covers(int ayah, int word) {
-    final at = _index[(ayah, word)];
-    return at != null &&
-        (_open.containsKey(at) || isReady && _path.last.containsKey(at));
-  }
-
-  /// Whether the reader has gone on past this word, read or not.
-  bool isPast(int ayah, int word) => _within(ayah, word, -1);
-
-  /// Whether he has at least come close before it.
-  bool isNear(int ayah, int word) => _within(ayah, word, _near);
-
-  bool _within(int ayah, int word, int ahead) {
-    final at = _index[(ayah, word)];
-    return at == null || at <= _path.place + ahead;
-  }
-
-  static const _near = 4;
-
   /// Whether this word has been said to its end. The engine names a word from
   /// its first sound, and often with the end of the one before it.
   bool saidWhole(int ayah, int word) {
@@ -171,6 +366,34 @@ class TasmeeJudge {
     if (at != _path.place) return at < _path.place;
     // Its last sound may be swallowed: then the pause after it tells.
     return _path.last.containsKey(at) && (_path.ended || _quiet >= _paused);
+  }
+
+  /// Whether the reader may be saying something again, and not going on with
+  /// this word, which he was followed to in that [breath]: nothing of it was
+  /// heard, nor, until then, of the words before it.
+  bool doubts(int ayah, int word, Breath breath) {
+    final at = _index[(ayah, word)];
+    if (at == null || _words == null) return false;
+    if (at < _path.place || _path.last.containsKey(at)) return false;
+    bool heard(int before) {
+      final last = _path.last[before] ?? 0;
+      return last > breath.from && last <= breath.to;
+    }
+
+    return !heard(at - 1) && !heard(at - 2);
+  }
+
+  /// The breath the reader is in as he is followed to this [word] of an ayah.
+  Breath breath(int word) {
+    // Within an ayah a long vowel may leave as long without a sound.
+    final rest = word == 1 ? 10 : 25;
+    var from = 0, quiet = 0;
+    for (var i = _rows.length - 1; i >= _gone && quiet < rest; i--) {
+      quiet = _rows[i][_symbols] > _rows[i][0] ? 0 : quiet + 1;
+      if (quiet == rest) from = i + rest;
+    }
+    // The end of a word may be heard in the first sounds after the rest.
+    return (from: from + 5, to: _rows.length);
   }
 
   /// A pause longer than a long vowel leaves without a sound.
@@ -184,50 +407,213 @@ class TasmeeJudge {
         (_path.extra.contains(at) || _path.extra.contains(at + 1));
   }
 
-  void _add(String? text, int from) {
+  void _add(String? text, String top, int k) {
     final row = Float32List(_symbols + 1);
     if (text == null) {
       row.fillRange(1, _symbols, -9);
     } else {
       for (var j = 0; j < _symbols; j++) {
-        row[j] = (256 - text.codeUnitAt(from + j)) / 100;
+        row[j] = (256 - text.codeUnitAt(k * _symbols + j)) / 100;
       }
-      // Silence and the pause between two words are one.
-      row[0] = math.log(math.exp(row[0]) + math.exp(row[1]));
-      row[1] = -9;
-      var best = row[0];
-      for (var j = 2; j < _symbols; j++) {
-        if (row[j] > best) best = row[j];
-      }
-      row[_symbols] = best;
-      _quiet = best > row[0] ? 0 : _quiet + 1;
+      _close(row);
+      _quiet = row[_symbols] > row[0] ? 0 : _quiet + 1;
     }
+    // Of moments never told the second ear knows as little.
+    if (text == null && _again.length == _rows.length) _again.add(row);
     _rows.add(row);
+    if (top.isNotEmpty) _again.add(_fromTop(top, k * _kept * 2));
     _next++;
     _path.step();
   }
 
+  /// Silence and the pause between two words are one.
+  static void _close(Float32List row) {
+    row[0] = math.log(math.exp(row[0]) + math.exp(row[1]));
+    row[1] = -9;
+    var best = row[0];
+    for (var j = 2; j < _symbols; j++) {
+      if (row[j] > best) best = row[j];
+    }
+    row[_symbols] = best;
+  }
+
+  /// The second ear names the likeliest sounds of a moment only, each with its
+  /// chance. What is left of the chance is shared among the others.
+  static const _kept = 5, _least = 5e-5;
+
+  static Float32List _fromTop(String top, int from) {
+    final told = <int, double>{};
+    var left = 1.0;
+    for (var c = from; c < from + _kept * 2; c += 2) {
+      final chance = (top.codeUnitAt(c + 1) - 256) / 10000;
+      told[top.codeUnitAt(c) - 256] = chance;
+      left -= chance;
+    }
+    final other = math.log(math.max(left / (_symbols - _kept), _least));
+    final row = Float32List(_symbols + 1)..fillRange(0, _symbols, other);
+    for (final MapEntry(key: sound, value: chance) in told.entries) {
+      if (sound < _symbols) row[sound] = math.log(math.max(chance, _least));
+    }
+    _close(row);
+    return row;
+  }
+
+  /// Whether the words of a gap were read after all, only unclear. Both ears
+  /// are asked how much better the sounds go with leaving them out than with
+  /// reading them. The quicker the reader, the more the second one counts, and
+  /// the more must speak against him.
+  bool _misheard(_Gap gap) {
+    if (_again.length < _rows.length) return false;
+    if (gap.to - gap.from >= 4) return _readThrough(gap);
+    final quick = _path.hurry / _Path._mercy;
+    final first = _against(_rows, gap), second = _against(_again, gap);
+    return first + second * (1 + quick) <
+        quick * (_unsure + _unsureMore * (gap.to - gap.from - 1));
+  }
+
+  static const _unsure = 8.0, _unsureMore = 12.0;
+
+  /// Whether a passage that seems left out was read after all: from the word
+  /// before it on, all is laid over the text anew as the second ear heard it.
+  bool _readThrough(_Gap gap) {
+    final path = _Path(
+      _words!,
+      _again,
+      from: math.max(0, gap.start - _around),
+      first: math.max(0, gap.from - 2),
+    )..read((_) => true);
+    var read = 0;
+    for (var i = gap.from; i < gap.to; i++) {
+      if (path.last.containsKey(i)) read++;
+    }
+    return read >= (gap.to - gap.from) * .7;
+  }
+
+  /// How much better the sounds go with a gap left out than with it read.
+  double _against(List<Float32List> rows, _Gap gap) =>
+      _fit(rows, gap, read: false) - _fit(rows, gap, read: true);
+
+  /// How well the sounds go with the words around a gap, its own words [read]
+  /// or not. What comes before and after is free. The costs are the path's.
+  double _fit(List<Float32List> rows, _Gap gap, {required bool read}) {
+    const none = _Path._none;
+    final words = _words!;
+    final parts = [
+      if (gap.from > 0) words[gap.from - 1],
+      if (read) ...words.getRange(gap.from, gap.to) else null,
+      if (gap.to < words.length) words[gap.to],
+    ];
+    // Each form of a word: its sounds, with the silence that may follow each.
+    final sounds = <int>[], chains = <List<(int, int)>>[];
+    for (final word in parts) {
+      final forms = <(int, int)>[];
+      for (final form in word?.forms ?? const <List<int>>[]) {
+        final start = sounds.length;
+        for (final sound in form) {
+          if (sounds.length > start) sounds.add(0);
+          sounds.add(sound);
+        }
+        forms.add((start, sounds.length));
+      }
+      chains.add(forms);
+    }
+    var now = Float64List(sounds.length)..fillRange(0, sounds.length, none);
+    var then = Float64List(sounds.length);
+    // Before each part: a pause, or at either end anything at all.
+    final before = Float64List(parts.length + 1)
+      ..fillRange(1, parts.length + 1, none);
+    final enter = Float64List(parts.length + 1);
+    var other = none;
+    double leave(int part) {
+      var best = none;
+      for (final (_, end) in chains[part]) {
+        if (now[end - 1] > best) best = now[end - 1];
+      }
+      return best;
+    }
+
+    final until = math.min(rows.length, gap.end + _sure);
+    for (var t = math.max(0, gap.start - _around); t < until; t++) {
+      final row = rows[t], silence = row[0], anything = row[_symbols];
+      for (var i = 0; i <= parts.length; i++) {
+        enter[i] = before[i];
+        if (i == 0) continue;
+        final over = parts[i - 1] == null
+            ? math.max(
+                other,
+                enter[i - 1] -
+                    _Path._skip -
+                    _Path._more * (gap.to - gap.from - 1),
+              )
+            : leave(i - 1);
+        if (over > enter[i]) enter[i] = over;
+      }
+      for (var i = 0; i < parts.length; i++) {
+        if (parts[i] == null) {
+          other =
+              math.max(other, enter[i] - _Path._other) + anything - _Path._leak;
+        }
+        for (final (start, end) in chains[i]) {
+          for (var s = start; s < end; s++) {
+            var best = now[s];
+            final k = s - start, sound = sounds[s];
+            if (k == 0) {
+              if (enter[i] > best) best = enter[i];
+            } else {
+              if (now[s - 1] > best) best = now[s - 1];
+              if (k.isEven) {
+                if (sound != sounds[s - 2] && now[s - 2] > best) {
+                  best = now[s - 2];
+                }
+                if (k >= 4 && _Path._isShortVowel(sounds[s - 2])) {
+                  final swallowed = sound != sounds[s - 4]
+                      ? math.max(now[s - 3], now[s - 4])
+                      : now[s - 3];
+                  if (swallowed - _Path._swallow > best) {
+                    best = swallowed - _Path._swallow;
+                  }
+                }
+              }
+            }
+            then[s] =
+                best + (k.isOdd ? silence : math.max(row[sound], _Path._floor));
+          }
+        }
+      }
+      for (var i = 0; i <= parts.length; i++) {
+        before[i] =
+            enter[i] + (i == 0 || i == parts.length ? anything : silence);
+      }
+      (now, then) = (then, now);
+    }
+    return math.max(
+      before.last,
+      parts.last == null ? other : leave(parts.length - 1),
+    );
+  }
+
   List<JudgedWord> _changes() {
-    final out = <JudgedWord>[];
-    for (final MapEntry(key: at, value: gap)
+    final out = _jumpedOver().toList();
+    for (final MapEntry(key: at, value: found)
         in _path
-        .read(
-          (at) =>
-              !_open.containsKey(at) &&
-              !_read.contains(at) &&
-              _rows.length - (_seen[at] ?? _rows.length) < _sure,
-        )
-        .entries) {
+            .read(
+              (at) =>
+                  !_open.containsKey(at) &&
+                  !_read.contains(at) &&
+                  _rows.length - (_seen[at] ?? _rows.length) < _sure,
+            )
+            .entries) {
       final old = _open[at];
+      final gap = found != null && found.start < (_cleared[at] ?? -1)
+          ? null
+          : found;
       // Before the first word heard, the microphone may have opened late.
       final missed = gap != null && !gap.opening;
-      final ref = (ayah: _words![at].ayah, word: _words![at].word);
+      final ref = _ref(at);
       if (gap == null &&
           (_path.place - at >= 2 ||
               _rows.length - (_path.last[at] ?? _rows.length) >= _settled)) {
         heard.add(ref);
-      } else if (missed && !_read.contains(at)) {
-        heard.remove(ref);
       }
       if (!missed) {
         _seen.remove(at);
@@ -237,6 +623,7 @@ class TasmeeJudge {
         if (!missed) {
           passage.left.remove(at);
         } else if (!_read.contains(at)) {
+          heard.remove(ref);
           passage.left.add(at);
           _seen[at] ??= _rows.length;
         }
@@ -247,7 +634,9 @@ class TasmeeJudge {
       // changes it: the stretch looked at has moved on, and shows it worse.
       if (!_seen.containsKey(at) &&
           _path.place - (gap?.to ?? at) >= 6 &&
-          !(gap != null && gap.to - gap.from >= 4 && _path.sees(gap.from - 1)) &&
+          !(gap != null &&
+              gap.to - gap.from >= 4 &&
+              _path.sees(gap.from - 1)) &&
           (missed || (_path.last[at] ?? 0) <= (_since[at] ?? 0))) {
         continue;
       }
@@ -257,11 +646,23 @@ class TasmeeJudge {
           (gap.to - gap.from >= 4 || !_replaced(gap))) {
         continue;
       }
+      // He went back before it: it is to be read yet.
+      if (missed && gap.from > _path.place) {
+        heard.remove(ref);
+        _seen.remove(at);
+        continue;
+      }
       // The next sounds often show that the word was only being said.
       if (missed && _rows.length - (_seen[at] ??= _rows.length) < _sure) {
         continue;
       }
       if (missed && gap.to - gap.from >= 4 && _blurred(gap)) continue;
+      if (missed && _misheard(gap)) {
+        for (var i = gap.from; i < gap.to; i++) {
+          _cleared[i] = _rows.length;
+        }
+        continue;
+      }
       if (missed) _since[at] = _rows.length;
       if (!missed) {
         // Its id ends here: read wrong again, it is another mistake.
@@ -271,22 +672,20 @@ class TasmeeJudge {
       // Many words in a row are one passage left out, named by its first.
       final long = gap.to - gap.from >= 4;
       if (long && at != gap.from) continue;
-      final word = _words![at],
-          after = _words![math.min(gap.to, _words!.length - 1)];
-      final judged = (
-        id: 'judge${_ids++}',
-        ayah: word.ayah,
-        word: word.word,
-        missed: true,
-        kind: long
+      final judged = _missed(
+        _words![at],
+        long
             ? 'skipped_passage'
             : _replaced(gap)
             ? 'wrong_word'
             : 'omitted_word',
-        expected: _text(word.forms.first),
         heard: gap.heard,
-        resumed: (ayah: after.ayah, word: after.word),
+        resumed: _ref(math.min(gap.to, _words!.length - 1)),
       );
+      // A word that shows is hidden only now, when it is sure.
+      for (var i = at; i < (long ? gap.to : at + 1); i++) {
+        heard.remove(_ref(i));
+      }
       _open[at] = judged;
       out.add(judged);
       if (long) _passages.add(_Passage(at, gap.from, gap.to));
@@ -304,13 +703,14 @@ class TasmeeJudge {
     return out;
   }
 
-  JudgedWord _corrected(int at) {
+  JudgedWord _corrected(int at, {bool undone = false}) {
     final old = _open.remove(at)!;
     return (
       id: old.id,
       ayah: old.ayah,
       word: old.word,
       missed: false,
+      undone: undone,
       kind: old.kind,
       expected: old.expected,
       heard: old.heard,
@@ -340,7 +740,8 @@ class TasmeeJudge {
   bool _blurred(_Gap gap) {
     final said = gap.heard.split('');
     final want = [
-      for (var i = gap.from; i < gap.to; i++) ..._text(_words![i].forms.first).split(''),
+      for (var i = gap.from; i < gap.to; i++)
+        ..._text(_words![i].forms.first).split(''),
     ];
     if (said.length < want.length * .6) return false;
     var row = List.filled(want.length + 1, 0);
@@ -402,17 +803,26 @@ class _Word {
 }
 
 /// Words `from` until `to` were not read; `heard` is what was said there.
-/// `opening`: nothing before it was read either.
-typedef _Gap = ({int from, int to, String heard, bool opening});
+/// `opening`: nothing before it was read either. `start`, `end`: the moments
+/// the word before it, and the one after it, were last heard.
+typedef _Gap = ({
+  int from,
+  int to,
+  String heard,
+  bool opening,
+  int start,
+  int end,
+});
+
+typedef _Heard = ({int word, int from, int to});
 
 /// One best path, kept up to date sound by sound.
 class _Path {
-  _Path(this.words, this.rows) {
-    seat(0, 0);
+  _Path(this.words, this.rows, {int from = 0, int first = 0}) {
+    seat(from, first, jumped: first > 0);
   }
   final List<_Word> words;
   final List<Float32List> rows;
-
 
   // Costs, in nats: passing over a word, something else said in its place,
   // and each moment of that something.
@@ -431,6 +841,9 @@ class _Path {
   // 1101 words instead of 9, and ordinary recitation is judged as before.
   static const _quick = .45, _quickest = .6, _mercy = 3.0;
   double _ease = 0;
+
+  /// The same, but slow to fall: a pause makes no quick reader a slow one.
+  double hurry = 0;
   static const _reach = 90,
       _ahead = 64,
       _more = 4.0,
@@ -439,9 +852,17 @@ class _Path {
       _floor = -8.0,
       _none = -1e30;
 
-  /// The stretch looked at: rows from [_row], words from [_first].
-  int _row = 0, _first = 0, _count = 0;
+  /// The stretch looked at: rows from [_row], words from [_first]. Of these
+  /// words the first [_done] were read before it.
+  int _row = 0, _first = 0, _count = 0, _done = 0;
   bool _jumped = false;
+  int get start => _row;
+
+  /// The word up to which all was read, or passed, before that stretch.
+  int get before => _first + _done;
+
+  /// Lays the same stretch anew, now that some of its last rows are gone.
+  void again() => seat(_row, _first, jumped: _jumped, done: _done);
 
   // A state is a sound of a word or the silence after one (_form: which, with
   // 0 for silence), then the pauses after each word, then anything else there.
@@ -471,9 +892,10 @@ class _Path {
   bool sees(int word) =>
       word >= _first && (word < until - 4 || until == words.length);
 
-  void seat(int row, int first, {bool jumped = false}) {
+  void seat(int row, int first, {bool jumped = false, int done = 0}) {
     _row = row;
     _first = first;
+    _done = done;
     _jumped = jumped;
     _count = math.min(_reach, words.length - first);
     final chainWord = <int>[], chainStart = <int>[], chainLength = <int>[];
@@ -515,8 +937,8 @@ class _Path {
     _exitAt = Int32List(_count + 1);
     _enter = Float64List(_count);
     _enterAt = Int32List(_count);
-    _now[_pause] = 0;
-    _now[_else] = -_other / 2;
+    _now[_pause + done] = 0;
+    _now[_else + done] = -_other / 2;
     _from.clear();
     for (var at = row; at < rows.length; at++) {
       _advance(rows[at]);
@@ -657,7 +1079,14 @@ class _Path {
     }
     final rate = frames == 0 ? 0.0 : sounds / frames;
     _ease = _mercy * ((rate - _quick) / (_quickest - _quick)).clamp(0.0, 1.0);
+    hurry = math.max(_ease, hurry * .98);
   }
+
+  /// The words read, in the order heard, and when.
+  List<_Heard> get inOrder => [
+    for (final h in _trace())
+      (word: _first + h.word, from: _row + h.from, to: _row + h.to),
+  ];
 
   /// The words read on the best path so far, in the order heard.
   List<({int word, int from, int to})> _trace() {
@@ -697,14 +1126,25 @@ class _Path {
     final heard = _trace();
     if (heard.isEmpty) {
       // A long silence, or something else altogether.
-      if (_from.length > 1000) seat(rows.length - 250, _first, jumped: _jumped);
+      if (_from.length > 1000) {
+        seat(
+          rows.length - TasmeeJudge._recent,
+          _first,
+          jumped: _jumped,
+          done: _done,
+        );
+      }
       return const {};
     }
     _pace(heard);
     final got = {for (final h in heard) h.word};
     final top = got.reduce(math.max), low = got.reduce(math.min);
     final out = <int, _Gap?>{};
-    final begin = _jumped || _first == 0 && low > 2 ? low : 0;
+    final begin = _done > 0
+        ? math.min(_done, low)
+        : _jumped || _first == 0 && low > 2
+        ? low
+        : 0;
     for (var i = begin; i <= top; i++) {
       if (got.contains(i)) {
         out[_first + i] = null;
@@ -718,18 +1158,22 @@ class _Path {
         to++;
       }
       // What was said where the reader passed over them, the last time.
-      var start = 0, end = heard.firstWhere((h) => h.word == to).from;
+      final after = heard.firstWhere((h) => h.word == to);
+      var start = 0, end = after.from, on = after.to;
       for (var k = 1; k < heard.length; k++) {
         if (heard[k - 1].word < from && heard[k].word >= to) {
           start = heard[k - 1].to;
           end = heard[k].from;
+          on = heard[k].to;
         }
       }
       final gap = (
         from: _first + from,
         to: _first + to,
-        heard: _said(start, end),
-        opening: _first == 0 && to == low,
+        heard: said(_row + start, _row + end),
+        opening: _first == 0 && _done == 0 && to == low,
+        start: _row + start,
+        end: _row + on,
       );
       for (; i < to; i++) {
         out[_first + i] = gap;
@@ -742,7 +1186,7 @@ class _Path {
     }
     for (var k = 1; k < heard.length; k++) {
       if (heard[k].word == heard[k - 1].word + 1 &&
-          _said(heard[k - 1].to, heard[k].from).length > 2) {
+          said(_row + heard[k - 1].to, _row + heard[k].from).length > 2) {
         extra.add(_first + heard[k].word);
       }
     }
@@ -753,11 +1197,12 @@ class _Path {
     return out;
   }
 
-  String _said(int start, int end) {
+  /// The likeliest sounds from one row until another.
+  String said(int start, int end) {
     final out = StringBuffer();
     var last = 0;
     for (var t = start; t < end; t++) {
-      final row = rows[_row + t];
+      final row = rows[t];
       var best = 0;
       for (var j = 2; j < TasmeeJudge._symbols; j++) {
         if (row[j] > row[best]) best = j;
@@ -779,9 +1224,17 @@ class _Path {
       }
       if (onward) return seat(_row + tail.first.from, _first + tail.first.word);
     }
-    if (_from.length > 1200) {
-      final keep = heard[math.max(0, heard.length - 3)];
+    if (_from.length <= 1200) return;
+    final keep = heard[math.max(0, heard.length - 3)], at = heard.last;
+    if (_from.length - keep.from <= 900) {
       seat(_row + keep.from, _first + keep.word);
+    } else if (_from.length - at.to < TasmeeJudge._recent) {
+      seat(_row + at.from, _first + at.word);
+    } else {
+      // A long pause after the last word. All of it would be gone through again
+      // with every sound, so only its end is, and the words said stay said.
+      final word = _first + at.word, first = math.max(0, word - 8);
+      seat(rows.length - TasmeeJudge._recent, first, done: word + 1 - first);
     }
   }
 }

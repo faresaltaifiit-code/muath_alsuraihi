@@ -7,7 +7,7 @@ import 'package:muath_alsuraihi/features/tasmee/tasmee_quran.dart';
 import 'package:muath_alsuraihi/features/tasmee/tasmee_review.dart';
 import 'package:tilawa_sdk/tilawa_sdk.dart';
 
-const _tokens = '|ءبتثجحخدذرزسشصضطظعغفقكلمنهويںaiuAIU~';
+import 'tasmee_reader.dart';
 
 /// Al-Ikhlas as the engine writes it.
 const _words = [
@@ -28,49 +28,9 @@ const _words = [
   (4, 5, 'ءaحaد'),
 ];
 
-/// The engine hearing [words] clearly: each sound for one frame, then silence.
-class _Reader {
-  _Reader([this._passage = _words]);
-  final List<(int, int, String)> _passage;
-  int _at = 0;
-  bool _named = false;
-
-  String silence() => say(const [], rest: 8);
-
-  String say(List<String> words, {int rest = 0}) {
-    final frames = StringBuffer();
-    var count = 0;
-    void frame(int sound) {
-      for (var j = 0; j < 38; j++) {
-        frames.writeCharCode(256 + (j == sound ? 1 : 700));
-      }
-      count++;
-    }
-
-    for (final word in words) {
-      for (final letter in word.split('')) {
-        frame(_tokens.indexOf(letter) + 1);
-        frame(0);
-      }
-      frame(0);
-    }
-    for (var i = 0; i < rest; i++) {
-      frame(0);
-    }
-    final event = {
-      'type': 'sounds',
-      'start': _at,
-      'n': count,
-      'frames': '$frames',
-      if (!_named)
-        'words': [
-          for (final (ayah, word, text) in _passage) [ayah, word, [text]],
-        ],
-    };
-    _named = true;
-    _at += count;
-    return jsonEncode(event);
-  }
+/// The engine hearing them.
+class _Reader extends TasmeeReader {
+  _Reader([super.passage = _words, super.second]);
 }
 
 /// Al-Kafirun from its third ayah.
@@ -89,15 +49,17 @@ List<String> _read(int from, int to) => [
   for (final (_, _, text) in _words.sublist(from, to)) text,
 ];
 
-/// Twelve ayahs of eight words, none like another.
-final _long = [
-  for (var i = 0; i < 96; i++)
+/// Twenty-four ayahs of eight words, none like another.
+final _longer = [
+  for (var i = 0; i < 192; i++)
     (
       i ~/ 8 + 1,
       i % 8 + 1,
-      '${'بتجحخدرز'[i % 8]}a${'سشصطعفقكلمنه'[i ~/ 8]}i${'مقفعطصشسنلكد'[(i + i ~/ 8) % 12]}',
+      '${'بتجحخدرز'[i % 8]}${i < 96 ? 'a' : 'U'}${'سشصطعفقكلمنه'[i ~/ 8 % 12]}'
+          '${i < 96 ? 'i' : 'A'}${'مقفعطصشسنلكد'[(i + i ~/ 8) % 12]}',
     ),
 ];
+final _long = _longer.sublist(0, 96);
 
 List<String> _some(int from, int to) => [
   for (final (_, _, text) in _long.sublist(from, to)) text,
@@ -113,7 +75,7 @@ void main() {
 
   test('a right recitation raises nothing', () {
     expect(judge.hear(reader.say(_read(0, 15))), isEmpty);
-    expect(judge.covers(4, 5), isTrue);
+    expect(judge.heard, contains((ayah: 4, word: 4)));
   });
 
   test('a word left out is certain as soon as the next is read', () {
@@ -167,20 +129,20 @@ void main() {
       say(_some(0, 16));
       say(_some(24, 40));
       say(_some(48, 64));
-      expect([for (final w in told) (w.ayah, w.word, w.missed)], [
-        (3, 1, true),
-        (6, 1, true),
-      ]);
+      expect(
+        [for (final w in told) (w.ayah, w.word, w.missed)],
+        [(3, 1, true), (6, 1, true)],
+      );
     });
 
     test('is one correction when he goes back and reads it', () {
       say(_some(0, 16));
       say(_some(24, 32));
       say(_some(16, 40));
-      expect([for (final w in told) (w.ayah, w.missed)], [
-        (3, true),
-        (3, false),
-      ]);
+      expect(
+        [for (final w in told) (w.ayah, w.missed)],
+        [(3, true), (3, false)],
+      );
       expect(told.last.id, told.first.id);
     });
 
@@ -193,14 +155,277 @@ void main() {
       );
     });
 
+    // Farther than the words looked at, where the engine finds him again.
+    void sayAt(int ayah, List<(int, int, String)> passage, {int? taken}) {
+      for (final (at, word, text) in passage.where((w) => w.$1 == ayah)) {
+        told.addAll(judge.hear(reader.say([text])));
+        judge.follow(taken ?? at, word, since: (taken ?? at, 1));
+      }
+    }
+
+    test('is told once when he jumps farther than that', () {
+      reader = _Reader(_longer);
+      for (final ayah in [1, 2, 20, 21, 22]) {
+        sayAt(ayah, _longer);
+      }
+      expect(told, hasLength(1));
+      expect(
+        (told.single.ayah, told.single.word, told.single.kind),
+        (3, 1, 'skipped_passage'),
+      );
+      expect(told.single.resumed, (ayah: 20, word: 1));
+    });
+
+    test('is none where he only began in the middle', () {
+      reader = _Reader(_longer);
+      for (final ayah in [20, 21, 22]) {
+        sayAt(ayah, _longer);
+      }
+      expect(told, isEmpty);
+      expect(judge.heard, contains((ayah: 21, word: 1)));
+    });
+
+    test('is none where one ayah is taken for another like it', () {
+      final alike = [
+        for (final (ayah, word, text) in _longer)
+          (ayah, word, ayah == 20 ? _longer[16 + word - 1].$3 : text),
+      ];
+      reader = _Reader(alike);
+      sayAt(1, alike);
+      sayAt(2, alike);
+      sayAt(3, alike, taken: 20);
+      for (final ayah in [4, 5, 6]) {
+        sayAt(ayah, alike);
+      }
+      expect(told, isEmpty);
+    });
+
     test('is not one that was only heard unclearly', () {
       say(_some(0, 16));
       // The vowel of every word is lost.
-      say([
-        for (final word in _some(16, 24)) word.replaceFirst('a', ''),
-      ]);
+      say([for (final word in _some(16, 24)) word.replaceFirst('a', '')]);
       say(_some(24, 40));
       expect(told.where((w) => w.kind == 'skipped_passage'), isEmpty);
+    });
+  });
+
+  group('gone on to the next surah', () {
+    late List<JudgedWord> told;
+    setUp(() {
+      reader = _Reader(_long);
+      told = [];
+    });
+    void say(List<String> words) {
+      for (final word in words) {
+        told.addAll(judge.hear(reader.say([word])));
+      }
+    }
+
+    /// He reads until the word [to], then goes on with [next].
+    void leave(int to, {List<String>? next, bool after = true, int early = 0}) {
+      say(_some(0, to));
+      final at = reader.at - early;
+      say(next ?? [for (final (_, _, text) in _longer.sublist(96, 100)) text]);
+      told.addAll(judge.leave(at * 40, after: after));
+    }
+
+    // What stands told: a mistake, and not taken back since.
+    List<(int, int, String)> standing() => [
+      for (final w in told)
+        if (w.missed && !told.any((o) => o.id == w.id && !o.missed))
+          (w.ayah, w.word, w.kind),
+    ];
+
+    test('the end he forgot is one passage left out', () {
+      leave(88);
+      expect(standing(), [(12, 1, 'skipped_passage')]);
+      expect(told.last.resumed, (ayah: 13, word: 1));
+      expect(judge.heard, hasLength(88));
+    });
+
+    test('from the middle of an ayah too', () {
+      leave(91);
+      expect(standing(), [(12, 4, 'skipped_passage')]);
+    });
+
+    test('it is none where he read to the end', () {
+      leave(96);
+      expect(told, isEmpty);
+      expect(judge.heard, hasLength(96));
+    });
+
+    test('nor where the last word blurs with what comes next', () {
+      leave(96, early: 4);
+      expect(told, isEmpty);
+      expect(judge.heard, contains((ayah: 12, word: 8)));
+    });
+
+    test('nor where he stopped far from it, or went elsewhere', () {
+      leave(48);
+      expect(standing(), isEmpty);
+      expect(judge.heard, hasLength(48));
+      judge = TasmeeJudge();
+      reader = _Reader(_long);
+      leave(88, after: false);
+      expect(standing(), isEmpty);
+    });
+
+    test('what the next one was taken for is undone', () {
+      // It begins with words of the ayah he forgot.
+      leave(88, next: _some(90, 94));
+      expect(standing(), [(12, 1, 'skipped_passage')]);
+      final before = told.where((w) => w.missed).toList()..removeLast();
+      expect(before, isNotEmpty);
+      expect(told.where((w) => !w.missed), hasLength(before.length));
+      expect(told.where((w) => !w.missed).every((w) => w.undone), isTrue);
+      expect(judge.heard, hasLength(88));
+    });
+  });
+
+  group('the second ear', () {
+    // As in the app, word by word.
+    List<JudgedWord> told(
+      List<String> words, {
+      List<(int, int, String)> passage = _words,
+      List<String>? clearly,
+      bool second = true,
+    }) {
+      judge = TasmeeJudge();
+      reader = _Reader(passage, second);
+      return [
+        for (var i = 0; i < words.length; i++)
+          ...judge.hear(
+            reader.say([
+              words[i],
+            ], clearly: clearly == null ? null : [clearly[i]]),
+          ),
+        ...judge.hear(reader.silence()),
+      ];
+    }
+
+    // Three letters of a word unclear: the first ear takes it for another.
+    final unclear = [..._read(0, 7), 'يaنuن', ..._read(8, 15)];
+
+    test('clears a word that only the first heard wrong', () {
+      expect(told(unclear, second: false).single.word, 2);
+      expect(told(unclear, clearly: _read(0, 15)), isEmpty);
+      expect(judge.heard, contains((ayah: 3, word: 2)));
+    });
+
+    test('lets a mistake stand that both hear', () {
+      expect(told(unclear).single.word, 2);
+      final found = told([..._read(0, 7), ..._read(8, 15)]);
+      expect((found.single.ayah, found.single.word), (3, 2));
+    });
+
+    test('hears again a passage the first took for left out', () {
+      final words = _some(0, 40);
+      final heard = [
+        ...words.sublist(0, 16),
+        for (var i = 16; i < 24; i++) 'نUنUن',
+        ...words.sublist(24),
+      ];
+      expect(told(heard, passage: _long, second: false).first.ayah, 3);
+      expect(told(heard, passage: _long, clearly: words), isEmpty);
+    });
+
+    test('is not listened to where it is cut short', () {
+      judge = TasmeeJudge();
+      reader = _Reader(_words, true);
+      final found = <JudgedWord>[];
+      for (var i = 0; i < 15; i++) {
+        final sounds = reader.say([unclear[i]], clearly: _read(i, i + 1));
+        final event = jsonDecode(sounds) as Map<String, dynamic>;
+        event['top'] = (event['top'] as String).substring(10);
+        found.addAll(judge.hear(jsonEncode(event)));
+      }
+      expect(found.single.word, 2);
+    });
+
+    test('goes on after moments the engine never told', () {
+      judge = TasmeeJudge();
+      reader = _Reader(_words, true);
+      judge.hear(reader.silence());
+      reader.at += 100; // The isti'adha, which is no part of the passage.
+      final found = [
+        for (var i = 0; i < 15; i++)
+          ...judge.hear(reader.say([unclear[i]], clearly: _read(i, i + 1))),
+        ...judge.hear(reader.silence()),
+      ];
+      expect(found, isEmpty);
+      expect(judge.heard, contains((ayah: 3, word: 2)));
+    });
+  });
+
+  test('a word he went back before is to be read yet', () {
+    expect(judge.hear(reader.say([..._read(0, 7), ..._read(8, 9)])), isEmpty);
+    expect(judge.hear(reader.say(_read(4, 6))), isEmpty);
+    expect(judge.hear(reader.say(_read(6, 15))), isEmpty);
+    expect(judge.hear(reader.silence()), isEmpty);
+  });
+
+  test('a word left out just before the last is told at once', () {
+    judge.hear(reader.say([..._read(0, 13), ..._read(14, 15)]));
+    final found = judge.hear(reader.silence());
+    expect((found.single.ayah, found.single.word), (4, 4));
+  });
+
+  group('a pause of minutes', () {
+    late TasmeeJudge judge;
+    late _Reader reader;
+    List<JudgedWord> say(int from, int to) => [
+      for (final (_, _, text) in _long.sublist(from, to))
+        ...judge.hear(reader.say([text])),
+    ];
+
+    /// Five minutes, in which another may be talking.
+    void pause({bool talk = false}) {
+      for (var i = 0; i < 900; i++) {
+        final heard = judge.hear(
+          talk && i % 3 == 0 ? reader.say(['غUغI']) : reader.silence(),
+        );
+        expect(heard, isEmpty);
+      }
+    }
+
+    setUp(() {
+      judge = TasmeeJudge();
+      reader = _Reader(_long);
+      expect(say(0, 20), isEmpty);
+    });
+
+    for (final talk in [false, true]) {
+      test('loses nothing${talk ? ', though others talk' : ''}', () {
+        final watch = Stopwatch()..start();
+        pause(talk: talk);
+        expect(say(20, 44), isEmpty);
+        expect(judge.hear(reader.say(const [], rest: 14)), isEmpty);
+        expect(judge.heard, hasLength(44));
+        // Gone through anew with every sound it took minutes.
+        expect(watch.elapsed, lessThan(const Duration(seconds: 20)));
+      });
+    }
+
+    test('may be followed by the last words again', () {
+      pause();
+      expect(say(16, 44), isEmpty);
+      expect(judge.hear(reader.say(const [], rest: 14)), isEmpty);
+      expect(judge.heard, hasLength(44));
+    });
+
+    test('does not hide a word left out after it', () {
+      pause();
+      final found = [...say(21, 30), ...judge.hear(reader.silence())];
+      expect((found.single.ayah, found.single.word), (3, 5));
+    });
+
+    test('still lets a mistake before it be put right', () {
+      final found = [...say(21, 24), ...judge.hear(reader.silence())];
+      expect((found.single.ayah, found.single.word), (3, 5));
+      pause();
+      final again = [...say(18, 30), ...judge.hear(reader.silence())];
+      expect(again.single.missed, isFalse);
+      expect(again.single.id, found.single.id);
     });
   });
 
@@ -221,9 +446,7 @@ void main() {
       judge.follow(_words[i].$1, _words[i].$2);
       judge.follow(_words[i].$1, _words[i].$2);
     }
-    expect([for (final w in seen) (w.ayah, w.word, w.missed)], [
-      (1, 4, true),
-    ]);
+    expect([for (final w in seen) (w.ayah, w.word, w.missed)], [(1, 4, true)]);
   });
 
   test('a microphone that opened late raises nothing', () {
@@ -249,12 +472,20 @@ void main() {
     reader = _Reader(_joinedWords);
     expect(
       judge.hear(
-        reader.say(['وaلA', 'ءaںتuم', 'عAبiدUنa', 'وaلA', 'نa', 'عAبiدu', 'مA']),
+        reader.say([
+          'وaلA',
+          'ءaںتuم',
+          'عAبiدUنa',
+          'وaلA',
+          'نa',
+          'عAبiدu',
+          'مA',
+        ]),
       ),
       isEmpty,
     );
     expect(judge.hear(reader.silence()), isEmpty);
-    expect(judge.covers(4, 2), isTrue);
+    expect(judge.heard, contains((ayah: 4, word: 2)));
   });
 
   test('but the word left out there still is', () {
@@ -285,7 +516,9 @@ void main() {
 
   test('an event without the words is left alone', () {
     expect(
-      judge.hear(jsonEncode({'type': 'sounds', 'start': 0, 'n': 0, 'frames': ''})),
+      judge.hear(
+        jsonEncode({'type': 'sounds', 'start': 0, 'n': 0, 'frames': ''}),
+      ),
       isEmpty,
     );
     expect(judge.isReady, isFalse);
@@ -307,8 +540,10 @@ void main() {
         'confidence': .9,
       }),
     );
-    TasmeeProgress start() =>
-        TasmeeProgress(quran, const Passage(surah: 112, fromAyah: 1, toAyah: 4));
+    TasmeeProgress start() => TasmeeProgress(
+      quran,
+      const Passage(surah: 112, fromAyah: 1, toAyah: 4),
+    );
 
     test('the judge decides on the words where its sounds arrive', () {
       final p = start();
@@ -336,9 +571,7 @@ void main() {
 
     test('a word left out stays hidden until it is read', () {
       final p = start();
-      p.apply(
-        TilawaEvent.parse(reader.say([..._read(0, 7), ..._read(8, 12)])),
-      );
+      p.apply(TilawaEvent.parse(reader.say([..._read(0, 7), ..._read(8, 12)])));
       p.apply(TilawaEvent.parse(reader.silence()));
       p.apply(TilawaEvent.parse(reader.silence()));
       expect(p.followed, 11);
@@ -399,6 +632,69 @@ void main() {
       expect(p.shows((ayah: 2, token: 0)), isTrue);
     });
 
+    test('so it does where our judge hears nothing of it', () {
+      final p = start();
+      p.apply(TilawaEvent.parse(reader.say(_read(0, 3))));
+      p.apply(at(1, 3));
+      p.apply(at(1, 4));
+      p.apply(TilawaEvent.parse(reader.silence()));
+      p.apply(TilawaEvent.parse(reader.silence()));
+      p.apply(TilawaEvent.parse(reader.silence()));
+      p.apply(TilawaEvent.parse(reader.silence()));
+      p.settle();
+      expect(p.shows((ayah: 1, token: 7)), isTrue);
+    });
+
+    group('after a rest', () {
+      const next = (ayah: 2, token: 0);
+      TasmeeProgress rested() {
+        final p = start();
+        p.apply(TilawaEvent.parse(reader.say(_read(0, 4))));
+        p.apply(at(1, 4));
+        p.apply(TilawaEvent.parse(reader.silence()));
+        p.apply(TilawaEvent.parse(reader.silence()));
+        // The first sound he says is enough for the engine to go on.
+        p.apply(at(2, 1));
+        return p;
+      }
+
+      test('the next word waits while the ayah is said again', () {
+        final p = rested();
+        expect(p.shows(next), isFalse);
+        // Not even a long vowel shows it.
+        expect(p.settle(), isFalse);
+        expect(p.shows(next), isFalse);
+        p.apply(TilawaEvent.parse(reader.say(_read(0, 2))));
+        expect(p.shows(next), isFalse);
+        p.apply(at(1, 2));
+        expect(p.coming, isNull);
+        expect(p.revealed, isNot(contains(next)));
+        p.apply(TilawaEvent.parse(reader.say(_read(2, 4))));
+        p.apply(at(1, 4));
+        p.apply(TilawaEvent.parse(reader.say(_read(4, 5))));
+        p.apply(at(2, 1));
+        expect(p.shows(next), isTrue);
+      });
+
+      test('it shows once he goes on with it', () {
+        final p = rested();
+        p.apply(TilawaEvent.parse(reader.say(_read(4, 5))));
+        expect(p.shows(next), isTrue);
+      });
+
+      test('the engine shows it where our judge hears nothing of it', () {
+        final p = rested();
+        p.apply(at(2, 2));
+        p.apply(at(3, 1));
+        expect(p.shows(next), isFalse);
+        // The first of them is the one to say, after the last that shows.
+        expect(p.coming, next);
+        expect(p.place, (ayah: 1, token: 7));
+        p.apply(at(3, 2));
+        expect(p.shows(next), isTrue);
+      });
+    });
+
     TilawaEvent skip(int ayah, {String state = 'confirmed'}) =>
         TilawaEvent.parse(
           jsonEncode({
@@ -412,42 +708,19 @@ void main() {
           }),
         );
 
-    test('a skip claimed far ahead of the reader waits, and falls once read', () {
+    test('what the engine takes for left out is not asked', () {
+      // It looks for the reader from the beginning on, wherever he begins.
       final p = start();
-      p.apply(TilawaEvent.parse(reader.say(_read(0, 3))));
+      p.apply(TilawaEvent.parse(reader.say(_read(6, 9))));
+      expect(p.apply(skip(1)), isFalse);
+      expect(p.apply(skip(2)), isFalse);
       expect(p.apply(skip(4)), isFalse);
-      expect(p.errors, isEmpty);
-      for (var i = 3; i < 15; i += 3) {
-        expect(
-          p.apply(TilawaEvent.parse(reader.say(_read(i, i + 3)))),
-          isFalse,
-        );
-        expect(p.errors, isEmpty);
-      }
-      expect(p.apply(TilawaEvent.parse(reader.silence())), isFalse);
+      p.apply(TilawaEvent.parse(reader.say(_read(9, 15))));
+      p.apply(TilawaEvent.parse(reader.silence()));
+      p.apply(TilawaEvent.parse(reader.silence()));
       expect(p.errors, isEmpty);
       expect(p.corrected, isEmpty);
-    });
-
-    test('a skip claimed where the reader is counts until he reads it', () {
-      final p = start();
-      p.apply(TilawaEvent.parse(reader.say(_read(0, 5))));
-      expect(p.apply(skip(3)), isTrue);
-      expect(p.errors.values.single.ayah, 3);
-      p.apply(TilawaEvent.parse(reader.say(_read(5, 12))));
-      p.apply(TilawaEvent.parse(reader.silence()));
-      expect(p.errors, isEmpty);
-      expect(p.corrected.values.single.ayah, 3);
-    });
-
-    test('a waiting skip the engine takes back is forgotten', () {
-      final p = start();
-      p.apply(TilawaEvent.parse(reader.say(_read(0, 3))));
-      p.apply(skip(4));
-      p.apply(skip(4, state: 'resolved'));
-      p.apply(TilawaEvent.parse(reader.say(_read(3, 9))));
-      p.apply(TilawaEvent.parse(reader.silence()));
-      expect(p.errors, isEmpty);
+      expect(p.followed, 9);
     });
 
     test('silence holds no voice', () {
@@ -462,11 +735,68 @@ void main() {
       expect(p.errors, hasLength(1));
     });
 
+    test('an end forgotten is one mistake, until he goes back to it', () {
+      final p = start();
+      p.apply(TilawaEvent.parse(reader.say(_read(0, 10))));
+      final left = reader.at * 40;
+      p.apply(TilawaEvent.parse(reader.say(['زuلزiلaت', 'لءaرضu'])));
+      expect(p.errors, isEmpty);
+      expect(p.close(leftMs: left, after: true), isTrue);
+      expect(p.errors.values.single, (
+        ayah: 4,
+        token: 0,
+        kind: 'skipped_passage',
+      ));
+      expect(p.revealed, hasLength(10));
+      expect(p.score, 66);
+
+      p.continueFrom(4, back: true);
+      expect(p.errors, hasLength(1));
+      reader = _Reader(_words.sublist(10));
+      p.apply(TilawaEvent.parse(reader.say(_read(10, 15))));
+      p.apply(TilawaEvent.parse(reader.silence()));
+      p.apply(TilawaEvent.parse(reader.silence()));
+      Map<String, int> at(int word) => {'surah': 112, 'ayah': 4, 'word': word};
+      // The engine may take the first word for one of the ayah before.
+      p.apply(
+        TilawaEvent.parse(
+          jsonEncode({
+            'type': 'position',
+            'timeMs': 10,
+            'state': 'locked',
+            'referenceVersion': 'ref-v3',
+            'observed': [
+              {
+                'word': at(5),
+                'span': {'start': at(2), 'end': at(5)},
+                'confidence': .9,
+                'cost': 0,
+                'per': 0,
+              },
+            ],
+          }),
+        ),
+      );
+      expect(p.errors, isEmpty);
+      expect(p.corrected, hasLength(1));
+      expect((p.isComplete, p.score), (true, 100));
+    });
+
+    test('an end he had read before he listened is not forgotten', () {
+      final p = start();
+      p.apply(TilawaEvent.parse(reader.say(_read(0, 15), rest: 16)));
+      p.continueFrom(1);
+      reader = _Reader();
+      p.apply(TilawaEvent.parse(reader.say(_read(0, 10))));
+      final left = reader.at * 40;
+      p.apply(TilawaEvent.parse(reader.say(['زuلزiلaت', 'لءaرضu'])));
+      expect(p.close(leftMs: left, after: true), isFalse);
+      expect(p.isComplete, isTrue);
+    });
+
     test('a new round after listening starts a new judge', () {
       final p = start();
-      p.apply(
-        TilawaEvent.parse(reader.say([..._read(0, 7), ..._read(8, 10)])),
-      );
+      p.apply(TilawaEvent.parse(reader.say([..._read(0, 7), ..._read(8, 10)])));
       expect(p.apply(TilawaEvent.parse(reader.silence())), isTrue);
       p.continueFrom(3);
       p.apply(TilawaEvent.parse(_Reader().say(_read(6, 11))));
@@ -492,9 +822,9 @@ void main() {
     }
     final lock = File('pubspec.lock').readAsStringSync().replaceAll('\r', '');
     expect(
-      RegExp(r'name: tilawa_sdk\n(?:.*\n){3}\s+version: "(.*)"')
-          .firstMatch(lock)
-          ?.group(1),
+      RegExp(
+        r'name: tilawa_sdk\n(?:.*\n){3}\s+version: "(.*)"',
+      ).firstMatch(lock)?.group(1),
       '2.4.0',
       reason: 'patch the new engine too: tooling/tilawa/patch_engine.py',
     );

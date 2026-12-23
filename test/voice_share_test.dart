@@ -191,9 +191,9 @@ void main() {
     await VoiceShare.answer(true);
     final it = (await take())!;
     await it.finish();
-    await it.describe({'shown': {'surah': 1}, 'denied': []});
+    await it.describe('surah', {'shown': {'surah': 1}, 'denied': []});
     // Said again, as when a mistake is taken out of the result.
-    await it.describe({'shown': {'surah': 1}, 'denied': [1]});
+    await it.describe('surah', {'shown': {'surah': 1}, 'denied': [1]});
     expect(kept(), ['json', 'wav']);
     VoiceShare.client = () => MockClient((_) => throw const SocketException('offline'));
     await VoiceShare.send();
@@ -232,7 +232,7 @@ void main() {
     await VoiceShare.answer(true);
     final next = (await take())!;
     await next.finish();
-    await next.describe({});
+    await next.describe('surah', {});
     status = 200;
     VoiceShare.client = () => MockClient((request) async {
       sent.add(request);
@@ -250,11 +250,34 @@ void main() {
     expect(await VoiceShare.hasSent(), isTrue);
   });
 
+  test('surahs recited one after another share it', () async {
+    await VoiceShare.answer(true);
+    final it = (await take())!;
+    final seconds = spoken.length ~/ 16000;
+    // The reader goes on to the second while the first is being recorded.
+    await it.describe('first', {'shown': 112, 'denied': []});
+    expect(kept(), isNot(contains('json')));
+    await it.finish();
+    await it.describe('second', {'shown': 113, 'fromMs': 9000});
+    // After the longest recording there is no voice to tell of.
+    await it.describe('last', {'shown': 114, 'fromMs': seconds * 1000 + 500});
+    await it.describe('first', {'shown': 112, 'denied': [1]});
+    expect(kept(), ['json', 'wav']);
+    final file = '${cache.path}/voice/${it.id}';
+    final about = jsonDecode(File('$file.json').readAsStringSync()) as Map;
+    expect((about['v'], about['id'], about['shown']), (1, it.id, 112));
+    expect(about['denied'], [1]);
+    expect(about['more'], [
+      {'shown': 113, 'fromMs': 9000},
+    ]);
+    expect(_unpack(File('$file.wav').readAsBytesSync()).length, spoken.length);
+  });
+
   test('stopping ends what is on its way, and it is deleted too', () async {
     await VoiceShare.answer(true);
     final it = (await take())!;
     await it.finish();
-    await it.describe({});
+    await it.describe('surah', {});
     final asked = <String>[];
     final arrives = Completer<http.Response>(), begun = Completer<void>();
     VoiceShare.client = () => MockClient((request) async {
@@ -281,7 +304,7 @@ void main() {
     lost = 2000;
     final it = (await take())!;
     await it.finish();
-    await it.describe({});
+    await it.describe('surah', {});
     final back = _unpack(File('${cache.path}/voice/${it.id}.wav').readAsBytesSync());
     expect(back.length, spoken.length);
     expect(back.sublist(15500 * 16, 16500 * 16).every((v) => v.abs() < 50), isTrue);
@@ -299,7 +322,7 @@ void main() {
     spoken = _voice(30000);
     final whole = (await take())!;
     await whole.finish();
-    await whole.describe({});
+    await whole.describe('surah', {});
     expect(
       _unpack(File('${cache.path}/voice/${whole.id}.wav').readAsBytesSync()).length,
       spoken.length,
@@ -307,7 +330,7 @@ void main() {
     spoken = _voice(600);
     final short = (await take())!;
     await short.finish();
-    await short.describe({});
+    await short.describe('surah', {});
     expect(kept(), ['json', 'wav']);
     // Changing one's mind leaves nothing on the phone.
     await VoiceShare.answer(false);

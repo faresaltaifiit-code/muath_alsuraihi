@@ -2,6 +2,27 @@ import 'package:flutter/material.dart';
 
 import '../constants/app_colors.dart';
 
+/// The sizes of the words of the whole app, one for each use. Apart from them
+/// are only the Mushaf, the texts that are read, large numbers and the name of
+/// the app.
+abstract final class AppText {
+  /// The name of a page or of a sheet.
+  static const page = 24.0;
+
+  /// A heading inside a page.
+  static const section = 21.0;
+
+  /// The name of a card, a surah or a juz.
+  static const card = 19.0;
+
+  /// The name of a row, and the word of a button.
+  static const row = 16.0;
+  static const body = 14.0;
+
+  /// The line under a name.
+  static const small = 13.0;
+}
+
 abstract final class AppTheme {
   static ThemeData get light => _theme(
         brightness: Brightness.light,
@@ -59,23 +80,23 @@ abstract final class AppTheme {
       titleLarge: baseTextTheme.titleLarge?.copyWith(
         color: text,
         fontFamily: 'Amiri',
-        fontSize: 25,
+        fontSize: AppText.page,
         fontWeight: FontWeight.w700,
       ),
       titleMedium: baseTextTheme.titleMedium?.copyWith(
         color: text,
         fontFamily: 'Amiri',
-        fontSize: 22,
+        fontSize: AppText.section,
         fontWeight: FontWeight.w700,
       ),
       bodyLarge: baseTextTheme.bodyLarge?.copyWith(
         color: text,
-        fontSize: 14,
+        fontSize: AppText.body,
         height: 1.6,
       ),
       bodyMedium: baseTextTheme.bodyMedium?.copyWith(
         color: mutedText,
-        fontSize: 13,
+        fontSize: AppText.small,
         height: 1.5,
       ),
     );

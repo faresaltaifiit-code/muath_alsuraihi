@@ -37,12 +37,12 @@ const kSleepAdhkarAudio = SurahModel(
   number: 0,
   name: 'أذكار النوم',
   reciterName: 'د. راشد الحليبة',
-  durationSeconds: 92,
-  durationText: '1:32',
+  durationSeconds: 293,
+  durationText: '4:53',
   audioPath: 'assets/audio/adhkar_sleep_halibah.m4a',
   available: true,
-  fileSizeBytes: 755776,
-  fileSizeText: '738 KB',
+  fileSizeBytes: 2349790,
+  fileSizeText: '2.2 MB',
   isBundled: true,
 );
 
@@ -51,12 +51,12 @@ const kPrayerAdhkarAudio = SurahModel(
   number: 0,
   name: 'أذكار بعد الصلاة',
   reciterName: 'د. راشد الحليبة',
-  durationSeconds: 99,
-  durationText: '1:39',
+  durationSeconds: 247,
+  durationText: '4:07',
   audioPath: 'assets/audio/adhkar_prayer_halibah.m4a',
   available: true,
-  fileSizeBytes: 818866,
-  fileSizeText: '800 KB',
+  fileSizeBytes: 2479269,
+  fileSizeText: '2.4 MB',
   isBundled: true,
 );
 
@@ -152,24 +152,42 @@ const kAdhkarStarts = <String, Map<String, int>>{
     'quran:evening:2:255': 742370,
     'quran:evening:2:285': 797210,
   },
+  // The recording as published, without the numbers and directions he says
+  // between the adhkar: each is said once, and the reader counts the rest.
   'adhkar_sleep': {
-    'sleep': 0,
-    'sleep_side': 4940,
-    'sleep_soul': 21700,
-    'sleep_punishment': 40890,
-    'sleep_provision': 47580,
-    'sleep_surrender': 60720,
+    'quran:sleep:112': 0,
+    'quran:sleep:113': 13770,
+    'quran:sleep:114': 34870,
+    'quran:sleep:2:255': 56290,
+    'quran:sleep:2:285': 92280,
+    'sleep_side': 143760,
+    'sleep_soul': 155880,
+    'sleep_punishment': 171150,
+    'sleep': 175830,
+    'sleep_tasbih': 179730,
+    'sleep_hamd': 183360,
+    'sleep_takbir': 186730,
+    'sleep_heavens': 189650,
+    'sleep_provision': 231750,
+    'sleep_unseen': 242480,
+    'sleep_surrender': 263650,
   },
+  // The words of tawhid and the verses are his too, from the evening.
   'adhkar_prayer': {
     'istighfar': 0,
     'prayer_salam': 8100,
     'prayer_grant': 18650,
     'prayer_favor': 40700,
-    'prayer_tasbih': 77120,
-    'prayer_hamd': 80020,
-    'prayer_takbir': 82990,
-    'prayer_help': 85900,
-    'prayer_punishment': 92400,
+    'prayer_tasbih': 77550,
+    'prayer_hamd': 81460,
+    'prayer_takbir': 85420,
+    'prayer_tahlil': 89300,
+    'prayer_help': 102070,
+    'prayer_punishment': 108620,
+    'quran:prayer:112': 116450,
+    'quran:prayer:113': 134230,
+    'quran:prayer:114': 161020,
+    'quran:prayer:2:255': 191980,
   },
   'ruqyah_quran': {
     'quran:ruqyah:2:255': 0,
@@ -205,7 +223,7 @@ const kAdhkarStarts = <String, Map<String, int>>{
 };
 
 /// The millisecond at which the reciter ends each reading of a dhikr that he
-/// says more than once. The others he says once, whatever their number.
+/// says more than once, or once with a rest after it for the reader to count.
 const _readingEnds = <String, Map<String, List<int>>>{
   'adhkar_morning': {
     'protection': [197800, 209210, 220680],
@@ -221,8 +239,19 @@ const _readingEnds = <String, Map<String, List<int>>>{
     'quran:evening:113': [595870, 622580, 649250],
     'quran:evening:114': [679850, 710660, 741580],
   },
+  'adhkar_sleep': {
+    'quran:sleep:112': [12770],
+    'quran:sleep:113': [33870],
+    'quran:sleep:114': [55290],
+    'sleep_tasbih': [182360],
+    'sleep_hamd': [185730],
+    'sleep_takbir': [188650],
+  },
   'adhkar_prayer': {
     'istighfar': [2240, 4950, 7850],
+    'prayer_tasbih': [80460],
+    'prayer_hamd': [84420],
+    'prayer_takbir': [88300],
   },
   'ruqyah_quran': {
     'quran:ruqyah:112': [231960, 246160, 260160],

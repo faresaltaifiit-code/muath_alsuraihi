@@ -1,6 +1,5 @@
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -91,12 +90,12 @@ class ClipArt {
     final left = (size.width - width - gap - icon) / 2;
     _paintLogo(canvas, Rect.fromLTWH(left + width + gap, middle - icon / 2, icon, icon), 9);
     paintName(canvas, Offset(left + width / 2, middle), 24);
-    _say(canvas, 'مصحف · تسميع · أذكار · مواقيت الصلاة', 648, 13.5);
+    _say(canvas, 'مصحف · تسميع · أذكار · رقية · مواقيت الصلاة', 648, 13.5);
   }
 
-  /// Where the app is to be had. Apple refuses an app that names another store.
-  static List<String> get stores =>
-      defaultTargetPlatform == TargetPlatform.iOS ? const ['آب ستور'] : const ['آب ستور', 'قوقل بلاي'];
+  /// Where the app is to be had, the same on every phone: whoever is sent the
+  /// clip may have the other one.
+  static const stores = ['آب ستور', 'قوقل بلاي'];
 
   /// What follows the recitation: the app and its reciter, for whoever has
   /// been sent the clip and knows neither.
@@ -107,8 +106,9 @@ class ClipArt {
     _paintLogo(canvas, place, 22);
     canvas.drawRRect(RRect.fromRectAndRadius(place, const Radius.circular(22)), ClipFrame.line(.8, 1.2));
     paintName(canvas, Offset(middle, 258), 44, weight: FontWeight.w700);
-    _say(canvas, 'مصحف وتلاوات وتسميع', 318, 19);
-    _say(canvas, 'أذكار ومواقيت الصلاة والقبلة', 348, 19);
+    _say(canvas, 'مصحف وتلاوات وتسميع', 308, 18);
+    _say(canvas, 'أذكار ورقية شرعية', 333, 18);
+    _say(canvas, 'مواقيت الصلاة والقبلة', 358, 18);
     for (final y in const [381.0, 459.0]) {
       canvas.drawLine(Offset(96, y), Offset(middle - 14, y), ClipFrame.line(.6, .9));
       canvas.drawLine(Offset(middle + 14, y), Offset(size.width - 96, y), ClipFrame.line(.6, .9));

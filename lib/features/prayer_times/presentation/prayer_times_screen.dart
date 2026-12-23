@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import 'package:flutter/material.dart';
 import 'package:muath_alsuraihi/widgets/quiet_loading.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/western_digits.dart';
 import '../../../core/utils/arabic_clock.dart';
 import '../../../core/utils/arabic_count.dart';
@@ -109,7 +110,7 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
     Widget cell(String label, String value) => Expanded(
           child: Column(
             children: [
-              Text(label, style: const TextStyle(color: _ink, fontSize: 12)),
+              Text(label, style: const TextStyle(color: _ink, fontSize: AppText.small)),
               const SizedBox(height: 4),
               FittedBox(
                 fit: BoxFit.scaleDown,
@@ -143,7 +144,7 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
     Widget date(String text) => Expanded(child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(text, style: const TextStyle(
-              color: _ink, fontSize: 13, fontWeight: FontWeight.w500)),
+              color: _ink, fontSize: AppText.small, fontWeight: FontWeight.w500)),
         ));
     final dates = Container(
       key: const ValueKey('home-dates'),
@@ -181,16 +182,19 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                currentIqama != null ? 'الإقامة' : 'الصلاة القادمة',
-                style: const TextStyle(color: _ink, fontSize: 11.5),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  currentIqama != null ? 'الإقامة' : 'الصلاة القادمة',
+                  style: const TextStyle(color: _ink, fontSize: AppText.small, height: 1.1),
+                ),
               ),
               Text(
                 title,
                 style: const TextStyle(
                   color: _ink,
                   fontFamily: 'Amiri',
-                  fontSize: 24,
+                  fontSize: AppText.page,
                 ),
               ),
             ],
@@ -204,7 +208,7 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
         Text(
           currentIqama != null ? 'متبقي على الإقامة' : 'متبقي على الأذان',
           textAlign: TextAlign.center,
-          style: const TextStyle(color: _ink, fontSize: 11.5),
+          style: const TextStyle(color: _ink, fontSize: AppText.small, height: 1.1),
         ),
         const SizedBox(height: 4),
         FittedBox(
@@ -303,7 +307,7 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
                                     alignment: AlignmentDirectional.centerStart,
                                     child: Text(prayers.locationLabel,
                                         style: const TextStyle(
-                                            color: _ink, fontSize: 14)),
+                                            color: _ink, fontSize: AppText.body)),
                                   ),
                                 ),
                                 // The city comes first where both do not fit.
@@ -321,7 +325,7 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
                                       'تغيير المدينة',
                                       style: TextStyle(
                                         color: _ink,
-                                        fontSize: 14,
+                                        fontSize: AppText.body,
                                         decoration: TextDecoration.underline,
                                         decorationColor: _ink,
                                       ),
@@ -387,16 +391,16 @@ class _AdhanPill extends StatelessWidget {
         ),
         child: Text.rich(
           TextSpan(text: 'الأذان ', children: [
-            TextSpan(text: time, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+            TextSpan(text: time, style: const TextStyle(fontSize: AppText.body, fontWeight: FontWeight.w700)),
           ]),
-          style: const TextStyle(color: Color(0xFFF3E6C6), fontSize: 13),
+          style: const TextStyle(color: Color(0xFFF3E6C6), fontSize: AppText.small),
         ),
       );
 }
 
 /// The height of everything on the page but the rows of the table, with a few
 /// points to spare: each system rounds the height of its lines its own way.
-const _restOfPage = 345.0;
+const _restOfPage = 353.0;
 
 class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
   Timer? _ticker;
@@ -583,7 +587,7 @@ class _PrayerRow extends StatelessWidget {
             _PrayerIcon(prayer),
             const SizedBox(width: 8),
             Expanded(child: Text(prayer == PrayerName.dhuhr && time.weekday == DateTime.friday ? 'الجمعة' : prayer.arabicName, textDirection: TextDirection.rtl, textAlign: TextAlign.right,
-              style: theme.textTheme.titleMedium?.copyWith(fontFamily: 'Tajawal', fontSize: 17, fontWeight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis)),
+              style: theme.textTheme.titleMedium?.copyWith(fontFamily: 'Tajawal', fontSize: AppText.row, fontWeight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis)),
           ])),
           Expanded(flex: 3, child: _TimeCell(time, strong: true)),
           Expanded(flex: 3, child: _TimeCell(time.add(iqamaDelay))),
@@ -630,14 +634,14 @@ class _EndRow extends StatelessWidget {
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerRight,
               child: Text(title, textDirection: TextDirection.rtl, textAlign: TextAlign.right,
-                style: theme.textTheme.bodyMedium?.copyWith(fontSize: 14, height: 1.15, fontWeight: FontWeight.w700)),
+                style: theme.textTheme.bodyMedium?.copyWith(fontSize: AppText.body, height: 1.15, fontWeight: FontWeight.w700)),
             )),
           ])),
           Expanded(flex: 3, child: _TimeCell(time, color: gold)),
           Expanded(flex: 3, child: FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(note, textDirection: TextDirection.rtl, textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall?.copyWith(fontSize: 12, height: 1.25, color: gold)),
+              style: theme.textTheme.bodySmall?.copyWith(fontSize: AppText.small, height: 1.15, color: gold)),
           )),
         ]),
       ),

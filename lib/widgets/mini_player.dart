@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/theme/app_theme.dart';
 import '../core/constants/adhkar_audio.dart';
 import '../core/constants/app_colors.dart';
 import '../core/constants/app_strings.dart';
@@ -90,7 +91,7 @@ class MiniPlayer extends StatelessWidget {
                                 ?.copyWith(
                                   fontFamily: 'Amiri',
                                   fontWeight: FontWeight.w700,
-                                  fontSize: 19,
+                                  fontSize: AppText.card,
                                 ),
                           ),
                           Text(

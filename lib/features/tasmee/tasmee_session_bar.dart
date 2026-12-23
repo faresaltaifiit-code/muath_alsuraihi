@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/theme/app_theme.dart';
 import '../../core/constants/app_colors.dart';
 import 'tasmee_widgets.dart';
 
@@ -222,7 +223,7 @@ class TasmeeSessionBar extends StatelessWidget {
             semanticsLabel: 'الدقة $score بالمئة',
             style: TextStyle(
               fontFamily: 'Tajawal',
-              fontSize: 13,
+              fontSize: AppText.small,
               height: 1.2,
               fontWeight: FontWeight.w700,
               color: color,
@@ -281,7 +282,7 @@ class TasmeeNote extends StatelessWidget {
   Widget build(BuildContext context) {
     const style = TextStyle(
       fontFamily: 'Tajawal',
-      fontSize: 14,
+      fontSize: AppText.body,
       height: 1.3,
       fontWeight: FontWeight.w700,
     );
@@ -330,7 +331,7 @@ class TasmeeNote extends StatelessWidget {
                         action,
                         style: style.copyWith(
                           color: AppColors.softGold,
-                          fontSize: 13.5,
+                          fontSize: AppText.small,
                         ),
                       ),
                     ),

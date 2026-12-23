@@ -103,13 +103,8 @@ class TasmeeProgress {
     this.passage, {
     this.tajweed = false,
     this.stopAtMistakes = false,
-    this.joined = false,
   });
   final bool tajweed;
-
-  /// Whether the reader came here from the surah before without a pause. The
-  /// microphone may then have opened a little after the first words.
-  final bool joined;
 
   /// Whether a mistake holds the page at its word until it is said right, from
   /// the first sign of it. The engine itself keeps following the reader.
@@ -134,6 +129,10 @@ class TasmeeProgress {
   Set<({int ayah, int token})> _revealed = const {};
   Set<({int ayah, int token})> get revealed => _revealed;
 
+  /// Those that were so before what the engine is telling now. It begins each
+  /// time with the sounds.
+  Set<({int ayah, int token})> _stood = const {};
+
   /// The place reached when each skipped passage was first suspected, and the
   /// words between it and the skip once that is confirmed: the engine's span
   /// runs across them although the reader never said them.
@@ -141,48 +140,8 @@ class TasmeeProgress {
   final _skipped = <String, Set<({int ayah, int token})>>{};
   WordRef? _word;
 
-  /// The engine's own claims of a skipped passage: those about words far ahead,
-  /// which wait until the reader is past them, and those taken as mistakes. The
-  /// engine can lose the place and claim a skip far ahead of him.
-  final _ahead = <String, CheckerEvent>{};
-  final _claimed = <String, CheckerEvent>{};
-
-  bool _settleClaims() {
-    var mistaken = false;
-    for (final MapEntry(key: id, value: event) in _ahead.entries.toList()) {
-      final at = event.location;
-      final covered = _judged.covers(at.ayah, at.word);
-      if (!covered && !_judged.isPast(at.ayah, at.word)) continue;
-      _ahead.remove(id);
-      // Once our judge has come to the word, the verdict is its own.
-      if (covered) {
-        _skipEnds.remove(id);
-        continue;
-      }
-      _claimed[id] = event;
-      mistaken |= _take(event);
-    }
-    // Read after all: the reader went back to it.
-    for (final MapEntry(key: id, value: event) in _claimed.entries.toList()) {
-      final at = event.location;
-      final token = quran.tokenFor(at, passage);
-      if (!_judgedRead.contains((ayah: at.ayah, token: token))) continue;
-      _claimed.remove(id);
-      _take(
-        _asChecked((
-          id: id,
-          ayah: at.ayah,
-          word: at.word,
-          missed: false,
-          kind: event.errorClass,
-          expected: '',
-          heard: '',
-          resumed: (ayah: at.ayah, word: at.word),
-        )),
-      );
-    }
-    return mistaken;
-  }
+  /// The first of the words the engine heard up to that one.
+  WordRef? _since;
 
   /// The words a confirmed skipped passage left out.
   Set<({int ayah, int token})> skippedWords(String id) =>
@@ -254,35 +213,6 @@ class TasmeeProgress {
       omissionKinds.contains(event.errorClass) &&
       !(_skipped[event.id]?.any((word) => word.ayah > 1) ?? false);
 
-  /// Words missed before the first one heard, where the reader was [joined].
-  bool _isBeforeHearing(CheckerEvent event) {
-    if (!joined ||
-        _rounds > 0 ||
-        !omissionKinds.contains(event.errorClass) ||
-        event.location.ayah != passage.fromAyah) {
-      return false;
-    }
-    bool early(({int ayah, int token}) word) {
-      final start = quran.tokenFor((
-        surah: passage.surah,
-        ayah: passage.fromAyah,
-        word: 1,
-      ), passage);
-      return start != null &&
-          word.ayah == passage.fromAyah &&
-          word.token < start + _mayMiss;
-    }
-
-    final token = quran.tokenFor(event.location, passage);
-    if (token == null) return false;
-    final word = (ayah: event.location.ayah, token: token);
-    return early(word) &&
-        (_skipped[event.id]?.every(early) ?? true) &&
-        !_revealed.any((heard) => _compare(heard, word) < 0);
-  }
-
-  static const _mayMiss = 4;
-
   ({int ayah, int token})? _held;
 
   /// The possible mistakes the reader was already stopped for, or that came up
@@ -307,8 +237,13 @@ class TasmeeProgress {
   /// The word being recited, until it has been said to its end: it must not
   /// prompt the reader. The place reached before it.
   ({int ayah, int token})? _coming, _reached;
-  WordRef? _comingWord;
-  ({int ayah, int token})? get coming => _coming;
+  ({WordRef word, Breath breath})? _comingWord;
+  ({int ayah, int token})? get coming =>
+      _coming == null ? null : _unheard.keys.firstOrNull ?? _coming;
+
+  /// Words the engine went on past though nothing of them was heard yet: what
+  /// the reader says again after a rest may sound like the words that follow.
+  final _unheard = <({int ayah, int token}), ({WordRef word, Breath breath})>{};
 
   /// The last word that shows as said, where the page marks the reader.
   ({int ayah, int token})? get place => _coming != null
@@ -321,8 +256,22 @@ class TasmeeProgress {
   void _reach(WordRef word, ({int ayah, int token}) at) {
     final before = (currentAyah, currentToken);
     if (before != (at.ayah, at.token)) {
+      if ((_coming, _comingWord) case (final hidden?, final word?)) {
+        if (_compare(at, hidden) < 0 || _doubts(word)) _unheard[hidden] = word;
+      }
+      // He went back instead, so these were not said.
+      _unheard.removeWhere((word, _) {
+        final back = _compare(at, word) < 0;
+        if (back) _observed.remove(word);
+        return back;
+      });
+      // So far on, they were.
+      if (_unheard.length > 2) _unheard.clear();
       if (before case (final ayah?, final token?)) {
-        _reached = (ayah: ayah, token: token);
+        final last = (ayah: ayah, token: token);
+        if (_observed.contains(last) && !_unheard.containsKey(last)) {
+          _reached = last;
+        }
       }
       // What showed before stays when the reader goes back to it.
       final hidden =
@@ -330,19 +279,33 @@ class TasmeeProgress {
           _judged.isReady &&
           !_judged.saidWhole(word.ayah, word.word);
       _coming = hidden ? at : null;
-      _comingWord = hidden ? word : null;
+      _comingWord = hidden
+          ? (word: word, breath: _judged.breath(word.word))
+          : null;
     }
   }
 
+  /// Whether he may not have come to this word at all.
+  bool _doubts(({WordRef word, Breath breath}) coming) {
+    final first = _unheard.values.firstOrNull ?? coming;
+    return _judged.doubts(first.word.ayah, first.word.word, first.breath);
+  }
+
   void _checkComing() {
-    final word = _comingWord;
+    if (_unheard.values.firstOrNull case final word? when !_doubts(word)) {
+      _unheard.clear();
+      revision++;
+    }
+    final word = _comingWord?.word;
     if (word != null && _judged.saidWhole(word.ayah, word.word)) settle();
   }
 
-  /// The reader is silent, so the word he was at has been said. The engine
-  /// tells nothing during a silence, so whoever keeps the time says so.
+  /// The reader is silent, so the word he was at has been said, if anything of
+  /// it was heard. The engine tells nothing during a silence, so whoever keeps
+  /// the time says so.
   bool settle() {
     if (_coming == null) return false;
+    if (_comingWord case final word? when _doubts(word)) return false;
     _coming = _comingWord = null;
     revision++;
     return true;
@@ -353,6 +316,7 @@ class TasmeeProgress {
   bool shows(({int ayah, int token}) word) =>
       _revealed.contains(word) &&
       word != _coming &&
+      !_unheard.containsKey(word) &&
       (_held == null ||
           _compare(word, _held!) <= 0 ||
           _shownBefore.contains(word));
@@ -374,13 +338,13 @@ class TasmeeProgress {
   final _relearnt = <String, ({int ayah, int token})>{};
   final _repeated = <String>{};
 
-  /// Goes on in a new session of the engine, from [ayah], which the reader has
-  /// just listened to. Everything followed until now stays.
-  void continueFrom(int ayah) {
+  /// Goes on in a new session of the engine, from [ayah]: the reader has just
+  /// listened to it, or he is [back] from another surah and reads on from
+  /// there. Everything followed until now stays.
+  void continueFrom(int ayah, {bool back = false}) {
+    bool again(int other) => back ? other >= ayah : other == ayah;
     final round = 'r${_rounds++}/';
     _judged = TasmeeJudge();
-    _ahead.clear();
-    _claimed.clear();
     _observed.addAll(_judgedRead);
     _judgedRead = const {};
     void rename<T>(Map<String, T> map) {
@@ -405,18 +369,19 @@ class TasmeeProgress {
       ..clear()
       ..addAll({
         for (final MapEntry(:key, :value) in _omitted.entries)
-          if (value.ayah == ayah) key: value,
+          if (again(value.ayah)) key: value,
         for (final MapEntry(:key, :value) in errors.entries)
-          if (value.ayah == ayah) key: (ayah: value.ayah, token: value.token),
+          if (again(value.ayah)) key: (ayah: value.ayah, token: value.token),
       });
     _repeated.clear();
     _recitedBefore.clear();
     // The same mistake made again after listening alerts again.
-    _alerted.removeWhere((m) => m.ayah == ayah);
+    _alerted.removeWhere((m) => again(m.ayah));
     _before = {..._observed};
     _roundStart = null;
     _word = null;
     _coming = _comingWord = null;
+    _unheard.clear();
   }
 
   /// Whether the engine misses words that were recited before listening: a
@@ -441,7 +406,11 @@ class TasmeeProgress {
     final ended = word.ayah == passage.toAyah &&
         word.word >= quran.wordCount(passage.surah, passage.toAyah);
     for (final MapEntry(key: id, value: place) in _relearnt.entries.toList()) {
-      if (_compare(begin, place) <= 0) _repeated.add(id);
+      // The engine may name the words from the second on, where the first one is
+      // in the ayah before too.
+      if (_compare(begin, place) <= 0 || _judgedRead.contains(place)) {
+        _repeated.add(id);
+      }
       if (!_repeated.contains(id) ||
           _compare(at, place) < 0 ||
           !(at.ayah > place.ayah || at.token >= place.token + 2 || ended)) {
@@ -452,6 +421,7 @@ class TasmeeProgress {
       _omitted.remove(id);
       _skipped.remove(id);
       _skipEnds.remove(id);
+      if (place == _held) release();
       if (old != null &&
           !errors.values.any((m) => m.ayah == old.ayah && m.token == old.token)) {
         corrected[id] = old;
@@ -533,74 +503,105 @@ class TasmeeProgress {
   /// alerted before as a word left out.
   bool apply(TilawaEvent event) {
     if (event is OtherEvent && event.type == 'sounds') {
-      var mistaken = false;
-      for (final word in _judged.hear(event.json)) {
-        if (word.kind == 'skipped_passage') {
-          _skipEnds[word.id] = (
-            surah: passage.surah,
-            ayah: word.resumed.ayah,
-            word: word.resumed.word,
-          );
-        }
-        mistaken |= _take(_asChecked(word));
-      }
-      final read = {
-        for (final (:ayah, :word) in _judged.heard)
-          if (quran.tokenFor((
-                surah: passage.surah,
-                ayah: ayah,
-                word: word,
-              ), passage)
-              case final token?)
-            (ayah: ayah, token: token),
-      };
-      if (read.length != _judgedRead.length || !read.containsAll(_judgedRead)) {
-        _judgedRead = read;
-        _syncRevealed();
-      }
-      mistaken |= _settleClaims();
+      final mistaken = _takeJudged(_judged.hear(event.json));
       _checkComing();
       return mistaken;
     }
     // Our own judge decides on the words; the engine follows the reader, and
-    // judges the words too where its sounds do not reach us.
+    // judges the words too where its sounds do not reach us. It looks for the
+    // reader from the start of the passage on: where he begins in the middle,
+    // it takes what he never came to for passages left out.
     if (event is CheckerEvent &&
         _judged.isReady &&
         (event.errorClass == 'wrong_word' ||
-            event.errorClass == 'omitted_word' ||
-            event.errorClass == 'skipped_passage' &&
-                _judged.covers(event.location.ayah, event.location.word) ||
+            omissionKinds.contains(event.errorClass) ||
             event.errorClass == 'added_word' &&
                 event.state != 'resolved' &&
                 !_judged.heardMore(event.location.ayah, event.location.word))) {
       return false;
     }
-    if (event is CheckerEvent &&
-        _judged.isReady &&
-        event.errorClass == 'skipped_passage') {
-      final at = event.location;
-      if (event.state == 'resolved' || event.state == 'uncertain') {
-        _ahead.remove(event.id);
-        _claimed.remove(event.id);
-      } else if (!_claimed.containsKey(event.id) &&
-          !_judged.isNear(at.ayah, at.word)) {
-        if (_word case final reached?) {
-          _skipEnds.putIfAbsent(event.id, () => reached);
-        }
-        _ahead[event.id] = event;
-        return false;
-      } else {
-        _claimed[event.id] = event;
-      }
-    }
     final mistaken = _take(event);
     if (event is PositionEvent && event.state == 'locked' && event.hold == null) {
-      if (_word case final word?) _judged.follow(word.ayah, word.word);
+      if ((_word, _since) case (final word?, final since?)) {
+        _judged.follow(
+          word.ayah,
+          word.word,
+          since: (since.ayah, since.word),
+        );
+      }
     }
     return mistaken;
   }
 
   var _judged = TasmeeJudge();
+
+  /// Whether the engine followed the reader to the last word.
+  bool get _followedToEnd {
+    final Passage(:surah, :toAyah) = passage;
+    final last = quran.tokenFor((
+      surah: surah,
+      ayah: toAyah,
+      word: quran.wordCount(surah, toAyah),
+    ), passage);
+    return last != null && _observed.contains((ayah: toAyah, token: last));
+  }
+
+  bool _takeJudged(Iterable<JudgedWord> words) {
+    _stood = _revealed;
+    var mistaken = false;
+    for (final word in words) {
+      if (word.kind == 'skipped_passage') {
+        _skipEnds[word.id] = (
+          surah: passage.surah,
+          ayah: word.resumed.ayah,
+          word: word.resumed.word,
+        );
+      }
+      mistaken |= _take(_asChecked(word));
+    }
+    final read = {
+      for (final (:ayah, :word) in _judged.heard)
+        if (quran.tokenFor((
+              surah: passage.surah,
+              ayah: ayah,
+              word: word,
+            ), passage)
+            case final token?)
+          (ayah: ayah, token: token),
+    };
+    if (read.length != _judgedRead.length || !read.containsAll(_judgedRead)) {
+      _judgedRead = read;
+      _syncRevealed();
+    }
+    return mistaken;
+  }
+
+  /// The reader has gone on to another surah. What was followed of this one
+  /// stays, and the sounds heard for it are let go of. If he had not read it to
+  /// its end, he left it [leftMs] into the recording. Returns whether he forgot
+  /// that end, on his way to the surah [after] this one: neither the engine nor
+  /// our judge may have heard it.
+  bool close({num? leftMs, bool after = false}) {
+    settle();
+    var mistaken = false;
+    if (leftMs != null && _judged.isReady && !_followedToEnd) {
+      mistaken = _takeJudged([
+        for (final word in _judged.leave(leftMs, after: after))
+          // Before he listened to an ayah he may have been there already.
+          if (!word.missed || !_before.any((read) => read.ayah >= word.ayah))
+            word,
+      ]);
+      if (_judgedRead.isNotEmpty) {
+        final last = _judgedRead.reduce((a, b) => _compare(a, b) > 0 ? a : b);
+        _observed.removeWhere(
+          (word) => _compare(word, last) > 0 && !_before.contains(word),
+        );
+        _syncRevealed();
+      }
+    }
+    _judged = TasmeeJudge();
+    return mistaken;
+  }
 
   CheckerEvent _asChecked(JudgedWord word) =>
       TilawaEvent.parse(
@@ -609,7 +610,11 @@ class TasmeeProgress {
               'v': 3,
               'id': word.id,
               'timeMs': 0,
-              'state': word.missed ? 'confirmed' : 'resolved',
+              'state': word.missed
+                  ? 'confirmed'
+                  : word.undone
+                  ? 'uncertain'
+                  : 'resolved',
               'errorClass': word.kind,
               'location': {
                 'surah': passage.surah,
@@ -673,6 +678,7 @@ class TasmeeProgress {
         }
       }
       _word = word;
+      _since = begin;
       final at = (ayah: word.ayah, token: quran.tokenFor(word, passage)!);
       _reach(word, at);
       currentAyah = at.ayah;
@@ -695,7 +701,11 @@ class TasmeeProgress {
           _skipped.remove(event.id);
         } else if (token != null &&
             (event.state == 'suspected' || event.state == 'confirmed')) {
-          _omitted[event.id] = (ayah: event.location.ayah, token: token);
+          final word = (ayah: event.location.ayah, token: token);
+          // A mere doubt does not hide a word that showed already.
+          if (event.state == 'confirmed' || !_stood.contains(word)) {
+            _omitted[event.id] = word;
+          }
           if (event.errorClass == 'skipped_passage') _trackSkip(event);
         }
         _syncRevealed();
@@ -717,7 +727,6 @@ class TasmeeProgress {
               !memorizationKinds.contains(event.errorClass) ||
           _isOpening(event) ||
           _isOptional(event) ||
-          _isBeforeHearing(event) ||
           _isJoined(event))
         return false;
       final word = event.location;

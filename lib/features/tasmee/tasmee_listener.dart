@@ -36,7 +36,7 @@ class TasmeeListener extends ChangeNotifier with WidgetsBindingObserver {
   Completer<void>? _cancelled;
   Future<void>? _starting, _stopping;
   Timer? _ending;
-  bool _ownsAudio = false, _disposed = false, _drop = false;
+  bool _ownsAudio = false, _disposed = false, _drop = false, _passed = false;
 
   void _set(ListenerStage stage) {
     _stage = stage;
@@ -47,7 +47,7 @@ class TasmeeListener extends ChangeNotifier with WidgetsBindingObserver {
     if (_stage != ListenerStage.idle || _disposed) return;
     progress = TasmeeProgress(_quran, passage);
     error = null;
-    _drop = false;
+    _drop = _passed = false;
     final cancelled = _cancelled = Completer<void>();
     _set(ListenerStage.starting);
     await (_starting = _open(passage, cancelled));
@@ -117,16 +117,29 @@ class TasmeeListener extends ChangeNotifier with WidgetsBindingObserver {
 
   void _apply(TilawaEvent event) {
     final progress = this.progress;
-    if (progress == null) return;
+    if (progress == null || _passed) return;
+    if (event.type == 'place') {
+      // The reader has gone on past the passage, into another surah.
+      _passed = true;
+      unawaited(finish());
+      return;
+    }
     final before = progress.revision;
+    final at = (progress.currentAyah, progress.currentToken);
     progress.apply(event);
-    _ending?.cancel();
-    if (_stage == ListenerStage.listening && progress.reachedEnd) {
-      // Time to go back and correct a word.
-      _ending = Timer(
-        Duration(seconds: progress.isComplete ? 2 : 5),
-        () => unawaited(finish()),
-      );
+    // The engine tells its sounds all the while, in silence too, so only what
+    // is recited begins the wait again.
+    if (before != progress.revision ||
+        at != (progress.currentAyah, progress.currentToken) ||
+        !(_ending?.isActive ?? false)) {
+      _ending?.cancel();
+      if (_stage == ListenerStage.listening && progress.reachedEnd) {
+        // Time to go back and correct a word.
+        _ending = Timer(
+          Duration(seconds: progress.isComplete ? 2 : 5),
+          () => unawaited(finish()),
+        );
+      }
     }
     if (before != progress.revision && !_disposed) notifyListeners();
   }

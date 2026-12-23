@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../widgets/app_layout.dart';
 import '../../../core/services/prayer_times_service.dart';
 import '../../../core/constants/app_colors.dart';
@@ -39,7 +40,7 @@ class _NafilaCardState extends State<NafilaCard> {
           child: InkWell(
             onTap: () => showAppNote(context, icon: icon, title: title, text: text),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
               child: Row(children: [
                 Icon(icon, color: AppColors.goldAccent, size: 24),
                 const SizedBox(width: 10),
@@ -47,9 +48,9 @@ class _NafilaCardState extends State<NafilaCard> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: theme.textTheme.titleMedium?.copyWith(fontSize: 19)),
-                    Text(times, textDirection: TextDirection.rtl,
-                        style: theme.textTheme.bodyMedium?.copyWith(fontSize: 12.5)),
+                    Text(title, style: theme.textTheme.titleMedium?.copyWith(fontSize: AppText.card, height: 1.2)),
+                    FittedBox(fit: BoxFit.scaleDown, child: Text(times, textDirection: TextDirection.rtl,
+                        style: theme.textTheme.bodyMedium?.copyWith(fontSize: AppText.small))),
                   ],
                 )),
               ]),

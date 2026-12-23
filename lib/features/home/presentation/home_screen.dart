@@ -1,3 +1,4 @@
+import '../../../core/theme/app_theme.dart';
 import '../../tasmee/tasmee_screen.dart';
 import 'dart:async';
 
@@ -146,7 +147,7 @@ class HomeScreen extends StatelessWidget {
                         ),
                         Text('سورة المزمل · الآية 4',
                             style: TextStyle(
-                                fontSize: 13, color: AppColors.softGold)),
+                                fontSize: AppText.small, color: AppColors.softGold)),
                       ],
                     ),
                   ),
@@ -293,7 +294,7 @@ class _KahfShortcutState extends State<_KahfShortcut>
                       children: [
                         Text('سورة الكهف',
                             style: theme.textTheme.titleLarge
-                                ?.copyWith(fontSize: 19, height: 1.6)),
+                                ?.copyWith(fontSize: AppText.card, height: 1.6)),
                         Text('من سنن يوم الجمعة',
                             style: theme.textTheme.bodySmall),
                       ],
@@ -335,7 +336,7 @@ class _Header extends StatelessWidget {
                 Text('رفيقك في الطاعة',
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: AppColors.goldAccent,
-                          fontSize: 13,
+                          fontSize: AppText.small,
                           fontWeight: FontWeight.w500,
                         )),
               ],

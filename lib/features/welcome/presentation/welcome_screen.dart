@@ -4,11 +4,13 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:geolocator/geolocator.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../providers/settings_provider.dart';
 import '../../../providers/prayer_times_provider.dart';
 import '../../../core/services/prayer_notifications_service.dart';
 import '../../../widgets/app_design_widgets.dart';
+import '../../../widgets/text_size_choice.dart';
 import '../../more/presentation/notification_settings_screen.dart';
 import '../../navigation/presentation/root_navigation_screen.dart';
 import '../../prayer_times/presentation/prayer_adhan_settings.dart';
@@ -84,10 +86,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     ]),
     _WelcomePageData(icon: Icons.favorite_rounded, title: 'زادك اليومي', points: [
       (Icons.wb_twilight, 'أذكار الصباح والمساء والنوم وبعد الصلاة'),
-      (Icons.headphones_rounded, 'أذكار الصباح والمساء بصوت د. راشد الحليبة'),
+      (Icons.healing_rounded, 'الرقية الشرعية من القرآن والسنة'),
+      (Icons.headphones_rounded, 'الأذكار والرقية بصوت د. راشد الحليبة'),
       (Icons.spa_rounded, 'آيات السكينة بصوت أحمد النفيس'),
-      (Icons.touch_app_rounded, 'عداد يتابع تقدمك'),
-      (Icons.menu_book_rounded, 'أدعية من القرآن والسنة'),
+      (Icons.touch_app_rounded, 'أدعية مختارة، وعداد يتابع تقدمك'),
     ]),
     _WelcomePageData(icon: Icons.explore_rounded, title: 'الصلاة والقبلة', points: [
       (Icons.schedule_rounded, 'مواقيت أم القرى حسب مدينتك، دون إنترنت'),
@@ -101,7 +103,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       (Icons.event_available_rounded, 'ورد الختمة وما قرأته اليوم'),
     ]),
     _WelcomePageData(icon: Icons.tune_rounded, title: 'خصّص تجربتك'),
+    _WelcomePageData(title: 'اختر حجم الخط'),
   ];
+  static final _choicesPage = _pages.length - 2;
 
   Future<void> _finish() async {
     if (_finishing || _choosingNotifications) return;
@@ -136,13 +140,13 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     return _OnePage(
       words: 545,
       hero: (size) => size < 70 ? const SizedBox.shrink() : _WelcomeHero(
-        icon: _pages.last.icon!,
+        icon: _pages[_choicesPage].icon!,
         size: size,
         animate: animate,
         animationsAllowed: animationsAllowed,
       ),
       children: [
-        Text(_pages.last.title, textAlign: TextAlign.center,
+        Text(_pages[_choicesPage].title, textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.displaySmall?.copyWith(fontSize: 32)),
         Text('يمكنك تغيير اختياراتك لاحقًا', style: Theme.of(context).textTheme.bodyMedium),
         const SizedBox(height: 10),
@@ -191,6 +195,36 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     );
   }
 
+  /// The last page: the size of the words, seen on a dhikr as it is chosen.
+  Widget _textSize(BuildContext context, bool animate, bool animationsAllowed) {
+    final text = Theme.of(context).textTheme;
+    return _OnePage(
+      words: 390,
+      hero: (size) => _WelcomeHero(
+        size: size < 90 ? 90 : size,
+        animate: animate,
+        animationsAllowed: animationsAllowed,
+      ),
+      children: [
+        const SizedBox(height: 12),
+        Text(_pages.last.title, textAlign: TextAlign.center, style: text.displaySmall?.copyWith(fontSize: 32)),
+        const SizedBox(height: 6),
+        Text('يمكنك تغييره لاحقًا من «المزيد»', textAlign: TextAlign.center, style: text.bodyMedium),
+        const SizedBox(height: 14),
+        SizedBox(width: double.infinity, child: Card(child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+          child: Column(children: [
+            Text('سُبْحَانَ اللَّهِ وَبِحَمْدِهِ', textAlign: TextAlign.center,
+                style: text.titleLarge?.copyWith(height: 1.75, fontWeight: FontWeight.w400)),
+            Text('هكذا يظهر النص في التطبيق', textAlign: TextAlign.center, style: text.bodyLarge),
+          ]),
+        ))),
+        const SizedBox(height: 14),
+        const TextSizeChoice(),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isLast = _page == _pages.length - 1;
@@ -212,8 +246,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   onPageChanged: (value) => setState(() => _page = value),
                   itemBuilder: (context, index) {
                     final animate = !reduceMotion && index == _page;
+                    if (index == _choicesPage) return _choices(context, animate, !reduceMotion);
                     return index == _pages.length - 1
-                        ? _choices(context, animate, !reduceMotion)
+                        ? _textSize(context, animate, !reduceMotion)
                         : _WelcomePage(data: _pages[index], animate: animate, animationsAllowed: !reduceMotion);
                   },
                 ),
@@ -290,7 +325,7 @@ class _OnePage extends StatelessWidget {
           hero((box.maxHeight - words - _rings).clamp(0, largest)),
           ...children,
         ]);
-        return MediaQuery.textScalerOf(context).scale(16) > 18 || box.maxHeight < words * .8
+        return MediaQuery.textScalerOf(context).scale(16) > 19 || box.maxHeight < words * .8
             ? SingleChildScrollView(child: page)
             : FittedBox(
                 fit: BoxFit.scaleDown,
@@ -335,7 +370,7 @@ class _WelcomePage extends StatelessWidget {
       children: [
         const SizedBox(height: 12),
         if (data.line != null)
-          Text(data.line!, style: const TextStyle(color: AppColors.goldAccent, fontSize: 20, fontFamily: 'Amiri')),
+          Text(data.line!, style: const TextStyle(color: AppColors.goldAccent, fontSize: AppText.card, fontFamily: 'Amiri')),
         FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(data.title, style: Theme.of(context).textTheme.displaySmall?.copyWith(fontSize: icon == null ? 30 : null)),
@@ -346,7 +381,7 @@ class _WelcomePage extends StatelessWidget {
           child: Row(children: [
             TintedIconTile(icon: icon, color: AppColors.goldAccent, size: 42),
             const SizedBox(width: 14),
-            Expanded(child: Text(text, style: Theme.of(context).textTheme.bodyLarge?.copyWith(fontSize: 16, height: 1.4))),
+            Expanded(child: Text(text, style: Theme.of(context).textTheme.bodyLarge?.copyWith(fontSize: AppText.row, height: 1.4))),
           ]),
         ),
       ],
@@ -356,13 +391,14 @@ class _WelcomePage extends StatelessWidget {
 
 class _WelcomeHero extends StatelessWidget {
   const _WelcomeHero({
-    required this.icon,
+    this.icon,
     required this.size,
     required this.animate,
     required this.animationsAllowed,
   });
 
-  final IconData icon;
+  /// The page of the size of the words has its letters instead.
+  final IconData? icon;
   final double size;
   final bool animate;
   final bool animationsAllowed;
@@ -399,7 +435,9 @@ class _WelcomeHero extends StatelessWidget {
                     number: 0,
                     size: 138,
                     inverted: true,
-                    child: Icon(icon, size: 64, color: AppColors.softGold),
+                    child: icon == null
+                        ? const TextSizeSign(color: AppColors.softGold, size: 56)
+                        : Icon(icon, size: 64, color: AppColors.softGold),
                   ),
                 ),
               ),

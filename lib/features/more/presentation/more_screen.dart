@@ -13,6 +13,7 @@ import '../../../providers/downloads_provider.dart';
 import '../../../providers/recitations_provider.dart';
 import '../../../widgets/app_design_widgets.dart';
 import '../../../widgets/app_share.dart';
+import '../../../widgets/text_size_choice.dart';
 import '../../prayer_times/presentation/prayer_times_screen.dart';
 import 'about_privacy_screen.dart';
 import 'feedback_screen.dart';
@@ -66,6 +67,8 @@ class MoreScreen extends StatelessWidget {
             selected: settings.themeMode,
             onSelected: settings.setThemeMode,
           ),
+          const AppSectionTitle('حجم الخط'),
+          const TextSizeChoice(),
           const SizedBox(height: 12),
           AppListCard(children: [
             AppListRow(
@@ -324,7 +327,7 @@ class _Downloads extends StatelessWidget {
       minTileHeight: 62,
       tilePadding: const EdgeInsetsDirectional.fromSTEB(14, 4, 14, 4),
       leading: TintedIconTile(icon: icon, color: color, size: 42),
-      title: Text(title, style: text.bodyLarge?.copyWith(fontSize: 16)),
+      title: Text(title, style: text.bodyLarge?.copyWith(fontSize: AppText.row)),
       subtitle: Text(subtitle, style: text.bodyMedium),
       children: children,
     );
