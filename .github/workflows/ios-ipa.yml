@@ -42,7 +42,8 @@ concurrency:
 
 jobs:
   build-ios-ipa:
-    runs-on: macos-26
+    # Where GitHub has no free Mac of one kind, the next attempt asks for the other.
+    runs-on: ${{ contains(fromJSON('["2","4","6","8","10","12","14","16","18","20","22","24"]'), github.run_attempt) && 'macos-15' || 'macos-26' }}
     timeout-minutes: 60
     env:
       REMOTE_MUSHAF_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.remote_mushaf_only == true }}
@@ -70,10 +71,12 @@ jobs:
       - name: List installed Xcode versions
         run: ls /Applications | grep Xcode
 
-      - name: Select Xcode 26.6
+      - name: Select Xcode 26.6, or 26.3 on the older Mac
         run: |
-          test -d /Applications/Xcode_26.6.app
-          sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
+          XCODE=/Applications/Xcode_26.6.app
+          test -d "$XCODE" || XCODE=/Applications/Xcode_26.3.app
+          test -d "$XCODE"
+          sudo xcode-select -s "$XCODE/Contents/Developer"
 
       - name: Verify Xcode and iOS SDK
         run: |

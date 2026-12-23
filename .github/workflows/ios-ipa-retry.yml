@@ -1,0 +1,48 @@
+name: Retry iOS build without a Mac
+
+# GitHub ends a build that found no free Mac within 15 minutes. This starts the
+# same build again until a Mac takes it. It works from the main branch only.
+on:
+  workflow_run:
+    workflows: [Build iOS IPA]
+    types: [completed]
+
+permissions:
+  actions: write
+
+concurrency:
+  group: ios-retry-${{ github.event.workflow_run.id }}
+  cancel-in-progress: true
+
+jobs:
+  retry:
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.event == 'workflow_dispatch' &&
+      github.event.workflow_run.triggering_actor.login != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUNS: repos/${{ github.repository }}/actions
+      RUN: ${{ github.event.workflow_run.id }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+    steps:
+      - name: Start the build again until a Mac takes it
+        run: |
+          again=0
+          while true; do
+            now="$(gh api "$RUNS/runs/$RUN" --jq '"\(.status) \(.conclusion) \(.run_attempt)"')" || { sleep 60; continue; }
+            read -r status conclusion attempt <<< "$now"
+            # Right after a new start, GitHub may still show the attempt before it.
+            if [ "$status" != completed ] || [ "$attempt" -le "$again" ]; then sleep 60; continue; fi
+            if [ "$conclusion" != failure ]; then echo "Ended: $conclusion"; exit 0; fi
+            steps="$(gh api "$RUNS/runs/$RUN/attempts/$attempt/jobs" --jq '[.jobs[].steps[]] | length')" || { sleep 60; continue; }
+            if [ "$steps" != 0 ]; then echo 'A Mac took it and the build itself failed: see its log'; exit 0; fi
+            # Starting an older build again would cancel a newer one.
+            newest="$(gh api -X GET "$RUNS/workflows/ios-ipa.yml/runs" -f "branch=$BRANCH" -f per_page=1 --jq '.workflow_runs[0].id')" || { sleep 60; continue; }
+            if [ "$newest" != "$RUN" ]; then echo 'There is a newer build'; exit 0; fi
+            echo "No Mac for attempt $attempt, starting again"
+            if gh api -X POST "$RUNS/runs/$RUN/rerun" > /dev/null; then again="$attempt"; fi
+            sleep 60
+          done
