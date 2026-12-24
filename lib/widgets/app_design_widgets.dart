@@ -422,17 +422,17 @@ class GreenBanner extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
 
+  static const gradient = LinearGradient(
+    begin: Alignment.topRight,
+    end: Alignment.bottomLeft,
+    colors: [AppColors.emerald, AppColors.forestGreen],
+  );
+
   @override
   Widget build(BuildContext context) => ClipRRect(
         borderRadius: BorderRadius.circular(22),
         child: DecoratedBox(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topRight,
-              end: Alignment.bottomLeft,
-              colors: [AppColors.emerald, AppColors.forestGreen],
-            ),
-          ),
+          decoration: const BoxDecoration(gradient: gradient),
           child: Stack(
             children: [
               const PositionedDirectional(

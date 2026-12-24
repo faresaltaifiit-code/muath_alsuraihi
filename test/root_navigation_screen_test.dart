@@ -5,6 +5,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:muath_alsuraihi/features/home/presentation/home_screen.dart';
 import 'package:muath_alsuraihi/features/khatma/data/khatma_store.dart';
 import 'package:muath_alsuraihi/features/khatma/presentation/khatma_screen.dart';
+import 'package:muath_alsuraihi/features/azkar/mulk_card.dart';
+import 'package:muath_alsuraihi/features/mushaf/data/mushaf_full_catalog.dart';
+import 'package:muath_alsuraihi/features/mushaf/data/surah_read_request.dart';
 import 'package:muath_alsuraihi/features/mushaf/presentation/mushaf_hub_screen.dart';
 import 'package:muath_alsuraihi/features/mushaf/presentation/professional_mushaf_screen.dart';
 import 'package:muath_alsuraihi/features/navigation/presentation/root_navigation_screen.dart';
@@ -844,5 +847,25 @@ void main() {
     khatmaOpenRequest.value = true;
     await tester.pumpAndSettle();
     expect(find.byType(KhatmaScreen), findsOneWidget);
+  });
+
+  testWidgets('al-Mulk opens over the adhkar and leaves the place in the Mushaf', (tester) async {
+    expect(fullMushafCatalog.page(MulkCard.page)!.ranges.any(
+        (part) => part.surah == MulkCard.surah && part.firstVerse == 1), isTrue);
+    SharedPreferences.setMockInitialValues({
+      'qcf4_last_page': 7, 'mushaf_reading_position': '{"page":7}'});
+    await mount(tester);
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
+    navigator.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: MulkCard())));
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('اقرأ'));
+    expect(surahReadRequest.value, isNull);
+    expect(find.text('mock page ${MulkCard.page}'), findsOneWidget);
+    await navigator.maybePop();
+    await tester.pumpAndSettle();
+    expect(find.byType(MulkCard), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getInt('qcf4_last_page'), 7);
+    expect(prefs.getString('mushaf_reading_position'), '{"page":7}');
   });
 }

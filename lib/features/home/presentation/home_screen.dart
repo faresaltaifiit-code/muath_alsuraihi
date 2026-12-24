@@ -20,6 +20,7 @@ import '../../surahs/presentation/surahs_screen.dart';
 import '../../azkar/azkar_screen.dart';
 import '../data/day_cards.dart';
 import 'day_card.dart';
+import 'mishkat_card.dart';
 import 'home_flow.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -52,8 +53,12 @@ class HomeScreen extends StatelessWidget {
                     page: box.maxHeight,
                     least: DayCard.least *
                         math.max(1, MediaQuery.textScalerOf(context).scale(1)),
+                    most: DayCard.most *
+                        math.max(1, MediaQuery.textScalerOf(context).scale(1)),
+                    // Whoever asked for larger text keeps it.
+                    smallest: MediaQuery.textScalerOf(context).scale(1) > 1.05 ? 1 : .84,
                     gap: 8,
-                    rows: const {2, 3},
+                    rows: const {2, 3, 4},
                     children: [
                       _Header(onSearch: onSearch),
                       const PrayerTimesHomeStrip(),
@@ -89,7 +94,10 @@ class HomeScreen extends StatelessWidget {
                           onTap: () => _push(context, const AzkarScreen()),
                         ),
                       ),
-                      WirdTile(onTap: onOpenKhatma, invite: true, low: true),
+                      SquarePair(
+                        WirdTile(onTap: onOpenKhatma, invite: true, half: true),
+                        const MishkatCard(),
+                      ),
                       DayCard(choice: day, onOpenKahf: openKahf),
                     ],
                   ),
@@ -155,8 +163,8 @@ class HomeScreen extends StatelessWidget {
                   SquareTile(
                     icon: Icons.headphones_rounded,
                     color: AppColors.goldAccent,
-                    title: 'ليالي رمضان',
-                    subtitle: '1446هـ',
+                    title: 'تلاوات',
+                    subtitle: 'ليالي رمضان 1446هـ',
                     mihrab: true,
                     onTap: onOpenSurahs == null
                         ? () => _push(context, const SurahsScreen(title: 'التلاوات'))

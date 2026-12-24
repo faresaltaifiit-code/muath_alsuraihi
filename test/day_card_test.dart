@@ -38,12 +38,12 @@ void main() {
       for (final line in File('assets/data/quran-uthmani.txt').readAsLinesSync())
         if (line.split('|') case [final surah, final ayah, final text]) '$surah|$ayah': text,
     };
-    final all = [for (final (_, cards) in dayCards.values) ...cards];
+    final all = [for (final cards in dayCards.values) ...cards];
     expect(dayCards.keys, [1, 2, 3, 4, 5, 6, 7]);
     expect(all.map((card) => card.text).toSet(), hasLength(84));
     final phrases = [for (final card in all) if (card.phrase.isNotEmpty) card.phrase];
     expect(phrases.toSet(), hasLength(phrases.length));
-    for (final (_, cards) in dayCards.values) {
+    for (final cards in dayCards.values) {
       expect(cards, hasLength(12));
     }
     for (final card in all.where((card) => card.isVerse)) {
@@ -61,24 +61,23 @@ void main() {
   });
 
   test('every day has its own text for twelve weeks', () {
-    final launch = DateTime(2027, 1, 23);
     final seen = [
       for (var day = 0; day < 84; day++)
         _on(DateTime(2027, 1, 23 + day), kahf: DateTime(2027, 1, 23 + day).weekday == DateTime.friday).card,
     ];
     expect(seen.toSet(), hasLength(84));
-    expect(seen.first, dayCards[DateTime.saturday]!.$2.first);
-    expect(_on(DateTime(2027, 1, 22), kahf: true).card, dayCards[DateTime.friday]!.$2.last);
-    expect(_on(launch).title, 'للأسرة');
+    expect(seen.first, dayCards[DateTime.saturday]!.first);
+    expect(_on(DateTime(2027, 1, 22), kahf: true).card, dayCards[DateTime.friday]!.last);
   });
 
   test('Friday comes with its night and leaves with it', () {
-    expect(_on(DateTime(2027, 1, 28, 17)).title, 'يوم الخميس');
+    bool of(DayCardChoice choice, int weekday) => dayCards[weekday]!.contains(choice.card);
+    expect(of(_on(DateTime(2027, 1, 28, 17)), DateTime.thursday), isTrue);
     final night = _on(DateTime(2027, 1, 28, 19), kahf: true);
-    expect(night.title, 'يوم الجمعة');
+    expect(of(night, DateTime.friday), isTrue);
     expect(_on(DateTime(2027, 1, 29, 12), kahf: true), night);
     final after = _on(DateTime(2027, 1, 29, 19));
-    expect(after.title, 'للأسرة');
+    expect(of(after, DateTime.saturday), isTrue);
     expect(_on(DateTime(2027, 1, 30, 12)), after);
   });
 
@@ -137,7 +136,7 @@ void main() {
   // The height left between the status bar and the bar of the tabs.
   for (final (width, height, scrolls) in [
     (430.0, 759.0, false), (390.0, 683.0, false), (412.0, 763.0, false),
-    (360.0, 672.0, false), (375.0, 567.0, true), (320.0, 468.0, true),
+    (360.0, 672.0, false), (375.0, 567.0, false), (320.0, 468.0, true),
   ]) {
     testWidgets('the day fits a page of $width by $height', (tester) async {
       var whole = 0, words = 0;
@@ -213,10 +212,22 @@ void main() {
       ],
       child: const MaterialApp(home: Scaffold(body: HomeScreen())),
     ));
-    expect(find.text('للأسرة'), findsOneWidget);
+    final first = _on(now).card, next = _on(DateTime(2027, 1, 24)).card;
+    expect(find.text(first.title), findsOneWidget);
+    expect(find.textContaining(first.text, findRichText: true), findsOneWidget);
     now = DateTime(2027, 1, 24, 0, 0, 30);
     await tester.pump(const Duration(minutes: 1));
-    expect(find.text('للوالدين'), findsOneWidget);
+    expect(find.text(next.title), findsOneWidget);
+    expect(find.textContaining(next.text, findRichText: true), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the Ramadan section says when it comes', (tester) async {
+    await show(tester, DateTime(2027, 1, 23, 10), const Size(390, 844));
+    expect(find.text('قريبًا بحول الله'), findsOneWidget);
+    await tester.tap(find.text('مِشكاة رمضان'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('مِشكاة رمضان تُطلق قبل رمضان بحول الله'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
