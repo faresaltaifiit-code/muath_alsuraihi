@@ -14,6 +14,9 @@ import 'package:muath_alsuraihi/core/theme/app_theme.dart';
 
 import 'app_fonts.dart';
 
+DateTime _morning() => DateTime(2026, 12, 24, 11, 59);
+DateTime _evening() => DateTime(2026, 12, 24, 12);
+
 void main() {
   setUpAll(loadAppFonts);
   _countsWhatIsHeard();
@@ -193,11 +196,22 @@ void main() {
       await tester.pumpAndSettle();
     }
   });
+  testWidgets('the card shows the morning until noon, then the evening', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final (clock, count) in const [(_morning, 17), (_evening, 22)]) {
+      SharedPreferences.setMockInitialValues({'azkar_info_seen_v255': true, 'azkar_touch_hint_seen': true});
+      await tester.pumpWidget(MaterialApp(key: UniqueKey(), theme: AppTheme.light, home: Directionality(textDirection: TextDirection.rtl, child: AzkarScreen(clock: clock))));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(' 0 من $count'), findsOneWidget);
+    }
+  });
   testWidgets('the last dhikr closes the page', (tester) async {
     SharedPreferences.setMockInitialValues({'azkar_info_seen_v255': true, 'azkar_touch_hint_seen': true});
     await tester.binding.setSurfaceSize(const Size(360, 640));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(MaterialApp(theme: AppTheme.light, home: const Directionality(textDirection: TextDirection.rtl, child: AzkarScreen(initialCategory: 'المساء', initialDhikr: 'quran:evening:2:285'))));
+    await tester.pumpWidget(MaterialApp(theme: AppTheme.light, home: const Directionality(textDirection: TextDirection.rtl, child: AzkarScreen(initialCategory: 'المساء', initialDhikr: 'quran:evening:2:285', clock: _evening))));
     await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
     await tester.pumpAndSettle();
     expect(_card('22 من 22'), findsOneWidget);
