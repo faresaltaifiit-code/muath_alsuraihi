@@ -812,7 +812,11 @@ void main() {
     if (android.existsSync()) {
       expect(
         android.readAsStringSync(),
-        allOf(contains('type: "sounds"'), contains('type: "place"')),
+        allOf(
+          contains('type: "sounds"'),
+          contains('type: "place"'),
+          contains('CLOSEST = '),
+        ),
       );
     } else {
       expect(

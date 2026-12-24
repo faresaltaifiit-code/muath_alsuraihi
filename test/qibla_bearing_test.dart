@@ -6,7 +6,7 @@ void main() {
   testWidgets('stable alignment vibrates once and rearms only after five degrees', (tester) async {
     var count = 0;
     final gate = QiblaAlignmentGate(() => count++);
-    gate.update(2, 5); await tester.pump(const Duration(milliseconds: 500));
+    gate.update(2, 5); await tester.pump(const Duration(milliseconds: 300));
     gate.update(5.1, 5); await tester.pump(const Duration(seconds: 2)); expect(count, 0);
     gate.update(4, 5); await tester.pump(const Duration(seconds: 2)); expect(count, 0);
     gate.update(2, 25); await tester.pump(const Duration(seconds: 2)); expect(count, 0);
@@ -14,8 +14,8 @@ void main() {
     gate.update(4, 5); gate.update(2, 5); await tester.pump(const Duration(seconds: 1)); expect(count, 1);
     gate.update(5.1, 5); gate.update(2, 5); await tester.pump(const Duration(seconds: 1)); expect(count, 2);
     // A slight tremor does not start the wait again.
-    gate.update(6, 5); gate.update(2, 5); await tester.pump(const Duration(milliseconds: 600));
-    gate.update(4, 5); await tester.pump(const Duration(milliseconds: 500)); expect(count, 3);
+    gate.update(6, 5); gate.update(2, 5); await tester.pump(const Duration(milliseconds: 300));
+    gate.update(4, 5); await tester.pump(const Duration(milliseconds: 300)); expect(count, 3);
     gate.dispose();
   });
   for (final brightness in Brightness.values) {

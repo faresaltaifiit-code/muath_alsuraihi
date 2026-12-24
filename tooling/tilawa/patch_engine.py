@@ -8,6 +8,8 @@ one that knows its passage. Here it becomes such a session once the place is
 certain: it tells it in one event, `place`, and hears again all that was
 recited, so that no word is lost and the microphone stays open.
 
+A quick reader is listened to more closely, see PACE.
+
 A phone runs the engine without a compiler, so what would keep the reader
 waiting there is laid out here once, or a little at a time.
 
@@ -598,7 +600,69 @@ SILENCE = '''          out.push(cut(n < 0 ? held.length : n, n < 0 ? end : held[
       rest() {'''
 NEAR = 'for (const { start } of fitBounds(index.phonemes, ayahOpenings(index), reachEnd, text, bar)) if (inPlay(start, sharedWith(start))) return fewest;'
 AHEAD = 'for (const { start } of fitBounds(index.phonemes, ayahOpenings(index), reachEnd, text, bar)) if (ahead(start)) return start;'
+# A quick reader says more sounds than the model can tell apart, one or none in 40 ms, and whole words are lost.
+# It listens closer to him: moments nearer together, the same sound as if it were said slower. Who reads at an
+# ordinary pace is heard as before. Frames then stand for less time, so times are told by the clock of the voice.
+HOPS = 'for (; off + WIN <= buf.length; off += HOP) {'
+KEPT = 'this.pending = buf.slice(off);'
+RATE = 'if (id !== prev) carried = false;'
+TOLD = 'outFrames += n;'
+READS = 'get frames() {'
+EMIT = '''const emit = (events) => {
+        for (const e of events)'''
+PACE = [
+    ('pending = new Float32Array(0);\n    re = ', '''pending = new Float32Array(0);
+    /** From one frame to the next, in samples, and since when: [frame, its first sample, step]. */
+    hop = HOP;
+    steps = [[0, 0, HOP]];
+    made = 0;
+    at = 0;
+    pace(hop) {
+      if (hop === this.hop) return;
+      this.hop = hop;
+      if (this.steps.at(-1)[0] === this.made) this.steps.pop();
+      this.steps.push([this.made, this.at, hop]);
+    }
+    re = '''),
+    (HOPS, HOPS.replace('HOP)', 'this.hop)')),
+    (KEPT, KEPT + '''
+      this.made += out.length;
+      this.at += off;'''),
+    (RATE, '''quiet = id ? 0 : quiet + 1;
+        if (quiet <= 8) {
+          said = said * 0.99 + (id !== 0 && id !== prev ? 1 : 0);
+          took = took * 0.99 + fbank.hop / HOP;
+          spoken++;
+        }
+        ''' + RATE),
+    (TOLD, TOLD + '''
+      if (options.pace && spoken >= 25) {
+        const quick = Math.min(1, Math.max(0, (said / took - QUICK) / (QUICKEST - QUICK)));
+        const hop = 8 * Math.round((HOP - (HOP - CLOSEST) * quick) / 8);
+        if (Math.abs(hop - fbank.hop) > 8 || hop === HOP) fbank.pace(hop);
+      }'''),
+    ('const snr = new SnrEstimator();', '''const snr = new SnrEstimator();
+    // The sounds of the last four seconds or so of speech, and how long they took in moments of 40 ms.
+    let said = 0, took = 0, spoken = 0, quiet = 0;'''),
+    (READS, '''/** The time of the voice at [ms] of the frames. */
+      clock(ms) {
+        const frame = ms / 10;
+        let step = fbank.steps[0];
+        for (const s of fbank.steps) if (s[0] <= frame) step = s;
+        return Math.round((step[1] + (frame - step[0]) * step[2]) * 1e3 / SAMPLE_RATE);
+      },
+      ''' + READS),
+    ('var HOP = 160;', '''var HOP = 160;
+  // From so many sounds in 40 ms on a reader is a quick one, others are heard as ever. The step between
+  // frames shortens little by little, down to CLOSEST for the quickest: jumps in it cost right words.
+  var QUICK = 0.62, QUICKEST = 0.78, CLOSEST = 104;'''),
+    ('createListener(model, { posteriors: true, ...options.listener })', 'createListener(model, { posteriors: true, pace: true, ...options.listener })'),
+    (EMIT, '''const emit = (told) => {
+        const events = told.map((e) => typeof e.timeMs !== "number" ? e : { ...e, timeMs: listener.clock(e.timeMs), ...typeof e.fromMs === "number" && { fromMs: listener.clock(e.fromMs) } });
+        for (const e of events)'''),
+]
 CHANGES = [
+    *PACE,
     (COSTS, SOUND + COSTS),
     (OPENINGS, LAID + OPENINGS),
     (NEAR, '''// Nothing shares fewer words than none, and who did so before is likely to do so still.
@@ -651,7 +715,7 @@ def patch(text):
 if __name__ == '__main__':
     if sys.argv[1] == '--verify':
         engines = list(Path(sys.argv[2]).rglob('tilawa-embedded.js'))
-        if not engines or any(event not in e.read_bytes() for e in engines for event in (b'type: "sounds"', b'type: "place"')):
+        if not engines or any(event not in e.read_bytes() for e in engines for event in (b'type: "sounds"', b'type: "place"', b'CLOSEST = ')):
             sys.exit('The app does not carry the patched Tasmee engine.')
         print('PATCHED TASMEE ENGINE VERIFIED')
         sys.exit()

@@ -18,6 +18,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/utils/arabic_count.dart';
 import '../../core/utils/arabic_date.dart';
 import '../../core/utils/mistake_alert.dart';
+import '../../core/utils/strong_vibration.dart';
 import '../../data/models/surah_model.dart';
 import '../../providers/player_provider.dart';
 import '../../providers/recitations_provider.dart';
@@ -1047,7 +1048,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   void _tellMistake() {
     if (_left || _stopping != null || _hearing != null) return;
     if (_bell) _ringBell();
-    if (_vibrate) unawaited(vibrateForMistake());
+    if (_vibrate) unawaited(vibrateTwice());
   }
 
   void _apply(TilawaEvent event) {

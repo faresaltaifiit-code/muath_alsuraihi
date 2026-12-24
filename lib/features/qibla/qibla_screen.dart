@@ -7,6 +7,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/utils/strong_vibration.dart';
 import 'magnetic_declination.dart';
 import 'qibla_steady.dart';
 
@@ -40,6 +41,11 @@ double qiblaPositionError(double latitude, double longitude, double metres) {
 
 const qiblaPositionLimit = 5.0;
 
+/// Facing the Kaaba needs no exact degree: two to the right or the left on the
+/// page count as facing it. The page then lets go only past [qiblaLeft], so
+/// that a hand that trembles does not make it flicker.
+const qiblaFacing = 2.5, qiblaLeft = 4.0;
+
 double qiblaRelativeAngle(double bearing, double heading) => (bearing - heading + 540) % 360 - 180;
 
 /// Above this the direction is shown as approximate and is never confirmed.
@@ -65,7 +71,7 @@ double? qiblaTrueHeading(Map<dynamic, dynamic> event, double declination) {
 }
 
 class QiblaAlignmentGate {
-  QiblaAlignmentGate(this.onAligned, {this.stability = const Duration(seconds: 1)});
+  QiblaAlignmentGate(this.onAligned, {this.stability = const Duration(milliseconds: 500)});
   final VoidCallback onAligned;
   final Duration stability;
   Timer? _timer;
@@ -75,10 +81,10 @@ class QiblaAlignmentGate {
     if (delta == null || accuracy == null || !delta.isFinite || !accuracy.isFinite || accuracy < 0 || accuracy > 20) {
       _timer?.cancel(); _timer = null; return;
     }
-    if (delta.abs() > 5) { _armed = true; _timer?.cancel(); _timer = null; return; }
-    // A hand is never quite still: the wait starts within three degrees, and
-    // goes on unless the phone turns past five.
-    if (!_armed || _timer == null && delta.abs() > 3) { _timer?.cancel(); _timer = null; return; }
+    if (delta.abs() > 5) _armed = true;
+    // A hand is never quite still: the wait starts at two degrees, and
+    // goes on while the page still counts it as facing the qibla.
+    if (!_armed || delta.abs() > (_timer == null ? qiblaFacing : qiblaLeft)) { _timer?.cancel(); _timer = null; return; }
     _timer ??= Timer(stability, () { _timer = null; _armed = false; onAligned(); });
   }
   void dispose() { _timer?.cancel(); _timer = null; }
@@ -115,7 +121,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver, 
   late final QiblaAlignmentGate _alignment = QiblaAlignmentGate(() {
     if (!mounted || !_active) return;
     setState(() => _aligned = true);
-    unawaited(HapticFeedback.heavyImpact());
+    unawaited(vibrateTwice());
   });
 
   @override void initState() { super.initState(); WidgetsBinding.instance.addObserver(this); unawaited(_start()); }
@@ -153,9 +159,9 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver, 
     if (heading == null || level == null) return;
     final angle = qiblaRelativeAngle(_bearing!, heading);
     if (qiblaRelativeAngle(angle, _degrees.toDouble()).abs() > .75) _degrees = angle.round();
-    _near = angle.abs() <= (_near ? 4 : 3);
+    _near = angle.abs() <= (_near ? qiblaLeft : qiblaFacing);
     _alignment.update(angle.abs(), level <= 1 ? qiblaReliableAccuracy : null);
-    _aligned = angle.abs() <= 5 && level <= 1 && _alignment.confirmed;
+    _aligned = _near && level <= 1 && _alignment.confirmed;
   }
 
   Future<void> _start() async {
@@ -339,7 +345,7 @@ class _CompassPainter extends CustomPainter {
     }
 
     // The arc left to turn, from the phone's direction to the Kaaba.
-    if (!aligned && relative.abs() > 3) {
+    if (!aligned && relative.abs() > qiblaFacing) {
       canvas.drawArc(Rect.fromCircle(center: center, radius: radius * .46), -math.pi / 2, relative * math.pi / 180, false,
         stroke..strokeWidth = 3..color = AppColors.softGold.withValues(alpha: .45));
     }

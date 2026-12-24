@@ -839,7 +839,8 @@ class _Path {
   // speaks for it. In sounds a frame ordinary readers stay below [_quick].
   // Measured on right recitation played 2.2 times as fast: 2 false alerts in
   // 1101 words instead of 9, and ordinary recitation is judged as before.
-  static const _quick = .45, _quickest = .6, _mercy = 3.0;
+  // Who reads the whole Quran in six hours needs half as much again.
+  static const _quick = .45, _quickest = .6, _mercy = 3.0, _most = 1.5;
   double _ease = 0;
 
   /// The same, but slow to fall: a pause makes no quick reader a slow one.
@@ -1078,7 +1079,8 @@ class _Path {
       }
     }
     final rate = frames == 0 ? 0.0 : sounds / frames;
-    _ease = _mercy * ((rate - _quick) / (_quickest - _quick)).clamp(0.0, 1.0);
+    _ease =
+        _mercy * ((rate - _quick) / (_quickest - _quick)).clamp(0.0, _most);
     hurry = math.max(_ease, hurry * .98);
   }
 
