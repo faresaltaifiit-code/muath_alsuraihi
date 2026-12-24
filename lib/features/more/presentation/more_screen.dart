@@ -16,6 +16,7 @@ import '../../../widgets/app_share.dart';
 import '../../../widgets/text_size_choice.dart';
 import '../../prayer_times/presentation/prayer_times_screen.dart';
 import 'about_privacy_screen.dart';
+import 'quran_sources_screen.dart';
 import 'feedback_screen.dart';
 import 'notification_settings_screen.dart';
 import '../../mushaf/data/mushaf_appearance.dart';
@@ -221,6 +222,11 @@ class MoreScreen extends StatelessWidget {
               icon: Icons.chat_bubble_outline_rounded,
               title: 'الملاحظات والاقتراحات',
               onTap: () => _open(context, const FeedbackScreen()),
+            ),
+            AppListRow(
+              icon: Icons.menu_book_outlined,
+              title: 'مصادر القرآن والتفسير',
+              onTap: () => _open(context, const QuranSourcesScreen()),
             ),
             AppListRow(
               icon: Icons.privacy_tip_outlined,

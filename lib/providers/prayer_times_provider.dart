@@ -67,6 +67,8 @@ class PrayerTimesProvider extends ChangeNotifier {
   PrayerDay? get today => _dayAt(0);
   PrayerDay? get tomorrow => _dayAt(1);
   PrayerDay? get yesterday => _dayAt(-1);
+  DateTime get now => _clock();
+
   /// From maghrib on Thursday, when the night of Friday begins, to the adhan of
   /// maghrib on Friday. Six o'clock stands for it until a city is known.
   bool get isKahfTime {

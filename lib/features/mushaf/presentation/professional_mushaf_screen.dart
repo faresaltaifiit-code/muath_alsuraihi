@@ -22,7 +22,11 @@ import '../data/mushaf_side_marks.dart';
 import '../hifz/hifz_card.dart';
 import '../hifz/hifz_setup_sheet.dart';
 import '../../../widgets/text_size_choice.dart';
+import '../data/mushaf_books.dart';
 import 'mushaf_ayah_bar.dart';
+import 'mushaf_card.dart';
+import 'mushaf_meaning_overlay.dart';
+import 'mushaf_tafsir_sheet.dart';
 import 'mushaf_marks_sheet.dart';
 import 'mushaf_appearance_picker.dart';
 import '../data/mushaf_trial_index.dart';
@@ -59,6 +63,7 @@ class ProfessionalMushafScreen extends StatefulWidget {
     this.initialIndexTarget,
     this.reviewGeometryLoader,
     this.reviewMarkerForPage,
+    this.booksLoader,
   });
 
   final MushafIndexTarget? initialIndexTarget;
@@ -66,6 +71,8 @@ class ProfessionalMushafScreen extends StatefulWidget {
   final Future<MushafReviewPageGeometry?> Function(int page)? reviewGeometryLoader;
   @visibleForTesting
   final MushafMarkerPage? Function(int page)? reviewMarkerForPage;
+  @visibleForTesting
+  final Future<MushafBooks> Function()? booksLoader;
 
   final MushafCatalog? catalog;
   final Future<String> Function(int first, int last)? onConfirmRead;
@@ -189,6 +196,14 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   MushafAppearance _appearance = MushafAppearance.daytime;
   bool _appearanceChanged = false;
   bool _tajweed = false;
+
+  /// Whether the unusual words are shaded, and the one that was tapped: with
+  /// its place in the body, so that its meaning never covers it.
+  bool _meanings = false;
+  (MushafWordMeaning, Rect)? _openedWord;
+  final GlobalKey _bodyKey = GlobalKey();
+
+  MushafBooks? _books;
   Orientation? _orientation;
   int _pageRevision = 0;
 
@@ -338,10 +353,14 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       _hifzTarget = _hifzPlace();
     }
 
+    // The menu of an ayah belongs to its page, not to what opens over it.
+    if (ModalRoute.isCurrentOf(context) == false) _putAyahBarAway();
+
     final orientation = MediaQuery.orientationOf(context);
 
     if (_orientation != null && _orientation != orientation) {
       final page = _page;
+      _openedWord = null;
 
       MushafVectorView.moving = false;
       _restoringOffset = true;
@@ -432,6 +451,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       }
       _marks = _readMarks(preferences);
       _tajweed = preferences.getBool(mushafTajweedKey) ?? false;
+      _meanings = preferences.getBool(mushafMeaningsKey) ?? false;
       if (!_appearanceChanged) {
         final savedAppearance = migrateMushafAppearanceName(preferences.getString(MushafAppearancePreferences.key));
         _appearance = MushafAppearance.values.firstWhere(
@@ -444,6 +464,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     if (MushafRemoteStore.pilotEnabled && widget.pageBuilder == null) {
       _prefetchReadingPage(_page);
     }
+    unawaited(_loadBooks());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _pageRevision == revision) {
         if (_orientation == Orientation.landscape && savedOffset != null && savedOffset.isFinite && savedOffset >= 0 && _vertical.hasClients) {
@@ -451,7 +472,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
           final storedPixels = savedOffset * _pageWidth;
           final restoredPixels = position?['fitFooterVersion'] == null
               ? _legacyFitOffset(storedPixels) : storedPixels;
-          _vertical.jumpTo(restoredPixels.clamp(0, _vertical.position.maxScrollExtent));
+          _vertical.jumpTo(restoredPixels.clamp(0, _lastOffset));
           if (_pageWidth > 0) {
             _landscapeOffsetPerWidth = _vertical.offset / _pageWidth;
           }
@@ -464,10 +485,15 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     });
   }
 
+  /// Where the pages end. The list only guesses it from the pages it has built,
+  /// and the short opening pages make that guess fall short.
+  double get _lastOffset => !_fullEdition
+      ? _vertical.position.maxScrollExtent
+      : math.max(0, _pageOffsets().last - _vertical.position.viewportDimension);
+
   void _jumpTo(int page) {
     if (_orientation == Orientation.landscape && _vertical.hasClients) {
-      _vertical.jumpTo(_pageOffset(page)
-          .clamp(0, _vertical.position.maxScrollExtent));
+      _vertical.jumpTo(_pageOffset(page).clamp(0, _lastOffset));
     } else if (_pages.hasClients) {
       _pages.jumpToPage(page - 1);
     }
@@ -495,6 +521,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     setState(() {
       _page = page;
       _selectedVerseTarget = null;
+      _openedWord = null;
     });
     if (MushafRemoteStore.pilotEnabled && widget.pageBuilder == null) {
       _prefetchReadingPage(page);
@@ -965,7 +992,11 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   Widget _followMotion(Widget child) => NotificationListener<ScrollNotification>(
         onNotification: (event) {
           if (event.depth != 0) return false;
-          if (event is ScrollStartNotification) MushafVectorView.moving = true;
+          if (event is ScrollStartNotification) {
+            MushafVectorView.moving = true;
+            // The word moves away from under its meaning.
+            _closeWord();
+          }
           if (event is ScrollEndNotification) MushafVectorView.moving = false;
           return false;
         },
@@ -985,26 +1016,48 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     );
     final line = foreground.withValues(alpha: .14);
-    final tool = TextButton.styleFrom(
-      foregroundColor: foreground,
+    // On a narrow phone the name stands under its sign, so that all fit one row.
+    final tall = MediaQuery.sizeOf(context).width < 560;
+    final toolHeight = tall ? 54.0 : 44.0;
+    // What is switched on is filled: green on a light page, gold on a dark one.
+    final onFill = dark ? AppColors.softGold : AppColors.forestGreen;
+    final onInk = dark ? AppColors.forestGreen : AppColors.softGold;
+    ButtonStyle toolStyle([bool on = false]) => TextButton.styleFrom(
+      foregroundColor: on ? onInk : foreground,
       disabledForegroundColor: foreground.withValues(alpha: .35),
-      backgroundColor: dark ? const Color(0x12ffffff) : const Color(0xbfffffff),
-      minimumSize: const Size(0, 44),
-      maximumSize: const Size.fromHeight(44),
-      padding: const EdgeInsets.symmetric(horizontal: 8),
+      backgroundColor: on ? onFill : dark ? const Color(0x12ffffff) : const Color(0xbfffffff),
+      minimumSize: Size(0, toolHeight),
+      maximumSize: Size.fromHeight(toolHeight),
+      padding: EdgeInsets.symmetric(horizontal: tall ? 4 : 6),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: line),
+        side: BorderSide(color: on ? onFill : line),
       ),
     );
-    Widget toolChild(Widget icon, String text) => FittedBox(
+    final tool = toolStyle();
+    Widget toolChild(Widget icon, String text, [bool on = false]) => FittedBox(
       fit: BoxFit.scaleDown,
-      child: Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
-        IconTheme.merge(data: const IconThemeData(size: 22), child: icon),
-        Text(text, style: TextStyle(fontSize: 14.5, color: foreground)),
-      ]),
+      child: Flex(
+        direction: tall ? Axis.vertical : Axis.horizontal,
+        mainAxisSize: MainAxisSize.min, spacing: tall ? 2 : 7, children: [
+          SizedBox(height: 22, child: Center(widthFactor: 1,
+              child: IconTheme.merge(data: const IconThemeData(size: 21), child: icon))),
+          Text(text, style: TextStyle(fontSize: 14.5, height: 1.3, color: on ? onInk : foreground,
+              fontWeight: on ? FontWeight.w700 : null)),
+        ]),
     );
+    Widget toggle(String tip, String label, Widget icon, bool on, ValueChanged<bool> change) => Tooltip(
+      message: tip,
+      child: Semantics(toggled: on, child: TextButton(
+        style: toolStyle(on),
+        onPressed: _preferences == null ? null : () => change(!on),
+        child: toolChild(icon, label, on),
+      )),
+    );
+    final tajweed = toggle('تلوين التجويد', 'التجويد', const _TajweedSign(), _tajweed, _setTajweed);
+    final meanings = !_fullEdition ? null : toggle('تظليل الكلمات الغريبة، ومعناها عند الضغط',
+        'معاني الكلمات', const Icon(Icons.menu_book_rounded), _meanings, _setMeanings);
     final listen = Tooltip(message: 'استمع للسورة', child: TextButton(
       style: tool,
       child: toolChild(const MushafAudioIcon(), 'استمع'),
@@ -1072,6 +1125,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         onPressed: _preferences == null ? null : () => setState(() {
           _reviewPen = !_reviewPen;
           _reviewEraser = false;
+          _openedWord = null;
           if (_reviewPen) {
             _reviewStore ??= MushafReviewMarkStore(_preferences!);
             _reviewCurrent ??= {for (final mark in _reviewStore!.read()) mark.id: mark};
@@ -1142,9 +1196,11 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       ),
       child: LayoutBuilder(builder: (context, box) {
         final wide = box.maxWidth >= 720;
-        final tools = Row(spacing: 8, children: [
-          for (final item in [listen, recite, pen])
-            if (item != null) Expanded(child: item),
+        final tools = Row(spacing: 6, children: [
+          for (final (item, width) in [
+            (listen, 10), (recite, 10), (pen, 10), (tajweed, 11), (meanings, 17),
+          ])
+            if (item != null) Expanded(flex: width, child: item),
         ]);
         return Padding(
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 0),
@@ -1159,7 +1215,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
               const SizedBox(width: 4),
               Expanded(child: Align(alignment: AlignmentDirectional.centerStart, child: place)),
               if (wide && !_reviewPen) ...[
-                SizedBox(width: 330, child: tools), const SizedBox(width: 8),
+                SizedBox(width: math.min(520, box.maxWidth - 345), child: tools), const SizedBox(width: 8),
               ],
               look,
               search,
@@ -1206,7 +1262,8 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       if (!mounted || !_showControls) return;
       final height = _toolbarKey.currentContext?.size?.height;
       if (height != null && (height - _toolbarHeight).abs() > 0.5) {
-        setState(() => _toolbarHeight = height);
+        // The page takes a new place, so an open word is no longer where it was.
+        setState(() { _toolbarHeight = height; _openedWord = null; });
       }
     });
   }
@@ -1216,6 +1273,9 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         _restoringOffset) {
       return;
     }
+    // What is open over the page is put away first.
+    if (_openedWord != null) return _closeWord();
+    if (_ayahBar case final bar?) return bar.close();
 
     if (_nextControls) return;
     void apply() => setState(() => _showControls = !_showControls);
@@ -1258,6 +1318,134 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     unawaited(_preferences?.setBool(mushafTajweedKey, value));
   }
 
+  void _setMeanings(bool value) {
+    if (!mounted || _meanings == value) return;
+    setState(() { _meanings = value; _openedWord = null; });
+    unawaited(_preferences?.setBool(mushafMeaningsKey, value));
+    if (value) {
+      unawaited(_loadBooks().then((books) {
+        if (books == null && mounted) _bookmarkNotice('تعذر فتح معاني الكلمات الآن');
+      }));
+    }
+  }
+
+  /// The books are read when the Mushaf opens, so the first tap finds them.
+  Future<MushafBooks?> _loadBooks() async {
+    if (_books != null) return _books;
+    if (widget.pageBuilder != null && widget.booksLoader == null) return null;
+    try {
+      final books = await (widget.booksLoader ?? MushafBooks.load)();
+      if (mounted) setState(() => _books = books);
+      return books;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _openWord(int page, MushafWordMeaning word, Rect place) {
+    final body = _bodyKey.currentContext?.findRenderObject();
+    if (page != _page && _orientation != Orientation.landscape || body is! RenderBox) return;
+    _ayahBar?.close();
+    setState(() => _openedWord = _openedWord?.$1 == word ? null
+        : (word, body.globalToLocal(place.topLeft) & place.size));
+  }
+
+  void _closeWord() {
+    if (_openedWord != null && mounted) setState(() => _openedWord = null);
+  }
+
+  /// Its meaning, at the foot of the page or at its head, never over the word.
+  Widget _wordCard(BuildContext outside, Size body, bool landscape) {
+    final (word, place) = _openedWord!;
+    final top = _showControls ? _toolbarHeight : 24.0;
+    final bottom = landscape ? 0.0 : _portraitNumberHeight;
+    final above = place.top - top, below = body.height - bottom - place.bottom;
+    // Below the word, unless there is no room there for what it says.
+    final low = below < above && below < 130 + 30 * (word.meaning.length / 36).ceil();
+    return Positioned(
+      left: 12, right: 12,
+      top: low ? top + 8 : null,
+      bottom: low ? null : bottom + 8,
+      child: Align(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+              maxWidth: 560, maxHeight: math.max(96, (low ? above : below) - 18)),
+          // Words to read, so they follow the size chosen for the app.
+          child: MediaQuery(
+            data: MediaQuery.of(outside),
+            child: TweenAnimationBuilder<double>(
+              key: ObjectKey(word),
+              tween: Tween(begin: 0, end: 1),
+              duration: const Duration(milliseconds: 160),
+              curve: Curves.easeOut,
+              builder: (context, shown, card) => Opacity(opacity: shown,
+                  child: Transform.translate(
+                      offset: Offset(0, (1 - shown) * (low ? -10 : 10)), child: card)),
+              child: MushafMeaningCard(word: word, onClose: _closeWord),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _withMeanings(Widget child, int page) => FutureBuilder<MushafMarkerGeometry>(
+    future: widget.reviewMarkerForPage == null ? _markerGeometry : null,
+    builder: (context, markers) {
+      final appearance = resolveMushafAppearance(_appearance, Theme.of(context).brightness);
+      return MushafMeaningOverlay(
+        page: page,
+        markerPage: widget.reviewMarkerForPage?.call(page) ?? markers.data?.pages[page],
+        // The pen has shades of its own, so these make room for them.
+        words: !_meanings || _reviewPen ? const [] : _books?.words[page] ?? const [],
+        readingBounds: _fitBounds(page),
+        opened: _openedWord?.$1,
+        dark: appearance == MushafAppearance.emerald || appearance == MushafAppearance.black,
+        inkLoader: widget.reviewGeometryLoader,
+        onTap: (word, place) => _openWord(page, word, place),
+        child: child,
+      );
+    });
+
+  /// The ayah [step] away from another one, on its page.
+  MushafIndexTarget? _ayahBeside(MushafIndexTarget ayah, int step) {
+    final ranges = [
+      for (var page = ayah.page - 1; page <= ayah.page + 1; page++)
+        for (final range in _catalog.page(page)?.ranges ?? const <MushafVerseRange>[]) (page, range),
+    ];
+    final at = ranges.indexWhere((item) => item.$1 == ayah.page && item.$2.surah == ayah.surah &&
+        ayah.verse! >= item.$2.firstVerse && ayah.verse! <= item.$2.lastVerse);
+    if (at < 0) return null;
+    final (page, range) = ranges[at];
+    final verse = ayah.verse! + step;
+    if (verse >= range.firstVerse && verse <= range.lastVerse) {
+      return MushafIndexTarget(page, surah: range.surah, verse: verse);
+    }
+    if (at + step < 0 || at + step >= ranges.length) return null;
+    final (nextPage, next) = ranges[at + step];
+    return MushafIndexTarget(nextPage, surah: next.surah, verse: step > 0 ? next.firstVerse : next.lastVerse);
+  }
+
+  void _openTafsir(MushafBooks books, MushafIndexTarget ayah) {
+    unawaited(showMushafTafsir(
+      context,
+      books: books,
+      ayah: ayah,
+      surahName: (ayah) => _entry(ayah.page).ranges.firstWhere((range) => range.surah == ayah.surah).name,
+      next: _ayahBeside,
+      onMove: (to) {
+        if (!mounted || _confirmingRead) return;
+        if (to.page != _page) {
+          _changePage(to.page);
+          _jumpTo(to.page);
+        }
+        setState(() => _selectedVerseTarget = to);
+        _scheduleSave();
+      },
+    ));
+  }
+
   @override
   void dispose() {
     if (MushafRemoteStore.pilotEnabled && widget.pageBuilder == null) {
@@ -1274,6 +1462,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     }
 
     WidgetsBinding.instance.removeObserver(this);
+    _putAyahBarAway();
     _hifzPlayer?.hifz.removeListener(_followHifz);
     MushafVectorView.moving = false;
     _pagesDrawn.dispose();
@@ -1449,8 +1638,11 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       page, surah: surah, verse: verse,
     );
     if (page != _page || !_validVerseTarget(target) || _bookmarkBusy) return;
-    setState(() => _selectedVerseTarget = target);
+    setState(() { _selectedVerseTarget = target; _openedWord = null; });
     _scheduleSave();
+    final books = _books ?? await _loadBooks();
+    if (!mounted || page != _page || _selectedVerseTarget != target) return;
+    final tafsir = books?.tafsir(surah, verse);
     final messenger = ScaffoldMessenger.of(context)..removeCurrentSnackBar();
     void then(VoidCallback action) {
       messenger.hideCurrentSnackBar();
@@ -1458,6 +1650,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     }
 
     final repeat = widget.onRepeat != null;
+    _ayahBarHome = messenger;
     final bar = _ayahBar = messenger.showSnackBar(SnackBar(
       behavior: SnackBarBehavior.floating,
       backgroundColor: Colors.transparent,
@@ -1465,8 +1658,11 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       elevation: 0,
       padding: EdgeInsets.zero,
       margin: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-      duration: const Duration(seconds: 8),
+      // Long enough to read what it says.
+      duration: Duration(seconds: tafsir == null ? 8 : 25),
       content: MushafAyahBar(
+        tafsir: tafsir,
+        onTafsir: tafsir == null ? null : () => then(() => _openTafsir(books!, target)),
         surah: _entry(page).ranges.firstWhere((range) => range.surah == surah).name,
         ayah: verse,
         onListen: repeat ? () => then(() => _openHifzSetup(surah: surah, verse: verse, listen: true)) : null,
@@ -1488,13 +1684,26 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   /// The actions of the chosen ayah, while they are on the screen.
   ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _ayahBar;
 
+  ScaffoldMessengerState? _ayahBarHome;
+
+  /// Once the frame is done, for the menu is not part of this screen.
+  void _putAyahBarAway() {
+    final messenger = _ayahBarHome;
+    if (_ayahBar == null || messenger == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // It may have gone with the screen.
+      if (messenger.mounted) _ayahBar?.close();
+    });
+  }
+
   Widget _pageContent(BuildContext context, int page) {
     final content = _rawPageContent(context, page);
 
-    if ((!_markerPreviewEnabled && !_ayahHighlightEnabled) ||
-        widget.pageBuilder != null ||
-        !_fullEdition) {
+    if (!_fullEdition || (widget.pageBuilder != null && widget.booksLoader == null)) {
       return _withReviewOverlay(content, page);
+    }
+    if (!_markerPreviewEnabled && !_ayahHighlightEnabled) {
+      return _withReviewOverlay(_withMeanings(content, page), page);
     }
 
     final repeated = _hifzTarget?.page == page;
@@ -1524,14 +1733,15 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
 
     return _withReviewOverlay(ValueListenableBuilder<int>(
       valueListenable: _pagesDrawn,
-      child: pageContent,
+      child: _withMeanings(pageContent, page),
       builder: (context, _, pageContent) => MushafMarkerPreview(
       page: page,
       geometry: _markerGeometry,
       surah: selected ? target.surah : null,
       verse: selected ? target.verse : null,
       readingBounds: _fitBounds(page),
-      rendererReady: _firstDrawKeys.contains(_drawKey(context, page)),
+      rendererReady: widget.pageBuilder != null ||
+          _firstDrawKeys.contains(_drawKey(context, page)),
       onMarkerTap: (marker) => _selectAyah(page, marker.surah, marker.verse),
       child: pageContent!,
     )), page);
@@ -1640,7 +1850,8 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         key: const ValueKey('mushaf_confirmation_lock'),
         absorbing: _confirmingRead,
         child: SafeArea(
-        child: Stack(
+        child: LayoutBuilder(builder: (_, body) => Stack(
+          key: _bodyKey,
           children: [
             Positioned(
               top: _showControls ? _toolbarHeight : 24,
@@ -1734,12 +1945,24 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                 ),
                 ),
               ),
+              if (_openedWord != null) _wordCard(context, body.biggest, landscape),
           ],
-        ),
+        )),
       ),
       ),
     ))));
   }
+}
+
+/// Three of the colours that tajweed gives the letters.
+class _TajweedSign extends StatelessWidget {
+  const _TajweedSign();
+
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, spacing: 3, children: [
+    for (final color in const [Color(0xFFF04A3E), Color(0xFF35B24A), Color(0xFF3AA9F5)])
+      Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+  ]);
 }
 
 /// Turns a page as before, but it settles sooner and can be turned again at

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/arabic_count.dart';
+import '../../../core/utils/ready_preferences.dart';
 import '../../../widgets/app_design_widgets.dart';
 import '../data/khatma_store.dart';
 
@@ -11,8 +12,15 @@ typedef _Wird = ({int start, int end, int read, int target});
 /// Shown at once when the reader returns to a screen, until it is read again.
 _Wird? _lastWird;
 
-Future<_Wird?> _readWird() async {
-  final store = await KhatmaStore.load();
+/// The portion for the first frame, before anything is read again.
+_Wird? _firstWird() {
+  final prefs = readyPreferences;
+  return prefs == null ? _lastWird : _wirdOf(KhatmaStore.read(prefs));
+}
+
+Future<_Wird?> _readWird() async => _wirdOf(await KhatmaStore.load());
+
+_Wird? _wirdOf(KhatmaStore store) {
   try {
     if (!store.isActive) return _lastWird = null;
     return _lastWird = (start: store.todayStart, end: store.todayEnd,
@@ -24,14 +32,17 @@ Future<_Wird?> _readWird() async {
 /// start one, or nothing at all when [invite] is false.
 class WirdTile extends StatelessWidget {
   const WirdTile({super.key, required this.onTap, this.invite = false,
-    this.margin = EdgeInsets.zero});
+    this.margin = EdgeInsets.zero, this.low = false});
   final VoidCallback? onTap;
   final bool invite;
   final EdgeInsets margin;
 
+  /// With less room above and below its words.
+  final bool low;
+
   @override
   Widget build(BuildContext context) => FutureBuilder<_Wird?>(
-        initialData: _lastWird,
+        initialData: _firstWird(),
         future: _readWird(),
         builder: (context, snapshot) {
           final wird = snapshot.data;
@@ -78,7 +89,7 @@ class WirdTile extends StatelessWidget {
                 end: -30, bottom: -34,
                 child: StarOrnament(color: AppColors.goldAccent)),
             Padding(
-              padding: const EdgeInsets.all(14),
+              padding: EdgeInsets.symmetric(horizontal: 14, vertical: low ? 9 : 14),
               child: Row(
                 children: [
                   TintedIconTile(

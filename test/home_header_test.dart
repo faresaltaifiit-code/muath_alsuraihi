@@ -71,7 +71,7 @@ void main() {
   });
 
   for (final (width, scale) in [(390.0, 1.0), (320.0, 2.0)]) {
-    testWidgets('al-Kahf is one thin line at $width and text $scale', (tester) async {
+    testWidgets('al-Kahf is a button on the card of Friday at $width and text $scale', (tester) async {
       tester.view.physicalSize = Size(width, 4000);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -94,13 +94,13 @@ void main() {
           ),
         ));
         await tester.pump(const Duration(milliseconds: 100));
-        final line = find.text('سورة الكهف');
+        final line = find.textContaining('سورة الكهف');
         expect(line, open ? findsOneWidget : findsNothing);
         if (open) {
           await tester.tap(line);
           expect(opened, 1);
-          final card = find.ancestor(of: line, matching: find.byType(Card)).first;
-          if (scale == 1) expect(tester.getSize(card).height, lessThan(47));
+          expect(find.descendant(of: find.byKey(const ValueKey('day-card')), matching: line),
+              findsOneWidget);
         }
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
@@ -142,11 +142,13 @@ void main() {
     for (var i = 0; i < 4; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
-    // No Khatma is running, so there is no daily portion to show.
+    // No Khatma is running, so one is offered in place of the daily portion.
     expect(find.text('ابدأ القراءة'), findsOneWidget);
     expect(find.text('ورد اليوم'), findsNothing);
     // Nothing was listened to, so nothing waits to be resumed.
     expect(find.text('تابع الاستماع'), findsNothing);
+    expect(find.text('ابدأ الاستماع'), findsOneWidget);
+    expect(find.text('ختمتي'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

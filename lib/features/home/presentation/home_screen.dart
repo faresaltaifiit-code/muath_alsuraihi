@@ -1,6 +1,7 @@
 import '../../../core/theme/app_theme.dart';
 import '../../tasmee/tasmee_screen.dart';
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -17,6 +18,9 @@ import '../../khatma/presentation/wird_tile.dart';
 import '../../prayer_times/presentation/prayer_times_screen.dart';
 import '../../surahs/presentation/surahs_screen.dart';
 import '../../azkar/azkar_screen.dart';
+import '../data/day_cards.dart';
+import 'day_card.dart';
+import 'home_flow.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key, this.onOpenSurahs, this.onOpenMushaf, this.onResumeReading, this.onOpenKhatma, this.onOpenKahf, this.onSearch});
@@ -34,79 +38,64 @@ class HomeScreen extends StatelessWidget {
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
-          child: CustomScrollView(
-            slivers: [
-              SliverToBoxAdapter(
-                child: _Header(
-                  onSearch: onSearch,
-                ),
-              ),
-              const SliverToBoxAdapter(child: SizedBox(height: 14)),
-              const SliverToBoxAdapter(child: PrayerTimesHomeStrip()),
-              if (onOpenKahf != null)
-                SliverToBoxAdapter(
-                  child: _KahfShortcut(onTap: onOpenKahf!),
-                ),
-              const SliverToBoxAdapter(child: SizedBox(height: 14)),
-              SliverToBoxAdapter(
-                child: FutureBuilder<SharedPreferences>(
-                  initialData: readyPreferences,
-                  future: SharedPreferences.getInstance(),
-                  builder: (context, prefsSnapshot) {
-                    final page = lastMushafReadingPage(prefsSnapshot.data);
-                    final place = lastMushafReadingAyah(prefsSnapshot.data);
-
-                    final reading = SquareTile(
-                      title: page == null ? 'ابدأ القراءة' : 'أكمل القراءة',
-                      subtitle: place == null
-                          ? 'مصحف المدينة النبوية'
-                          : '${place.name} · صفحة $page',
-                      icon: Icons.auto_stories_outlined,
-                      color: AppColors.emerald,
-                      progress:
-                          ((page ?? 0) / 604).clamp(0.0, 1.0).toDouble(),
-                      onTap: onResumeReading ?? onOpenMushaf,
-                    );
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Builder(
-                          // Nothing to resume until a recitation is played.
-                          builder: (context) => context.select(
-                                  (PlayerProvider player) =>
-                                      player.lastSurah != null)
-                              ? SquarePair(reading, const _ListenTile())
-                              : reading,
+          child: FutureBuilder<SharedPreferences>(
+            initialData: readyPreferences,
+            future: SharedPreferences.getInstance(),
+            builder: (context, prefsSnapshot) =>
+                _DayWatch(builder: (context, day, kahfTime) {
+              final page = lastMushafReadingPage(prefsSnapshot.data);
+              final place = lastMushafReadingAyah(prefsSnapshot.data);
+              final openKahf = kahfTime ? onOpenKahf : null;
+              return LayoutBuilder(
+                builder: (context, box) => SingleChildScrollView(
+                  child: HomeFlow(
+                    page: box.maxHeight,
+                    least: DayCard.least *
+                        math.max(1, MediaQuery.textScalerOf(context).scale(1)),
+                    gap: 8,
+                    rows: const {2, 3},
+                    children: [
+                      _Header(onSearch: onSearch),
+                      const PrayerTimesHomeStrip(),
+                      SquarePair(
+                        SquareTile(
+                          low: true,
+                          title: page == null ? 'ابدأ القراءة' : 'أكمل القراءة',
+                          subtitle: place == null
+                              ? 'مصحف المدينة النبوية'
+                              : '${place.name} · صفحة $page',
+                          icon: Icons.auto_stories_outlined,
+                          color: AppColors.emerald,
+                          progress: ((page ?? 0) / 604).clamp(0.0, 1.0).toDouble(),
+                          onTap: onResumeReading ?? onOpenMushaf,
                         ),
-                        const SizedBox(height: 12),
-                        SquarePair(
-                          SquareTile(
-                            icon: Icons.menu_book_outlined,
-                            color: AppColors.emerald,
-                            title: 'القرآن الكريم',
-                            subtitle: 'مصحف وتلاوات',
-                            onTap: () => _push(context, _quranPage()),
-                          ),
-                          SquareTile(
-                            icon: Icons.wb_twilight,
-                            color: AppColors.goldAccent,
-                            title: 'زادك اليومي',
-                            subtitle: 'أذكار وأدعية',
-                            onTap: () =>
-                                _push(context, const AzkarScreen()),
-                          ),
+                        _ListenTile(onStart: onOpenSurahs),
+                      ),
+                      SquarePair(
+                        SquareTile(
+                          low: true,
+                          icon: Icons.menu_book_outlined,
+                          color: AppColors.emerald,
+                          title: 'القرآن الكريم',
+                          subtitle: 'مصحف وتلاوات',
+                          onTap: () => _push(context, _quranPage()),
                         ),
-                        WirdTile(
-                          onTap: onOpenKhatma,
-                          margin: const EdgeInsets.only(top: 12),
+                        SquareTile(
+                          low: true,
+                          icon: Icons.wb_twilight,
+                          color: AppColors.goldAccent,
+                          title: 'زادك اليومي',
+                          subtitle: 'أذكار وأدعية',
+                          onTap: () => _push(context, const AzkarScreen()),
                         ),
-                      ],
-                    );
-                  },
+                      ),
+                      WirdTile(onTap: onOpenKhatma, invite: true, low: true),
+                      DayCard(choice: day, onOpenKahf: openKahf),
+                    ],
+                  ),
                 ),
-              ),
-              const SliverToBoxAdapter(child: SizedBox(height: 20)),
-            ],
+              );
+            }),
           ),
         ),
       ),
@@ -202,16 +191,17 @@ class HomeScreen extends StatelessWidget {
 
 }
 
-class _KahfShortcut extends StatefulWidget {
-  const _KahfShortcut({required this.onTap});
+/// Gives what belongs to the day, and changes it at midnight and at maghrib.
+class _DayWatch extends StatefulWidget {
+  const _DayWatch({required this.builder});
 
-  final VoidCallback onTap;
+  final Widget Function(BuildContext context, DayCardChoice day, bool kahfTime) builder;
 
   @override
-  State<_KahfShortcut> createState() => _KahfShortcutState();
+  State<_DayWatch> createState() => _DayWatchState();
 }
 
-class _KahfShortcutState extends State<_KahfShortcut>
+class _DayWatchState extends State<_DayWatch>
     with WidgetsBindingObserver {
   Timer? _timer;
 
@@ -259,56 +249,12 @@ class _KahfShortcutState extends State<_KahfShortcut>
 
   @override
   Widget build(BuildContext context) {
-    if (!context.watch<PrayerTimesProvider>().isKahfTime) {
-      return const SizedBox.shrink();
-    }
-    final theme = Theme.of(context);
-    // One thin line, so that the squares below it stay in sight.
-    return Padding(
-      padding: const EdgeInsets.only(top: 14),
-      child: Card(
-        margin: EdgeInsets.zero,
-        color: theme.brightness == Brightness.dark
-            ? theme.colorScheme.surface
-            : const Color(0xFFEAE4D0),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: AppColors.goldAccent.withValues(alpha: .55)),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: widget.onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 44),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-              child: Row(
-                children: [
-                  const Icon(Icons.auto_stories_outlined,
-                      color: AppColors.goldAccent, size: 22),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Wrap(
-                      spacing: 10,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text('سورة الكهف',
-                            style: theme.textTheme.titleLarge
-                                ?.copyWith(fontSize: AppText.card, height: 1.6)),
-                        Text('من سنن يوم الجمعة',
-                            style: theme.textTheme.bodySmall),
-                      ],
-                    ),
-                  ),
-                  const Icon(Icons.chevron_right_rounded,
-                      color: AppColors.goldAccent),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+    final (day, kahfTime) = context.select((PrayerTimesProvider prayers) => (
+          dayCardAt(prayers.now,
+              kahfTime: prayers.isKahfTime, calendar: prayers.hijriCalendar),
+          prayers.isKahfTime,
+        ));
+    return widget.builder(context, day, kahfTime);
   }
 }
 
@@ -358,18 +304,32 @@ class _Header extends StatelessWidget {
 
 /// The last recitation, where it stopped.
 class _ListenTile extends StatelessWidget {
-  const _ListenTile();
+  const _ListenTile({required this.onStart});
+
+  /// Opens the recitations while there is nothing to resume.
+  final VoidCallback? onStart;
 
   @override
   Widget build(BuildContext context) {
     final (surah, at) = context.select((PlayerProvider player) =>
         (player.lastSurah, player.lastPosition.inSeconds));
-    if (surah == null) return const SizedBox.shrink();
+    if (surah == null) {
+      return SquareTile(
+        low: true,
+        icon: Icons.headphones_rounded,
+        color: AppColors.goldAccent,
+        title: 'ابدأ الاستماع',
+        subtitle: 'تلاوات خاشعة',
+        progress: 0,
+        onTap: onStart,
+      );
+    }
     String two(int value) => value.remainder(60).toString().padLeft(2, '0');
     final time = at >= 3600
         ? '${at ~/ 3600}:${two(at ~/ 60)}:${two(at)}'
         : '${at ~/ 60}:${two(at)}';
     return SquareTile(
+      low: true,
       icon: Icons.headphones_rounded,
       color: AppColors.goldAccent,
       title: 'تابع الاستماع',

@@ -107,11 +107,19 @@ class KhatmaStore extends ChangeNotifier {
     DateTime Function()? now,
     Future<bool> Function(String value)? writePlan,
   }) async {
-    final store = KhatmaStore._(
-      await SharedPreferences.getInstance(),
-      now ?? DateTime.now,
-      writePlan,
-    );
+    final store = KhatmaStore.read(await SharedPreferences.getInstance(),
+        now: now, writePlan: writePlan);
+    publishKhatmaToWidget(store.widgetDays());
+    return store;
+  }
+
+  /// The plan as it is saved, at once.
+  static KhatmaStore read(
+    SharedPreferences prefs, {
+    DateTime Function()? now,
+    Future<bool> Function(String value)? writePlan,
+  }) {
+    final store = KhatmaStore._(prefs, now ?? DateTime.now, writePlan);
     final raw = store._prefs.getString(_key);
     if (raw != null) {
       try {
@@ -145,7 +153,6 @@ class KhatmaStore extends ChangeNotifier {
         store._readingSession = null;
       }
     }
-    publishKhatmaToWidget(store.widgetDays());
     return store;
   }
 
