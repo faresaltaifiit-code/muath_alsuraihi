@@ -292,6 +292,7 @@ class SquareTile extends StatelessWidget {
     required this.onTap,
     this.progress,
     this.mihrab = false,
+    this.low = false,
   });
   final IconData icon;
   final Color color;
@@ -302,6 +303,9 @@ class SquareTile extends StatelessWidget {
 
   /// Draws the mihrab and its lantern, faint, in place of the corner star.
   final bool mihrab;
+
+  /// No taller than its words, where the page gives it its height.
+  final bool low;
 
   @override
   Widget build(BuildContext context) {
@@ -329,11 +333,11 @@ class SquareTile extends StatelessWidget {
               PositionedDirectional(
                   end: -30, bottom: -34, child: StarOrnament(color: color)),
             Container(
-              constraints: const BoxConstraints(
-                  minHeight: 80, minWidth: double.infinity),
+              constraints: BoxConstraints(
+                  minHeight: low ? 66 : 80, minWidth: double.infinity),
               alignment: AlignmentDirectional.centerStart,
               padding: EdgeInsets.symmetric(
-                  horizontal: narrow ? 10 : 12, vertical: 10),
+                  horizontal: narrow ? 10 : 12, vertical: low ? 5 : 10),
               child: Row(
                 children: [
                   TintedIconTile(icon: icon, color: color, size: narrow ? 36 : 42),

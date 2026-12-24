@@ -55,6 +55,10 @@ class MushafVectorView extends StatefulWidget {
           {required Rect? readingBounds, required Size size}) =>
       livePages[asset]?.call(encodeBounds(readingBounds), size);
 
+  /// Whether the pages are drawn below everything of the app, where no colour
+  /// can pass behind their letters.
+  static bool get belowApp => _MushafVectorViewState._native;
+
   static List<double>? encodeBounds(Rect? bounds) => bounds == null
       ? null
       : [bounds.left, bounds.top, bounds.right, bounds.bottom];

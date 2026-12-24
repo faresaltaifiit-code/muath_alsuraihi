@@ -14,6 +14,7 @@ import '../core/services/muath_audio_handler.dart';
 import '../core/constants/adhan_content.dart';
 import '../core/constants/adhkar_audio.dart';
 import '../core/constants/retired_audio.dart';
+import '../core/utils/ready_preferences.dart';
 import '../data/models/surah_model.dart';
 import '../features/tasmee/ayah_audio.dart';
 
@@ -26,7 +27,10 @@ class PlayerProvider extends ChangeNotifier {
   /// At most this much listening is lost if iOS closes the app suddenly.
   static const _savePeriod = Duration(seconds: 10);
   static final _prayerAudioIds = {kAdhanAudio.id, kNafisAdhanAudio.id, for (final item in kAdhkarAudio) item.id, kSakinahAudio.id};
-  PlayerProvider();
+  PlayerProvider() {
+    // Home shows it in its first frame, long before the audio is ready.
+    if (readyPreferences case final preferences?) _readLastPlayback(preferences);
+  }
   @visibleForTesting
   PlayerProvider.forTesting({required AudioHandler handler, required SurahModel surah, required Duration position, List<SurahModel> playlist = const [], bool listen = false}) {
     _handler = handler;
@@ -197,7 +201,8 @@ class PlayerProvider extends ChangeNotifier {
       ..clipRepeat.addListener(_followClip);
     _isReady = true;
     await _removeRetiredListeningStats();
-    await _restoreLastPlayback();
+    // Unless it was read already, when the app opened.
+    if (_lastSurah == null) _readLastPlayback(await SharedPreferences.getInstance());
     await _restoreRecentPlayback();
     notifyListeners();
   }
@@ -725,22 +730,21 @@ class PlayerProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> _restoreLastPlayback() async {
-    final preferences = await SharedPreferences.getInstance();
+  void _readLastPlayback(SharedPreferences preferences) {
     final value = preferences.getString(_lastPlaybackKey);
     if (value == null) return;
     try {
       final json = jsonDecode(value) as Map<String, dynamic>;
       final surah = SurahModel.fromJson(json['surah'] as Map<String, dynamic>);
       if (kRetiredAudioIds.contains(surah.id)) {
-        await preferences.remove(_lastPlaybackKey);
+        unawaited(preferences.remove(_lastPlaybackKey));
         return;
       }
       _lastSurah = surah;
       _lastPosition =
           Duration(milliseconds: (json['position_ms'] as num?)?.toInt() ?? 0);
     } catch (_) {
-      await preferences.remove(_lastPlaybackKey);
+      unawaited(preferences.remove(_lastPlaybackKey));
     }
   }
 
