@@ -303,7 +303,10 @@ List<Dhikr> searchAdhkar(List<Dhikr> items, String query) {
 String dhikrSectionTitle(String category) => category.startsWith('أدعية') || category.startsWith('الرقية') ? category : 'أذكار $category';
 
 class AzkarScreen extends StatefulWidget {
-  const AzkarScreen({super.key, this.initialCategory, this.initialDhikr});
+  const AzkarScreen({super.key, this.initialCategory, this.initialDhikr, @visibleForTesting this.clock = DateTime.now});
+
+  /// Morning or evening, and the day that a reading is kept under.
+  final DateTime Function() clock;
   final String? initialCategory;
 
   /// The dhikr of [initialCategory] to open at, by its id.
@@ -516,19 +519,19 @@ class _AzkarScreenState extends State<AzkarScreen> {
   }
   void _rollSessionDay() {
     if (_sessionKey == null) return;
-    final todayKey = AzkarProgressStore.sessionKey(DateTime.now(), _category, prayer: _prayer);
+    final todayKey = AzkarProgressStore.sessionKey(widget.clock(), _category, prayer: _prayer);
     if (_sessionKey != todayKey) { _sessionKey = todayKey; _tail = null; _counts = _progressStore?.counts(todayKey) ?? {}; _index = _progressStore?.index(todayKey) ?? 0; _showIndex(); }
   }
   Future<void> _syncCompletion() async {
     if ((_category != 'الصباح' && _category != 'المساء') || _sessionKey == null || _prefs == null) return;
     final completed = _progressStore!.completed(_sessionKey!, {for (final entry in _forCategory(_category)) entry.id: entry.repetitions ?? 1});
-    final key = '${AzkarProgressStore.dayKey(DateTime.now())}|$_category';
+    final key = '${AzkarProgressStore.dayKey(widget.clock())}|$_category';
     final values = (_prefs!.getStringList('azkar_completed_v1') ?? []).toSet();
     final wasCompleted = values.contains(key);
     if (completed) { values.add(key); } else { values.remove(key); }
     await _prefs!.setStringList('azkar_completed_v1', values.toList());
     if (completed) {
-      try { await prayerNotificationsService.cancelDhikrForDate(morning: _category == 'الصباح', date: DateTime.now()); } catch (_) { /* The reading is saved all the same. */ }
+      try { await prayerNotificationsService.cancelDhikrForDate(morning: _category == 'الصباح', date: widget.clock()); } catch (_) { /* The reading is saved all the same. */ }
     }
     if (completed != wasCompleted && mounted) {
       try { await context.read<PrayerTimesProvider>().rescheduleDhikrReminders(); } catch (_) { /* Retry on the next prayer refresh. */ }
@@ -554,7 +557,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
     }
     await _pendingSave;
     if (!mounted) return false;
-    final key = AzkarProgressStore.sessionKey(DateTime.now(), category, prayer: prayer);
+    final key = AzkarProgressStore.sessionKey(widget.clock(), category, prayer: prayer);
     setState(() { _category = category; _prayer = prayer; _sessionKey = key; _tail = null; _counts = _progressStore?.counts(key) ?? {}; _index = _progressStore?.index(key) ?? 0; _reading = true; _waiting = null; _clearSearch(); });
     _index = _index.clamp(0, math.max(0, _forCategory(category).length - 1));
     _showIndex();
@@ -601,7 +604,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
   );
   ({int done, int total}) _progressOf(String category) {
     final items = _forCategory(category);
-    final counts = _progressStore?.counts(AzkarProgressStore.sessionKey(DateTime.now(), category)) ?? {};
+    final counts = _progressStore?.counts(AzkarProgressStore.sessionKey(widget.clock(), category)) ?? {};
     return (done: items.where((item) => (counts[item.id] ?? 0) >= (item.repetitions ?? 1)).length, total: items.length);
   }
 
@@ -638,7 +641,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
   }
 
   Widget _banner(bool tight) {
-    final daily = DateTime.now().hour < 12 ? 'الصباح' : 'المساء';
+    final daily = widget.clock().hour < 12 ? 'الصباح' : 'المساء';
     final (:done, :total) = _progressOf(daily);
     final progress = total == 0 ? 0.0 : done / total;
     return _ZadBanner(
