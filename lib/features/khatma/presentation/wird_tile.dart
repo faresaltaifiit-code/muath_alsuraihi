@@ -32,13 +32,13 @@ _Wird? _wirdOf(KhatmaStore store) {
 /// start one, or nothing at all when [invite] is false.
 class WirdTile extends StatelessWidget {
   const WirdTile({super.key, required this.onTap, this.invite = false,
-    this.margin = EdgeInsets.zero, this.low = false});
+    this.margin = EdgeInsets.zero, this.half = false});
   final VoidCallback? onTap;
   final bool invite;
   final EdgeInsets margin;
 
-  /// With less room above and below its words.
-  final bool low;
+  /// One of the two squares of a row on Home.
+  final bool half;
 
   @override
   Widget build(BuildContext context) => FutureBuilder<_Wird?>(
@@ -48,6 +48,21 @@ class WirdTile extends StatelessWidget {
           final wird = snapshot.data;
           if (wird == null && !invite) return const SizedBox.shrink();
           final done = wird != null && wird.target > 0 && wird.read >= wird.target;
+          if (half) {
+            return SquareTile(
+              low: true,
+              icon: done ? Icons.check_circle_outline : Icons.bookmark_outline,
+              color: AppColors.goldAccent,
+              title: wird == null ? 'ختمتي' : 'ورد اليوم',
+              subtitle: wird == null ? 'خطط لختم القرآن'
+                  : done ? 'أتممت وردك اليوم'
+                  : '${wird.read} من ${pagesCount(wird.target)}',
+              progress: wird == null ? null
+                  : wird.target <= 0 ? 0
+                  : (wird.read / wird.target).clamp(0.0, 1.0).toDouble(),
+              onTap: onTap,
+            );
+          }
           return Padding(
             padding: margin,
             child: wird == null
@@ -89,7 +104,7 @@ class WirdTile extends StatelessWidget {
                 end: -30, bottom: -34,
                 child: StarOrnament(color: AppColors.goldAccent)),
             Padding(
-              padding: EdgeInsets.symmetric(horizontal: 14, vertical: low ? 9 : 14),
+              padding: EdgeInsets.symmetric(horizontal: 14, vertical: 14),
               child: Row(
                 children: [
                   TintedIconTile(

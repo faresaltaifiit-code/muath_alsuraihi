@@ -13,6 +13,7 @@ import '../../mushaf/presentation/professional_mushaf_screen.dart';
 import '../../mushaf/presentation/mushaf_hub_screen.dart';
 import '../../mushaf/presentation/mushaf_trial_index_sheet.dart';
 import '../../mushaf/data/mushaf_full_catalog.dart';
+import '../../mushaf/data/surah_read_request.dart';
 import '../../khatma/presentation/khatma_screen.dart';
 import '../../khatma/data/khatma_store.dart';
 import '../../more/presentation/more_screen.dart';
@@ -57,6 +58,7 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
   void initState() {
     super.initState();
     khatmaOpenRequest.addListener(_takeKhatmaRequest);
+    surahReadRequest.addListener(_takeSurahRequest);
     _takeKhatmaRequest();
     if (widget.initialMushafPage != null || widget.resumeReading) WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _openReading(page: widget.initialMushafPage); });
   }
@@ -64,6 +66,7 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
   @override
   void dispose() {
     khatmaOpenRequest.removeListener(_takeKhatmaRequest);
+    surahReadRequest.removeListener(_takeSurahRequest);
     super.dispose();
   }
 
@@ -74,6 +77,49 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
       if (mounted && !_khatmaOpen) _openKhatma();
     });
     WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  /// Opens the page over the service that asked for it. Where the reader had
+  /// stopped in the Mushaf stays as it was.
+  Future<void> _takeSurahRequest() async {
+    final page = surahReadRequest.value;
+    if (page == null) return;
+    surahReadRequest.value = null;
+    if (_openingReader) return;
+    _openingReader = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final position = prefs.getString('mushaf_reading_position');
+      final last = prefs.getInt('qcf4_last_page');
+      // The reader opens at the page that is kept.
+      await prefs.setString('mushaf_reading_position', jsonEncode({'page': page}));
+      await prefs.setInt('qcf4_last_page', page);
+      if (!mounted) return;
+      final route = MaterialPageRoute<void>(builder: (readerContext) =>
+          AnnotatedRegion<SystemUiOverlayStyle>(
+            value: Theme.of(readerContext).brightness == Brightness.dark
+                ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+            child: ScaffoldMessenger(child: ProfessionalMushafScreen(
+              catalog: fullMushafCatalog,
+              pageBuilder: widget.readerPageBuilder,
+              onListen: _listenToSurah,
+              onRepeat: _repeatAyahs,
+              onRecite: _recite,
+              onExit: () {
+                if (readerContext.mounted && ModalRoute.of(readerContext)?.isCurrent == true) {
+                  Navigator.of(readerContext).pop();
+                }
+              },
+            )),
+          ));
+      await Navigator.of(context).push(route);
+      await route.completed;
+      await (position == null ? prefs.remove('mushaf_reading_position')
+          : prefs.setString('mushaf_reading_position', position));
+      await (last == null ? prefs.remove('qcf4_last_page') : prefs.setInt('qcf4_last_page', last));
+    } finally {
+      _openingReader = false;
+    }
   }
 
   bool _khatmaOpen = false;

@@ -170,7 +170,7 @@ void main() {
     await tester.pumpAndSettle();
     for (final (section, first) in [
       ('أذكار الصباح', '1 من 17'), ('أذكار المساء', '1 من 22'),
-      ('أذكار النوم', '1 من 16'), ('أذكار الاستيقاظ', '1 من 3'),
+      ('أذكار النوم', '1 من 15'), ('أذكار الاستيقاظ', '1 من 3'),
       ('أذكار بعد الصلاة', '1 من 14'), ('أدعية القرآن', '1 من 20'),
       ('أدعية السنة', '1 من 11'),
       ('رقية من القرآن', '1 من 10'), ('رقية من السنة', '1 من 15'),
@@ -291,7 +291,7 @@ void main() {
     expect(quranPrayerReferences.length, 20);
     expect(dhikrItems.where((item) => item.categories.contains('الصباح')).length, 17);
     expect(dhikrItems.where((item) => item.categories.contains('المساء')).length, 17);
-    expect(dhikrItems.where((item) => item.categories.contains('النوم')).length, 11);
+    expect(dhikrItems.where((item) => item.categories.contains('النوم')).length, 10);
     expect(dhikrItems.where((item) => item.categories.contains('الاستيقاظ')).length, 3);
     expect(dhikrItems.where((item) => item.categories.contains('بعد الصلاة')).length, 10);
     expect(dhikrItems.where((item) => item.categories.contains('أدعية السنة')).length, 11);
@@ -353,9 +353,9 @@ void main() {
     expect(dhikrHeardAt('adhkar_morning', Duration.zero), 'morning_alive');
     expect(dhikrHeardAt('adhkar_morning', const Duration(seconds: 60)), 'morning_kingdom');
     expect(dhikrHeardAt('adhkar_evening', const Duration(hours: 1)), 'quran:evening:2:285');
-    expect(dhikrHeardAt('adhkar_sleep', const Duration(seconds: 172)), 'sleep_punishment');
+    expect(dhikrHeardAt('adhkar_sleep', const Duration(seconds: 416)), 'sleep_punishment');
     expect(dailyDhikrOrder['النوم'], kAdhkarStarts['adhkar_sleep']!.keys);
-    expect(dailyDhikrOrder['النوم']!.length, 16);
+    expect(dailyDhikrOrder['النوم']!.length, 15);
     expect(dhikrHeardAt('adhkar_prayer', const Duration(seconds: 45)), 'prayer_favor');
     expect(dhikrHeardAt('ruqyah_quran', const Duration(seconds: 410)), 'quran:ruqyah:1');
     expect(dhikrHeardAt('ruqyah_sunnah', const Duration(seconds: 130)), 'ruqyah_throne');
@@ -546,44 +546,54 @@ void _countsWhatIsHeard() {
     await tester.pumpAndSettle();
     final starts = kAdhkarStarts['adhkar_sleep']!;
     Finder count(int number) => find.descendant(of: _circle, matching: find.text('$number'));
-    // Said once by the reciter, three times by the reader.
-    await hear(12500);
+    // The surahs are said three times, as often as they are read: no rest.
+    for (final end in const [153800, 171200, 188500]) {
+      await hear(end - 100);
+      await hear(end + 100);
+    }
     expect(handler.pauses, 0);
-    await hear(12900);
+    expect(_card('4 من 15'), findsOneWidget);
+    // Said once by the reciter, thirty-three times by the reader.
+    await hear(365100);
+    expect(_card('7 من 15'), findsOneWidget);
+    expect(handler.pauses, 0);
+    await hear(365400);
     expect(handler.pauses, 1);
-    await hear(12900, playing: false);
+    await hear(365400, playing: false);
     expect(count(1), findsOneWidget);
     expect(find.text('أكمل العد'), findsOneWidget);
-    await tester.tap(_circle);
-    await tester.pumpAndSettle(const Duration(milliseconds: 700));
+    for (var said = 2; said < 33; said++) {
+      await tester.tap(_circle);
+      await tester.pumpAndSettle(const Duration(milliseconds: 700));
+    }
+    expect(count(32), findsOneWidget);
     expect(handler.plays, 0);
     await tester.tap(_circle);
     await tester.pumpAndSettle(const Duration(milliseconds: 700));
-    expect(_card('2 من 16'), findsOneWidget);
-    expect(handler.sought.last.inMilliseconds, starts['quran:sleep:113']);
+    expect(_card('8 من 15'), findsOneWidget);
+    expect(handler.sought.last.inMilliseconds, starts['sleep_hamd']);
     expect(handler.plays, 1);
     expect(find.text('أكمل العد'), findsNothing);
     // Whoever does not count goes on with a swipe, and he goes on with them.
-    await hear(33700);
-    await hear(33900);
+    await hear(368500);
+    await hear(368700);
     expect(handler.pauses, 2);
-    await hear(33900, playing: false);
+    await hear(368700, playing: false);
     await _swipe(tester);
-    expect(_card('3 من 16'), findsOneWidget);
-    expect(_done('2 من 16'), findsOneWidget);
-    expect(handler.sought.last.inMilliseconds, starts['quran:sleep:114']);
+    expect(_card('9 من 15'), findsOneWidget);
+    expect(handler.sought.last.inMilliseconds, starts['sleep_takbir']);
     expect(handler.plays, 2);
     // Out of sight nobody is counting: he does not stop.
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
     addTearDown(() => tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed));
-    await hear(55200);
-    await hear(55400);
+    await hear(371400);
+    await hear(371700);
     expect(handler.pauses, 2);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await hear(56000, playing: false);
-    expect(_done('3 من 16'), findsOneWidget);
+    await hear(372000, playing: false);
+    expect(_done('4 من 15'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

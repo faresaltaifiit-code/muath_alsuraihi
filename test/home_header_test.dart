@@ -222,7 +222,7 @@ void main() {
       await settle();
       await tester.tap(find.text('القرآن الكريم'));
       await settle();
-      for (final text in ['المصحف', 'ليالي رمضان', '1446هـ', 'تسميع', 'ختمتي']) {
+      for (final text in ['المصحف', 'تلاوات', 'ليالي رمضان 1446هـ', 'تسميع', 'ختمتي']) {
         expect(find.text(text), findsOneWidget, reason: text);
       }
       expect(tester.takeException(), isNull);

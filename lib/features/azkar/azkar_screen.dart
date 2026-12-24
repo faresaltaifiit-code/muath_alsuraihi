@@ -16,6 +16,7 @@ import '../../core/constants/adhkar_audio.dart';
 import '../../data/models/surah_model.dart';
 import 'adhkar_listen_card.dart';
 import 'azkar_progress_store.dart';
+import 'mulk_card.dart';
 import 'sakinah_card.dart';
 import '../../providers/player_provider.dart';
 import '../../providers/prayer_times_provider.dart';
@@ -40,6 +41,7 @@ const dhikrItems = <Dhikr>[
   Dhikr('prayer_tasbih', 'سُبْحَانَ اللَّهِ', 'صحيح مسلم ٥٩٧', ['بعد الصلاة'], repetitions: 33),
   Dhikr('prayer_hamd', 'الْحَمْدُ لِلَّهِ', 'صحيح مسلم ٥٩٧', ['بعد الصلاة'], repetitions: 33),
   Dhikr('prayer_takbir', 'اللَّهُ أَكْبَرُ', 'صحيح مسلم ٥٩٧', ['بعد الصلاة'], repetitions: 33),
+  Dhikr('sleep_refuge', 'أَعُوذُ بِاللَّهِ مِنَ الشَّيْطَانِ الرَّجِيمِ', 'صحيح البخاري ٦١١٥', ['النوم']),
   Dhikr('sleep_tasbih', 'سُبْحَانَ اللَّهِ', 'صحيح البخاري ٥٣٦١', ['النوم'], repetitions: 33),
   Dhikr('sleep_hamd', 'الْحَمْدُ لِلَّهِ', 'صحيح البخاري ٥٣٦١', ['النوم'], repetitions: 33),
   Dhikr('sleep_takbir', 'اللَّهُ أَكْبَرُ', 'صحيح البخاري ٥٣٦١', ['النوم'], repetitions: 34),
@@ -82,8 +84,6 @@ const dhikrItems = <Dhikr>[
   Dhikr('sleep_side', 'بِاسْمِكَ رَبِّي وَضَعْتُ جَنْبِي، وَبِكَ أَرْفَعُهُ، فَإِنْ أَمْسَكْتَ نَفْسِي فَارْحَمْهَا، وَإِنْ أَرْسَلْتَهَا فَاحْفَظْهَا بِمَا تَحْفَظُ بِهِ عِبَادَكَ الصَّالِحِينَ', 'سنن الترمذي ٣٤٠١ · صحيح البخاري ٦٣٢٠', ['النوم']),
   Dhikr('sleep_soul', 'اللَّهُمَّ إِنَّكَ خَلَقْتَ نَفْسِي وَأَنْتَ تَوَفَّاهَا، لَكَ مَمَاتُهَا وَمَحْيَاهَا، إِنْ أَحْيَيْتَهَا فَاحْفَظْهَا، وَإِنْ أَمَتَّهَا فَاغْفِرْ لَهَا، اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَافِيَةَ', 'مسند أحمد ٥٥٠٢ · صحيح مسلم ٢٧١٢', ['النوم']),
   Dhikr('sleep_provision', 'الْحَمْدُ لِلَّهِ الَّذِي أَطْعَمَنَا وَسَقَانَا، وَكَفَانَا وَآوَانَا، فَكَمْ مِمَّنْ لَا كَافِيَ لَهُ وَلَا مُؤْوِيَ', 'صحيح مسلم ٢٧١٥', ['النوم']),
-  Dhikr('sleep_heavens', 'اللَّهُمَّ رَبَّ السَّمَاوَاتِ السَّبْعِ، وَرَبَّ الْأَرْضِ، وَرَبَّ الْعَرْشِ الْعَظِيمِ، رَبَّنَا وَرَبَّ كُلِّ شَيْءٍ، فَالِقَ الْحَبِّ وَالنَّوَى، وَمُنْزِلَ التَّوْرَاةِ وَالْإِنْجِيلِ وَالْفُرْقَانِ، أَعُوذُ بِكَ مِنْ شَرِّ كُلِّ شَيْءٍ أَنْتَ آخِذٌ بِنَاصِيَتِهِ، اللَّهُمَّ أَنْتَ الْأَوَّلُ فَلَيْسَ قَبْلَكَ شَيْءٌ، وَأَنْتَ الْآخِرُ فَلَيْسَ بَعْدَكَ شَيْءٌ، وَأَنْتَ الظَّاهِرُ فَلَيْسَ فَوْقَكَ شَيْءٌ، وَأَنْتَ الْبَاطِنُ فَلَيْسَ دُونَكَ شَيْءٌ، اقْضِ عَنَّا الدَّيْنَ، وَأَغْنِنَا مِنَ الْفَقْرِ', 'صحيح مسلم ٢٧١٣', ['النوم']),
-  Dhikr('sleep_unseen', 'اللَّهُمَّ عَالِمَ الْغَيْبِ وَالشَّهَادَةِ، فَاطِرَ السَّمَاوَاتِ وَالْأَرْضِ، رَبَّ كُلِّ شَيْءٍ وَمَلِيكَهُ، أَشْهَدُ أَنْ لَا إِلَٰهَ إِلَّا أَنْتَ، أَعُوذُ بِكَ مِنْ شَرِّ نَفْسِي، وَمِنْ شَرِّ الشَّيْطَانِ وَشِرْكِهِ، وَأَنْ أَقْتَرِفَ عَلَى نَفْسِي سُوءًا، أَوْ أَجُرَّهُ إِلَى مُسْلِمٍ', 'سنن أبي داود ٥٠٦٧ · سنن الترمذي ٣٥٢٩', ['النوم']),
   Dhikr('sleep_surrender', 'اللَّهُمَّ أَسْلَمْتُ نَفْسِي إِلَيْكَ، وَفَوَّضْتُ أَمْرِي إِلَيْكَ، وَوَجَّهْتُ وَجْهِي إِلَيْكَ، وَأَلْجَأْتُ ظَهْرِي إِلَيْكَ، رَغْبَةً وَرَهْبَةً إِلَيْكَ، لَا مَلْجَأَ وَلَا مَنْجَا مِنْكَ إِلَّا إِلَيْكَ، آمَنْتُ بِكِتَابِكَ الَّذِي أَنْزَلْتَ، وَبِنَبِيِّكَ الَّذِي أَرْسَلْتَ', 'صحيح البخاري ٦٣١٣', ['النوم']),
   Dhikr('night_waking', 'لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ، الْحَمْدُ لِلَّهِ، وَسُبْحَانَ اللَّهِ، وَلَا إِلَٰهَ إِلَّا اللَّهُ، وَاللَّهُ أَكْبَرُ، وَلَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ', 'صحيح البخاري ١١٥٤ · عند الاستيقاظ ليلًا', ['الاستيقاظ']),
   Dhikr('wake_wellness', 'الْحَمْدُ لِلَّهِ الَّذِي عَافَانِي فِي جَسَدِي، وَرَدَّ عَلَيَّ رُوحِي، وَأَذِنَ لِي بِذِكْرِهِ', 'سنن الترمذي ٣٤٠١ · صححه الألباني', ['الاستيقاظ']),
@@ -662,22 +662,24 @@ class _AzkarScreenState extends State<AzkarScreen> {
     final bottom = MediaQuery.paddingOf(context).bottom;
     final room = (box.maxHeight - bottom) / MediaQuery.textScalerOf(context).scale(1);
     // Smaller phones get lower cards.
-    final tight = room < 620, least = room < 520;
+    final tight = room < 650, least = room < 520;
     final gap = SizedBox(height: least ? 5 : tight ? 7 : 10);
     Widget pair(Widget a, Widget b) {
       final row = Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Expanded(child: a), const SizedBox(width: 10), Expanded(child: b)]);
       return tight ? Expanded(child: row) : SizedBox(height: MediaQuery.textScalerOf(context).scale(67), child: row);
     }
-    Widget heading(String text) => Padding(padding: EdgeInsets.only(top: tight ? 0 : 12, bottom: tight ? 0 : 4), child: Text(text, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: least ? AppText.row : tight ? AppText.card : AppText.section, height: least ? 1.3 : null)));
+    Widget heading(String text, IconData icon) => Padding(
+      padding: EdgeInsets.symmetric(vertical: !tight ? 10 : room < 570 ? 4 : 7),
+      child: _ZadHeading(text, icon: icon, fontSize: least ? AppText.row : AppText.card));
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(16, least ? 2 : 4, 16, (least ? 6 : 12) + bottom),
       child: ConstrainedBox(
         // Taller cards would only be emptier.
-        constraints: BoxConstraints(minHeight: !tight ? 0 : math.min(box.maxHeight - (least ? 8 : 16) - bottom, MediaQuery.textScalerOf(context).scale(570))),
+        constraints: BoxConstraints(minHeight: !tight ? 0 : math.min(box.maxHeight - (least ? 8 : 16) - bottom, MediaQuery.textScalerOf(context).scale(650))),
         child: IntrinsicHeight(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           _banner(tight),
-          heading('الأذكار اليومية'),
+          heading('الأذكار اليومية', Icons.wb_twilight),
           pair(_tile('أذكار الصباح', 'الصباح', Icons.wb_twilight, gold: true, tight: tight), _tile('أذكار المساء', 'المساء', Icons.nightlight_outlined, tight: tight)),
           gap,
           pair(_tile('أذكار النوم', 'النوم', Icons.bedtime_outlined, tight: tight), _tile('أذكار الاستيقاظ', 'الاستيقاظ', Icons.wb_sunny_outlined, gold: true, tight: tight)),
@@ -685,7 +687,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
           pair(_tile('أذكار بعد الصلاة', 'بعد الصلاة', Icons.mosque_outlined, tight: tight),
             _ZadTile(icon: Icons.favorite_outline, color: AppColors.favoriteRed, title: 'المفضلة', tight: tight, onTap: () => _openCategory('المفضلة'))),
           // The green card parts the two halves where there is no room to say so.
-          if (least) gap else heading('آيات وأدعية'),
+          if (least) gap else heading('آيات وأدعية', Icons.auto_stories_outlined),
           SakinahCard(tight: tight),
           gap,
           pair(_tile('أدعية القرآن', 'أدعية القرآن', Icons.menu_book_outlined, tight: tight), _tile('أدعية السنة', 'أدعية السنة', Icons.auto_stories_outlined, gold: true, tight: tight)),
@@ -823,6 +825,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
         const SizedBox(width: 12),
         Text('$done من ${items.length}', key: const ValueKey('azkar_done'), style: const TextStyle(fontSize: AppText.small)),
       ])),
+      if (_category == 'النوم') const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 6), child: MulkCard()),
       Expanded(child: PageView.builder(
         controller: _pages,
         onPageChanged: _turned,
@@ -1096,6 +1099,32 @@ class _ZadTile extends StatelessWidget {
         ]),
       ),
     ])));
+}
+
+/// The name of a part of the page, in a box of its own.
+class _ZadHeading extends StatelessWidget {
+  const _ZadHeading(this.text, {required this.icon, required this.fontSize});
+  final String text;
+  final IconData icon;
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        color: AppColors.goldAccent.withValues(alpha: theme.brightness == Brightness.dark ? .16 : .13),
+        border: Border.all(color: AppColors.goldAccent.withValues(alpha: .35))),
+      child: Row(children: [
+        Icon(icon, size: 19, color: AppColors.goldAccent),
+        const SizedBox(width: 9),
+        // Amiri sits high on its line.
+        Expanded(child: Padding(padding: const EdgeInsets.only(top: 4),
+          child: Text(text, style: theme.textTheme.titleLarge?.copyWith(fontSize: fontSize, height: 1.35)))),
+      ]));
+  }
 }
 
 class _ZadBanner extends StatelessWidget {
