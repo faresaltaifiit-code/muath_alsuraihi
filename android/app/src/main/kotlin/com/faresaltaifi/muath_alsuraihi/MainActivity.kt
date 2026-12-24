@@ -38,10 +38,6 @@ class MainActivity : AudioServiceActivity() {
                     else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     result.success(null)
                 }
-                "vibrate" -> {
-                    vibrate((call.arguments as? Number)?.toLong() ?: 40L)
-                    result.success(null)
-                }
                 "vibrateStrong" -> {
                     vibrateStrong()
                     result.success(null)
@@ -173,15 +169,6 @@ class MainActivity : AudioServiceActivity() {
         } else {
             @Suppress("DEPRECATION")
             vibrator.vibrate(timings, -1)
-        }
-    }
-
-    private fun vibrate(milliseconds: Long) {
-        if (Build.VERSION.SDK_INT >= 26) {
-            vibrator.vibrate(VibrationEffect.createOneShot(milliseconds, VibrationEffect.DEFAULT_AMPLITUDE))
-        } else {
-            @Suppress("DEPRECATION")
-            vibrator.vibrate(milliseconds)
         }
     }
 

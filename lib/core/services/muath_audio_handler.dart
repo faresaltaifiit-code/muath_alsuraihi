@@ -11,6 +11,7 @@ import '../constants/adhkar_audio.dart';
 import '../../data/models/surah_model.dart';
 import '../constants/app_strings.dart';
 import 'audio_download_service.dart';
+import 'bundled_recordings.dart';
 import 'clip_repeat.dart';
 import 'hifz_repeat.dart';
 import 'shuffle_order.dart';
@@ -42,6 +43,9 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
   int _activePlaylistIndex = 0;
   bool _isAutoAdvancing = false;
   Uri? _artworkUri;
+
+  /// Done once, before the first recording of the app is loaded.
+  late final Future<void> _oldRecordingsDropped = dropOldRecordings();
 
   /// Where the repetition for memorising is, or null when none is running.
   final hifz = ValueNotifier<HifzState?>(null);
@@ -265,6 +269,7 @@ class MuathAudioHandler extends BaseAudioHandler with SeekHandler {
     final localDownload = await AudioDownloadService.localFileFor(item.id);
     if (localDownload != null) return AudioSource.file(localDownload.path, tag: tag);
     if (item.isBundled && item.audioPath.isNotEmpty) {
+      await _oldRecordingsDropped;
       return AudioSource.asset(item.audioPath, tag: tag);
     }
     if (_hasRemoteSource(item)) {

@@ -13879,6 +13879,9 @@ var Tilawa = (() => {
   var SAMPLE_RATE = 16e3;
   var WIN = 400;
   var HOP = 160;
+  // From so many sounds in 40 ms on a reader is a quick one, others are heard as ever. The step between
+  // frames shortens little by little, down to CLOSEST for the quickest: jumps in it cost right words.
+  var QUICK = 0.62, QUICKEST = 0.78, CLOSEST = 104;
   var NFFT = 512;
   var MELS = 80;
   var EPS = 11920928955078125e-23;
@@ -13996,6 +13999,17 @@ var Tilawa = (() => {
       this.flat = { starts, ends, weights };
     }
     pending = new Float32Array(0);
+    /** From one frame to the next, in samples, and since when: [frame, its first sample, step]. */
+    hop = HOP;
+    steps = [[0, 0, HOP]];
+    made = 0;
+    at = 0;
+    pace(hop) {
+      if (hop === this.hop) return;
+      this.hop = hop;
+      if (this.steps.at(-1)[0] === this.made) this.steps.pop();
+      this.steps.push([this.made, this.at, hop]);
+    }
     re = new Float64Array(NFFT);
     im = new Float64Array(NFFT);
     /** Accepts 16 kHz float samples in [-1, 1]; returns every newly complete frame. */
@@ -14006,7 +14020,7 @@ var Tilawa = (() => {
       const { re, im } = this;
       const out = [];
       let off = 0;
-      for (; off + WIN <= buf.length; off += HOP) {
+      for (; off + WIN <= buf.length; off += this.hop) {
         re.fill(0, WIN);
         im.fill(0);
         let mean = 0;
@@ -14029,6 +14043,8 @@ var Tilawa = (() => {
         out.push(frame);
       }
       this.pending = buf.slice(off);
+      this.made += out.length;
+      this.at += off;
       return out;
     }
   };
@@ -14087,6 +14103,8 @@ var Tilawa = (() => {
     let multi = false;
     const heads = new HeadsBuffer();
     const snr = new SnrEstimator();
+    // The sounds of the last four seconds or so of speech, and how long they took in moments of 40 ms.
+    let said = 0, took = 0, spoken = 0, quiet = 0;
     let snrFrames = [];
     let snrFrom = 0;
     function collectHeads(out, n, at) {
@@ -14158,10 +14176,21 @@ var Tilawa = (() => {
           open = id !== 0 ? { p: m.tokens[id - 1], start: frame, end: frame, conf: round4(p) } : null;
           carried = false;
         }
+        quiet = id ? 0 : quiet + 1;
+        if (quiet <= 8) {
+          said = said * 0.99 + (id !== 0 && id !== prev ? 1 : 0);
+          took = took * 0.99 + fbank.hop / HOP;
+          spoken++;
+        }
         if (id !== prev) carried = false;
         prev = id;
       }
       outFrames += n;
+      if (options.pace && spoken >= 25) {
+        const quick = Math.min(1, Math.max(0, (said / took - QUICK) / (QUICKEST - QUICK)));
+        const hop = 8 * Math.round((HOP - (HOP - CLOSEST) * quick) / 8);
+        if (Math.abs(hop - fbank.hop) > 8 || hop === HOP) fbank.pace(hop);
+      }
       if (open) {
         done.push(open);
         open = null;
@@ -14202,6 +14231,13 @@ var Tilawa = (() => {
       }
     }
     return {
+      /** The time of the voice at [ms] of the frames. */
+      clock(ms) {
+        const frame = ms / 10;
+        let step = fbank.steps[0];
+        for (const s of fbank.steps) if (s[0] <= frame) step = s;
+        return Math.round((step[1] + (frame - step[0]) * step[2]) * 1e3 / SAMPLE_RATE);
+      },
       get frames() {
         return fbankFrames;
       },
@@ -14422,7 +14458,7 @@ var Tilawa = (() => {
         } : {}
       };
       let checker = createChecker(index, checkerOptions);
-      const listener = createListener(model, { posteriors: true, ...options.listener });
+      const listener = createListener(model, { posteriors: true, pace: true, ...options.listener });
       const wordIndex = recordLegacyGaps ? new Map(index.words.map((w, i) => [`${w.surah}:${w.ayah}:${w.word}`, i])) : null;
       const locks = [];
       const noteLocks = (events) => {
@@ -14447,7 +14483,8 @@ var Tilawa = (() => {
       };
       const subscribers = /* @__PURE__ */ new Set();
       let queue = Promise.resolve();
-      const emit = (events) => {
+      const emit = (told) => {
+        const events = told.map((e) => typeof e.timeMs !== "number" ? e : { ...e, timeMs: listener.clock(e.timeMs), ...typeof e.fromMs === "number" && { fromMs: listener.clock(e.fromMs) } });
         for (const e of events) for (const s of subscribers) s(e);
         return events;
       };

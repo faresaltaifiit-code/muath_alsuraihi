@@ -100,6 +100,44 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('two degrees to either side are the qibla, told by two strong vibrations', (tester) async {
+    SharedPreferences.setMockInitialValues({'prayer_latitude': 24.7136, 'prayer_longitude': 46.6753, 'prayer_location_label': 'الرياض'});
+    closedLocation(tester);
+    late MockStreamHandlerEventSink compass;
+    tester.binding.defaultBinaryMessenger.setMockStreamHandler(
+      const EventChannel('com.faresaltaifi.muath_alsuraihi/qibla_heading'),
+      MockStreamHandler.inline(onListen: (_, sink) { compass = sink; }),
+    );
+    final felt = <Object?>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'HapticFeedback.vibrate') felt.add(call.arguments);
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await tester.pumpWidget(const MaterialApp(home: QiblaScreen()));
+    await tester.pump(); await tester.pump(const Duration(milliseconds: 50));
+    final north = qiblaBearing(24.7136, 46.6753);
+    Future<void> hold(double away) async {
+      for (var i = 0; i < 80; i++) {
+        compass.success({'ready': true, 'heading': (north - away) % 360, 'accuracy': 8.0});
+        await tester.pump(const Duration(milliseconds: 60));
+      }
+    }
+    for (final side in [1, -1]) {
+      felt.clear();
+      await hold(40.0 * side);
+      expect(find.text('أنت باتجاه القبلة'), findsNothing);
+      await hold(4.4 * side);
+      expect(find.text('أنت باتجاه القبلة'), findsNothing);
+      expect(felt, isEmpty);
+      await hold(2.0 * side);
+      expect(find.text('أنت باتجاه القبلة'), findsOneWidget);
+      // Null is the full vibration, not one of the light touch haptics.
+      expect(felt, [null, null]);
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('closed location without a saved place asks for it', (tester) async {
     SharedPreferences.setMockInitialValues({});
     closedLocation(tester);

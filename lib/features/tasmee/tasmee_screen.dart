@@ -34,6 +34,7 @@ import 'tasmee_widgets.dart';
 import 'voice_ask.dart';
 import 'voice_share.dart';
 import '../../core/utils/mistake_alert.dart';
+import '../../core/utils/strong_vibration.dart';
 
 class TasmeeScreen extends StatefulWidget {
   const TasmeeScreen({
@@ -1047,7 +1048,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   void _tellMistake() {
     if (_left || _stopping != null || _hearing != null) return;
     if (_bell) _ringBell();
-    if (_vibrate) unawaited(vibrateForMistake());
+    if (_vibrate) unawaited(vibrateTwice());
   }
 
   void _apply(TilawaEvent event) {
