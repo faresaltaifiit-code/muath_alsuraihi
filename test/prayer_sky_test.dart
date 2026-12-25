@@ -12,7 +12,9 @@ import 'app_fonts.dart';
 
 void main() {
   setUpAll(loadAppFonts);
-  DateTime at(int hour, [int minute = 0]) => DateTime(2026, 12, 26, hour, minute);
+  // The clock of Jeddah, wherever the test is run.
+  DateTime at(int hour, [int minute = 0]) =>
+      DateTime.utc(2026, 12, 26, hour - 3, minute).toLocal();
 
   test('each stretch of the day has its sky, from its very moment', () {
     final times = [at(5, 38), at(6, 58), at(12, 24), at(15, 28), at(17, 49), at(19, 19)];
