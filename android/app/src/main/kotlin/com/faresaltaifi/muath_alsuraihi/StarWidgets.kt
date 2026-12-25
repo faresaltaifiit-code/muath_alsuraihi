@@ -340,7 +340,7 @@ class PrayerStarWidget : StarWidget() {
         card.center(time, 85 * unit, middle + 13 * unit, 38 * unit, FOREST, Card.BOLD, 92 * unit)
         val room = right - 174 * unit
         card.right(name, right, middle - 15 * unit, 50 * unit, FOREST, Card.AMIRI, room)
-        val label = card.right("باقي", right, middle + 24 * unit, 22 * unit, DARK_GOLD, Card.BOLD, room)
+        val label = card.right("بقي", right, middle + 24 * unit, 22 * unit, DARK_GOLD, Card.BOLD, room)
         next.after?.let { (after, at) ->
             card.right("ثم $after ${StarWidgets.clock(at)}", right, middle + 56 * unit, 20 * unit, MUTED, Card.MEDIUM, room)
         }

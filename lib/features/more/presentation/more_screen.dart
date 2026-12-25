@@ -48,7 +48,7 @@ class MoreScreen extends StatelessWidget {
         ? 'جار تحديد الحجم'
         : pending.isEmpty ? 'كل التلاوات محمّلة'
         : pending.any((item) => item.fileSizeBytes <= 0) ? 'الحجم غير متاح لبعض التلاوات'
-        : 'الباقي ${_formatBytes(pendingSize)}';
+        : 'بقي ${_formatBytes(pendingSize)}';
     final city = context.select((PrayerTimesProvider? prayers) =>
         prayers != null && prayers.hasLocation
             ? prayers.locationLabel
@@ -73,10 +73,10 @@ class MoreScreen extends StatelessWidget {
           const SizedBox(height: 12),
           AppListCard(children: [
             AppListRow(
-              icon: Icons.palette_outlined,
+              icon: Icons.contrast_rounded,
               color: AppColors.goldAccent,
-              title: 'مظهر المصحف',
-              subtitle: 'الألوان والخلفية',
+              title: 'لون المصحف',
+              subtitle: 'أصلي أو نهاري أو ليلي',
               onTap: () async {
                 final store = MushafAppearancePreferences();
                 final current = await store.read();

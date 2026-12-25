@@ -204,7 +204,7 @@ class _JuzDownloadSheet extends StatelessWidget {
           const SizedBox(height: 4),
           Text('الجزء $number · ${surahsCount(items.length)}'),
           const SizedBox(height: 20),
-          Text(done == items.length ? 'كل سوره محمّلة' : 'المحمّل $done · الباقي ${surahsCount(items.length - done)}'),
+          Text(done == items.length ? 'كل سوره محمّلة' : 'المحمّل $done · بقي ${surahsCount(items.length - done)}'),
           const SizedBox(height: 8),
           LinearProgressIndicator(value: items.isEmpty ? 0 : done / items.length),
           const SizedBox(height: 12),

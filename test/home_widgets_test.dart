@@ -113,7 +113,7 @@ void main() {
     expect(swift, isNot(contains('weight: .semibold')));
     // A bare «7:23» was read as an hour of the day.
     expect('timerInterval:'.allMatches(swift), hasLength(1));
-    expect(swift, contains('Text("باقي ") + timer(entry, target)'));
+    expect(swift, contains('Text("بقي ") + timer(entry, target)'));
     for (final kind in ['PrayerCountdownWidget', 'PrayerProgressWidget']) {
       final widget = swift.substring(swift.indexOf('struct $kind: Widget'));
       expect(widget.substring(0, widget.indexOf('supportedFamilies')), contains('PrayerProvider(words: true)'));

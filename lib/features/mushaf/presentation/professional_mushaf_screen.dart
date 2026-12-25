@@ -453,12 +453,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       _tajweed = preferences.getBool(mushafTajweedKey) ?? false;
       _meanings = preferences.getBool(mushafMeaningsKey) ?? false;
       if (!_appearanceChanged) {
-        final savedAppearance = migrateMushafAppearanceName(preferences.getString(MushafAppearancePreferences.key));
-        _appearance = MushafAppearance.values.firstWhere(
-          (value) => value.name == savedAppearance,
-          orElse: () => preferences.getBool('mushaf_emerald_preview') == true
-              ? MushafAppearance.emerald : MushafAppearance.daytime,
-        );
+        _appearance = savedMushafAppearance(preferences);
       }
     });
     if (MushafRemoteStore.pilotEnabled && widget.pageBuilder == null) {
@@ -1144,7 +1139,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
           color: onPage?.key.color(_preferences!)),
     );
     final look = IconButton(
-      tooltip: 'مظهر المصحف',
+      tooltip: 'لون المصحف',
       style: button,
       onPressed: () async {
         final selected = await showMushafAppearancePicker(context, _appearance,
@@ -1154,7 +1149,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         _prefetchReadingPage(_page);
         await MushafAppearancePreferences().write(selected);
       },
-      icon: const Icon(Icons.palette_outlined),
+      icon: DayNightSign(ink: foreground),
     );
     final target = _selectedVerseTarget;
     final verse = target != null && target.page == _page && _validVerseTarget(target)
@@ -1389,7 +1384,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   Widget _withMeanings(Widget child, int page) => FutureBuilder<MushafMarkerGeometry>(
     future: widget.reviewMarkerForPage == null ? _markerGeometry : null,
     builder: (context, markers) {
-      final appearance = resolveMushafAppearance(_appearance, Theme.of(context).brightness);
+      final appearance = normalizeMushafAppearance(_appearance);
       return MushafMeaningOverlay(
         page: page,
         markerPage: widget.reviewMarkerForPage?.call(page) ?? markers.data?.pages[page],
@@ -1481,10 +1476,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       return;
     }
 
-    final theme = resolveMushafAppearance(
-      _appearance,
-      Theme.of(context).brightness,
-    ).name;
+    final theme = normalizeMushafAppearance(_appearance).name;
 
     final store = MushafRemoteAppearanceStore.instance;
 
@@ -1591,7 +1583,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   final ValueNotifier<int> _pagesDrawn = ValueNotifier(0);
 
   String _drawKey(BuildContext context, int page) =>
-      '$page:${resolveMushafAppearance(_appearance, Theme.of(context).brightness).name}:$_orientation';
+      '$page:${normalizeMushafAppearance(_appearance).name}:$_orientation';
 
   void _markFirstDraw(String key, int page) {
     if (!mounted || _firstDrawKeys.contains(key)) return;
@@ -1712,7 +1704,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
 
     Widget pageContent = content;
     if (_ayahHighlightEnabled) {
-      final appearance = resolveMushafAppearance(_appearance, Theme.of(context).brightness);
+      final appearance = normalizeMushafAppearance(_appearance);
       pageContent = MushafAyahOverlay(
         page: page,
         markers: _markerGeometry,
@@ -1757,7 +1749,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
             readingBounds: _fitBounds(page),
             lineCuts: MushafLines.of(page)?.cuts, frameSides: MushafLines.of(page)?.frame,
             tajweed: _tajweed,
-            appearance: resolveMushafAppearance(_appearance, Theme.of(context).brightness).name,
+            appearance: normalizeMushafAppearance(_appearance).name,
              onFirstDraw: (_markerPreviewEnabled || _ayahHighlightEnabled) ? onFirstDraw : null,
           )
         : MushafVectorView(
@@ -1766,7 +1758,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         readingBounds: _fitBounds(page),
         lineCuts: MushafLines.of(page)?.cuts, frameSides: MushafLines.of(page)?.frame,
         tajweed: _tajweed,
-        appearance: resolveMushafAppearance(_appearance, Theme.of(context).brightness).name,
+        appearance: normalizeMushafAppearance(_appearance).name,
         onFirstDraw: (_markerPreviewEnabled || _ayahHighlightEnabled) ? onFirstDraw : null,
       ));
   }
@@ -1822,7 +1814,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   Widget build(BuildContext context) {
     final landscape =
         MediaQuery.orientationOf(context) == Orientation.landscape;
-    final resolved = resolveMushafAppearance(_appearance, Theme.of(context).brightness);
+    final resolved = normalizeMushafAppearance(_appearance);
     final palette = mushafNightPalettes[resolved];
     final dark = resolved == MushafAppearance.emerald || resolved == MushafAppearance.black;
     final paper = palette?.background ?? const Color(0xfff2ede1);

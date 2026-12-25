@@ -6,16 +6,28 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  test('automatic follows app brightness and preserves explicit choices', () {
-    expect(resolveMushafAppearance(MushafAppearance.system, Brightness.light),
-        MushafAppearance.ivory);
-    expect(resolveMushafAppearance(MushafAppearance.system, Brightness.dark),
-        MushafAppearance.emerald);
-    for (final value in mushafAvailableAppearances
-        .where((value) => value != MushafAppearance.system)) {
-      expect(resolveMushafAppearance(value, Brightness.dark), value);
-      expect(resolveMushafAppearance(value, Brightness.light), value);
+  test('whoever followed the look of the app keeps the colour they see', () async {
+    for (final (theme, colour) in [
+      ('light', MushafAppearance.ivory), ('dark', MushafAppearance.emerald),
+      // The test phone is in its light look.
+      (null, MushafAppearance.ivory),
+    ]) {
+      SharedPreferences.setMockInitialValues({
+        MushafAppearancePreferences.key: 'system', 'theme_mode': ?theme,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      expect(savedMushafAppearance(prefs), colour, reason: '$theme');
+      expect(prefs.getString(MushafAppearancePreferences.key), colour.name);
+      // It is their own from now on, whatever the app looks like later.
+      await prefs.setString('theme_mode', theme == 'dark' ? 'light' : 'dark');
+      expect(await MushafAppearancePreferences().read(), colour);
     }
+  });
+
+  test('the three colours are those that were approved', () {
+    expect(mushafAvailableAppearances, [
+      MushafAppearance.daytime, MushafAppearance.ivory, MushafAppearance.emerald,
+    ]);
     expect(mushafNightPalettes[MushafAppearance.emerald]!.ink,
         const Color(0xfff1ebdd));
     expect(mushafNightPalettes[MushafAppearance.black]!.background,

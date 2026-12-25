@@ -130,7 +130,7 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
     final head = (home ? 29.0 : 25.0) * grow, sky = (home ? 96.0 : 90.0) * grow;
     final waiting = prayer == null
         ? title
-        : 'باقي على ${currentIqama != null ? 'إقامة ' : ''}$title';
+        : 'بقي على ${currentIqama != null ? 'إقامة ' : ''}$title';
 
     return Semantics(
       button: widget.onTap != null,

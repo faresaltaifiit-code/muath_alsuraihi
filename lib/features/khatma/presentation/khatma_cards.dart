@@ -58,8 +58,8 @@ class KhatmaProgressCard extends StatelessWidget {
                 Text('الموافق $day', style: gold),
               Text(
                   store.pagesRead == 0
-                      ? '${hijri == null ? '' : 'الموافق $day · '}باقي ${pagesCount(KhatmaStore.pageCount)}'
-                      : 'قرأت ${pagesCount(store.pagesRead)} · باقي ${KhatmaStore.pageCount - store.pagesRead}',
+                      ? '${hijri == null ? '' : 'الموافق $day · '}بقي ${pagesCount(KhatmaStore.pageCount)}'
+                      : 'قرأت ${pagesCount(store.pagesRead)} · بقي ${KhatmaStore.pageCount - store.pagesRead}',
                   style: gold),
               const SizedBox(height: 6),
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [

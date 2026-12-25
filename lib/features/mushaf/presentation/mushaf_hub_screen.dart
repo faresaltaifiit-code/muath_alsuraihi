@@ -4,10 +4,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/constants/app_colors.dart';
 import '../data/mushaf_full_catalog.dart';
-import '../data/mushaf_appearance.dart';
 import '../data/mushaf_marks.dart';
 import 'mushaf_marks_sheet.dart';
-import 'mushaf_appearance_picker.dart';
 import 'mushaf_download_card.dart';
 import '../data/mushaf_download_controller.dart';
 import '../data/mushaf_remote_store.dart';
@@ -40,14 +38,6 @@ class MushafHubScreen extends StatelessWidget {
     } else {
       onOpenPage(target.page);
     }
-  }
-
-  Future<void> _appearance(BuildContext context) async {
-    final prefs = MushafAppearancePreferences();
-    final selected = await prefs.read();
-    if (!context.mounted) return;
-    final next = await showMushafAppearancePicker(context, selected);
-    if (next != null) await prefs.write(next);
   }
 
   @override
@@ -94,30 +84,21 @@ class MushafHubScreen extends StatelessWidget {
             final placed = prefs == null ? 0 : MushafMark.values
                 .where((mark) => mark.read(prefs, fullMushafCatalog) != null)
                 .length;
-            return SquarePair(
-              SquareTile(
-                icon: Icons.bookmark_border,
-                color: AppColors.emerald,
-                title: 'فواصل المصحف',
-                subtitle: switch (placed) {
-                  0 => 'ضعها داخل المصحف',
-                  1 => 'فاصل واحد',
-                  2 => 'فاصلان',
-                  _ => '$placed فواصل',
-                },
-                onTap: placed == 0 ? null : () async {
-                  final target = (await showMushafMarks(context,
-                      prefs: prefs!, catalog: fullMushafCatalog))?.place;
-                  if (target != null && context.mounted) _open(target);
-                },
-              ),
-              SquareTile(
-                icon: Icons.palette_outlined,
-                color: AppColors.goldAccent,
-                title: 'مظهر المصحف',
-                subtitle: 'الألوان والخلفية',
-                onTap: () => _appearance(context),
-              ),
+            return SquareTile(
+              icon: Icons.bookmark_border,
+              color: AppColors.emerald,
+              title: 'فواصل المصحف',
+              subtitle: switch (placed) {
+                0 => 'ضعها داخل المصحف',
+                1 => 'فاصل واحد',
+                2 => 'فاصلان',
+                _ => '$placed فواصل',
+              },
+              onTap: placed == 0 ? null : () async {
+                final target = (await showMushafMarks(context,
+                    prefs: prefs!, catalog: fullMushafCatalog))?.place;
+                if (target != null && context.mounted) _open(target);
+              },
             );
           },
         ),
