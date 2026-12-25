@@ -816,8 +816,7 @@ class _JuzTile extends StatelessWidget {
         onTap: onTap,
         child: Stack(
           children: [
-            PositionedDirectional(
-                end: -30, bottom: -34, child: StarOrnament(color: color, size: 90)),
+            CornerStar(color: color, size: 90),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 12),
               child: Row(

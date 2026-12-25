@@ -97,6 +97,7 @@ abstract final class AppTheme {
       bodyMedium: baseTextTheme.bodyMedium?.copyWith(
         color: mutedText,
         fontSize: AppText.small,
+        fontWeight: FontWeight.w500,
         height: 1.5,
       ),
     );
@@ -160,7 +161,7 @@ abstract final class AppTheme {
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(22),
-          side: BorderSide(color: border),
+          side: BorderSide(color: border, width: 1.2),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(

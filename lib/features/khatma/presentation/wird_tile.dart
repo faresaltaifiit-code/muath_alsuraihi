@@ -82,9 +82,7 @@ class WirdTile extends StatelessWidget {
         onTap: onTap,
         child: Stack(
           children: [
-            const PositionedDirectional(
-                end: -30, bottom: -34,
-                child: StarOrnament(color: AppColors.goldAccent)),
+            const CornerStar(color: AppColors.goldAccent),
             Padding(
               padding: EdgeInsets.symmetric(horizontal: 14, vertical: 14),
               child: Row(
