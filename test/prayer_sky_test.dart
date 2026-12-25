@@ -57,7 +57,7 @@ void main() {
       await show(tester, () => at(8, 44), width, scale);
       final sky = tester.widget<PrayerSkyView>(find.byType(PrayerSkyView));
       expect(sky.sky, PrayerSky.morning);
-      expect(find.text('باقي على الظهر'), findsOneWidget);
+      expect(find.text('بقي على الظهر'), findsOneWidget);
       for (final prayer in PrayerName.values) {
         expect(find.text(prayer.arabicName), findsOneWidget);
       }
@@ -76,11 +76,11 @@ void main() {
     now = at(17, 50);
     await tester.pump(const Duration(seconds: 1));
     expect(sky(), PrayerSky.maghrib);
-    expect(find.text('باقي على إقامة المغرب'), findsOneWidget);
+    expect(find.text('بقي على إقامة المغرب'), findsOneWidget);
     now = at(21);
     await tester.pump(const Duration(seconds: 1));
     expect(sky(), PrayerSky.isha);
-    expect(find.text('باقي على الفجر'), findsOneWidget);
+    expect(find.text('بقي على الفجر'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }

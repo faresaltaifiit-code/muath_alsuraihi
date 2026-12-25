@@ -55,7 +55,7 @@ int prayerNotificationBudget(Iterable<int> pendingIds) {
 ({String title, String body}) preAdhanReminderText(
     PrayerName prayer, int minutes) {
   return (
-    title: 'باقي ${minutesCount(minutes)} على أذان ${prayer.arabicName}',
+    title: 'بقي ${minutesCount(minutes)} على أذان ${prayer.arabicName}',
     body: switch (prayer) {
       PrayerName.fajr => 'استيقظ بهدوء، واستعد للصلاة.',
       PrayerName.dhuhr => 'رتّب شغلك، واستعد للصلاة.',
@@ -74,7 +74,7 @@ bool isApproximateFridayPrayer(PrayerName prayer, DateTime adhan) =>
 ({String title, String body}) fridayPrayerNotificationText(
     {required bool reminder, int minutes = 0, bool iqama = false}) {
   if (reminder) {
-    return (title: 'باقي ${minutesCount(minutes)} على صلاة الجمعة',
+    return (title: 'بقي ${minutesCount(minutes)} على صلاة الجمعة',
       body: 'توجّه إلى مسجدك بسكينة. الوقت تقريبي، وقد يختلف في مسجدك.');
   }
   if (iqama) {

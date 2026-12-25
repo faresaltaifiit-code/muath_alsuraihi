@@ -49,7 +49,9 @@ class RamadanNight extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Stack(children: [
+  Widget build(BuildContext context) => Stack(
+          // As tall as the card, so that the words stand in its middle.
+          fit: StackFit.passthrough, children: [
         const Positioned.fill(child: CustomPaint(painter: _NightPainter())),
         Positioned.fill(
           child: RepaintBoundary(
@@ -98,7 +100,7 @@ class ShiningWord extends StatelessWidget {
 class _NightPainter extends CustomPainter {
   const _NightPainter();
 
-  static const _stars = [(.30, .16, 1.1), (.52, .84, 1.0), (.08, .72, 1.2), (.60, .12, .9)];
+  static const _stars = [(.30, .16, 1.1), (.52, .84, 1.0), (.035, .90, 1.2), (.60, .12, .9)];
 
   @override
   void paint(Canvas canvas, Size size) {

@@ -325,7 +325,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     final before = tester.getTopLeft(find.text('mock page 1'));
-    await tester.tap(find.byTooltip('مظهر المصحف'));
+    await tester.tap(find.byTooltip('لون المصحف'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('الليلي'));
     await tester.pumpAndSettle();
@@ -357,9 +357,9 @@ void main() {
     for (final entry in <String, Color>{
       'الليلي': const Color(0xff0d211a),
       'النهاري': const Color(0xffe5d3af),
-      'المصحف الأصلي': const Color(0xfff2ede1),
+      'الأصلي': const Color(0xfff2ede1),
     }.entries) {
-      await tester.tap(find.byTooltip('مظهر المصحف'));
+      await tester.tap(find.byTooltip('لون المصحف'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text(entry.key));
       await tester.tap(find.text(entry.key));

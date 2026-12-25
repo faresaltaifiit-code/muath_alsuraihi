@@ -262,7 +262,7 @@ void main() {
     for (final width in [320.0, 390.0, 844.0]) {
       await open(tester, recited: recited, size: Size(width, 700));
       expect(tester.takeException(), isNull);
-      for (final tip in ['سمّع هذه الصفحة', 'استمع للسورة', 'مظهر المصحف',
+      for (final tip in ['سمّع هذه الصفحة', 'استمع للسورة', 'لون المصحف',
           'البحث والفهرس', 'فواصل المصحف']) {
         final rect = tester.getRect(find.byTooltip(tip));
         expect(rect.left >= 0 && rect.right <= width && rect.width >= 40, isTrue, reason: '$tip at $width');

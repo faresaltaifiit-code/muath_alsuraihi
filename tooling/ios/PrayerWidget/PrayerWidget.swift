@@ -186,7 +186,7 @@ private struct PrayerCountdownView: View {
                 star(name: entry.isIqama ? "الإقامة" : prayer.name, target: target)
             } else {
                 VStack(spacing: 0) {
-                    AmiriLine(text: "باقي على \(entry.isIqama ? "إقامة " : "")\(prayer.name)", size: 16)
+                    AmiriLine(text: "بقي على \(entry.isIqama ? "إقامة " : "")\(prayer.name)", size: 16)
                     Group {
                         if let minutes = entry.minutes { Text(Count.minutes(minutes)) } else { timer(entry, target) }
                     }
@@ -211,16 +211,16 @@ private struct PrayerCountdownView: View {
         if let minutes = entry.minutes {
             StarValue(title: name, value: Count.value(minutes, Count.minute), unit: Count.unit(minutes, Count.minute), progress: entry.progress)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("باقي على \(name) \(Count.minutes(minutes))")
+                .accessibilityLabel("بقي على \(name) \(Count.minutes(minutes))")
         } else if let hours = entry.hours {
             StarValue(title: name, value: Count.value(hours, Count.hour), unit: Count.unit(hours, Count.hour), progress: entry.progress)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("باقي على \(name) \(Count.hours(hours))")
+                .accessibilityLabel("بقي على \(name) \(Count.hours(hours))")
         } else {
             ZStack {
                 StarRing(progress: entry.progress, color: .primary, width: 3.5)
                 VStack(spacing: 0) {
-                    Text("باقي").font(Face.bold(11))
+                    Text("بقي").font(Face.bold(11))
                     timer(entry, target).font(Face.bold(13)).lineLimit(1).minimumScaleFactor(0.5)
                         .multilineTextAlignment(.center)
                 }
@@ -593,7 +593,7 @@ private struct PrayerProgressView: View {
 
     private func left(_ target: Date) -> Text {
         if let minutes = entry.minutes { return Text("بعد \(Count.minutes(minutes, after: true))") }
-        return Text("باقي ") + timer(entry, target)
+        return Text("بقي ") + timer(entry, target)
     }
 
     var body: some View {

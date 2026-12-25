@@ -1,15 +1,16 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+import 'dart:ui';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Saved separately from the application's own theme.
-enum MushafAppearance { system, daytime, white, ivory, emerald, black }
+enum MushafAppearance { daytime, white, ivory, emerald, black }
 
 /// Public choices. Legacy identifiers remain for safe migration.
 const mushafAvailableAppearances = [
-  MushafAppearance.system,
+  MushafAppearance.daytime,
   MushafAppearance.ivory,
   MushafAppearance.emerald,
-  MushafAppearance.daytime,
 ];
 
 MushafAppearance normalizeMushafAppearance(MushafAppearance value) =>
@@ -55,16 +56,6 @@ const mushafNightPalettes = <MushafAppearance, MushafAppearancePalette>{
   ),
 };
 
-MushafAppearance resolveMushafAppearance(
-    MushafAppearance selected, Brightness appBrightness) {
-  if (selected != MushafAppearance.system) {
-    return normalizeMushafAppearance(selected);
-  }
-  return appBrightness == Brightness.dark
-      ? MushafAppearance.emerald
-      : MushafAppearance.ivory;
-}
-
 /// Preserve the user's selected legacy theme when upgrading from Build 223.
 String? migrateMushafAppearanceName(String? value) => switch (value) {
       'gray' || 'white' || 'brown' => 'ivory',
@@ -72,19 +63,37 @@ String? migrateMushafAppearanceName(String? value) => switch (value) {
       _ => value,
     };
 
+/// The colour that was chosen, or the page as printed before any choice.
+MushafAppearance savedMushafAppearance(SharedPreferences prefs) {
+  final saved = prefs.getString(MushafAppearancePreferences.key);
+  if (saved == 'system') return _settledAppearance(prefs);
+  final value = migrateMushafAppearanceName(saved);
+  return MushafAppearance.values.firstWhere(
+    (entry) => entry.name == value,
+    orElse: () => prefs.getBool('mushaf_emerald_preview') == true
+        ? MushafAppearance.emerald
+        : MushafAppearance.daytime,
+  );
+}
+
+/// The page used to follow the look of the app. Whoever had it so keeps the
+/// colour they see now, as a choice of their own.
+MushafAppearance _settledAppearance(SharedPreferences prefs) {
+  final dark = switch (prefs.getString('theme_mode')) {
+    'dark' => true,
+    'light' => false,
+    _ => PlatformDispatcher.instance.platformBrightness == Brightness.dark,
+  };
+  final value = dark ? MushafAppearance.emerald : MushafAppearance.ivory;
+  unawaited(prefs.setString(MushafAppearancePreferences.key, value.name));
+  return value;
+}
+
 class MushafAppearancePreferences {
   static const key = 'mushaf_appearance';
 
-  Future<MushafAppearance> read() async {
-    final prefs = await SharedPreferences.getInstance();
-    final value = migrateMushafAppearanceName(prefs.getString(key));
-    return MushafAppearance.values.firstWhere(
-      (entry) => entry.name == value,
-      orElse: () => prefs.getBool('mushaf_emerald_preview') == true
-          ? MushafAppearance.emerald
-          : MushafAppearance.daytime,
-    );
-  }
+  Future<MushafAppearance> read() async =>
+      savedMushafAppearance(await SharedPreferences.getInstance());
 
   Future<void> write(MushafAppearance value) async {
     final prefs = await SharedPreferences.getInstance();

@@ -121,7 +121,7 @@ class _LockScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 4),
-          const Text('باقي 1:24:10',
+          const Text('بقي 1:24:10',
               style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
         ]),
         _box(const [

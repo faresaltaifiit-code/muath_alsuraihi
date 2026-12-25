@@ -295,7 +295,7 @@ private struct PrayerStarView: View {
                             .font(.system(size: 24 * unit, weight: .bold)).monospacedDigit()
                             .multilineTextAlignment(.trailing).lineLimit(1).minimumScaleFactor(0.6)
                             .environment(\.locale, Locale(identifier: "en_US_POSIX"))
-                        Text("باقي").font(Face.bold(22 * unit)).fixedSize()
+                        Text("بقي").font(Face.bold(22 * unit)).fixedSize()
                     }
                     .foregroundColor(Tint.darkGold)
                     if let after = entry.following {

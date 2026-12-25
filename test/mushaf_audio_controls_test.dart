@@ -86,7 +86,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('mushaf-mini-player')), findsOneWidget);
-    for (final tooltip in ['استمع للسورة', 'مظهر المصحف', 'إغلاق المشغل', 'إيقاف مؤقت']) {
+    for (final tooltip in ['استمع للسورة', 'لون المصحف', 'إغلاق المشغل', 'إيقاف مؤقت']) {
       final rect = tester.getRect(find.byTooltip(tooltip));
       expect(rect.left, greaterThanOrEqualTo(0));
       expect(rect.right, lessThanOrEqualTo(844));
@@ -134,7 +134,7 @@ void main() {
     await tester.tapAt(const Offset(160, 400));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
-    for (final tooltip in ['استمع للسورة', 'مظهر المصحف', 'إغلاق المشغل', 'إيقاف مؤقت']) {
+    for (final tooltip in ['استمع للسورة', 'لون المصحف', 'إغلاق المشغل', 'إيقاف مؤقت']) {
       final rect = tester.getRect(find.byTooltip(tooltip));
       expect(rect.left, greaterThanOrEqualTo(0));
       expect(rect.right, lessThanOrEqualTo(320));

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:muath_alsuraihi/core/services/umm_al_qura.dart';
 import 'package:muath_alsuraihi/core/theme/app_theme.dart';
 import 'package:muath_alsuraihi/features/home/presentation/mishkat_card.dart';
+import 'package:muath_alsuraihi/features/ramadan/data/ramadan_count.dart';
 import 'package:muath_alsuraihi/features/ramadan/presentation/mishkat_screen.dart';
 import 'package:muath_alsuraihi/providers/prayer_times_provider.dart';
 import 'package:provider/provider.dart';
@@ -27,6 +28,22 @@ void main() {
         anyOf(9, 10));
   });
 
+  test('the count is said as Arabic says it, and gives way to the day in Ramadan', () {
+    const printed = HijriCalendar();
+    final first = HijriCalendar.printedStart(1448, 9)!;
+    String said(int days) {
+      final (:over, :number, :noun) = ramadanCountAt(
+          DateTime(first.year, first.month, first.day - days), printed)!;
+      return '$over $number $noun';
+    }
+    expect(said(45), 'بقي على رمضان 45 يومًا');
+    expect(said(10), 'بقي على رمضان 10 أيام');
+    expect(said(2), 'بقي على رمضان  يومان');
+    expect(said(1), 'بقي على رمضان  يوم واحد');
+    expect(said(0), 'اليوم 1 رمضان');
+    expect(said(-10), 'اليوم 11 رمضان');
+  });
+
   Future<void> show(WidgetTester tester, {Size size = const Size(390, 844), bool still = false,
       int tab = 0, double scale = 1}) async {
     SharedPreferences.setMockInitialValues({});
@@ -44,8 +61,9 @@ void main() {
               disableAnimations: still, textScaler: TextScaler.linear(scale)),
           child: Directionality(textDirection: TextDirection.rtl, child: child!),
         ),
-        home: Scaffold(body: IndexedStack(index: tab, children: const [
-          Center(child: SizedBox(height: 90, child: MishkatCard())), SizedBox(),
+        home: Scaffold(body: IndexedStack(index: tab, children: [
+          Center(child: SizedBox(height: 156, child: MishkatCard(
+              count: ramadanCountAt(prayers.now, prayers.hijriCalendar)))), const SizedBox(),
         ])),
       ),
     ));
@@ -70,11 +88,17 @@ void main() {
     testWidgets('the card opens the section at $size and text $scale', (tester) async {
       await show(tester, size: size, still: true, scale: scale);
       expect(find.text('قريبًا'), findsOneWidget);
+      expect(find.text('بقي على رمضان'), findsOneWidget);
+      expect(find.text('45 يومًا', findRichText: true), findsOneWidget);
+      // In the middle of a card taller than the words.
+      final card = tester.getRect(find.byType(MishkatCard));
+      final words = tester.getRect(find.text('مِشكاة رمضان'))
+          .expandToInclude(tester.getRect(find.text('قريبًا')));
+      expect((words.center.dy - card.center.dy).abs(), lessThan(3));
       await tester.tap(find.text('مِشكاة رمضان'));
       await tester.pumpAndSettle();
       expect(find.byType(MishkatScreen), findsOneWidget);
-      expect(find.text('باقي على رمضان'), findsOneWidget);
-      expect(find.text('45 يومًا'), findsOneWidget);
+      expect(find.text('بقي على رمضان'), findsNothing);
       for (final title in ['ختمة رمضان', 'القنوت والأدعية', 'صفة العمرة', 'نوازل الصيام',
         'زكاة الفطر', 'تنبيهات رمضان']) {
         await tester.scrollUntilVisible(find.text(title), 80);

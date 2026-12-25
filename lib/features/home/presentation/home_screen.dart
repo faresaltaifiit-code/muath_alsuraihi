@@ -12,6 +12,7 @@ import '../../../providers/prayer_times_provider.dart';
 import '../../../widgets/app_design_widgets.dart';
 import '../../prayer_times/presentation/prayer_times_screen.dart';
 import '../../azkar/azkar_screen.dart';
+import '../../ramadan/data/ramadan_count.dart';
 import '../data/day_cards.dart';
 import 'day_card.dart';
 import 'mishkat_card.dart';
@@ -29,7 +30,7 @@ class HomeScreen extends StatelessWidget {
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
-          child: _DayWatch(builder: (context, day, kahfTime) {
+          child: _DayWatch(builder: (context, day, kahfTime, count) {
               final openKahf = kahfTime ? onOpenKahf : null;
               return LayoutBuilder(
                 builder: (context, box) => SingleChildScrollView(
@@ -64,7 +65,7 @@ class HomeScreen extends StatelessWidget {
                           onTap: () => _push(context, const AzkarScreen()),
                         ),
                       ),
-                      const MishkatCard(),
+                      MishkatCard(count: count),
                       DayCard(choice: day, onOpenKahf: openKahf),
                     ],
                   ),
@@ -85,7 +86,8 @@ class HomeScreen extends StatelessWidget {
 class _DayWatch extends StatefulWidget {
   const _DayWatch({required this.builder});
 
-  final Widget Function(BuildContext context, DayCardChoice day, bool kahfTime) builder;
+  final Widget Function(BuildContext context, DayCardChoice day, bool kahfTime,
+      RamadanCount? count) builder;
 
   @override
   State<_DayWatch> createState() => _DayWatchState();
@@ -139,12 +141,13 @@ class _DayWatchState extends State<_DayWatch>
 
   @override
   Widget build(BuildContext context) {
-    final (day, kahfTime) = context.select((PrayerTimesProvider prayers) => (
+    final (day, kahfTime, count) = context.select((PrayerTimesProvider prayers) => (
           dayCardAt(prayers.now,
               kahfTime: prayers.isKahfTime, calendar: prayers.hijriCalendar),
           prayers.isKahfTime,
+          ramadanCountAt(prayers.now, prayers.hijriCalendar),
         ));
-    return widget.builder(context, day, kahfTime);
+    return widget.builder(context, day, kahfTime, count);
   }
 }
 
