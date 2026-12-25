@@ -5,21 +5,28 @@ import '../core/theme/app_theme.dart';
 import 'app_design_widgets.dart';
 
 /// Asks for one thing, tells in short lines what it means, and gives a clear
-/// yes and a clear no. Closing it without an answer is a no.
+/// yes and a clear no. Closing it without an answer is a no. Without [no] it
+/// only leads on to the questions of the phone, and has the one button.
 Future<bool> showAppAskSheet(
   BuildContext context, {
-  required IconData icon,
+  IconData? icon,
   required String title,
   required String text,
-  required List<(IconData, String)> points,
+  List<(IconData, String)> points = const [],
+  List<Widget> rows = const [],
   required String yes,
-  required String no,
+  String? no,
 }) async =>
     await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       showDragHandle: false,
-      builder: (_) => _AppAskSheet(icon, title, text, points, yes, no),
+      isDismissible: no != null,
+      enableDrag: no != null,
+      builder: (_) => PopScope(
+        canPop: no != null,
+        child: _AppAskSheet(icon, title, text, points, rows, yes, no),
+      ),
     ) ??
     false;
 
@@ -29,12 +36,16 @@ class _AppAskSheet extends StatelessWidget {
     this.title,
     this.text,
     this.points,
+    this.rows,
     this.yes,
     this.no,
   );
 
-  final IconData icon;
-  final String title, text, yes, no;
+  /// The logo of the app stands in its place when there is none.
+  final IconData? icon;
+  final String title, text, yes;
+  final String? no;
+  final List<Widget> rows;
   final List<(IconData, String)> points;
 
   @override
@@ -56,16 +67,18 @@ class _AppAskSheet extends StatelessWidget {
           children: [
             if (tall) ...[
               Center(
-                child: DecoratedBox(
-                  decoration: const BoxDecoration(
-                    color: AppColors.forestGreen,
-                    shape: BoxShape.circle,
-                  ),
-                  child: SizedBox.square(
-                    dimension: 76,
-                    child: Icon(icon, color: AppColors.softGold, size: 40),
-                  ),
-                ),
+                child: icon == null
+                    ? const BrandMark(size: 80)
+                    : DecoratedBox(
+                        decoration: const BoxDecoration(
+                          color: AppColors.forestGreen,
+                          shape: BoxShape.circle,
+                        ),
+                        child: SizedBox.square(
+                          dimension: 76,
+                          child: Icon(icon, color: AppColors.softGold, size: 40),
+                        ),
+                      ),
               ),
               const SizedBox(height: 14),
             ],
@@ -115,6 +128,7 @@ class _AppAskSheet extends StatelessWidget {
                   ],
                 ),
               ),
+            ...rows,
             SizedBox(height: tall ? 18 : 10),
             FilledButton(
               style: FilledButton.styleFrom(
@@ -127,17 +141,19 @@ class _AppAskSheet extends StatelessWidget {
               onPressed: () => Navigator.pop(context, true),
               child: Text(yes),
             ),
-            const SizedBox(height: 8),
-            OutlinedButton(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: ink,
-                minimumSize: const Size(0, 54),
-                shape: const StadiumBorder(),
-                textStyle: label,
+            if (no case final no?) ...[
+              const SizedBox(height: 8),
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: ink,
+                  minimumSize: const Size(0, 54),
+                  shape: const StadiumBorder(),
+                  textStyle: label,
+                ),
+                onPressed: () => Navigator.pop(context, false),
+                child: Text(no),
               ),
-              onPressed: () => Navigator.pop(context, false),
-              child: Text(no),
-            ),
+            ],
           ],
         ),
       ),

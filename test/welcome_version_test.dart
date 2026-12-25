@@ -11,7 +11,7 @@ import 'package:muath_alsuraihi/features/welcome/presentation/welcome_screen.dar
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test('new welcome shows once to existing users without changing other settings', () async {
-    SharedPreferences.setMockInitialValues({'has_seen_welcome': true, 'welcome_version': 8, 'theme_mode': 'dark', 'prayer_alerts_enabled': true});
+    SharedPreferences.setMockInitialValues({'has_seen_welcome': true, 'welcome_version': 9, 'theme_mode': 'dark', 'prayer_alerts_enabled': true});
     final first = SettingsProvider();
     await first.load();
     expect(first.hasSeenWelcome, isFalse);
@@ -64,18 +64,16 @@ void main() {
   }
 
   const features = [
-    ['التلاوات والاستماع', 'تلاوات القارئ معاذ السريحي'],
-    ['المصحف والختمة', 'اسمع من أي آية في الصفحة', 'تلوين التجويد مع دليل للألوان'],
-    ['الحفظ والتسميع', 'ابدأ التسميع من أي مكان في الصفحة'],
-    ['زادك اليومي', 'الرقية الشرعية من القرآن والسنة', 'الأذكار والرقية بصوت د. راشد الحليبة', 'آيات السكينة بصوت أحمد النفيس'],
-    ['الصلاة والقبلة', 'الشروق والضحى وقيام الليل'],
-    ['أضف مُعين إلى شاشة جوالك', 'الشاشة الرئيسية'],
+    ['القرآن الكريم', 'تلاوات القارئ معاذ السريحي، مع التنزيل', 'تفسير كل آية، ومعاني الكلمات بلمسة'],
+    ['الحفظ والتسميع', 'سمّع من أي آية، وينتقل معك بين السور'],
+    ['صلاتك وزادك اليومي', 'مواقيت الصلاة لمدينتك، والأذان والقبلة', 'الأذكار والرقية بصوت د. راشد الحليبة', 'سورة الملك قبل النوم، وآيات السكينة'],
+    ['إلى شاشة جوالك', 'الشاشة الرئيسية'],
     ['خصّص تجربتك', 'صوت الأذان', 'تذكير قبل الأذان', 'آية مع إشعار قيام الليل'],
     ['اختر حجم الخط', 'هكذا يظهر النص في التطبيق', 'صغير', 'عادي', 'كبير'],
   ];
   for (final platform in const [TargetPlatform.iOS, TargetPlatform.android]) {
     for (final size in const [Size(360, 640), Size(375, 667), Size(360, 780), Size(390, 844), Size(440, 956)]) {
-      testWidgets('eight whole pages, none skipped, on $size of $platform', (tester) async {
+      testWidgets('six whole pages, none skipped, on $size of $platform', (tester) async {
         await show(tester, size: size, platform: platform);
         for (final (index, words) in features.indexed) {
           expect(find.text('تخطَّ'), findsNothing);
@@ -84,7 +82,7 @@ void main() {
           }
           expect(find.byType(SingleChildScrollView), findsNothing);
           expect(tester.takeException(), isNull);
-          if (index == 5) {
+          if (index == 3) {
             // Only the iPhone has widgets on the lock screen.
             expect(find.text('شاشة القفل'), platform == TargetPlatform.iOS ? findsOneWidget : findsNothing);
           }
@@ -97,7 +95,7 @@ void main() {
 
   testWidgets('the size chosen on the last page is used and kept', (tester) async {
     final (settings, _) = await show(tester, size: const Size(320, 568));
-    for (var i = 0; i < 7; i++) { await next(tester); }
+    for (var i = 0; i < 5; i++) { await next(tester); }
     expect(settings.textSize, TextSize.normal);
     for (final size in TextSize.values.reversed) {
       await tester.tap(find.byKey(ValueKey('text-size-${size.name}')));
@@ -113,7 +111,7 @@ void main() {
 
   testWidgets('a phone held sideways scrolls instead of shrinking', (tester) async {
     await show(tester, size: const Size(844, 390), platform: TargetPlatform.android);
-    for (var i = 0; i < 6; i++) { await next(tester); }
+    for (var i = 0; i < 4; i++) { await next(tester); }
     expect(find.byType(SingleChildScrollView), findsOneWidget);
     expect(tester.getSize(find.byKey(const ValueKey('welcome-notifications'))).height, greaterThan(30));
     expect(tester.takeException(), isNull);
@@ -121,7 +119,7 @@ void main() {
 
   testWidgets('a new user chooses the reminders, which start off', (tester) async {
     final (_, prayers) = await show(tester);
-    for (var i = 0; i < 6; i++) { await next(tester); }
+    for (var i = 0; i < 4; i++) { await next(tester); }
     Switch toggle(String key) => tester.widget<Switch>(find.byKey(ValueKey(key)));
     expect(toggle('welcome-location').value, isFalse);
     expect(toggle('welcome-notifications').value, isFalse);
@@ -134,10 +132,10 @@ void main() {
 
   testWidgets('what a present user chose before stays and can be changed', (tester) async {
     final (_, prayers) = await show(tester, saved: {
-      'has_seen_welcome': true, 'welcome_version': 8, 'prayer_alerts_enabled': true, 'unified_notifications_v255': true,
+      'has_seen_welcome': true, 'welcome_version': 9, 'prayer_alerts_enabled': true, 'unified_notifications_v255': true,
       'prayer_latitude': 24.7, 'prayer_longitude': 46.7,
     });
-    for (var i = 0; i < 6; i++) { await next(tester); }
+    for (var i = 0; i < 4; i++) { await next(tester); }
     expect(tester.widget<Switch>(find.byKey(const ValueKey('welcome-notifications'))).value, isTrue);
     // The known city is kept.
     expect(prayers.hasLocation, isTrue);

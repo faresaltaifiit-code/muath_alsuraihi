@@ -353,7 +353,7 @@ void main() {
     expect(dhikrHeardAt('adhkar_morning', Duration.zero), 'morning_alive');
     expect(dhikrHeardAt('adhkar_morning', const Duration(seconds: 60)), 'morning_kingdom');
     expect(dhikrHeardAt('adhkar_evening', const Duration(hours: 1)), 'quran:evening:2:285');
-    expect(dhikrHeardAt('adhkar_sleep', const Duration(seconds: 416)), 'sleep_punishment');
+    expect(dhikrHeardAt('adhkar_sleep', const Duration(seconds: 690)), 'sleep_punishment');
     expect(dailyDhikrOrder['النوم'], kAdhkarStarts['adhkar_sleep']!.keys);
     expect(dailyDhikrOrder['النوم']!.length, 15);
     expect(dhikrHeardAt('adhkar_prayer', const Duration(seconds: 45)), 'prayer_favor');
@@ -529,7 +529,19 @@ void _countsWhatIsHeard() {
     expect(handler.sought.length, moves);
     expect(tester.takeException(), isNull);
   });
-  testWidgets('the reciter rests while the reader counts, then goes on', (tester) async {
+  test('the reciter says every dhikr as often as its number', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final all = await loadAllAdhkar();
+    for (final audio in kAdhkarAudio) {
+      final readings = adhkarReadings(audio);
+      for (final item in all.where((item) => kAdhkarStarts[audio.id]!.containsKey(item.id))) {
+        expect(readings.where((reading) => reading.id == item.id).length, item.repetitions ?? 1, reason: item.id);
+      }
+      expect(readings.last.end, lessThan(audio.durationSeconds * 1000));
+      expect(File(audio.audioPath).lengthSync(), audio.fileSizeBytes);
+    }
+  });
+  testWidgets('the reciter says what is counted to its number, and goes on', (tester) async {
     SharedPreferences.setMockInitialValues({'azkar_info_seen_v255': true, 'azkar_touch_hint_seen': true});
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -545,55 +557,38 @@ void _countsWhatIsHeard() {
     await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
     await tester.pumpAndSettle();
     final starts = kAdhkarStarts['adhkar_sleep']!;
+    List<int> ends(String id) => [for (final reading in adhkarReadings(kSleepAdhkarAudio)) if (reading.id == id) reading.end];
     Finder count(int number) => find.descendant(of: _circle, matching: find.text('$number'));
-    // The surahs are said three times, as often as they are read: no rest.
-    for (final end in const [153800, 171200, 188500]) {
+    // Thirty-three times, each one counted, and he never stops.
+    for (final (i, end) in ends('sleep_tasbih').indexed) {
       await hear(end - 100);
+      expect(_card('7 من 15'), findsOneWidget);
       await hear(end + 100);
+      expect(count(i + 1), findsOneWidget);
     }
-    expect(handler.pauses, 0);
-    expect(_card('4 من 15'), findsOneWidget);
-    // Said once by the reciter, thirty-three times by the reader.
-    await hear(365100);
-    expect(_card('7 من 15'), findsOneWidget);
-    expect(handler.pauses, 0);
-    await hear(365400);
-    expect(handler.pauses, 1);
-    await hear(365400, playing: false);
-    expect(count(1), findsOneWidget);
-    expect(find.text('أكمل العد'), findsOneWidget);
-    for (var said = 2; said < 33; said++) {
+    await hear(starts['sleep_hamd']!);
+    expect(_card('8 من 15'), findsOneWidget);
+    expect(_done('1 من 15'), findsOneWidget);
+    // Joined on the way, he still ends it.
+    final hamd = ends('sleep_hamd');
+    await hear(hamd[30] - 100);
+    await hear(hamd[30] + 100);
+    await hear(hamd.last - 100);
+    await hear(hamd.last + 100);
+    expect(_done('2 من 15'), findsOneWidget);
+    // Whoever counts faster than he does takes him along to the next one.
+    await hear(starts['sleep_takbir']!);
+    expect(_card('9 من 15'), findsOneWidget);
+    final moves = handler.sought.length;
+    for (var said = 1; said <= 34; said++) {
       await tester.tap(_circle);
       await tester.pumpAndSettle(const Duration(milliseconds: 700));
     }
-    expect(count(32), findsOneWidget);
-    expect(handler.plays, 0);
-    await tester.tap(_circle);
-    await tester.pumpAndSettle(const Duration(milliseconds: 700));
-    expect(_card('8 من 15'), findsOneWidget);
-    expect(handler.sought.last.inMilliseconds, starts['sleep_hamd']);
-    expect(handler.plays, 1);
-    expect(find.text('أكمل العد'), findsNothing);
-    // Whoever does not count goes on with a swipe, and he goes on with them.
-    await hear(368500);
-    await hear(368700);
-    expect(handler.pauses, 2);
-    await hear(368700, playing: false);
-    await _swipe(tester);
-    expect(_card('9 من 15'), findsOneWidget);
-    expect(handler.sought.last.inMilliseconds, starts['sleep_takbir']);
-    expect(handler.plays, 2);
-    // Out of sight nobody is counting: he does not stop.
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-    addTearDown(() => tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed));
-    await hear(371400);
-    await hear(371700);
-    expect(handler.pauses, 2);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await hear(372000, playing: false);
-    expect(_done('4 من 15'), findsOneWidget);
+    expect(_card('10 من 15'), findsOneWidget);
+    expect(handler.sought.length, moves + 1);
+    expect(handler.sought.last.inMilliseconds, starts['sleep']);
+    expect(handler.pauses, 0);
+    await hear(starts['sleep']!, playing: false);
     expect(tester.takeException(), isNull);
   });
 }

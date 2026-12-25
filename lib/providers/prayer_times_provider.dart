@@ -34,6 +34,7 @@ class PrayerTimesProvider extends ChangeNotifier {
   static const _oldCacheKey = 'prayer_times_cache_v1';
   static const noLocationMessage = 'اختر مدينتك أو اسمح بالموقع لعرض المواقيت.';
   static const _iqamaDelayKeyPrefix = 'prayer_iqama_delay_minutes_';
+  static const _iqamaChosenKey = 'prayer_iqama_chosen_v1';
   static const _preAdhanReminderKey = 'prayer_pre_adhan_reminder_minutes';
   static const _widgetChannel = MethodChannel('com.faresaltaifi.muath_alsuraihi/prayer_widget');
 
@@ -58,10 +59,8 @@ class PrayerTimesProvider extends ChangeNotifier {
   Future<void> _alertScheduleQueue = Future<void>.value();
   int _preAdhanReminderMinutes = 0;
   bool _qiyamVerse = false;
-  final Map<PrayerName, int> _iqamaDelayMinutes = {
-    for (final prayer in PrayerName.values)
-      prayer: prayer.defaultIqamaDelay.inMinutes,
-  };
+  /// Only what the listener set for their own mosque; the others follow the day.
+  final Map<PrayerName, Duration> _chosenIqama = {};
 
   /// Looked up by date, so an earlier day can never be shown as today.
   PrayerDay? get today => _dayAt(0);
@@ -93,10 +92,12 @@ class PrayerTimesProvider extends ChangeNotifier {
   int get scheduledDaysCount => Platform.isAndroid ? 7 : 6; // maximum candidate horizon, not guaranteed coverage
 
   int iqamaDelayMinutesFor(PrayerName prayer) =>
-      _iqamaDelayMinutes[prayer] ?? prayer.defaultIqamaDelay.inMinutes;
+      iqamaDelayFor(prayer).inMinutes;
 
-  Duration iqamaDelayFor(PrayerName prayer) =>
-      Duration(minutes: iqamaDelayMinutesFor(prayer));
+  /// The wait on [day], or today.
+  Duration iqamaDelayFor(PrayerName prayer, [PrayerDay? day]) =>
+      (day ?? today)?.iqamaWait(prayer, _chosenIqama) ??
+      _chosenIqama[prayer] ?? prayer.defaultIqamaDelay;
 
   Future<void> load() async {
     final preferences = await SharedPreferences.getInstance();
@@ -134,11 +135,19 @@ class PrayerTimesProvider extends ChangeNotifier {
     _qiyamVerse = preferences.getBool(qiyamVerseKey) ?? false;
     _preAdhanReminderMinutes =
         preferences.getInt(_preAdhanReminderKey) ?? _preAdhanReminderMinutes;
+    // Saving one prayer used to save all five. Those left at the usual wait were
+    // not chosen, and would keep Ramadan from changing them.
+    if (preferences.getBool(_iqamaChosenKey) != true) {
+      for (final prayer in PrayerName.values) {
+        final key = '$_iqamaDelayKeyPrefix${prayer.name}';
+        if (preferences.getInt(key) == prayer.defaultIqamaDelay.inMinutes) await preferences.remove(key);
+      }
+      await preferences.setBool(_iqamaChosenKey, true);
+    }
+    _chosenIqama.clear();
     for (final prayer in PrayerName.values) {
-      _iqamaDelayMinutes[prayer] = preferences.getInt(
-            '$_iqamaDelayKeyPrefix${prayer.name}',
-          ) ??
-          prayer.defaultIqamaDelay.inMinutes;
+      final minutes = preferences.getInt('$_iqamaDelayKeyPrefix${prayer.name}');
+      if (minutes != null) _chosenIqama[prayer] = Duration(minutes: minutes);
     }
     _isLoaded = true;
     notifyListeners();
@@ -316,6 +325,10 @@ class PrayerTimesProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Whether the alerts were ever turned on or off by the person.
+  Future<bool> alertsWereChosen() async =>
+      (await SharedPreferences.getInstance()).containsKey(_alertsKey);
+
   /// Applies the initial permission choice without overriding a saved choice.
   Future<void> enableAlertsIfNotConfigured() async {
     final preferences = await SharedPreferences.getInstance();
@@ -336,23 +349,21 @@ class PrayerTimesProvider extends ChangeNotifier {
     }
   }
 
-  /// Saves mosque-specific iqama offsets in minutes. The approximate values
-  /// remain the default for listeners who never change this setting.
+  /// Saves mosque-specific iqama offsets in minutes. Only a wait that differs
+  /// from the one shown is the listener's choice; the others follow the day.
   Future<void> setIqamaDelays(Map<PrayerName, int> delays) async {
-    for (final prayer in PrayerName.values) {
-      final minutes = (delays[prayer] ?? prayer.defaultIqamaDelay.inMinutes)
-          .clamp(0, 120)
-          .toInt();
-      _iqamaDelayMinutes[prayer] = minutes;
+    final changed = <PrayerName, int>{
+      for (final MapEntry(key: prayer, value: minutes) in delays.entries)
+        if (minutes.clamp(0, 120) != iqamaDelayMinutesFor(prayer)) prayer: minutes.clamp(0, 120),
+    };
+    for (final MapEntry(key: prayer, value: minutes) in changed.entries) {
+      _chosenIqama[prayer] = Duration(minutes: minutes);
     }
     notifyListeners();
 
     final preferences = await SharedPreferences.getInstance();
-    for (final prayer in PrayerName.values) {
-      await preferences.setInt(
-        '$_iqamaDelayKeyPrefix${prayer.name}',
-        iqamaDelayMinutesFor(prayer),
-      );
+    for (final MapEntry(key: prayer, value: minutes) in changed.entries) {
+      await preferences.setInt('$_iqamaDelayKeyPrefix${prayer.name}', minutes);
     }
     await _updatePrayerWidget();
     if (_alertsEnabled) { _rescheduleAlertsInBackground(); } else { unawaited(rescheduleDhikrReminders()); }
@@ -361,7 +372,7 @@ class PrayerTimesProvider extends ChangeNotifier {
   /// The prayers and the sunrise, which ends the time of fajr. Without an adhan
   /// or an iqama of its own, the sunrise carries one time for both.
   @visibleForTesting
-  static List<Map<String, Object>> widgetTimes(Iterable<PrayerDay> days, Duration Function(PrayerName) iqamaDelay) {
+  static List<Map<String, Object>> widgetTimes(Iterable<PrayerDay> days, Duration Function(PrayerName, PrayerDay) iqamaDelay) {
     Map<String, Object> row(String name, DateTime at, Duration wait) => {
       'name': name,
       'adhan': at.millisecondsSinceEpoch / 1000,
@@ -370,10 +381,24 @@ class PrayerTimesProvider extends ChangeNotifier {
     return [
       for (final day in days)
         for (final prayer in PrayerName.values) ...[
-          row(prayer.arabicName, day.timeFor(prayer), iqamaDelay(prayer)),
+          row(prayer.arabicName, day.timeFor(prayer), iqamaDelay(prayer, day)),
           if (prayer == PrayerName.fajr && day.sunrise != null) row('الشروق', day.sunrise!, Duration.zero),
         ],
     ];
+  }
+
+  /// The day and the month of the Hijri calendar on the coming days, so that the
+  /// widget of the date follows an announced month as the app does.
+  @visibleForTesting
+  static Map<String, List<int>> widgetDates(HijriCalendar calendar, DateTime from) {
+    String two(int value) => '$value'.padLeft(2, '0');
+    final dates = <String, List<int>>{};
+    for (var offset = 0; offset < 60; offset++) {
+      final day = DateTime(from.year, from.month, from.day + offset);
+      final hijri = calendar.dateOf(day);
+      if (hijri != null) dates['${day.year}-${two(day.month)}-${two(day.day)}'] = [hijri.day, hijri.month];
+    }
+    return dates;
   }
 
   Future<void> _updatePrayerWidget() async {
@@ -382,7 +407,10 @@ class PrayerTimesProvider extends ChangeNotifier {
     // clears times that belong to another city.
     final days = [for (var offset = 0; offset < 7; offset++) _dayAt(offset)].nonNulls;
     try {
-      await _widgetChannel.invokeMethod<void>('savePrayerSnapshot', {'prayers': widgetTimes(days, iqamaDelayFor)});
+      await _widgetChannel.invokeMethod<void>('savePrayerSnapshot', {
+        'prayers': widgetTimes(days, iqamaDelayFor),
+        'dates': widgetDates(_calendar, _dateAt(0)),
+      });
     } on PlatformException catch (_) {
       // The app remains usable if the widget extension is not installed.
     } on MissingPluginException catch (_) {}
@@ -464,7 +492,7 @@ class PrayerTimesProvider extends ChangeNotifier {
       calendarDays: days,
       completeCalendar: true,
       alertsEnabled: _alertsEnabled,
-      iqamaDelays: {for (final prayer in PrayerName.values) prayer: iqamaDelayFor(prayer)},
+      iqamaDelays: Map.of(_chosenIqama),
       preAdhanReminderMinutes: _preAdhanReminderMinutes,
     );
   }

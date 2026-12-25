@@ -162,6 +162,10 @@ class PrayerNotificationEvents {
   }
 }
 
+/// The wait of the first of [days], for reminders that are told one wait.
+Duration _waitOf(List<PrayerDay> days, PrayerName prayer, Map<PrayerName, Duration> chosen) =>
+    days.isEmpty ? chosen[prayer] ?? prayer.defaultIqamaDelay : days.first.iqamaWait(prayer, chosen);
+
 /// Computes the requests without reading preferences or touching the scheduler.
 List<NotificationCandidate> buildPrayerCandidates({
   required List<PrayerDay> days,
@@ -182,7 +186,7 @@ List<NotificationCandidate> buildPrayerCandidates({
   for (final day in days) {
     for (final prayer in PrayerName.values) {
       final adhan = day.timeFor(prayer);
-      final iqama = adhan.add(iqamaDelays[prayer] ?? prayer.defaultIqamaDelay);
+      final iqama = adhan.add(day.iqamaWait(prayer, iqamaDelays));
       final reminder = adhan.subtract(Duration(minutes: preAdhanReminderMinutes));
       final friday = isApproximateFridayPrayer(prayer, adhan);
       if (preAdhanReminderMinutes > 0 && reminder.isAfter(now) && id < limit) {
@@ -861,7 +865,7 @@ class PrayerNotificationsService {
         firstOffset: prefs.getInt('friday_first_adhan_minutes') ?? 60,
         firstEnabled: prefs.getBool('friday_first_enabled') ?? true,
         firstId: _notificationIdBase, limit: _notificationIdBase + _notificationCount, now: DateTime.now()),
-      ...buildDhikrCandidates(days: dhikrDays, fajrIqama: iqamaDelays[PrayerName.fajr] ?? PrayerName.fajr.defaultIqamaDelay, asrIqama: iqamaDelays[PrayerName.asr] ?? PrayerName.asr.defaultIqamaDelay, delayMinutes: delayMinutes, morning: morning, evening: evening, completed: completed, now: DateTime.now()),
+      ...buildDhikrCandidates(days: dhikrDays, fajrIqama: _waitOf(dhikrDays, PrayerName.fajr, iqamaDelays), asrIqama: _waitOf(dhikrDays, PrayerName.asr, iqamaDelays), delayMinutes: delayMinutes, morning: morning, evening: evening, completed: completed, now: DateTime.now()),
     });
   });
 
@@ -960,8 +964,8 @@ class PrayerNotificationsService {
     final evening = unified ?? prefs.getBool('azkar_reminder_evening') ?? false;
     final completed = (prefs.getStringList('azkar_completed_v1') ?? []).toSet();
     final dhikrDelay = unified != null ? 60 : (prefs.getInt('azkar_reminder_delay') ?? 10).clamp(0, 120).toInt();
-    final dhikr = buildDhikrCandidates(days: days, fajrIqama: iqamaDelays[PrayerName.fajr] ?? PrayerName.fajr.defaultIqamaDelay,
-      asrIqama: iqamaDelays[PrayerName.asr] ?? PrayerName.asr.defaultIqamaDelay,
+    final dhikr = buildDhikrCandidates(days: days, fajrIqama: _waitOf(days, PrayerName.fajr, iqamaDelays),
+      asrIqama: _waitOf(days, PrayerName.asr, iqamaDelays),
       delayMinutes: dhikrDelay,
       morning: morning, evening: evening, completed: completed,
       now: now, stableCalendarIds: true);
@@ -971,7 +975,7 @@ class PrayerNotificationsService {
         days.first.date == DateTime(now.year, now.month, now.day) &&
         completed.contains('${_dateKey(now)}|${isMorning ? 'الصباح' : 'المساء'}') &&
         dhikrReminderTime(days.first, morning: isMorning,
-          iqama: iqamaDelays[PrayerName.fajr] ?? PrayerName.fajr.defaultIqamaDelay,
+          iqama: _waitOf(days, PrayerName.fajr, iqamaDelays),
           delayMinutes: dhikrDelay).isAfter(now);
     for (final entry in dhikr.entries) {
       final on = entry.key == 'dhikrMorning' ? morning : evening;
@@ -1007,7 +1011,7 @@ class PrayerNotificationsService {
     if (unified != null) {
       changes['reading'] = enabled
           ? buildReadingCandidates(days: days, now: now,
-              asrIqama: iqamaDelays[PrayerName.asr] ?? PrayerName.asr.defaultIqamaDelay)
+              asrIqama: _waitOf(days, PrayerName.asr, iqamaDelays))
           : [];
       changes['nafila2'] = [];
       final bedtime = _nextFixed(21 * 60 + 30);
@@ -1023,8 +1027,8 @@ class PrayerNotificationsService {
         for (final day in days.where((d) => d.date.weekday == weekday)) {
           final time = switch (slot) {
             1 || 3 => tz.TZDateTime(tz.local, day.date.year, day.date.month, day.date.day, slot == 1 ? 22 : 10),
-            2 => day.timeFor(PrayerName.fajr).add(iqamaDelays[PrayerName.fajr] ?? PrayerName.fajr.defaultIqamaDelay).add(const Duration(minutes: 30)),
-            4 => day.timeFor(PrayerName.dhuhr).add(iqamaDelays[PrayerName.dhuhr] ?? PrayerName.dhuhr.defaultIqamaDelay).add(const Duration(hours: 1)),
+            2 => day.timeFor(PrayerName.fajr).add(day.iqamaWait(PrayerName.fajr, iqamaDelays)).add(const Duration(minutes: 30)),
+            4 => day.timeFor(PrayerName.dhuhr).add(day.iqamaWait(PrayerName.dhuhr, iqamaDelays)).add(const Duration(hours: 1)),
             _ => day.timeFor(PrayerName.maghrib).subtract(const Duration(minutes: 30)),
           };
           if (!time.isAfter(now)) continue;

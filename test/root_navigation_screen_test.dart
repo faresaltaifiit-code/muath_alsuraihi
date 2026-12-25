@@ -16,6 +16,7 @@ import 'package:muath_alsuraihi/providers/player_provider.dart';
 import 'package:muath_alsuraihi/providers/recitations_provider.dart';
 
 import 'mushaf_audio_controls_test.dart' show FakePlayer;
+import 'mushaf_tools.dart';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -88,6 +89,7 @@ void main() {
     final button =
         find.byKey(const ValueKey('khatma_record_progress'));
 
+    await showMushafTools(tester);
     expect(button.hitTestable(), findsOneWidget);
 
     await tap(tester, button);
@@ -266,11 +268,14 @@ void main() {
           find.byKey(const ValueKey('khatma_record_progress'));
 
       expect(
-        tester.getRect(progressButton).top,
-        greaterThanOrEqualTo(
-          tester.getRect(find.byType(PageView)).bottom,
-        ),
+        progressButton.hitTestable(),
+        findsOneWidget,
       );
+      final whole = tester.getRect(find.byType(PageView));
+      await moveTo(tester, 2);
+      expect(progressButton, findsNothing);
+      expect(tester.getRect(find.byType(PageView)), whole, reason: 'the page keeps its size');
+      await moveTo(tester, 1);
 
       await moveTo(tester, 2);
       await moveTo(tester, 3);
@@ -321,6 +326,7 @@ void main() {
       await moveTo(tester, 2);
       await moveTo(tester, 3);
 
+      await showMushafTools(tester);
       await tap(tester, find.byTooltip('فواصل المصحف'));
 
       await tap(tester, find.descendant(of: find.byKey(const ValueKey('mushaf-mark-reading')), matching: find.byIcon(Icons.bookmark)));
@@ -661,6 +667,7 @@ void main() {
         const ValueKey('khatma_record_progress'),
       );
 
+      await showMushafTools(tester);
       await tap(tester, progressButton);
 
       await tap(tester, find.byKey(
@@ -730,6 +737,7 @@ void main() {
       await moveTo(tester, 8);
       await moveTo(tester, 9);
 
+      await showMushafTools(tester);
       await tap(tester, find.byTooltip('رجوع'));
 
       await tap(tester, find.byKey(

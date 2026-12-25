@@ -103,6 +103,40 @@ void main() {
     expect(back!.announced, isEmpty);
   });
 
+  test('the widget of the date follows the announcement', () {
+    final eve = DateTime(2027, 2, 7);
+    final plain = PrayerTimesProvider.widgetDates(printed, eve);
+    final early = PrayerTimesProvider.widgetDates(HijriCalendar({ramadan: -1}), eve);
+    expect(plain, hasLength(60));
+    expect(plain['2027-02-07'], [30, 8]);
+    expect(plain['2027-02-08'], [1, 9]);
+    expect(early['2027-02-07'], [1, 9]);
+    expect(early['2027-02-08'], [2, 9]);
+  });
+
+  test('without the service the times and the date are there all the same', () async {
+    for (final client in [
+      MockClient((_) async => http.Response('SERVER_ERROR', 500)),
+      MockClient((_) async => throw http.ClientException('offline')),
+    ]) {
+      SharedPreferences.setMockInitialValues({'prayer_alerts_enabled': true, 'prayer_latitude': 21.5, 'prayer_longitude': 39.17});
+      final provider = PrayerTimesProvider(
+        notificationsService: _Notifications(), clock: () => DateTime(2027, 2, 8, 9),
+        announcements: HijriAnnouncements(client: client));
+      await provider.load();
+      await provider.refreshPrayerTimes();
+      await pumpEventQueue();
+      final today = provider.today!;
+      expect(today.hijriDate, '1 رَمَضان 1448 هـ');
+      for (final prayer in PrayerName.values) {
+        expect(today.timeFor(prayer).day, 8);
+      }
+      expect(today.timeFor(PrayerName.isha).difference(today.timeFor(PrayerName.maghrib)), const Duration(minutes: 120));
+      expect(provider.error, isNull);
+      provider.dispose();
+    }
+  });
+
   test('a failure or a senseless answer leaves the calendar alone', () async {
     final now = DateTime(2027, 2, 5, 20);
     for (final client in [

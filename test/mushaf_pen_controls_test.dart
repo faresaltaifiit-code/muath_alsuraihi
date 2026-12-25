@@ -22,8 +22,12 @@ void main() {
         expect(find.byTooltip('قلم التظليل'), findsNothing);
         return;
       }
+      final page = size.width > size.height ? find.byType(ListView) : find.byType(PageView);
+      final before = tester.getTopLeft(page);
       await tester.tap(find.byTooltip('قلم التظليل'));
       await tester.pumpAndSettle();
+      expect(tester.getTopLeft(page).dy, greaterThanOrEqualTo(tester.getRect(find.text('تم')).bottom),
+          reason: 'the pen reaches the first line');
       expect(find.text('ممحاة'), findsOneWidget);
       expect(find.text('تراجع'), findsOneWidget);
       expect(find.text('تم'), findsOneWidget);
@@ -34,6 +38,7 @@ void main() {
       await tester.tap(find.text('تم'));
       await tester.pumpAndSettle();
       expect(find.text('ممحاة'), findsNothing);
+      expect(tester.getTopLeft(page), before);
       expect(tester.takeException(), isNull);
     });
   }

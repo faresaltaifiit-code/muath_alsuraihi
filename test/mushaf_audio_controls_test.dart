@@ -75,7 +75,7 @@ void main() {
     expect(find.byKey(const ValueKey('mushaf-mini-player')), findsOneWidget);
     expect(find.byIcon(Icons.headphones), findsOneWidget);
     final shown = tester.getTopLeft(find.text('page 1'));
-    expect(shown.dy, greaterThan(before.dy));
+    expect(shown, before, reason: 'the page stays in its place');
     await tester.tap(find.byTooltip('إيقاف مؤقت'));
     await tester.pumpAndSettle();
     expect(player.playing, isFalse);
@@ -108,8 +108,7 @@ void main() {
     expect(player.closeCount, 1);
     expect(find.byKey(const ValueKey('mushaf-mini-player')), findsNothing);
     expect(find.byIcon(Icons.headphones_outlined), findsOneWidget);
-    // The player has its own row, so closing it gives that space to the page.
-    expect(tester.getTopLeft(find.text('page 1')).dy, lessThan(shown.dy));
+    expect(tester.getTopLeft(find.text('page 1')), shown);
     await tester.pumpWidget(const SizedBox());
     player.dispose();
   });
@@ -140,9 +139,7 @@ void main() {
       expect(rect.left, greaterThanOrEqualTo(0));
       expect(rect.right, lessThanOrEqualTo(320));
     }
-    expect(tester.getRect(find.text('page 1')).top, greaterThan(pageBefore.top));
-    expect(tester.getRect(find.text('page 1')).top,
-        greaterThan(tester.getRect(find.byTooltip('استمع للسورة')).bottom));
+    expect(tester.getRect(find.text('page 1')), pageBefore);
     await tester.tap(find.text('سورة الفاتحة'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));

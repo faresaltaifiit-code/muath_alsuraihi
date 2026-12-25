@@ -5,6 +5,7 @@ import 'package:muath_alsuraihi/features/mushaf/data/mushaf_reading_position.dar
 
 import 'package:muath_alsuraihi/features/mushaf/data/mushaf_full_catalog.dart';
 import 'package:muath_alsuraihi/features/mushaf/presentation/professional_mushaf_screen.dart';
+import 'mushaf_tools.dart';
 
 Future<void> mountReader(WidgetTester tester) async {
   tester.view.physicalSize = const Size(390, 844);
@@ -30,6 +31,7 @@ Future<void> mountReader(WidgetTester tester) async {
 }
 
 Future<void> openBookmarks(WidgetTester tester) async {
+  await showMushafTools(tester);
   await tester.tap(find.byTooltip('فواصل المصحف'));
   await tester.pumpAndSettle();
 }

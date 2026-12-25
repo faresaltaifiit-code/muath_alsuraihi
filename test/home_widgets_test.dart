@@ -42,7 +42,7 @@ void main() {
   test('the widgets get the sunrise between fajr and dhuhr, with no iqama', () {
     const service = PrayerTimesService();
     final days = [for (var day = 21; day < 28; day++) service.dayFor(DateTime(2026, 12, day), latitude: 21.5, longitude: 39.17)];
-    final rows = PrayerTimesProvider.widgetTimes(days, (_) => const Duration(minutes: 25));
+    final rows = PrayerTimesProvider.widgetTimes(days, (_, _) => const Duration(minutes: 25));
     expect(rows, hasLength(42));
     expect([for (final row in rows.take(6)) row['name']], ['الفجر', 'الشروق', 'الظهر', 'العصر', 'المغرب', 'العشاء']);
     expect(rows[1]['adhan'], days.first.sunrise!.millisecondsSinceEpoch / 1000);

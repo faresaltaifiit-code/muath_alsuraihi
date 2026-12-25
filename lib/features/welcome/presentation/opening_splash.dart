@@ -117,6 +117,7 @@ class _SplashArt extends StatelessWidget {
   /// What the app has, clockwise from the top.
   static const _services = [
     (Icons.menu_book_rounded, 'مصحف'),
+    (Icons.lightbulb_outline_rounded, 'تفسير'),
     (Icons.headphones_rounded, 'تلاوات'),
     (Icons.wb_twilight_rounded, 'أذكار'),
     (Icons.auto_awesome_outlined, 'رقية'),

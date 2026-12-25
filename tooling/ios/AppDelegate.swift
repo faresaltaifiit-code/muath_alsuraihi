@@ -159,6 +159,7 @@ import CoreLocation
           WidgetCenter.shared.reloadTimelines(ofKind: "PrayerCountdownWidget")
           WidgetCenter.shared.reloadTimelines(ofKind: "PrayerProgressWidget")
           WidgetCenter.shared.reloadTimelines(ofKind: "PrayerTimesWidget")
+          WidgetCenter.shared.reloadTimelines(ofKind: "HijriWidget")
           result(nil)
         } catch { result(FlutterError(code: "widget_snapshot_invalid", message: error.localizedDescription, details: nil)) }
       }

@@ -354,11 +354,6 @@ class _AzkarScreenState extends State<AzkarScreen> {
 
   /// How many readings of each dhikr were heard, in the present hearing of it.
   final _heardTimes = <String, int>{};
-
-  /// What the reciter said once and the reader is counting: he rests until the
-  /// count is complete, or the reader goes on.
-  String? _waiting;
-  bool _rested = false;
   @override void initState() { super.initState(); _load(); }
   @override void didChangeDependencies() {
     super.didChangeDependencies();
@@ -373,14 +368,6 @@ class _AzkarScreenState extends State<AzkarScreen> {
     _countHeard();
     final player = _player, audio = _audio;
     if (!mounted || !_reading || player == null || _calling) return;
-    // Started again by hand, he waits no more.
-    if (_waiting != null) {
-      if (!player.isPlaying) {
-        _rested = true;
-      } else if (_rested) {
-        setState(() => _waiting = null);
-      }
-    }
     final heard = audio != null && player.isPlaying && player.currentSurah?.id == audio.id
         // A player may land a little before the place it was sent to.
         ? dhikrHeardAt(audio.id, player.position + const Duration(milliseconds: 60)) : null;
@@ -405,21 +392,17 @@ class _AzkarScreenState extends State<AzkarScreen> {
   bool _calling = false;
   int _calls = 0;
 
-  /// Takes the reciter, if he is reading or waiting, to the start of [item].
+  /// Takes the reciter, if he is reading, to the start of [item].
   void _reciteFrom(Dhikr item) {
     final player = _player, audio = _audio;
     final start = kAdhkarStarts[audio?.id]?[item.id];
-    if (player != null && start != null && (player.isPlaying || _waiting != null) && player.currentSurah?.id == audio!.id) {
+    if (player != null && start != null && player.isPlaying && player.currentSurah?.id == audio!.id) {
       final call = ++_calls;
       _calling = true;
       unawaited(player.seek(Duration(milliseconds: start)).whenComplete(() {
         if (call != _calls) return;
         _calling = false;
         if (!mounted) return;
-        if (_waiting != null) {
-          setState(() => _waiting = null);
-          if (!player.isPlaying) unawaited(player.togglePlayPause());
-        }
         _followAudio();
       }));
     }
@@ -445,18 +428,8 @@ class _AzkarScreenState extends State<AzkarScreen> {
       final item = items.where((item) => item.id == id).firstOrNull;
       // Who touches along with the reciter has counted this reading already.
       if (item != null && _countOf(id) < math.min(times, item.repetitions ?? 1)) unawaited(_advance(item));
-      if (item == null || _countOf(id) >= (item.repetitions ?? 1) || readings.any((other) => other.id == id && other.nth > nth)) continue;
-      // The rest is the reader's to count. With the page out of sight nobody
-      // is counting, and the reciter goes on.
-      final state = WidgetsBinding.instance.lifecycleState;
-      if (_reading && (state ?? AppLifecycleState.resumed) == AppLifecycleState.resumed && (ModalRoute.of(context)?.isCurrent ?? true)) {
-        _rested = false;
-        setState(() => _waiting = id);
-        unawaited(player.togglePlayPause());
-      } else {
-        unawaited(_finish(item));
-      }
-      return;
+      // He said it to its number, also when he was joined on the way.
+      if (item != null && !readings.any((other) => other.id == id && other.nth > nth)) unawaited(_finish(item));
     }
   }
   @override void dispose() { _player?.removeListener(_followAudio); _pages.dispose(); _search.dispose(); super.dispose(); }
@@ -558,7 +531,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
     await _pendingSave;
     if (!mounted) return false;
     final key = AzkarProgressStore.sessionKey(widget.clock(), category, prayer: prayer);
-    setState(() { _category = category; _prayer = prayer; _sessionKey = key; _tail = null; _counts = _progressStore?.counts(key) ?? {}; _index = _progressStore?.index(key) ?? 0; _reading = true; _waiting = null; _clearSearch(); });
+    setState(() { _category = category; _prayer = prayer; _sessionKey = key; _tail = null; _counts = _progressStore?.counts(key) ?? {}; _index = _progressStore?.index(key) ?? 0; _reading = true; _clearSearch(); });
     _index = _index.clamp(0, math.max(0, _forCategory(category).length - 1));
     _showIndex();
     final at = dhikr == null ? -1 : _forCategory(category).indexWhere((item) => item.id == dhikr);
@@ -778,7 +751,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
   void _leave() {
     final items = _forCategory(_category);
     if (_index + 1 == items.length) unawaited(_finish(items.last));
-    setState(() { _reading = false; _waiting = null; _tail = null; _clearSearch(); });
+    setState(() { _reading = false; _tail = null; _clearSearch(); });
   }
 
   /// Counts one reading, and goes to the next dhikr once this one is complete.
@@ -803,7 +776,8 @@ class _AzkarScreenState extends State<AzkarScreen> {
     _goTo(index + 1);
     final items = _forCategory(_category);
     if (index + 1 >= items.length) return;
-    if (_waiting != null) _reciteFrom(items[index + 1]);
+    // Whoever counts faster than the reciter takes him along.
+    if (target > 1 && item.id == _heard) _reciteFrom(items[index + 1]);
     if (index + 2 == items.length) _reachedEnd(items[index + 1]);
   }
 
@@ -853,7 +827,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
     final heard = item.id == _heard;
     final count = _countOf(item.id), target = item.repetitions ?? 1;
     final ring = MediaQuery.sizeOf(context).width < 350 ? 78.0 : 92.0;
-    final note = item.id == _waiting ? 'أكمل العد' : heard ? 'يُقرأ الآن' : null;
+    final note = heard ? 'يُقرأ الآن' : null;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       excludeFromSemantics: true,

@@ -18,7 +18,7 @@ class SettingsProvider extends ChangeNotifier {
   static const _welcomeKey = 'has_seen_welcome';
   static const _welcomeVersionKey = 'welcome_version';
   /// Raised when the pages tell something new, to show them once more.
-  static const _welcomeVersion = 9;
+  static const _welcomeVersion = 10;
   ThemeMode _themeMode = ThemeMode.system;
   TextSize _textSize = TextSize.normal;
   bool _hasSeenWelcome = false;

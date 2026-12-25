@@ -91,7 +91,9 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
         ? prayers.today?.timeFor(currentIqama)
         : prayers.nextPrayerAt;
     final iqamaAt = prayer != null
-        ? adhanAt?.add(prayers.iqamaDelayFor(prayer))
+        ? adhanAt?.add(prayers.iqamaDelayFor(prayer,
+            // After isha the next prayer is tomorrow's.
+            prayers.today?.timeFor(prayer) == adhanAt ? prayers.today : prayers.tomorrow))
         : null;
     final target = currentIqama != null ? iqamaAt : adhanAt;
     final countdown = currentIqama != null
@@ -502,7 +504,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                           prayer: prayer,
                           height: row,
                           time: day.timeFor(prayer),
-                          iqamaDelay: prayers.iqamaDelayFor(prayer),
+                          iqamaDelay: prayers.iqamaDelayFor(prayer, day),
                           highlighted: isHighlighted(prayer, day),
                           past: !isHighlighted(prayer, day) &&
                               past(day.timeFor(prayer)),
