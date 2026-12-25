@@ -47,10 +47,10 @@ class _RenderHomeFlow extends RenderBox
   _RenderHomeFlow(this._page, this._least, this._most, this._smallest, this._gap, this._rows);
 
   /// How much taller than its words a row may grow.
-  static const _growth = 36.0;
+  static const _growth = 64.0;
 
   /// How much wider the space under a part may grow.
-  static const _spread = 6.0;
+  static const _spread = 8.0;
 
   double _page, _least, _most, _smallest, _gap;
 

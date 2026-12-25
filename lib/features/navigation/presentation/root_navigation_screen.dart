@@ -399,12 +399,8 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
             child: IndexedStack(
               index: _index,
               children: [
-                HomeScreen(onOpenSurahs: () => setState(() => _index = 1),
-                  onSearch: _search,
-                  onOpenMushaf: () => setState(() { _index = 2; }),
-                  onResumeReading: () => _openReading(),
-                  onOpenKahf: () => _openReading(page: 293),
-                  onOpenKhatma: _openKhatma),
+                HomeScreen(onSearch: _search,
+                  onOpenKahf: () => _openReading(page: 293)),
                 const RecitationsScreen(),
                 if (_readerOpen)
                   ProfessionalMushafScreen(

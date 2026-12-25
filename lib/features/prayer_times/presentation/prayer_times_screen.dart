@@ -10,6 +10,7 @@ import '../../../core/utils/arabic_clock.dart';
 import '../../../core/utils/arabic_count.dart';
 import '../../../core/utils/arabic_date.dart';
 import 'nafila_card.dart';
+import 'prayer_sky.dart';
 import 'prayer_city_sheet.dart';
 import 'prayer_settings_screen.dart';
 import 'package:provider/provider.dart';
@@ -24,7 +25,8 @@ TextStyle _prayerDigits(TextStyle? base) => (base ?? const TextStyle()).copyWith
       fontFeatures: const [FontFeature.tabularFigures()],
     );
 
-const _ink = Color(0xFF0F3A2E);
+/// The words on the card of the next prayer.
+const _cream = Color(0xFFFFF0C9);
 
 class PrayerTimesScreen extends StatefulWidget {
   const PrayerTimesScreen({super.key});
@@ -33,8 +35,7 @@ class PrayerTimesScreen extends StatefulWidget {
   State<PrayerTimesScreen> createState() => _PrayerTimesScreenState();
 }
 
-/// The compact entry on Home. It deliberately uses the gold time-of-day
-/// treatment instead of the emerald playback treatment.
+/// The entry on Home, with the times of the whole day under the next prayer.
 class PrayerTimesHomeStrip extends StatelessWidget {
   const PrayerTimesHomeStrip({super.key});
 
@@ -46,12 +47,13 @@ class PrayerTimesHomeStrip extends StatelessWidget {
       );
 }
 
-/// The next prayer on gold, at the head of Home and of the prayer times.
+/// The next prayer under the sky of the hour, at the head of Home and of the
+/// prayer times.
 class _NextPrayerCard extends StatefulWidget {
   const _NextPrayerCard({this.onTap, this.onChangeCity});
   final VoidCallback? onTap;
 
-  /// Given by the prayer times, whose table holds the adhan and the iqama.
+  /// Given by the prayer times, whose table holds every time already.
   final VoidCallback? onChangeCity;
 
   @override
@@ -95,7 +97,6 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
             // After isha the next prayer is tomorrow's.
             prayers.today?.timeFor(prayer) == adhanAt ? prayers.today : prayers.tomorrow))
         : null;
-    final target = currentIqama != null ? iqamaAt : adhanAt;
     final countdown = currentIqama != null
         ? prayers.timeUntilIqama
         : prayers.timeUntilNextPrayer;
@@ -109,263 +110,137 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
     String formatTime(DateTime? time) =>
         time == null ? '—' : arabicClock(time.hour, time.minute);
 
-    Widget cell(String label, String value) => Expanded(
-          child: Column(
-            children: [
-              Text(label, style: const TextStyle(color: _ink, fontSize: AppText.small)),
-              const SizedBox(height: 4),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  value,
-                  style: const TextStyle(
-                    color: _ink,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-    final line = Container(
-      width: 1,
-      height: 36,
-      margin: const EdgeInsets.symmetric(horizontal: 6),
-      color: _ink.withValues(alpha: .18),
-    );
-
-    final now = DateTime.now();
+    final now = prayers.now;
     final today = prayers.today;
     final hijri = today != null && DateUtils.isSameDay(today.date, now)
         ? today.hijriDate
         : null;
     final weekday = arabicWeekdays[now.weekday - 1];
     final gregorian = '${now.day} ${westernDigits(MaterialLocalizations.of(context).formatMonthYear(now))} م';
-    Widget date(String text) => Expanded(child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(text, style: const TextStyle(
-              color: _ink, fontSize: AppText.small, fontWeight: FontWeight.w500)),
-        ));
-    final dates = Container(
-      key: const ValueKey('home-dates'),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      decoration: BoxDecoration(
-        color: _ink.withValues(alpha: .10),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(children: hijri == null
-          ? [date('$weekday، $gregorian')]
-          : [
-              date('$weekday، $hijri'),
-              Container(
-                width: 1, height: 16,
-                margin: const EdgeInsets.symmetric(horizontal: 8),
-                color: _ink.withValues(alpha: .25),
-              ),
-              date(gregorian),
-            ]),
-    );
-
-    final prayerInfo = Row(
-      children: [
-        Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            color: _ink.withValues(alpha: .14),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Icon(_prayerIcon(prayer), color: _ink),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  currentIqama != null ? 'الإقامة' : 'الصلاة القادمة',
-                  style: const TextStyle(color: _ink, fontSize: AppText.small, height: 1.1),
-                ),
-              ),
-              Text(
-                title,
-                style: const TextStyle(
-                  color: _ink,
-                  fontFamily: 'Amiri',
-                  fontSize: AppText.page,
-                ),
-              ),
-            ],
-          ),
-        ),
+    final home = widget.onChangeCity == null;
+    final times = [
+      for (final prayer in PrayerName.values) ...[
+        today?.timeFor(prayer),
+        if (prayer == PrayerName.fajr) today?.sunrise,
       ],
-    );
-
-    final countdownInfo = Column(
-      children: [
-        Text(
-          currentIqama != null ? 'متبقي على الإقامة' : 'متبقي على الأذان',
-          textAlign: TextAlign.center,
-          style: const TextStyle(color: _ink, fontSize: AppText.small, height: 1.1),
-        ),
-        const SizedBox(height: 4),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            countdown != null && !countdown.isNegative
-                ? _formatDuration(countdown)
-                : '--:--:--',
-            textDirection: TextDirection.ltr,
-            style: const TextStyle(
-              color: _ink,
-              fontSize: 23,
-              fontWeight: FontWeight.w700,
-              fontFeatures: [FontFeature.tabularFigures()],
-            ),
-          ),
-        ),
-      ],
-    );
+    ];
+    final next = prayer == null ? null : prayer == PrayerName.fajr ? 0 : prayer.index + 1;
+    // Larger text gets a taller sky to stand in.
+    final grow = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.5);
+    final head = (home ? 29.0 : 25.0) * grow, sky = (home ? 96.0 : 90.0) * grow;
+    final waiting = prayer == null
+        ? title
+        : 'باقي على ${currentIqama != null ? 'إقامة ' : ''}$title';
 
     return Semantics(
       button: widget.onTap != null,
       label: 'مواقيت الصلاة. $title',
       child: Material(
-        color: Colors.transparent,
+        color: AppColors.forestGreen,
         borderRadius: BorderRadius.circular(22),
         clipBehavior: Clip.antiAlias,
-        child: Ink(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topRight,
-              end: Alignment.bottomLeft,
-              colors: [Color(0xFFC9A24A), Color(0xFFECDCB6)],
+        child: InkWell(
+          onTap: widget.onTap,
+          child: Stack(children: [
+            Positioned.fill(
+              child: PrayerSkyView(sky: PrayerSky.at(now, times), ground: head + sky),
             ),
-          ),
-          child: InkWell(
-            onTap: widget.onTap,
-            child: Stack(
-              children: [
-                const PositionedDirectional(
-                  start: -60, top: -60,
-                  child: StarOrnament(color: _ink, size: 230),
-                ),
-                Padding(
-                  padding: EdgeInsets.symmetric(
-                      horizontal: 16, vertical: widget.onChangeCity == null ? 16 : 10),
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final compact = constraints.maxWidth < 280 ||
-                          MediaQuery.textScalerOf(context).scale(1) > 1.4;
-
-                      return Column(
-                        children: [
-                          dates,
-                          SizedBox(height: widget.onChangeCity == null ? 12 : 8),
-                          if (compact) ...[
-                            prayerInfo,
-                            const SizedBox(height: 12),
-                            countdownInfo,
-                          ] else
-                            Row(
-                              children: [
-                                Expanded(child: prayerInfo),
-                                const SizedBox(width: 8),
-                                Expanded(child: countdownInfo),
-                              ],
-                            ),
-                          const SizedBox(height: 8),
-                          TileProgressBar(
-                            value: _elapsed(prayers, target,
-                                currentIqama != null ? adhanAt : null),
-                            color: AppColors.forestGreen,
-                          ),
-                          SizedBox(height: widget.onChangeCity == null ? 8 : 4),
-                          if (widget.onChangeCity == null)
-                            Row(
-                              children: [
-                                cell('الأذان', formatTime(adhanAt)),
-                                line,
-                                cell('الإقامة', formatTime(iqamaAt)),
-                                line,
-                                cell('المدينة', prayers.hasLocation
-                                    ? prayers.locationLabel
-                                    : '—'),
-                              ],
-                            )
-                          else
-                            Row(
-                              children: [
-                                const Icon(Icons.location_on_outlined,
-                                    color: _ink, size: 20),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    alignment: AlignmentDirectional.centerStart,
-                                    child: Text(prayers.locationLabel,
-                                        style: const TextStyle(
-                                            color: _ink, fontSize: AppText.body)),
-                                  ),
-                                ),
-                                // The city comes first where both do not fit.
-                                if (adhanAt != null &&
-                                    constraints.maxWidth / MediaQuery.textScalerOf(context).scale(1) >= 285) ...[
-                                  const SizedBox(width: 8),
-                                  _AdhanPill(formatTime(adhanAt)),
-                                  const SizedBox(width: 8),
-                                ],
-                                InkWell(
-                                  onTap: widget.onChangeCity,
-                                  child: const Padding(
-                                    padding: EdgeInsets.symmetric(vertical: 8),
-                                    child: Text(
-                                      'تغيير المدينة',
-                                      style: TextStyle(
-                                        color: _ink,
-                                        fontSize: AppText.body,
-                                        decoration: TextDecoration.underline,
-                                        decorationColor: _ink,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                        ],
-                      );
-                    },
+            Column(children: [
+              Container(
+                key: const ValueKey('home-dates'),
+                height: head,
+                alignment: Alignment.bottomCenter,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: _CardLine([
+                  hijri == null ? weekday : '$weekday، $hijri',
+                  gregorian,
+                  if (home && prayers.hasLocation) prayers.locationLabel,
+                ].join('  ·  '), _small, at: Alignment.center),
+              ),
+              SizedBox(
+                height: sky,
+                width: double.infinity,
+                child: FractionallySizedBox(
+                  alignment: AlignmentDirectional.centerStart,
+                  // The other side is the mosque's.
+                  widthFactor: .56,
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.only(start: 18, top: 2, bottom: 4),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Flexible(child: _CardLine(waiting, const TextStyle(
+                            color: Colors.white, fontFamily: 'Amiri', fontSize: 21,
+                            height: 1.45, fontWeight: FontWeight.w700, shadows: _shade))),
+                        Flexible(child: _CardLine(
+                            countdown != null && !countdown.isNegative
+                                ? _formatDuration(countdown)
+                                : '--:--:--',
+                            const TextStyle(color: Colors.white, fontSize: 32, height: 1.15,
+                                fontWeight: FontWeight.w700, shadows: _shade,
+                                fontFeatures: [FontFeature.tabularFigures()]),
+                            direction: TextDirection.ltr)),
+                        if (home)
+                          Flexible(child: _CardLine(
+                              'الأذان ${formatTime(adhanAt)}  ·  الإقامة ${formatTime(iqamaAt)}', _small)),
+                      ],
+                    ),
                   ),
                 ),
-              ],
-            ),
-          ),
+              ),
+              if (home)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 9),
+                  child: Row(children: [
+                    for (final (index, time) in times.indexed)
+                      Expanded(child: _DayTime(
+                        name: index == 1
+                            ? 'الشروق'
+                            : index == 2 && now.weekday == DateTime.friday
+                                ? 'الجمعة'
+                                : PrayerName.values[math.max(0, index - 1)].arabicName,
+                        // After isha the next fajr is tomorrow's.
+                        time: index == next ? adhanAt : time,
+                        next: index == next,
+                      )),
+                  ]),
+                )
+              else
+                InkWell(
+                  onTap: widget.onChangeCity,
+                  child: Container(
+                    height: 32 * grow,
+                    width: double.infinity,
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(children: [
+                        const Icon(Icons.location_on_outlined, color: _cream, size: 18),
+                        const SizedBox(width: 3),
+                        Text(prayers.locationLabel,
+                            style: const TextStyle(color: Colors.white,
+                                fontSize: AppText.body, fontWeight: FontWeight.w700)),
+                        const SizedBox(width: 10),
+                        const Text('تغيير المدينة',
+                            style: TextStyle(color: _cream, fontSize: AppText.small,
+                                decoration: TextDecoration.underline,
+                                decorationColor: _cream)),
+                      ]),
+                    ),
+                  ),
+                ),
+            ]),
+          ]),
         ),
       ),
     );
   }
 
-  /// How much of the wait for [target] is over, since the last adhan or [from].
-  static double _elapsed(
-      PrayerTimesProvider prayers, DateTime? target, DateTime? from) {
-    if (target == null) return 0;
-    final now = DateTime.now();
-    final start = from ??
-        [
-          for (final day in [prayers.yesterday, prayers.today])
-            if (day != null)
-              for (final prayer in PrayerName.values)
-                if (!day.timeFor(prayer).isAfter(now)) day.timeFor(prayer),
-        ].lastOrNull;
-    if (start == null) return 0;
-    final whole = target.difference(start).inSeconds;
-    if (whole <= 0) return 0;
-    return (now.difference(start).inSeconds / whole).clamp(0.0, 1.0);
-  }
+  static const _shade = [Shadow(color: Color(0x66000000), blurRadius: 6)];
+  static const _small = TextStyle(color: _cream, fontSize: AppText.small, height: 1.3,
+      shadows: _shade, fontFeatures: [FontFeature.tabularFigures()]);
 
   static String _formatDuration(Duration duration) {
     final days = duration.inDays;
@@ -378,31 +253,55 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
   }
 }
 
-/// When the adhan of the next prayer is, on the card of the prayer times.
-class _AdhanPill extends StatelessWidget {
-  const _AdhanPill(this.time);
-  final String time;
+/// One line that is drawn smaller rather than broken or cut.
+class _CardLine extends StatelessWidget {
+  const _CardLine(this.text, this.style, {this.at = AlignmentDirectional.centerStart, this.direction});
+  final String text;
+  final TextStyle style;
+  final AlignmentGeometry at;
+  final TextDirection? direction;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: at,
+        child: Text(text, softWrap: false, style: style, textDirection: direction),
+      );
+}
+
+/// One of the times of the day at the foot of the card on Home.
+class _DayTime extends StatelessWidget {
+  const _DayTime({required this.name, required this.time, required this.next});
+  final String name;
+  final DateTime? time;
+  final bool next;
 
   @override
   Widget build(BuildContext context) => Container(
-        key: const ValueKey('adhan-time'),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        decoration: BoxDecoration(
-          color: AppColors.forestGreen,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Text.rich(
-          TextSpan(text: 'الأذان ', children: [
-            TextSpan(text: time, style: const TextStyle(fontSize: AppText.body, fontWeight: FontWeight.w700)),
-          ]),
-          style: const TextStyle(color: Color(0xFFF3E6C6), fontSize: AppText.small),
-        ),
+        margin: const EdgeInsets.symmetric(horizontal: 1),
+        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
+        decoration: next
+            ? BoxDecoration(color: AppColors.softGold, borderRadius: BorderRadius.circular(12))
+            : null,
+        child: Column(children: [
+          _CardLine(name, TextStyle(fontSize: AppText.small, height: 1.3,
+              color: next ? AppColors.forestGreen : _cream,
+              fontWeight: next ? FontWeight.w700 : null)),
+          _CardLine(
+              switch (time) {
+                null => '—',
+                final time => '${time.hour % 12 == 0 ? 12 : time.hour % 12}:${time.minute.toString().padLeft(2, '0')}',
+              },
+              TextStyle(fontSize: 15, height: 1.3, fontWeight: FontWeight.w700,
+                  color: next ? AppColors.forestGreen : Colors.white,
+                  fontFeatures: const [FontFeature.tabularFigures()])),
+        ]),
       );
 }
 
 /// The height of everything on the page but the rows of the table, with a few
 /// points to spare: each system rounds the height of its lines its own way.
-const _restOfPage = 358.0;
+const _restOfPage = 334.0;
 
 class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
   Timer? _ticker;

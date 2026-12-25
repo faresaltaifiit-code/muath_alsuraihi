@@ -33,6 +33,8 @@ void main() {
 
     addTearDown(player.dispose);
 
+    // Its ways into the reader are taken from the first tab.
+    MushafHubScreen? hub;
     await tester.pumpWidget(MultiProvider(
       providers: [
         ChangeNotifierProvider<PlayerProvider>.value(value: player),
@@ -46,17 +48,18 @@ void main() {
             if (destination is HomeScreen) {
               return Column(children: [
                 TextButton(
-                  onPressed: destination.onOpenKhatma,
+                  onPressed: () => hub!.onOpenKhatma(),
                   child: const Text('open khatma'),
                 ),
                 TextButton(
-                  onPressed: destination.onResumeReading,
+                  onPressed: () => hub!.onResume(),
                   child: const Text('home resume'),
                 ),
               ]);
             }
 
             if (destination is MushafHubScreen) {
+              hub = destination;
               return TextButton(
                 onPressed: () => destination.onOpenPage(7),
                 child: const Text('hub page 7'),
