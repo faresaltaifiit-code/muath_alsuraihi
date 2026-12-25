@@ -141,7 +141,7 @@ class MiniPlayer extends StatelessWidget {
                       value: progress,
                       minHeight: 3,
                       color: AppColors.goldAccent,
-                      backgroundColor: theme.dividerColor,
+                      backgroundColor: AppColors.trackOf(context),
                     ),
                   ),
                 ),

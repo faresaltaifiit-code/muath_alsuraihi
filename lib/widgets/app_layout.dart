@@ -320,7 +320,7 @@ class AppListRow extends StatelessWidget {
                 icon: icon, color: color, size: low ? (height - 14).clamp(30, 42) : 42),
           ),
         ),
-        title: _words(title, text.bodyLarge?.copyWith(fontSize: AppText.row)),
+        title: _words(title, text.bodyLarge?.copyWith(fontSize: AppText.row, fontWeight: FontWeight.w500)),
         subtitle: subtitle == null
             ? null
             : footer == null
@@ -399,7 +399,7 @@ class AppChoiceRow extends StatelessWidget {
       child: ListTile(
         contentPadding: const EdgeInsetsDirectional.fromSTEB(16, 2, 16, 2),
         leading: leading,
-        title: Text(title, style: text.bodyLarge?.copyWith(fontSize: AppText.row)),
+        title: Text(title, style: text.bodyLarge?.copyWith(fontSize: AppText.row, fontWeight: FontWeight.w500)),
         subtitle:
             subtitle == null ? null : Text(subtitle!, style: text.bodyMedium),
         trailing: Icon(

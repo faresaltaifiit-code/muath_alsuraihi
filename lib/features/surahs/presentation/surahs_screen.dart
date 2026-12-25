@@ -409,7 +409,7 @@ class _DownloadButton extends StatelessWidget {
                 value: value,
                 strokeWidth: 2,
                 color: AppColors.goldAccent,
-                backgroundColor: Theme.of(context).dividerColor,
+                backgroundColor: AppColors.trackOf(context),
               ),
               Text(
                 value == null ? '…' : '${(value * 100).round()}%',

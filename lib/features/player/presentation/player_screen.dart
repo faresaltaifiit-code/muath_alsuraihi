@@ -862,7 +862,7 @@ class _ProgressControl extends StatelessWidget {
               data: SliderTheme.of(context).copyWith(
                 trackHeight: 5,
                 activeTrackColor: AppColors.goldAccent,
-                inactiveTrackColor: Theme.of(context).dividerColor,
+                inactiveTrackColor: AppColors.trackOf(context),
                 thumbColor: AppColors.softGold,
                 overlayColor: AppColors.goldAccent.withValues(alpha: .12),
                 thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),

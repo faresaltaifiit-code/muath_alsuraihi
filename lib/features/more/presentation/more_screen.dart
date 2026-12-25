@@ -333,7 +333,7 @@ class _Downloads extends StatelessWidget {
       minTileHeight: 62,
       tilePadding: const EdgeInsetsDirectional.fromSTEB(14, 4, 14, 4),
       leading: TintedIconTile(icon: icon, color: color, size: 42),
-      title: Text(title, style: text.bodyLarge?.copyWith(fontSize: AppText.row)),
+      title: Text(title, style: text.bodyLarge?.copyWith(fontSize: AppText.row, fontWeight: FontWeight.w500)),
       subtitle: Text(subtitle, style: text.bodyMedium),
       children: children,
     );

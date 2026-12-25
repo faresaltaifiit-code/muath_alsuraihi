@@ -249,7 +249,7 @@ Future<void> showIqamaDelaysSheet(
                       contentPadding:
                           const EdgeInsetsDirectional.fromSTEB(16, 0, 6, 0),
                       title: Text(prayer.arabicName,
-                          style: text.bodyLarge?.copyWith(fontSize: AppText.row)),
+                          style: text.bodyLarge?.copyWith(fontSize: AppText.row, fontWeight: FontWeight.w500)),
                       subtitle: Text(
                           values[prayer] == 0
                               ? 'مع الأذان'

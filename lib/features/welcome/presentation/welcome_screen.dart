@@ -262,7 +262,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   height: 8,
                   margin: const EdgeInsets.symmetric(horizontal: 4),
                   decoration: BoxDecoration(
-                    color: index == _page ? AppColors.goldAccent : Theme.of(context).dividerColor,
+                    color: index == _page ? AppColors.goldAccent : AppColors.trackOf(context),
                     borderRadius: BorderRadius.circular(99),
                   ),
                 )),

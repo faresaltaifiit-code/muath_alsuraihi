@@ -1003,7 +1003,7 @@ class _Count extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final line = Theme.of(context).brightness == Brightness.dark ? AppColors.darkBorder : AppColors.lightBorder;
+    final line = AppColors.trackOf(context);
     final ring = size * .055;
     return Semantics(
       button: true,
@@ -1096,7 +1096,7 @@ class _ZadTile extends StatelessWidget {
     margin: EdgeInsets.zero,
     clipBehavior: Clip.antiAlias,
     child: InkWell(onTap: onTap, child: Stack(fit: StackFit.passthrough, children: [
-      PositionedDirectional(end: -28, bottom: -32, child: StarOrnament(color: color, size: 84)),
+      CornerStar(color: color, size: 84),
       Container(
         constraints: const BoxConstraints(minHeight: 40),
         padding: EdgeInsets.symmetric(horizontal: tight ? 9 : 12),

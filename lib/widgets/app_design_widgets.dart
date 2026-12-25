@@ -319,8 +319,7 @@ class SquareTile extends StatelessWidget {
         onTap: onTap,
         child: Stack(
           children: [
-            PositionedDirectional(
-                end: -30, bottom: -34, child: StarOrnament(color: color)),
+            CornerStar(color: color),
             Container(
               constraints: BoxConstraints(
                   minHeight: low ? 66 : 80, minWidth: double.infinity),
@@ -450,6 +449,50 @@ class StarOrnament extends StatelessWidget {
       );
 }
 
+/// The star in the lower corner of a card, laid in its [Stack]: clear beside
+/// the words, and softer the lower the card is, where it passes behind them.
+class CornerStar extends StatelessWidget {
+  const CornerStar({super.key, required this.color, this.size = 96});
+  final Color color;
+  final double size;
+
+  /// How strongly it is drawn in a card of [height].
+  static double strengthAt(double height) =>
+      .18 + .24 * ((height - 72) / 28).clamp(0.0, 1.0);
+
+  @override
+  Widget build(BuildContext context) => Positioned.fill(
+        child: IgnorePointer(
+          child: CustomPaint(
+            painter: _CornerStarPainter(
+                color, size, Directionality.of(context) == TextDirection.rtl),
+          ),
+        ),
+      );
+}
+
+class _CornerStarPainter extends CustomPainter {
+  const _CornerStarPainter(this.color, this.size, this.atLeft);
+  final Color color;
+  final double size;
+  final bool atLeft;
+
+  @override
+  void paint(Canvas canvas, Size card) {
+    canvas.save();
+    canvas.translate(atLeft ? -size * .42 : card.width - size * .58,
+        card.height - size * .56);
+    _StarOrnamentPainter(
+            color.withValues(alpha: CornerStar.strengthAt(card.height)))
+        .paint(canvas, Size.square(size));
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_CornerStarPainter old) =>
+      old.color != color || old.size != size || old.atLeft != atLeft;
+}
+
 class _StarOrnamentPainter extends CustomPainter {
   const _StarOrnamentPainter(this.color);
   final Color color;
@@ -459,7 +502,7 @@ class _StarOrnamentPainter extends CustomPainter {
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = size.width * .012;
+      ..strokeWidth = size.width * .014;
     final center = size.center(Offset.zero);
     for (final scale in const [.95, .6, .3]) {
       canvas.drawPath(
