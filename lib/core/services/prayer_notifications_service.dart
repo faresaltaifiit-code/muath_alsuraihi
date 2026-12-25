@@ -2,6 +2,7 @@ import 'devotional_messages.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -18,9 +19,11 @@ import 'notification_plan.dart';
 import 'notification_catalog.dart';
 import 'phone_time_zone.dart';
 import 'pending_notification_snapshot.dart';
+import '../../features/calendar/data/occasions.dart';
 import '../../features/prayer_times/data/nafila_times.dart';
+import 'hijri_announcements.dart';
 
-enum PrayerNotificationAction { openAdhan, openNafisAdhan, openMorningAzkar, openEveningAzkar, openSleepAzkar, openKahf, openPrayerTimes, openKhatma, openReading }
+enum PrayerNotificationAction { openAdhan, openNafisAdhan, openMorningAzkar, openEveningAzkar, openSleepAzkar, openKahf, openPrayerTimes, openKhatma, openReading, openCalendar }
 
 /// Off until the listener asks to hear it.
 const qiyamVerseKey = 'qiyam_verse';
@@ -145,6 +148,7 @@ class PrayerNotificationEvents {
       'open_prayer_times' => PrayerNotificationAction.openPrayerTimes,
       'open_khatma' => PrayerNotificationAction.openKhatma,
       'open_reading' => PrayerNotificationAction.openReading,
+      'open_calendar' => PrayerNotificationAction.openCalendar,
       _ when payload?.startsWith('open_azkar_morning|') == true => PrayerNotificationAction.openMorningAzkar,
       'open_azkar_sleep' => PrayerNotificationAction.openSleepAzkar,
       _ when payload?.startsWith('open_azkar_evening|') == true => PrayerNotificationAction.openEveningAzkar,
@@ -340,6 +344,9 @@ class PrayerNotificationsService {
 
   static const _notificationIdBase = 41000;
   static const _notificationCount = 64;
+
+  /// How many requests of the occasions are with the phone at a time.
+  static const _nearOccasions = 6;
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
   Future<void>? _initialization;
@@ -583,9 +590,14 @@ class PrayerNotificationsService {
     final now = DateTime.now();
     // The daily portion of a Khatma already calls to the Quran.
     final hasKhatma = catalog.scopes['khatma']?.isNotEmpty ?? false;
-    final desired = catalog.future(now)
+    final wanted = catalog.future(now)
         .where((c) => !hasKhatma || c.family != NotificationFamily.reading).toList();
-    final khatma = unifiedOn ? desired.where((c) => c.family == NotificationFamily.khatma).take(_capacity - external).toList() : <NotificationCandidate>[];
+    // What the reader wrote comes before all the rest, the nearest first; the
+    // others take its place as their time comes near.
+    final occasions = (wanted.where((c) => c.family == NotificationFamily.occasion).toList()
+      ..sort((a, b) => a.time.compareTo(b.time))).take(math.min(_nearOccasions, _capacity - external)).toList();
+    final desired = wanted.where((c) => c.family != NotificationFamily.occasion).toList();
+    final khatma = [...occasions, if (unifiedOn) ...desired.where((c) => c.family == NotificationFamily.khatma).take(_capacity - external - occasions.length)];
     final reserved = external + khatma.length;
     final reserveRenewal = unifiedOn && reserved < _capacity - 1 &&
         desired.any((c) => c.family == NotificationFamily.prayer);
@@ -724,6 +736,9 @@ class PrayerNotificationsService {
     await _reconcile({'khatma': [_khatma(hour * 60 + minute)]});
   });
 
+  Future<void> setOccasions(List<NotificationCandidate> candidates) =>
+      _serialize(() => _reconcile({'occasions': candidates}));
+
   Future<void> cancelKhatmaReminder() => _serialize(() => _disableScopes({'khatma'}));
 
   Future<bool> pendingKhatmaReminder() async {
@@ -852,6 +867,10 @@ class PrayerNotificationsService {
       : <NotificationCandidate>[];
     final native = _useNativeTransactions ? await _pendingBridge.read() : <PendingNotificationSnapshot>[];
     final changes = <String, List<NotificationCandidate>>{'prayer': prayer};
+    final occasions = readOccasions(prefs);
+    if (occasions.isNotEmpty || catalog.scopes.containsKey('occasions')) {
+      changes['occasions'] = occasionCandidates(occasions, await HijriAnnouncements().saved(), now);
+    }
     for (final row in native) {
       final id = int.tryParse(row.identifier);
       final scope = id == null ? null : notificationScope(id);

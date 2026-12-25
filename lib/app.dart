@@ -11,6 +11,7 @@ import 'core/services/prayer_notifications_service.dart';
 import 'core/services/carplay_bridge.dart';
 import 'core/theme/app_theme.dart';
 import 'features/player/presentation/player_screen.dart';
+import 'features/calendar/presentation/calendar_screen.dart';
 import 'features/prayer_times/presentation/prayer_times_screen.dart';
 import 'features/azkar/azkar_screen.dart';
 import 'features/navigation/presentation/root_navigation_screen.dart';
@@ -179,6 +180,10 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
       unawaited(navigator.push(route).then<void>((_) {}));
       return;
     }
+    if (action == PrayerNotificationAction.openCalendar) {
+      unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => const CalendarScreen())).then<void>((_) {}));
+      return;
+    }
     if (action == PrayerNotificationAction.openReading) {
       if (_readingRoute?.isActive == true) return;
       final route = MaterialPageRoute<void>(builder: (_) => const RootNavigationScreen(resumeReading: true));
@@ -194,7 +199,7 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
       PrayerNotificationAction.openAdhan => kAdhanAudio,
       PrayerNotificationAction.openNafisAdhan => kNafisAdhanAudio,
       PrayerNotificationAction.openMorningAzkar || PrayerNotificationAction.openEveningAzkar || PrayerNotificationAction.openSleepAzkar => throw StateError('Handled above'),
-      PrayerNotificationAction.openKahf || PrayerNotificationAction.openPrayerTimes || PrayerNotificationAction.openKhatma || PrayerNotificationAction.openReading => throw StateError('Handled above'),
+      PrayerNotificationAction.openKahf || PrayerNotificationAction.openPrayerTimes || PrayerNotificationAction.openKhatma || PrayerNotificationAction.openReading || PrayerNotificationAction.openCalendar => throw StateError('Handled above'),
     };
     // PlayerScreen owns the playback request.
     // Do not issue a second request from the notification route.

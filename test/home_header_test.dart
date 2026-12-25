@@ -4,10 +4,12 @@ import 'package:muath_alsuraihi/core/services/prayer_times_service.dart';
 import 'package:muath_alsuraihi/core/theme/app_theme.dart';
 import 'package:muath_alsuraihi/features/azkar/azkar_screen.dart';
 import 'package:muath_alsuraihi/features/home/presentation/home_screen.dart';
+import 'package:muath_alsuraihi/features/home/presentation/living_brand.dart';
 import 'package:muath_alsuraihi/features/tasmee/tasmee_screen.dart';
 import 'package:muath_alsuraihi/providers/player_provider.dart';
 import 'package:muath_alsuraihi/providers/prayer_times_provider.dart';
 import 'package:muath_alsuraihi/providers/recitations_provider.dart';
+import 'package:muath_alsuraihi/widgets/app_design_widgets.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -182,4 +184,32 @@ void main() {
       player.dispose();
     });
   }
+
+  testWidgets('a light passes over the mark and the name, and rests with less motion', (tester) async {
+    Future<void> show({required bool still}) => tester.pumpWidget(MaterialApp(
+          theme: AppTheme.light,
+          home: MediaQuery(
+            data: MediaQueryData(disableAnimations: still),
+            child: const Directionality(textDirection: TextDirection.rtl,
+                child: Scaffold(body: Center(child: SizedBox(width: 260, child: LivingBrand())))),
+          ),
+        ));
+    await show(still: false);
+    final light = find.byKey(const ValueKey('brand-light'));
+    final mark = tester.getRect(find.byType(BrandMark)), name = tester.getRect(find.byType(AppNameText));
+    expect(tester.getRect(light), mark);
+    for (final moment in [1000, 1200, 800, 1500]) {
+      await tester.pump(Duration(milliseconds: moment));
+      expect(tester.takeException(), isNull);
+      // Only light moves.
+      expect(tester.getRect(find.byType(AppNameText)), name);
+    }
+    expect(tester.hasRunningAnimations, isTrue);
+    await tester.pumpWidget(const SizedBox());
+    await show(still: true);
+    expect(light, findsNothing);
+    expect(find.byType(ShaderMask), findsNothing);
+    expect(tester.getRect(find.byType(AppNameText)), name);
+    expect(tester.hasRunningAnimations, isFalse);
+  });
 }

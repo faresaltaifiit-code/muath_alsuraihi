@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:muath_alsuraihi/core/services/umm_al_qura.dart';
+import 'package:muath_alsuraihi/features/calendar/data/occasions.dart';
 import 'package:muath_alsuraihi/core/services/notification_catalog.dart';
 import 'package:muath_alsuraihi/core/services/notification_plan.dart';
 import 'package:muath_alsuraihi/core/services/prayer_notifications_service.dart';
@@ -191,9 +193,25 @@ void main() {
     await unified.scheduleKhatmaReminder(hour: 20, minute: 0);
     await again();
     expect(reading(), isFalse);
-    await (await SharedPreferences.getInstance()).setBool('unified_notifications_v255', false);
+    // What the reader wrote on the calendar comes before all of it, the nearest
+    // first, and stays when the other alerts are turned off.
+    final stored = await SharedPreferences.getInstance(), present = DateTime.now();
+    await writeOccasions(stored, [
+      for (var slot = 0; slot < 5; slot++)
+        Occasion(slot: slot, title: 'مناسبة $slot', date: DateTime(present.year, present.month, present.day + 40 - slot * 5)),
+    ]);
+    await again();
+    final nearest = {46008, 46009, 46006, 46007, 46004, 46005};
+    Set<int> written() => pending.keys.where((id) => notificationScope(id) == 'occasions').toSet();
+    expect(written(), nearest);
+    expect(peak, lessThanOrEqualTo(64));
+    await stored.setBool('unified_notifications_v255', false);
     await unified.cancelPrayerNotifications();
-    expect(pending.keys.toSet(), {42000, 99000});
+    expect(pending.keys.toSet(), {42000, 99000, ...nearest});
+    // Deleting the nearest lets the next one in.
+    await unified.setOccasions(occasionCandidates(
+        readOccasions(stored).where((item) => item.slot != 4).toList(), const HijriCalendar(), present));
+    expect(written(), {46006, 46007, 46004, 46005, 46002, 46003});
 
     // A full device queue retains a desired reminder without claiming it
     // was scheduled. It is retried when an actual slot becomes available.

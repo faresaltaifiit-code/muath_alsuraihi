@@ -1,4 +1,8 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muath_alsuraihi/core/services/prayer_times_service.dart';
 import 'package:muath_alsuraihi/core/theme/app_theme.dart';
@@ -81,6 +85,65 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(sky(), PrayerSky.isha);
     expect(find.text('بقي على الفجر'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  Future<void> showSky(WidgetTester tester, PrayerSky sky, {bool still = false, bool seen = true}) =>
+      tester.pumpWidget(MediaQuery(
+        data: MediaQueryData(disableAnimations: still),
+        child: Directionality(
+          textDirection: TextDirection.rtl,
+          child: IndexedStack(index: seen ? 0 : 1, children: [
+            Center(child: SizedBox(width: 354, height: 180, child: PrayerSkyView(sky: sky, ground: 125))),
+            const SizedBox(),
+          ]),
+        ),
+      ));
+
+  testWidgets('the sky lives only where it is seen', (tester) async {
+    int moving() => SchedulerBinding.instance.transientCallbackCount;
+    for (final sky in PrayerSky.values) {
+      await showSky(tester, sky);
+      await tester.pump(const Duration(seconds: 2));
+      expect(moving(), greaterThan(0), reason: sky.name);
+    }
+    await showSky(tester, PrayerSky.isha, seen: false);
+    await tester.pump(const Duration(seconds: 2));
+    expect(moving(), 0);
+    await tester.pumpWidget(const SizedBox());
+    await showSky(tester, PrayerSky.isha, still: true);
+    await tester.pump(const Duration(seconds: 2));
+    expect(moving(), 0);
+  });
+
+  testWidgets('a round of the sky ends where it began', (tester) async {
+    Future<List<int>> picture() async {
+      final box = tester.renderObject<RenderRepaintBoundary>(find.ancestor(
+          of: find.byKey(const ValueKey('sky-life')), matching: find.byType(RepaintBoundary)).first);
+      return (await tester.runAsync(() async {
+        final image = await box.toImage();
+        final bytes = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+        image.dispose();
+        return bytes!.buffer.asUint8List().toList();
+      }))!;
+    }
+    for (final sky in PrayerSky.values) {
+      await tester.pumpWidget(const SizedBox());
+      await showSky(tester, sky);
+      await tester.pump();
+      final first = await picture();
+      await tester.pump(const Duration(seconds: 3));
+      final later = await picture();
+      expect(later, isNot(equals(first)), reason: sky.name);
+      // A hair before the end of the round.
+      await tester.pump(const Duration(milliseconds: 20999));
+      final last = await picture();
+      // A line that lies straight has a sharper edge than the same line a hair
+      // off, so a few points may differ. A jump would change whole shapes.
+      final apart = [for (var i = 0; i < first.length; i++) if ((first[i] - last[i]).abs() > 12) i ~/ 4];
+      printOnFailure('${sky.name}: ${apart.toSet().map((p) => (p % 354, p ~/ 354)).toList()}');
+      expect(apart.toSet().length, lessThan(60), reason: '${sky.name}: nothing may jump');
+    }
     await tester.pumpWidget(const SizedBox());
   });
 }

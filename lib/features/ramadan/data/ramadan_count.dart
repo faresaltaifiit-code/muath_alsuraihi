@@ -22,10 +22,6 @@ RamadanCount? ramadanCountAt(DateTime now, HijriCalendar calendar) {
 
 /// The days left to the first of the next Ramadan.
 int? daysToRamadan(DateTime now, HijriCalendar calendar) {
-  for (var days = 1; days <= 385; days++) {
-    final date = calendar.dateOf(DateTime(now.year, now.month, now.day + days));
-    if (date == null) return null;
-    if (date.month == 9 && date.day == 1) return days;
-  }
-  return null;
+  final left = calendar.daysTo(DateTime(now.year, now.month, now.day + 1), 9, 1);
+  return left == null ? null : left + 1;
 }

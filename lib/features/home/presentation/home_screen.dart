@@ -1,4 +1,3 @@
-import '../../../core/theme/app_theme.dart';
 import '../../tasmee/tasmee_screen.dart';
 import 'dart:async';
 import 'dart:math' as math;
@@ -8,13 +7,16 @@ import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/services/prayer_times_service.dart';
+import '../../../core/services/umm_al_qura.dart';
 import '../../../providers/prayer_times_provider.dart';
 import '../../../widgets/app_design_widgets.dart';
+import '../../calendar/presentation/calendar_leaf.dart';
 import '../../prayer_times/presentation/prayer_times_screen.dart';
 import '../../azkar/azkar_screen.dart';
 import '../../ramadan/data/ramadan_count.dart';
 import '../data/day_cards.dart';
 import 'day_card.dart';
+import 'living_brand.dart';
 import 'mishkat_card.dart';
 import 'home_flow.dart';
 
@@ -30,7 +32,7 @@ class HomeScreen extends StatelessWidget {
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
-          child: _DayWatch(builder: (context, day, kahfTime, count) {
+          child: _DayWatch(builder: (context, day, kahfTime, count, today) {
               final openKahf = kahfTime ? onOpenKahf : null;
               return LayoutBuilder(
                 builder: (context, box) => SingleChildScrollView(
@@ -45,7 +47,7 @@ class HomeScreen extends StatelessWidget {
                     gap: 8,
                     rows: const {2, 3},
                     children: [
-                      _Header(onSearch: onSearch),
+                      _Header(onSearch: onSearch, today: today),
                       const PrayerTimesHomeStrip(),
                       SquarePair(
                         SquareTile(
@@ -87,7 +89,7 @@ class _DayWatch extends StatefulWidget {
   const _DayWatch({required this.builder});
 
   final Widget Function(BuildContext context, DayCardChoice day, bool kahfTime,
-      RamadanCount? count) builder;
+      RamadanCount? count, HijriDate? today) builder;
 
   @override
   State<_DayWatch> createState() => _DayWatchState();
@@ -104,21 +106,21 @@ class _DayWatchState extends State<_DayWatch>
     _wait();
   }
 
-  /// Looks again every minute, and at the very moment of maghrib.
+  /// Looks again every minute, and at the very moment of maghrib and midnight.
   void _wait() {
     _timer?.cancel();
-    final left = context
-        .read<PrayerTimesProvider>()
-        .today
-        ?.timeFor(PrayerName.maghrib)
-        .difference(DateTime.now());
-    const minute = Duration(minutes: 1);
-    _timer = Timer(
-      left == null || left.isNegative || left > minute
-          ? minute
-          : left + const Duration(milliseconds: 50),
-      _refresh,
-    );
+    final now = DateTime.now();
+    var next = const Duration(minutes: 1);
+    for (final moment in [
+      context.read<PrayerTimesProvider>().today?.timeFor(PrayerName.maghrib),
+      DateTime(now.year, now.month, now.day + 1),
+    ]) {
+      final left = moment?.difference(now);
+      if (left != null && !left.isNegative && left < next) {
+        next = left + const Duration(milliseconds: 50);
+      }
+    }
+    _timer = Timer(next, _refresh);
   }
 
   void _refresh() {
@@ -141,46 +143,29 @@ class _DayWatchState extends State<_DayWatch>
 
   @override
   Widget build(BuildContext context) {
-    final (day, kahfTime, count) = context.select((PrayerTimesProvider prayers) => (
+    final (day, kahfTime, count, today) = context.select((PrayerTimesProvider prayers) => (
           dayCardAt(prayers.now,
               kahfTime: prayers.isKahfTime, calendar: prayers.hijriCalendar),
           prayers.isKahfTime,
           ramadanCountAt(prayers.now, prayers.hijriCalendar),
+          prayers.hijriCalendar.dateOf(prayers.now),
         ));
-    return widget.builder(context, day, kahfTime, count);
+    return widget.builder(context, day, kahfTime, count, today);
   }
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.onSearch});
+  const _Header({required this.onSearch, required this.today});
   final VoidCallback? onSearch;
+  final HijriDate? today;
 
   @override
   Widget build(BuildContext context) => Row(
         children: [
-          const BrandMark(),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                AppNameText(
-                  style: Theme.of(context)
-                      .textTheme
-                      .displaySmall
-                      ?.copyWith(fontSize: 25, fontWeight: FontWeight.w700),
-                ),
-                // Clear of the tail of the last letter of the name.
-                const SizedBox(height: 5),
-                Text('رفيقك في الطاعة',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: AppColors.goldAccent,
-                          fontSize: AppText.small,
-                          fontWeight: FontWeight.w500,
-                        )),
-              ],
-            ),
-          ),
+          const Expanded(child: LivingBrand()),
+          const SizedBox(width: 6),
+          CalendarLeaf(today: today),
+          const SizedBox(width: 6),
           IconButton(
             tooltip: 'البحث',
             onPressed: onSearch,

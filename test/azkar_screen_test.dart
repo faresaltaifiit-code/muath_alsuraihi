@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import 'package:muath_alsuraihi/core/constants/adhkar_audio.dart';
 import 'package:muath_alsuraihi/providers/player_provider.dart';
 import 'package:muath_alsuraihi/core/utils/western_digits.dart';
+import 'package:muath_alsuraihi/core/services/prayer_times_service.dart';
 import 'package:muath_alsuraihi/features/azkar/adhkar_listen_card.dart';
 import 'package:muath_alsuraihi/features/azkar/azkar_screen.dart';
 import 'package:muath_alsuraihi/core/theme/app_theme.dart';
@@ -179,10 +180,6 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(Card, section));
       await tester.pumpAndSettle();
-      if (section == 'أذكار بعد الصلاة') {
-        await tester.tap(find.text('الفجر'));
-        await tester.pumpAndSettle();
-      }
       expect(_card(first), findsOneWidget, reason: section);
       // The same foot in every section, with a count only where there is one.
       expect(_circle, findsOneWidget, reason: section);
@@ -195,6 +192,57 @@ void main() {
       await tester.tap(find.byTooltip('رجوع'));
       await tester.pumpAndSettle();
     }
+  });
+  test('the prayer is known by the hour', () async {
+    DateTime at(int hour, [int minute = 0]) => DateTime(2026, 12, 26, hour, minute);
+    final day = PrayerDay(date: at(0), hijriDate: '', times: {
+      PrayerName.fajr: at(5, 38), PrayerName.dhuhr: at(12, 24), PrayerName.asr: at(15, 28),
+      PrayerName.maghrib: at(17, 49), PrayerName.isha: at(19, 19),
+    });
+    for (final (now, prayer) in [
+      (at(2), PrayerName.isha), (at(5, 37), PrayerName.isha), (at(5, 38), PrayerName.fajr),
+      (at(11), PrayerName.fajr), (at(12, 24), PrayerName.dhuhr), (at(16), PrayerName.asr),
+      (at(17, 49), PrayerName.maghrib), (at(19, 18), PrayerName.maghrib), (at(23), PrayerName.isha),
+    ]) {
+      expect(lastPrayerAt(now, day), prayer, reason: '$now');
+    }
+    // No city yet, or the times of another day.
+    for (final other in [null, PrayerDay(date: DateTime(2026, 12, 20), hijriDate: '', times: day.times)]) {
+      expect(lastPrayerAt(at(6), other), PrayerName.fajr);
+      expect(lastPrayerAt(at(13), other), PrayerName.dhuhr);
+      expect(lastPrayerAt(at(18, 30), other), PrayerName.maghrib);
+      expect(lastPrayerAt(at(22), other), PrayerName.isha);
+    }
+  });
+  testWidgets('the three surahs are counted three times after fajr and maghrib', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final (hour, times, words, audio) in [
+      (6, 3, 'ثلاث مرات بعد الفجر والمغرب', kPrayerThriceAdhkarAudio),
+      (13, 1, 'مرة واحدة، وثلاث بعد الفجر والمغرب', kPrayerAdhkarAudio),
+      (18, 3, 'ثلاث مرات بعد الفجر والمغرب', kPrayerThriceAdhkarAudio),
+      (21, 1, 'مرة واحدة، وثلاث بعد الفجر والمغرب', kPrayerAdhkarAudio),
+    ]) {
+      SharedPreferences.setMockInitialValues({'azkar_info_seen_v255': true, 'azkar_touch_hint_seen': true});
+      await tester.pumpWidget(MaterialApp(key: UniqueKey(), theme: AppTheme.light, home: Directionality(textDirection: TextDirection.rtl,
+        child: AzkarScreen(initialCategory: 'بعد الصلاة', initialDhikr: 'quran:prayer:112', clock: () => DateTime(2026, 12, 26, hour)))));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+      await tester.pumpAndSettle();
+      // It opens at once, and the page has one name after every prayer.
+      expect(find.text('أذكار بعد الصلاة'), findsOneWidget);
+      expect(_card('11 من 14'), findsOneWidget);
+      expect(find.text(words), findsOneWidget, reason: '$hour');
+      expect(tester.widget<DhikrBar>(find.byType(DhikrBar)).audio, audio);
+      for (var read = 1; read <= times; read++) {
+        await tester.tap(find.text(words));
+        await tester.pump(const Duration(milliseconds: 100));
+        if (read < times) expect(_card('11 من 14'), findsOneWidget);
+      }
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+      expect(_card('12 من 14'), findsOneWidget, reason: '$hour');
+      expect(tester.takeException(), isNull);
+    }
+    await tester.pumpWidget(const SizedBox());
   });
   testWidgets('the card shows the morning until noon, then the evening', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
@@ -353,7 +401,7 @@ void main() {
     expect(dhikrHeardAt('adhkar_morning', Duration.zero), 'morning_alive');
     expect(dhikrHeardAt('adhkar_morning', const Duration(seconds: 60)), 'morning_kingdom');
     expect(dhikrHeardAt('adhkar_evening', const Duration(hours: 1)), 'quran:evening:2:285');
-    expect(dhikrHeardAt('adhkar_sleep', const Duration(seconds: 690)), 'sleep_punishment');
+    expect(dhikrHeardAt('adhkar_sleep', Duration(milliseconds: kAdhkarStarts['adhkar_sleep']!['sleep_punishment']! + 2000)), 'sleep_punishment');
     expect(dailyDhikrOrder['النوم'], kAdhkarStarts['adhkar_sleep']!.keys);
     expect(dailyDhikrOrder['النوم']!.length, 15);
     expect(dhikrHeardAt('adhkar_prayer', const Duration(seconds: 45)), 'prayer_favor');
@@ -361,8 +409,8 @@ void main() {
     expect(dhikrHeardAt('ruqyah_sunnah', const Duration(seconds: 130)), 'ruqyah_throne');
     // The recording after the prayer keeps the order of the page.
     final prayer = dailyDhikrOrder['بعد الصلاة']!;
-    final heard = kAdhkarStarts['adhkar_prayer']!.keys.toList();
-    expect(prayer, heard);
+    expect(prayer, kAdhkarStarts['adhkar_prayer']!.keys);
+    expect(prayer, kAdhkarStarts['adhkar_prayer_thrice']!.keys);
     expect(prayer.length, 14);
     expect(dhikrHeardAt('sakinah', Duration.zero), isNull);
   });
@@ -535,7 +583,8 @@ void _countsWhatIsHeard() {
     for (final audio in kAdhkarAudio) {
       final readings = adhkarReadings(audio);
       for (final item in all.where((item) => kAdhkarStarts[audio.id]!.containsKey(item.id))) {
-        expect(readings.where((reading) => reading.id == item.id).length, item.repetitions ?? 1, reason: item.id);
+        final times = audio.id == 'adhkar_prayer_thrice' && item.id.startsWith('quran:prayer:11') ? 3 : item.repetitions ?? 1;
+        expect(readings.where((reading) => reading.id == item.id).length, times, reason: item.id);
       }
       expect(readings.last.end, lessThan(audio.durationSeconds * 1000));
       expect(File(audio.audioPath).lengthSync(), audio.fileSizeBytes);
