@@ -161,7 +161,7 @@ void main() {
           await tester.tap(find.descendant(of: card, matching: find.byTooltip('إغلاق')));
           await tester.pumpAndSettle();
           expect(card, findsNothing);
-          expect(toggle, findsOneWidget);
+          expect(toggle, findsNothing, reason: 'the tools would lie over the page');
         }
         expect(tester.takeException(), isNull);
       });
@@ -177,14 +177,14 @@ void main() {
       await tester.tapAt(Offset(195, tester.getRect(find.byKey(const ValueKey('page 558'))).top + 12));
       await tester.pumpAndSettle();
       expect(card, findsNothing);
-      expect(toggle, findsOneWidget, reason: 'the tools stay');
+      expect(toggle, findsNothing, reason: 'the tools would lie over the page');
 
       await tester.tapAt(word);
       await tester.pumpAndSettle();
       await tester.fling(find.byType(PageView), const Offset(300, 0), 1500);
       await tester.pumpAndSettle();
       expect(card, findsNothing);
-      expect(find.text('صفحة 559'), findsOneWidget);
+      expect(find.textContaining('صفحة 559'), findsOneWidget);
     });
 
     testWidgets('puts the meaning away when the phone is turned back', (tester) async {

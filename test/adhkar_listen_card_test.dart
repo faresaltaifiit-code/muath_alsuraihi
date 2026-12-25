@@ -69,15 +69,15 @@ void main() {
     final other = await show(kEveningAdhkarAudio, 60);
     expect(other.prepared, ['adhkar_morning']);
     // From the dhikr on the screen.
-    expect(other.from, const Duration(milliseconds: 51410));
+    expect(other.from, Duration(milliseconds: kAdhkarStarts['adhkar_morning']!['morning_kingdom']!));
     expect(find.text('0:00'), findsOneWidget);
-    expect(find.text('9:33'), findsOneWidget);
+    expect(find.text(kMorningAdhkarAudio.durationText), findsOneWidget);
 
     final paused = await show(kMorningAdhkarAudio, 65);
     expect(paused.prepared, isEmpty);
     expect(paused.toggles, 1);
     expect(find.text('1:05'), findsOneWidget);
-    expect(find.text('9:33'), findsOneWidget);
+    expect(find.text(kMorningAdhkarAudio.durationText), findsOneWidget);
 
     // Each press is one step up, with no list to choose from.
     expect(find.text('×1.5'), findsNothing);
@@ -91,7 +91,7 @@ void main() {
     expect(find.text('×1.5'), findsOneWidget);
     expect(find.text('×2'), findsNothing);
 
-    final ended = await show(kMorningAdhkarAudio, 573);
+    final ended = await show(kMorningAdhkarAudio, kMorningAdhkarAudio.durationSeconds);
     expect(ended.prepared, ['adhkar_morning']);
     expect(ended.from, Duration.zero);
     expect(tester.takeException(), isNull);

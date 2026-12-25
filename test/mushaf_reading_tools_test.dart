@@ -74,7 +74,8 @@ void main() {
 
         expect(
           tester.getSize(reader).height,
-          greaterThan(visibleHeight),
+          visibleHeight,
+          reason: 'the page keeps its size',
         );
 
         expect(

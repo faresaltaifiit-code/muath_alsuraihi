@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muath_alsuraihi/features/mushaf/presentation/professional_mushaf_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'mushaf_tools.dart';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -37,6 +38,8 @@ void main() {
     expect(requests, [1]);
     await tester.dragFrom(const Offset(60, 400), const Offset(280, 0));
     await tester.pumpAndSettle();
+    expect(find.byTooltip('استمع للسورة'), findsNothing, reason: 'a new page is read whole');
+    await showMushafTools(tester);
     await tester.tap(find.byTooltip('استمع للسورة'));
     await tester.pumpAndSettle();
     expect(requests, [1, 2]);
@@ -144,16 +147,14 @@ void main() {
     expect(disposed[1], isNull);
   });
 
-  testWidgets('portrait reading area fits below visible tools and expands when hidden', (tester) async {
+  testWidgets('the tools come over a portrait page that stays in its place', (tester) async {
     await mount(tester);
     final before = tester.getTopLeft(find.byKey(const ValueKey('reading-page-1')));
     await tester.tapAt(const Offset(195, 400));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     expect(find.byTooltip('فواصل المصحف'), findsOneWidget);
-    expect(tester.getTopLeft(find.byKey(const ValueKey('reading-page-1'))).dy, greaterThan(before.dy));
-    expect(tester.getTopLeft(find.byKey(const ValueKey('reading-page-1'))).dy,
-        greaterThanOrEqualTo(tester.getBottomLeft(find.byTooltip('استمع للسورة')).dy));
+    expect(tester.getTopLeft(find.byKey(const ValueKey('reading-page-1'))), before);
     await tester.tapAt(const Offset(195, 500));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
@@ -254,8 +255,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     expect(find.byTooltip('فواصل المصحف'), findsOneWidget);
-    expect(tester.getTopLeft(page).dy, greaterThan(before.dy));
-    expect(tester.getTopLeft(page).dy, greaterThanOrEqualTo(tester.getBottomLeft(find.byTooltip('استمع للسورة')).dy));
+    expect(tester.getTopLeft(page), before);
     await tester.tapAt(const Offset(422, 200));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
@@ -306,6 +306,7 @@ void main() {
     await tester.dragFrom(const Offset(60, 400), const Offset(280, 0));
     await tester.pumpAndSettle();
     expect(find.text('mock page 3'), findsOneWidget);
+    await showMushafTools(tester);
     await tester.tap(find.byTooltip('فواصل المصحف'));
     await tester.pumpAndSettle();
     await tester.tap(find.descendant(of: find.byKey(const ValueKey('mushaf-mark-reading')), matching: find.byIcon(Icons.bookmark)));
@@ -413,6 +414,7 @@ void main() {
     await prefs.setString('mushaf_review_marks_v1',
         jsonEncode([for (var word = 1; word < 4; word++)
           MushafReviewMark(page: 1, surah: 1, verse: 2, word: word, color: MushafReviewColor.red).toJson()]));
+    await showMushafTools(tester);
     await tester.tap(find.byTooltip('البحث والفهرس'));
     await tester.pumpAndSettle();
     expect(find.textContaining('علامات المراجعة'), findsNothing);
@@ -439,6 +441,7 @@ void main() {
     await tester.dragFrom(const Offset(60, 400), const Offset(280, 0));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(milliseconds: 400));
+    await showMushafTools(tester);
     await tester.tap(find.byTooltip('فواصل المصحف'));
     await tester.pumpAndSettle();
     expect(find.text('الفاتحة · صفحة 1'), findsOneWidget);

@@ -254,6 +254,27 @@ private struct WordsView: View {
     }
 }
 
+/// The day and the month that the app worked out, which follow the announced
+/// months. Without them the widget keeps to the printed calendar.
+private struct HijriSnapshot: Decodable {
+    let dates: [String: [Int]]?
+
+    static func parts(of date: Date) -> (day: Int, month: Int) {
+        var civil = Calendar(identifier: .gregorian)
+        civil.timeZone = .current
+        let on = civil.dateComponents([.year, .month, .day], from: date)
+        let key = String(format: "%04d-%02d-%02d", locale: Locale(identifier: "en_US_POSIX"),
+                         on.year ?? 0, on.month ?? 0, on.day ?? 0)
+        if let data = UserDefaults(suiteName: appGroup)?.data(forKey: "prayer_widget_snapshot"),
+           let saved = (try? JSONDecoder().decode(HijriSnapshot.self, from: data))?.dates?[key],
+           saved.count == 2, (1...30).contains(saved[0]), (1...12).contains(saved[1]) {
+            return (saved[0], saved[1])
+        }
+        let printed = Calendar(identifier: .islamicUmmAlQura).dateComponents([.month, .day], from: date)
+        return (printed.day ?? 1, printed.month ?? 1)
+    }
+}
+
 private struct HijriEntry: TimelineEntry { let date: Date }
 private struct HijriProvider: TimelineProvider {
     func placeholder(in context: Context) -> HijriEntry { HijriEntry(date: .now) }
@@ -268,15 +289,13 @@ private struct HijriProvider: TimelineProvider {
 private struct HijriWidgetView: View {
     let entry: HijriEntry
     @Environment(\.widgetFamily) private var family
-    private var day: String {
-        let f = DateFormatter(); f.calendar = Calendar(identifier: .islamicUmmAlQura)
-        f.locale = Locale(identifier: "ar_SA@numbers=latn"); f.dateFormat = "d"
-        return f.string(from: entry.date)
-    }
+    private var parts: (day: Int, month: Int) { HijriSnapshot.parts(of: entry.date) }
+    private var day: String { String(parts.day) }
     private var month: String {
         let f = DateFormatter(); f.calendar = Calendar(identifier: .islamicUmmAlQura)
-        f.locale = Locale(identifier: "ar_SA@numbers=latn"); f.dateFormat = "MMM"
-        return f.string(from: entry.date)
+        f.locale = Locale(identifier: "ar_SA@numbers=latn")
+        let names = f.shortMonthSymbols ?? []
+        return names.indices.contains(parts.month - 1) ? names[parts.month - 1] : ""
     }
     var body: some View {
         if family == .accessoryInline {

@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,7 +44,7 @@ void main() {
   });
 
   for (final size in const [Size(320, 568), Size(390, 844), Size(430, 932), Size(844, 390)]) {
-    testWidgets('all seven services show in a round circle at $size', (tester) async {
+    testWidgets('all eight services show in a round circle at $size', (tester) async {
       tester.view.physicalSize = size; tester.view.devicePixelRatio = 1;
       tester.platformDispatcher.textScaleFactorTestValue = 1.6;
       addTearDown(tester.view.reset);
@@ -54,14 +53,15 @@ void main() {
         home: const SizedBox()));
       await tester.pump(const Duration(milliseconds: 2800));
       expect(tester.takeException(), isNull);
-      final places = [for (final service in ['مصحف', 'تلاوات', 'أذكار', 'رقية', 'تسميع', 'ختمتي', 'أذان'])
+      final places = [for (final service in ['مصحف', 'تفسير', 'تلاوات', 'أذكار', 'رقية', 'تسميع', 'ختمتي', 'أذان'])
         tester.getRect(find.text(service))];
       for (final place in places) {
         expect((Offset.zero & size).contains(place.topLeft) && (Offset.zero & size).contains(place.bottomRight), isTrue);
       }
-      final width = places[1].center.dx - places[6].center.dx;
-      final height = places[3].center.dy - places[0].center.dy;
-      expect(width / height, closeTo(2 * math.sin(2 * math.pi / 7) / (1 + math.cos(math.pi / 7)), .02));
+      // The third and the seventh are the sides, the first and the fifth the top and the bottom.
+      final width = places[2].center.dx - places[6].center.dx;
+      final height = places[4].center.dy - places[0].center.dy;
+      expect(width / height, closeTo(1, .02));
       await tester.pump(const Duration(seconds: 3));
     });
   }

@@ -11,6 +11,7 @@ import 'package:muath_alsuraihi/features/mushaf/presentation/professional_mushaf
 import 'package:muath_alsuraihi/providers/player_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'mushaf_tools.dart';
 
 class _Player extends PlayerProvider {
   HifzPlan? plan;
@@ -147,6 +148,13 @@ void main() {
     player.show(const HifzState(surah: 67, ayah: 3, time: 2, round: 4));
     await tester.pumpAndSettle();
     expect(find.text('الآية 3 · المرة 2 من 3 · الجولة 4'), findsOneWidget);
+    final page = tester.getRect(find.byType(PageView));
+    await tester.tapAt(page.center);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('الآية التالية'), findsNothing);
+    expect(find.byTooltip('إيقاف مؤقت').hitTestable(), findsOneWidget, reason: 'one line stays');
+    expect(tester.getRect(find.byType(PageView)), page, reason: 'the page keeps its size');
+    await showMushafTools(tester);
     await tap(tester, find.byTooltip('الآية التالية'));
     await tap(tester, find.byTooltip('الآية السابقة'));
     expect(player.calls, ['step 1', 'step -1']);
@@ -225,6 +233,7 @@ void main() {
 
     await tester.drag(find.byType(PageView), const Offset(300, 0));
     await tester.pumpAndSettle();
+    await showMushafTools(tester);
     await tap(tester, find.byTooltip('فواصل المصحف'));
     await tap(tester, find.descendant(of: key('mushaf-mark-custom'), matching: find.byIcon(Icons.bookmark)));
     expect(find.text('page 562'), findsOneWidget);

@@ -16,6 +16,7 @@ import '../../navigation/presentation/root_navigation_screen.dart';
 import '../../prayer_times/presentation/prayer_adhan_settings.dart';
 import '../../prayer_times/presentation/prayer_settings_screen.dart';
 import '../../tasmee/voice_share.dart';
+import 'first_permissions.dart';
 import 'welcome_widgets_preview.dart';
 
 class WelcomeScreen extends StatefulWidget {
@@ -33,7 +34,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   bool? _prayers;
   bool _notificationsGranted = false, _choosingNotifications = false;
   bool _notificationChoiceMade = false;
+  /// Asked already on the page of the choices, whatever the answer was.
+  bool _locationAsked = false, _notificationsAsked = false;
   Future<void> _chooseLocation(bool enabled) async {
+    _locationAsked = true;
     if (!enabled) { setState(() => _location = false); return; }
     try {
       var permission = await Geolocator.checkPermission();
@@ -43,6 +47,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
   Future<void> _chooseNotification(bool enabled) async {
     if (_choosingNotifications) return;
+    _notificationsAsked = true;
     if (!enabled) {
       setState(() { _prayers = false; _notificationChoiceMade = true; });
       return;
@@ -64,39 +69,26 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     }
   }
   static final _pages = <_WelcomePageData>[
-    _WelcomePageData(icon: Icons.headphones_rounded, line: 'بسم الله الرحمن الرحيم', title: 'التلاوات والاستماع', points: [
-      (Icons.graphic_eq_rounded, 'تلاوات القارئ معاذ السريحي'),
-      (Icons.download_rounded, 'تنزيل للاستماع دون إنترنت'),
-      (Icons.bedtime_rounded, 'مؤقت نوم وتحكم في سرعة القراءة'),
+    _WelcomePageData(icon: Icons.menu_book_rounded, line: 'بسم الله الرحمن الرحيم', title: 'القرآن الكريم', points: [
+      (Icons.graphic_eq_rounded, 'تلاوات القارئ معاذ السريحي، مع التنزيل'),
+      (Icons.lightbulb_outline_rounded, 'تفسير كل آية، ومعاني الكلمات بلمسة'),
+      (Icons.search_rounded, 'ابحث عن أي آية، واسمع منها'),
+      (Icons.palette_rounded, 'تلوين التجويد، وفواصل وقلم للتظليل'),
       (Icons.verified_rounded, 'مجاني بلا إعلانات أو اشتراكات'),
-    ]),
-    _WelcomePageData(icon: Icons.menu_book_rounded, title: 'المصحف والختمة', points: [
-      (Icons.search_rounded, 'ابحث عن أي آية وانتقل إليها'),
-      (Icons.play_arrow_rounded, 'اسمع من أي آية في الصفحة'),
-      (Icons.palette_rounded, 'تلوين التجويد مع دليل للألوان'),
-      (Icons.bookmarks_rounded, 'أربعة فواصل ملونة، وقلم للتظليل'),
-      (Icons.event_available_rounded, 'خطة ختمة وورد يومي مع تذكير'),
     ]),
     _WelcomePageData(icon: Icons.mic_rounded, title: 'الحفظ والتسميع', points: [
       (Icons.record_voice_over_rounded, 'يتابعك كلمة بكلمة، ويلقّنك إذا توقفت'),
-      (Icons.touch_app_rounded, 'ابدأ التسميع من أي مكان في الصفحة'),
-      (Icons.replay_rounded, 'بعد الخطأ: أكمل من عنده أو أعد من البداية'),
+      (Icons.touch_app_rounded, 'سمّع من أي آية، وينتقل معك بين السور'),
+      (Icons.speed_rounded, 'يتابع قراءتك، مرتّلة كانت أو سريعة'),
       (Icons.repeat_rounded, '«كرّر للحفظ» و«اختبرني» يثبّتان حفظك'),
       (Icons.lock_rounded, VoiceShare.available ? 'لا يُرسل صوتك إلا بموافقتك' : 'صوتك يبقى على جهازك'),
     ]),
-    _WelcomePageData(icon: Icons.favorite_rounded, title: 'زادك اليومي', points: [
-      (Icons.wb_twilight, 'أذكار الصباح والمساء والنوم وبعد الصلاة'),
-      (Icons.healing_rounded, 'الرقية الشرعية من القرآن والسنة'),
-      (Icons.headphones_rounded, 'الأذكار والرقية بصوت د. راشد الحليبة'),
-      (Icons.spa_rounded, 'آيات السكينة بصوت أحمد النفيس'),
-      (Icons.touch_app_rounded, 'أدعية مختارة، وعداد يتابع تقدمك'),
-    ]),
-    _WelcomePageData(icon: Icons.explore_rounded, title: 'الصلاة والقبلة', points: [
-      (Icons.schedule_rounded, 'مواقيت أم القرى حسب مدينتك، دون إنترنت'),
-      (Icons.volume_up_rounded, 'الأذان بصوت معاذ السريحي أو أحمد النفيس'),
-      (Icons.wb_sunny_rounded, 'الشروق والضحى وقيام الليل'),
-      (Icons.calendar_month_rounded, 'التاريخ الهجري يتحدث تلقائيًا'),
-      (Icons.explore_rounded, 'اتجاه القبلة'),
+    _WelcomePageData(icon: Icons.favorite_rounded, title: 'صلاتك وزادك اليومي', points: [
+      (Icons.schedule_rounded, 'مواقيت الصلاة لمدينتك، والأذان والقبلة'),
+      (Icons.wb_twilight, 'الأذكار والرقية بصوت د. راشد الحليبة'),
+      (Icons.auto_awesome_rounded, 'كل يوم آية مع تفسيرها أو حديث'),
+      (Icons.nightlight_round, 'سورة الملك قبل النوم، وآيات السكينة'),
+      (Icons.event_available_rounded, 'خطة ختمة وورد يومي مع تذكير'),
     ]),
     _WelcomePageData(title: 'أضف مُعين إلى شاشة جوالك', points: [
       (Icons.schedule_rounded, 'الصلاة القادمة والوقت الباقي عليها'),
@@ -112,10 +104,18 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     setState(() => _finishing = true);
     final settings = context.read<SettingsProvider>();
     final prayers = context.read<PrayerTimesProvider>();
-    unawaited(_applyChoices(prayers));
+    final choices = _applyChoices(prayers);
     await settings.completeWelcome();
     if (!mounted) return;
-    await Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => const RootNavigationScreen()));
+    final navigator = Navigator.of(context);
+    unawaited(navigator.pushReplacement(MaterialPageRoute<void>(builder: (_) => const RootNavigationScreen())));
+    await askFirstPermissions(
+      navigator,
+      prayers,
+      after: choices,
+      location: !_locationAsked,
+      notifications: !_notificationsAsked,
+    );
   }
 
   Future<void> _applyChoices(PrayerTimesProvider prayers) async {
@@ -373,7 +373,9 @@ class _WelcomePage extends StatelessWidget {
           Text(data.line!, style: const TextStyle(color: AppColors.goldAccent, fontSize: AppText.card, fontFamily: 'Amiri')),
         FittedBox(
           fit: BoxFit.scaleDown,
-          child: Text(data.title, style: Theme.of(context).textTheme.displaySmall?.copyWith(fontSize: icon == null ? 30 : null)),
+          child: icon == null
+              ? const _WidgetsTitle()
+              : Text(data.title, style: Theme.of(context).textTheme.displaySmall),
         ),
         const SizedBox(height: 10),
         for (final (icon, text) in points) Padding(
@@ -385,6 +387,27 @@ class _WelcomePage extends StatelessWidget {
           ]),
         ),
       ],
+    );
+  }
+}
+
+/// The title with the name of the app in it, its damma low as everywhere.
+class _WidgetsTitle extends StatelessWidget {
+  const _WidgetsTitle();
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.displaySmall?.copyWith(fontSize: 30);
+    return Semantics(
+      label: 'أضف مُعين إلى شاشة جوالك',
+      excludeSemantics: true,
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Text('أضف', style: style),
+        const SizedBox(width: 8),
+        AppNameText(name: 'مُعين', style: style),
+        const SizedBox(width: 8),
+        Text('إلى شاشة جوالك', style: style),
+      ]),
     );
   }
 }

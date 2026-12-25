@@ -37,6 +37,7 @@ class PrayerDay {
     this.sunrise,
     this.twilightEnd,
     this.midnight,
+    this.ramadan = false,
   });
 
   final DateTime date;
@@ -50,7 +51,18 @@ class PrayerDay {
   final DateTime? midnight;
   final Map<PrayerName, DateTime> times;
 
+  /// Whether the day is in Ramadan, as it was announced.
+  final bool ramadan;
+
   DateTime timeFor(PrayerName prayer) => times[prayer]!;
+
+  /// In Ramadan the ministry has the mosques wait a quarter of an hour at fajr
+  /// and at isha. What the listener has [chosen] for their mosque comes first.
+  Duration iqamaWait(PrayerName prayer, [Map<PrayerName, Duration> chosen = const {}]) =>
+      chosen[prayer] ??
+      (ramadan && (prayer == PrayerName.fajr || prayer == PrayerName.isha)
+          ? const Duration(minutes: 15)
+          : prayer.defaultIqamaDelay);
 }
 
 /// The Umm al-Qura times of any day and place, worked out on the device. No
@@ -74,13 +86,14 @@ class PrayerTimesService {
     HijriCalendar calendar = const HijriCalendar(),
   }) {
     final place = _tablePoint(latitude, longitude, city);
-    final times = ummAlQuraTimes(date, place.latitude, place.longitude,
-        ramadan: calendar.dateOf(date)?.month == 9);
+    final ramadan = calendar.dateOf(date)?.month == 9;
+    final times = ummAlQuraTimes(date, place.latitude, place.longitude, ramadan: ramadan);
     final nextFajr = ummAlQuraTimes(DateTime(date.year, date.month, date.day + 1),
         place.latitude, place.longitude, ramadan: false).fajr;
     return PrayerDay(
       date: DateTime(date.year, date.month, date.day),
       hijriDate: calendar.labelOf(date),
+      ramadan: ramadan,
       sunrise: times.sunrise,
       twilightEnd: times.twilightEnd,
       midnight: times.maghrib.add(nextFajr.difference(times.maghrib) ~/ 2),

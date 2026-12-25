@@ -1016,9 +1016,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     );
     final line = foreground.withValues(alpha: .14);
-    // On a narrow phone the name stands under its sign, so that all fit one row.
-    final tall = MediaQuery.sizeOf(context).width < 560;
-    final toolHeight = tall ? 54.0 : 44.0;
+    const toolHeight = 36.0;
     // What is switched on is filled: green on a light page, gold on a dark one.
     final onFill = dark ? AppColors.softGold : AppColors.forestGreen;
     final onInk = dark ? AppColors.forestGreen : AppColors.softGold;
@@ -1026,24 +1024,22 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       foregroundColor: on ? onInk : foreground,
       disabledForegroundColor: foreground.withValues(alpha: .35),
       backgroundColor: on ? onFill : dark ? const Color(0x12ffffff) : const Color(0xbfffffff),
-      minimumSize: Size(0, toolHeight),
-      maximumSize: Size.fromHeight(toolHeight),
-      padding: EdgeInsets.symmetric(horizontal: tall ? 4 : 6),
+      minimumSize: const Size(0, toolHeight),
+      maximumSize: const Size.fromHeight(toolHeight),
+      padding: const EdgeInsets.symmetric(horizontal: 5),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(13),
         side: BorderSide(color: on ? onFill : line),
       ),
     );
     final tool = toolStyle();
     Widget toolChild(Widget icon, String text, [bool on = false]) => FittedBox(
       fit: BoxFit.scaleDown,
-      child: Flex(
-        direction: tall ? Axis.vertical : Axis.horizontal,
-        mainAxisSize: MainAxisSize.min, spacing: tall ? 2 : 7, children: [
-          SizedBox(height: 22, child: Center(widthFactor: 1,
-              child: IconTheme.merge(data: const IconThemeData(size: 21), child: icon))),
-          Text(text, style: TextStyle(fontSize: 14.5, height: 1.3, color: on ? onInk : foreground,
+      child: Row(
+        mainAxisSize: MainAxisSize.min, spacing: 4, children: [
+          IconTheme.merge(data: const IconThemeData(size: 17), child: icon),
+          Text(text, style: TextStyle(fontSize: 14, height: 1.3, color: on ? onInk : foreground,
               fontWeight: on ? FontWeight.w700 : null)),
         ]),
     );
@@ -1169,7 +1165,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       alignment: AlignmentDirectional.centerStart,
       child: Row(children: [
         Text(_readingHeading.split(' · ').first,
-            style: TextStyle(fontFamily: 'Amiri', fontSize: 23, height: 1.3,
+            style: TextStyle(fontFamily: 'Amiri', fontSize: 21, height: 1.3,
                 fontWeight: FontWeight.w700, color: foreground)),
         const SizedBox(width: 10),
         Container(
@@ -1196,16 +1192,16 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       ),
       child: LayoutBuilder(builder: (context, box) {
         final wide = box.maxWidth >= 720;
-        final tools = Row(spacing: 6, children: [
+        final tools = Row(spacing: 5, children: [
           for (final (item, width) in [
-            (listen, 10), (recite, 10), (pen, 10), (tajweed, 11), (meanings, 17),
+            (listen, 17), (recite, 15), (pen, 14), (tajweed, 18), (meanings, 25),
           ])
             if (item != null) Expanded(flex: width, child: item),
         ]);
         return Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 0),
+          padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            SizedBox(height: 50, child: Row(children: [
+            SizedBox(height: 43, child: Row(children: [
               IconButton(
                 onPressed: widget.onExit == null ? null : _requestExit,
                 style: button,
@@ -1246,7 +1242,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
             ])
             else ...[
               if (!wide) Padding(
-                padding: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.only(bottom: 8),
                 child: tools,
               ),
               const MushafAudioControls(),
@@ -1259,13 +1255,42 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
 
   void _measureToolbar() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_showControls) return;
-      final height = _toolbarKey.currentContext?.size?.height;
-      if (height != null && (height - _toolbarHeight).abs() > 0.5) {
-        // The page takes a new place, so an open word is no longer where it was.
-        setState(() { _toolbarHeight = height; _openedWord = null; });
-      }
+      if (!mounted) return;
+      _toolbarHeight = _toolbarKey.currentContext?.size?.height ?? _toolbarHeight;
+      _placePage();
     });
+  }
+
+  /// Where the page begins. The toolbar comes and goes over it, so nothing in
+  /// it moves. Only the pen, which must reach the first line, puts it below.
+  static const double _restingTop = 24;
+  double _pageTop = _restingTop;
+  bool _movingPage = false;
+
+  void _placePage() {
+    final top = _reviewPen ? _toolbarHeight : _restingTop;
+    if (_movingPage || (top - _pageTop).abs() <= .5) return;
+    void apply() => setState(() { _pageTop = top; _openedWord = null; });
+    final drawing = _preparePage(_viewportHeight + _pageTop - top);
+    if (drawing == null) return apply();
+    _movingPage = true;
+    // The lines take their new places in one frame, already drawn.
+    unawaited(drawing
+        .timeout(const Duration(milliseconds: 700), onTimeout: () {})
+        .whenComplete(() {
+      _movingPage = false;
+      if (!mounted) return;
+      apply();
+      _measureToolbar();
+    }));
+  }
+
+  Future<void>? _preparePage(double height) {
+    if (_orientation == Orientation.landscape ||
+        _pageWidth <= 1 || (_page > 2 && MushafLines.of(_page) == null)) return null;
+    return MushafVectorView.prepare(
+      'assets/mushaf-vector/${_page.toString().padLeft(3, '0')}.aiz',
+      readingBounds: _fitBounds(_page), size: Size(_pageWidth, height));
   }
 
   void _toggleControls() {
@@ -1276,40 +1301,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     // What is open over the page is put away first.
     if (_openedWord != null) return _closeWord();
     if (_ayahBar case final bar?) return bar.close();
-
-    if (_nextControls) return;
-    void apply() => setState(() => _showControls = !_showControls);
-    final drawing = _prepareControls();
-    if (drawing == null) {
-      apply();
-      return;
-    }
-    _nextControls = true;
-    // The lines take their new places in the same frame as the toolbar.
-    unawaited(drawing
-        .timeout(const Duration(milliseconds: 700), onTimeout: () {})
-        .whenComplete(() {
-      _nextControls = false;
-      if (mounted) apply();
-    }));
-  }
-
-  bool _nextControls = false;
-
-  /// The height left for the page, as last seen with each set of controls.
-  final Map<String, double> _knownHeights = {};
-  String _heightKey(bool controls) =>
-      '$controls:${_hifzTarget != null}:$_pageWidth';
-
-  Future<void>? _prepareControls() {
-    final bounds = _fitBounds(_page);
-    if (_orientation == Orientation.landscape ||
-        _pageWidth <= 1 || (_page > 2 && MushafLines.of(_page) == null)) return null;
-    final height = _knownHeights[_heightKey(!_showControls)] ??
-        _viewportHeight + (_showControls ? 1 : -1) * (_toolbarHeight - 24);
-    return MushafVectorView.prepare(
-      'assets/mushaf-vector/${_page.toString().padLeft(3, '0')}.aiz',
-      readingBounds: bounds, size: Size(_pageWidth, height));
+    setState(() => _showControls = !_showControls);
   }
 
   void _setTajweed(bool value) {
@@ -1346,8 +1338,12 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     final body = _bodyKey.currentContext?.findRenderObject();
     if (page != _page && _orientation != Orientation.landscape || body is! RenderBox) return;
     _ayahBar?.close();
-    setState(() => _openedWord = _openedWord?.$1 == word ? null
-        : (word, body.globalToLocal(place.topLeft) & place.size));
+    setState(() {
+      _openedWord = _openedWord?.$1 == word ? null
+          : (word, body.globalToLocal(place.topLeft) & place.size);
+      // The tools would lie over the word or over its meaning.
+      if (_openedWord != null && !_reviewPen) _showControls = false;
+    });
   }
 
   void _closeWord() {
@@ -1357,7 +1353,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   /// Its meaning, at the foot of the page or at its head, never over the word.
   Widget _wordCard(BuildContext outside, Size body, bool landscape) {
     final (word, place) = _openedWord!;
-    final top = _showControls ? _toolbarHeight : 24.0;
+    final top = _pageTop;
     final bottom = landscape ? 0.0 : _portraitNumberHeight;
     final above = place.top - top, below = body.height - bottom - place.bottom;
     // Below the word, unless there is no room there for what it says.
@@ -1781,11 +1777,11 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         child: SizedBox.expand(child: _pageContent(context, page)),
       );
 
-  /// The repetition controls, then the khatma button.
-  Widget? _bottomBar(bool landscape) {
-    final confirm = !_showControls || widget.onConfirmRead == null ? null : SafeArea(
-          top: false,
-          child: Padding(
+  /// The repetition controls, then the khatma button. They come with the
+  /// toolbar, over the page.
+  Widget _bottomTools(bool landscape, Color paper, bool dark) {
+    final repeating = _hifzTarget != null && !landscape;
+    final confirm = widget.onConfirmRead == null ? null : Padding(
             padding: EdgeInsets.symmetric(
               horizontal: 12,
               vertical: landscape ? 2 : 6,
@@ -1804,22 +1800,22 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
               icon: const Icon(Icons.check_circle_outline),
               label: Text('تسجيل تقدمي · صفحة $_page'),
             ),
-          ),
-        );
-    if (_hifzTarget == null) return confirm;
-    return Column(mainAxisSize: MainAxisSize.min, children: [
-      SafeArea(
-        top: false,
-        bottom: confirm == null,
-        child: HifzCard(
-          compact: landscape || !_showControls,
+          );
+    if (!repeating && confirm == null) return const SizedBox.shrink();
+    return Material(
+      color: paper,
+      elevation: 5,
+      shadowColor: dark ? Colors.black : const Color(0x8014503f),
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      child: SafeArea(top: false, child: Column(mainAxisSize: MainAxisSize.min, children: [
+        if (repeating) HifzCard(
           onSettings: widget.onRepeat == null ? null
               : () => _openHifzSetup(current: _hifzPlayer?.hifzPlan,
                   listen: _hifzPlayer?.hifzPlan?.flows ?? false),
         ),
-      ),
-      if (confirm != null) confirm,
-    ]);
+        ?confirm,
+      ])),
+    );
   }
 
   @override
@@ -1831,7 +1827,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     final dark = resolved == MushafAppearance.emerald || resolved == MushafAppearance.black;
     final paper = palette?.background ?? const Color(0xfff2ede1);
     final foreground = palette?.ink ?? const Color(0xff102a20);
-    if (_showControls) _measureToolbar();
+    _measureToolbar();
     return AppTextSize.withoutIt(context, child: PopScope(
       canPop: !_isKhatmaReader,
       onPopInvokedWithResult: (didPop, result) {
@@ -1841,11 +1837,15 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       },
       child: AnnotatedRegion<SystemUiOverlayStyle>(
       value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
-      child: Scaffold(
+      child: Stack(children: [
+        Scaffold(
       backgroundColor: paper,
       // The page must not be drawn again behind a dialog with a keyboard.
       resizeToAvoidBottomInset: false,
-      bottomNavigationBar: _bottomBar(landscape),
+      // One line for the repetition, in the same place with the tools or without.
+      bottomNavigationBar: _hifzTarget == null ? null
+          : SafeArea(top: false, child: SizedBox(height: 56, child: _QuietFade(
+              shown: landscape || !_showControls, child: const HifzCard(compact: true)))),
       body: AbsorbPointer(
         key: const ValueKey('mushaf_confirmation_lock'),
         absorbing: _confirmingRead,
@@ -1854,13 +1854,12 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
           key: _bodyKey,
           children: [
             Positioned(
-              top: _showControls ? _toolbarHeight : 24,
+              top: _pageTop,
               bottom: landscape ? 0 : _portraitNumberHeight,
               left: 0, right: 0,
               child: LayoutBuilder(builder: (context, box) {
                 _pageWidth = box.maxWidth;
                 _viewportHeight = box.maxHeight;
-                _knownHeights[_heightKey(_showControls)] = box.maxHeight;
                 if (landscape) {
                   return _followMotion(ListView.builder(
                     key: const ValueKey('qcf4-landscape'),
@@ -1905,6 +1904,10 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                     onPageChanged: (index) {
                       _ayahBar?.close();
                       if (!_restoringOffset && !_confirmingRead) {
+                        // A new page is read whole, without the tools over it.
+                        if (index + 1 != _page && !_reviewPen) {
+                          setState(() => _showControls = false);
+                        }
                         _changePage(index + 1);
                       }
                     },
@@ -1920,10 +1923,9 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                   bottom: 0, left: 0, right: 0,
                   child: _fitPageNumber(_page, foreground),
                 ),
-              if (!_showControls)
-                PositionedDirectional(
+              PositionedDirectional(
                   top: 0, start: 8, end: 8,
-                  child: IgnorePointer(child: SizedBox(height: 24, child: Row(
+                  child: _QuietFade(shown: !_showControls, child: SizedBox(height: _restingTop, child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(_fullEdition ? 'الجزء ${_entry(_page).juz}' : 'الجزء ١', style: TextStyle(color: foreground, fontSize: 13)),
@@ -1941,7 +1943,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                 child: NotificationListener<SizeChangedLayoutNotification>(
                   onNotification: (_) { _measureToolbar(); return false; },
                   child: SizeChangedLayoutNotifier(child:
-                  !_showControls ? const SizedBox.shrink() : _toolbar(paper, foreground, dark),
+                  _QuietFade(shown: _showControls, child: _toolbar(paper, foreground, dark)),
                 ),
                 ),
               ),
@@ -1950,8 +1952,47 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         )),
       ),
       ),
-    ))));
+        ),
+        Positioned(left: 0, right: 0, bottom: 0, child: _QuietFade(
+            shown: _showControls, child: _bottomTools(landscape, paper, dark))),
+      ]))));
   }
+}
+
+/// Comes and goes softly in its place. It is not there at all once it has gone.
+class _QuietFade extends StatefulWidget {
+  const _QuietFade({required this.shown, required this.child});
+  final bool shown;
+  final Widget child;
+
+  @override
+  State<_QuietFade> createState() => _QuietFadeState();
+}
+
+class _QuietFadeState extends State<_QuietFade> with SingleTickerProviderStateMixin {
+  late final _fade = AnimationController(vsync: this,
+      duration: const Duration(milliseconds: 200), value: widget.shown ? 1 : 0)
+    ..addStatusListener((status) {
+      if (mounted && status.isDismissed) setState(() {});
+    });
+
+  @override
+  void didUpdateWidget(_QuietFade old) {
+    super.didUpdateWidget(old);
+    if (widget.shown != old.shown) widget.shown ? _fade.forward() : _fade.reverse();
+  }
+
+  @override
+  void dispose() {
+    _fade.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => !widget.shown && _fade.isDismissed
+      ? const SizedBox.shrink()
+      : IgnorePointer(ignoring: !widget.shown,
+          child: FadeTransition(opacity: _fade.drive(CurveTween(curve: Curves.easeOut)), child: widget.child));
 }
 
 /// Three of the colours that tajweed gives the letters.
@@ -1961,7 +2002,7 @@ class _TajweedSign extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, spacing: 3, children: [
     for (final color in const [Color(0xFFF04A3E), Color(0xFF35B24A), Color(0xFF3AA9F5)])
-      Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+      Container(width: 6, height: 6, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
   ]);
 }
 

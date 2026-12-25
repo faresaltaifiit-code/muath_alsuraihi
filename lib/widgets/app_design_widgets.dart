@@ -198,9 +198,10 @@ class _EightPointStarPainter extends CustomPainter {
 /// far from its own. The word is drawn plain, and the mark alone is taken from
 /// the vowelled word and drawn lower.
 class AppNameText extends StatelessWidget {
-  const AppNameText({super.key, required this.style});
+  const AppNameText({super.key, required this.style, this.name = 'مُعين المسلم'});
 
-  static const _name = 'مُعين المسلم';
+  /// The name, or its first word alone inside a sentence.
+  final String name;
   final TextStyle? style;
 
   @override
@@ -217,10 +218,10 @@ class AppNameText extends StatelessWidget {
         alignment: Alignment.topRight,
         clipBehavior: Clip.none,
         children: [
-          ExcludeSemantics(child: word(_name.replaceAll('\u064F', ''))),
+          ExcludeSemantics(child: word(name.replaceAll('\u064F', ''))),
           Transform.translate(
             offset: Offset(0, em * .34),
-            child: ClipRect(clipper: _DammaClipper(em), child: word(_name)),
+            child: ClipRect(clipper: _DammaClipper(em), child: word(name)),
           ),
         ],
       ),
