@@ -292,7 +292,6 @@ class SquareTile extends StatelessWidget {
     required this.subtitle,
     required this.onTap,
     this.progress,
-    this.mihrab = false,
     this.low = false,
   });
   final IconData icon;
@@ -301,9 +300,6 @@ class SquareTile extends StatelessWidget {
   final String subtitle;
   final VoidCallback? onTap;
   final double? progress;
-
-  /// Draws the mihrab and its lantern, faint, in place of the corner star.
-  final bool mihrab;
 
   /// No taller than its words, where the page gives it its height.
   final bool low;
@@ -323,16 +319,8 @@ class SquareTile extends StatelessWidget {
         onTap: onTap,
         child: Stack(
           children: [
-            if (mihrab)
-              PositionedDirectional(
-                end: 8, bottom: -8, width: 44, height: 44,
-                child: Opacity(
-                    opacity: .32,
-                    child: CustomPaint(painter: _MihrabPainter(color))),
-              )
-            else
-              PositionedDirectional(
-                  end: -30, bottom: -34, child: StarOrnament(color: color)),
+            PositionedDirectional(
+                end: -30, bottom: -34, child: StarOrnament(color: color)),
             Container(
               constraints: BoxConstraints(
                   minHeight: low ? 66 : 80, minWidth: double.infinity),
@@ -490,64 +478,4 @@ class _StarOrnamentPainter extends CustomPainter {
   @override
   bool shouldRepaint(_StarOrnamentPainter oldDelegate) =>
       oldDelegate.color != color;
-}
-
-/// A mihrab with a hanging lantern, and the crescent beside it.
-class _MihrabPainter extends CustomPainter {
-  const _MihrabPainter(this.color);
-  final Color color;
-
-  Path _arch(double inset) {
-    final left = 10 + inset, right = 110 - inset, top = 8 + inset * 1.25;
-    final shoulder = 50 + inset * .3, curve = 36 + inset * .6;
-    return Path()
-      ..moveTo(left, 168)
-      ..lineTo(left, 78)
-      ..cubicTo(left, shoulder, 42 + inset * .25, curve, 60, top)
-      ..cubicTo(78 - inset * .25, curve, right, shoulder, right, 78)
-      ..lineTo(right, 168);
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final fill = Paint()..color = color;
-    Paint line(double width, [double alpha = 1]) => Paint()
-      ..color = color.withValues(alpha: alpha)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = width;
-    canvas.save();
-    canvas.scale(size.height / 170);
-    final outer = _arch(0)..close();
-    canvas.drawPath(outer, Paint()..color = color.withValues(alpha: .10));
-    canvas.drawPath(outer, line(3.2));
-    canvas.drawPath(_arch(9), line(1.8, .6));
-    canvas.drawLine(const Offset(60, 20), const Offset(60, 64), line(2));
-    canvas.drawPath(
-        Path()
-          ..addPolygon(const [
-            Offset(52, 70), Offset(60, 62), Offset(68, 70),
-            Offset(68, 88), Offset(60, 96), Offset(52, 88),
-          ], true),
-        fill);
-    for (final star in const [
-      Offset(36, 84), Offset(84, 78), Offset(80, 104), Offset(38, 110),
-    ]) {
-      canvas.drawCircle(star, 1.8, fill);
-    }
-    canvas.restore();
-    final moon = Offset(size.width - 7, 9);
-    canvas.drawPath(
-      Path.combine(
-        PathOperation.difference,
-        Path()..addOval(Rect.fromCircle(center: moon, radius: 5.6)),
-        Path()
-          ..addOval(Rect.fromCircle(
-              center: moon + const Offset(3.4, -2.4), radius: 4.6)),
-      ),
-      fill,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_MihrabPainter oldDelegate) => oldDelegate.color != color;
 }

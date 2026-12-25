@@ -22,8 +22,8 @@ class DayCard extends StatelessWidget {
   static const _padding = EdgeInsets.fromLTRB(14, 9, 14, 9);
   static const _head = 32.0, _gap = 4.0;
 
-  /// The height of the card with two small lines under its name.
-  static double get least => _padding.vertical + 2 + _head + _gap + 60;
+  /// The height of the card with the longest text in small lines under its name.
+  static double get least => _padding.vertical + 2 + _head + _gap + 70;
 
   /// Room for a verse on two lines and its phrase.
   static const most = 150.0;

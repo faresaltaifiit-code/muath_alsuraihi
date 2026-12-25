@@ -6,6 +6,7 @@ import '../../../providers/downloads_provider.dart';
 import '../../../providers/recitations_provider.dart';
 import '../../../widgets/app_design_widgets.dart';
 import '../../library/presentation/juz_screen.dart';
+import 'resume_listening_tile.dart';
 import 'surahs_screen.dart';
 
 class RecitationsScreen extends StatefulWidget {
@@ -54,6 +55,7 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
                 },
               ),
             ),
+            const ResumeListeningTile(padding: EdgeInsets.fromLTRB(18, 12, 18, 2)),
             Expanded(
               child: IndexedStack(
                 index: _tab,

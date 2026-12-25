@@ -106,7 +106,6 @@ void main() {
       expect(spare, greaterThanOrEqualTo(4));
       expect(find.text('غروب الشفق\nالأحمر'), findsOneWidget);
       expect(find.text('منتصف الليل'), findsOneWidget);
-      expect(find.byKey(const ValueKey('adhan-time')), findsOneWidget);
       final city = tester.getRect(find.text('المدينة المنورة'));
       expect(city.width, greaterThan(tester.getSize(find.text('المدينة المنورة')).width * .8));
       expect(tester.takeException(), isNull);

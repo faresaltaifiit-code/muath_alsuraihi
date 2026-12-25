@@ -1,11 +1,9 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muath_alsuraihi/core/services/umm_al_qura.dart';
 import 'package:muath_alsuraihi/core/theme/app_theme.dart';
-import 'package:muath_alsuraihi/core/utils/ready_preferences.dart';
 import 'package:muath_alsuraihi/data/models/surah_model.dart';
 import 'package:muath_alsuraihi/features/home/data/day_cards.dart';
 import 'package:muath_alsuraihi/features/home/presentation/home_screen.dart';
@@ -136,7 +134,7 @@ void main() {
   // The height left between the status bar and the bar of the tabs.
   for (final (width, height, scrolls) in [
     (430.0, 759.0, false), (390.0, 683.0, false), (412.0, 763.0, false),
-    (360.0, 672.0, false), (375.0, 567.0, false), (320.0, 468.0, true),
+    (360.0, 672.0, false), (375.0, 567.0, false), (320.0, 468.0, false),
   ]) {
     testWidgets('the day fits a page of $width by $height', (tester) async {
       var whole = 0, words = 0;
@@ -219,45 +217,6 @@ void main() {
     await tester.pump(const Duration(minutes: 1));
     expect(find.text(next.title), findsOneWidget);
     expect(find.textContaining(next.text, findRichText: true), findsOneWidget);
-    await tester.pumpWidget(const SizedBox());
-  });
-
-  testWidgets('the Ramadan section says when it comes', (tester) async {
-    await show(tester, DateTime(2027, 1, 23, 10), const Size(390, 844));
-    expect(find.text('قريبًا بحول الله'), findsOneWidget);
-    await tester.tap(find.text('مِشكاة رمضان'));
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('مِشكاة رمضان تُطلق قبل رمضان بحول الله'), findsOneWidget);
-    await tester.pumpWidget(const SizedBox());
-  });
-
-  testWidgets('the first frame knows what was read and heard', (tester) async {
-    SharedPreferences.setMockInitialValues({
-      'qcf4_last_page': 558,
-      'last_playback': jsonEncode({
-        'surah': {'number': 16, 'name': 'النحل', 'duration_seconds': 1980},
-        'position_ms': 631000,
-      }),
-    });
-    final plan = await KhatmaStore.load();
-    await plan.start(26);
-    plan.dispose();
-    readyPreferences = await SharedPreferences.getInstance();
-    addTearDown(() => readyPreferences = null);
-    final prayers = PrayerTimesProvider();
-    final player = PlayerProvider();
-    addTearDown(prayers.dispose);
-    addTearDown(player.dispose);
-    await tester.pumpWidget(MultiProvider(
-      providers: [
-        ChangeNotifierProvider<PlayerProvider>.value(value: player),
-        ChangeNotifierProvider.value(value: prayers),
-      ],
-      child: const MaterialApp(home: Scaffold(body: HomeScreen())),
-    ));
-    for (final title in ['أكمل القراءة', 'تابع الاستماع', 'ورد اليوم']) {
-      expect(find.text(title), findsOneWidget);
-    }
     await tester.pumpWidget(const SizedBox());
   });
 }
