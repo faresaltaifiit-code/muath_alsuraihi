@@ -101,12 +101,72 @@ void main() {
       expect(find.text('بقي على رمضان'), findsNothing);
       for (final title in ['ختمة رمضان', 'القنوت والأدعية', 'صفة العمرة', 'نوازل الصيام',
         'زكاة الفطر', 'تنبيهات رمضان']) {
-        await tester.scrollUntilVisible(find.text(title), 80);
+        // The whole page is seen at once.
         expect(find.text(title), findsOneWidget);
+        final name = tester.getRect(find.text(title));
+        expect(name.left >= 0 && name.right <= size.width && name.bottom + 14 < size.height, isTrue,
+            reason: '$title $name');
       }
       expect(find.text('قريبًا', skipOffstage: false), findsAtLeastNWidgets(2));
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     });
   }
+
+  Future<void> open(WidgetTester tester, {ThemeData? theme, bool still = false}) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      theme: theme ?? AppTheme.light,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: still),
+        child: Directionality(textDirection: TextDirection.rtl, child: child!),
+      ),
+      home: const MishkatScreen(),
+    ));
+  }
+
+  testWidgets('it is night in the section in either look of the app', (tester) async {
+    for (final theme in [AppTheme.light, AppTheme.dark]) {
+      await open(tester, theme: theme, still: true);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
+          const Color(0xFF08150F));
+      expect(tester.widget<Text>(find.text('ختمة رمضان')).style!.color!.computeLuminance(),
+          greaterThan(.8));
+    }
+  });
+
+  testWidgets('the names come after the lanterns, and at once with less motion', (tester) async {
+    double seen(String title) => tester.widget<FadeTransition>(find.ancestor(
+        of: find.text(title), matching: find.byType(FadeTransition)).first).opacity.value;
+    await open(tester);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(seen('تنبيهات رمضان'), 0);
+    await tester.pump(const Duration(seconds: 3));
+    expect(seen('تنبيهات رمضان'), 1);
+    await tester.pumpWidget(const SizedBox());
+    await open(tester, still: true);
+    await tester.pump();
+    expect(seen('تنبيهات رمضان'), 1);
+    expect(SchedulerBinding.instance.transientCallbackCount, 0);
+  });
+
+  testWidgets('each lantern says that it comes soon', (tester) async {
+    await open(tester, still: true);
+    await tester.pump();
+    for (final title in ['ختمة رمضان', 'القنوت والأدعية', 'صفة العمرة', 'نوازل الصيام',
+      'زكاة الفطر', 'تنبيهات رمضان']) {
+      // On the lantern itself, above its name.
+      await tester.tapAt(tester.getCenter(find.text(title)) - const Offset(0, 45));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.descendant(of: find.byType(SnackBar), matching: find.text('قريبًا')), findsOneWidget,
+          reason: title);
+      ScaffoldMessenger.of(tester.element(find.text(title))).removeCurrentSnackBar();
+      await tester.pumpAndSettle();
+    }
+    expect(tester.takeException(), isNull);
+  });
 }

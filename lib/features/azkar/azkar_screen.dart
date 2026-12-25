@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/services/prayer_notifications_service.dart';
+import '../../core/services/prayer_times_service.dart';
 import '../more/presentation/notification_settings_screen.dart';
 import '../../core/constants/app_colors.dart';
 import '../../widgets/app_design_widgets.dart';
@@ -27,7 +28,14 @@ class Dhikr {
   final String id, text, source;
   final List<String> categories;
   final int? repetitions;
+
+  Dhikr times(int count) => Dhikr(id, text, source, categories, repetitions: count);
 }
+
+/// After these two the last three surahs are read three times, and once after
+/// the others.
+const _thricePrayers = {PrayerName.fajr, PrayerName.maghrib};
+const _thriceAdhkar = {'quran:prayer:112', 'quran:prayer:113', 'quran:prayer:114'};
 
 // Short primary texts, with source references. The morning and evening sets and
 // their wording follow the sheet of Dr. Mutlaq al-Jasir, as the owner decided.
@@ -299,6 +307,23 @@ List<Dhikr> searchAdhkar(List<Dhikr> items, String query) {
     if (normalizeDhikrSearch(item.text).contains(wanted) || normalizeDhikrSearch(item.source).contains(wanted)) item];
 }
 
+/// The prayer whose time it is at [now], from the times of [day], or about its
+/// hour where they are not known.
+PrayerName lastPrayerAt(DateTime now, PrayerDay? day) {
+  if (day != null && DateUtils.isSameDay(day.date, now)) {
+    return PrayerName.values.lastWhere((prayer) => !day.timeFor(prayer).isAfter(now),
+        orElse: () => PrayerName.isha);
+  }
+  return switch (now.hour * 60 + now.minute) {
+    < 4 * 60 + 30 => PrayerName.isha,
+    < 12 * 60 => PrayerName.fajr,
+    < 15 * 60 + 30 => PrayerName.dhuhr,
+    < 18 * 60 => PrayerName.asr,
+    < 19 * 60 + 30 => PrayerName.maghrib,
+    _ => PrayerName.isha,
+  };
+}
+
 /// The name of a section as its page shows it.
 String dhikrSectionTitle(String category) => category.startsWith('أدعية') || category.startsWith('الرقية') ? category : 'أذكار $category';
 
@@ -325,7 +350,9 @@ class _AzkarScreenState extends State<AzkarScreen> {
   int _countOf(String id) => _tail?.id == id ? _tail!.count : _counts[id] ?? 0;
   AzkarProgressStore? _progressStore;
   String? _sessionKey;
-  String? _prayer;
+
+  /// The prayer that the section is read after.
+  PrayerName? _prayer;
   Future<void> _pendingSave = Future.value();
   List<Dhikr> _items = dhikrItems;
   String _category = 'الكل', _query = '';
@@ -492,7 +519,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
   }
   void _rollSessionDay() {
     if (_sessionKey == null) return;
-    final todayKey = AzkarProgressStore.sessionKey(widget.clock(), _category, prayer: _prayer);
+    final todayKey = AzkarProgressStore.sessionKey(widget.clock(), _category, prayer: _prayer?.arabicName);
     if (_sessionKey != todayKey) { _sessionKey = todayKey; _tail = null; _counts = _progressStore?.counts(todayKey) ?? {}; _index = _progressStore?.index(todayKey) ?? 0; _showIndex(); }
   }
   Future<void> _syncCompletion() async {
@@ -510,7 +537,13 @@ class _AzkarScreenState extends State<AzkarScreen> {
       try { await context.read<PrayerTimesProvider>().rescheduleDhikrReminders(); } catch (_) { /* Retry on the next prayer refresh. */ }
     }
   }
-  List<Dhikr> _forCategory(String category) => orderDailyAdhkar(_items.where((item) => category == 'الكل' || (category == 'المفضلة' ? _favorites.contains(item.id) : item.categories.contains(category))).toList(), category);
+  List<Dhikr> _forCategory(String category) => _forPrayer(category, orderDailyAdhkar(_items.where((item) => category == 'الكل' || (category == 'المفضلة' ? _favorites.contains(item.id) : item.categories.contains(category))).toList(), category));
+
+  /// The number of a dhikr may differ from one prayer to another.
+  bool get _thrice => _thricePrayers.contains(_prayer);
+  List<Dhikr> _forPrayer(String category, List<Dhikr> items) => category != 'بعد الصلاة' || !_thrice
+      ? items
+      : [for (final item in items) _thriceAdhkar.contains(item.id) ? item.times(3) : item];
   Future<void> _saveSession() {
     final key = _sessionKey, store = _progressStore;
     if (key == null || store == null) return Future.value();
@@ -520,17 +553,12 @@ class _AzkarScreenState extends State<AzkarScreen> {
     return result;
   }
   Future<bool> _openCategory(String category, {String? dhikr}) async {
-    String? prayer;
-    if (category == 'بعد الصلاة') {
-      prayer = await showAppMenu<String>(context, title: 'اختر الصلاة', items: [
-        for (final name in const ['الفجر', 'الظهر', 'العصر', 'المغرب', 'العشاء'])
-          (value: name, icon: Icons.mosque_outlined, color: AppColors.emerald, title: name, subtitle: null),
-      ]);
-      if (prayer == null || !mounted) return false;
-    }
     await _pendingSave;
     if (!mounted) return false;
-    final key = AzkarProgressStore.sessionKey(widget.clock(), category, prayer: prayer);
+    // Each prayer has its own reading of the day, known by the hour.
+    final now = widget.clock();
+    final prayer = category == 'بعد الصلاة' ? lastPrayerAt(now, context.read<PrayerTimesProvider?>()?.today) : null;
+    final key = AzkarProgressStore.sessionKey(now, category, prayer: prayer?.arabicName);
     setState(() { _category = category; _prayer = prayer; _sessionKey = key; _tail = null; _counts = _progressStore?.counts(key) ?? {}; _index = _progressStore?.index(key) ?? 0; _reading = true; _clearSearch(); });
     _index = _index.clamp(0, math.max(0, _forCategory(category).length - 1));
     _showIndex();
@@ -675,7 +703,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
     'الصباح' => kMorningAdhkarAudio,
     'المساء' => kEveningAdhkarAudio,
     'النوم' => kSleepAdhkarAudio,
-    'بعد الصلاة' => kPrayerAdhkarAudio,
+    'بعد الصلاة' => _thrice ? kPrayerThriceAdhkarAudio : kPrayerAdhkarAudio,
     'الرقية من القرآن' => kRuqyahQuranAudio,
     'الرقية من السنة' => kRuqyahSunnahAudio,
     _ => null,
@@ -868,6 +896,12 @@ class _AzkarScreenState extends State<AzkarScreen> {
                   constraints: BoxConstraints(maxWidth: width),
                   child: Text.rich(dhikrDisplaySpan(item, size), textAlign: TextAlign.center, style: style.copyWith(fontSize: size))),
                 const SizedBox(height: 8),
+                if (_category == 'بعد الصلاة' && _thriceAdhkar.contains(item.id)) ...[
+                  Text(target == 3 ? 'ثلاث مرات بعد الفجر والمغرب' : 'مرة واحدة، وثلاث بعد الفجر والمغرب',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700, color: dark ? AppColors.softGold : AppColors.goldAccent)),
+                  const SizedBox(height: 4),
+                ],
                 Text(dhikrSourceName(item), textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
               ])));
             })),
@@ -941,7 +975,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
       canPop: !_reading && !busy,
       onPopInvokedWithResult: (didPop, _) { if (!didPop) back(); },
       child: Scaffold(
-        appBar: AppBar(title: Text(!_reading ? 'زادك اليومي' : _category == 'بعد الصلاة' && _prayer != null ? 'أذكار بعد $_prayer' : _category == 'المفضلة' ? _category : _category.startsWith('الرقية') ? 'الرقية الشرعية' : dhikrSectionTitle(_category)),
+        appBar: AppBar(title: Text(!_reading ? 'زادك اليومي' : _category == 'المفضلة' ? _category : _category.startsWith('الرقية') ? 'الرقية الشرعية' : dhikrSectionTitle(_category)),
           leading: _reading || busy ? IconButton(icon: const Icon(Icons.arrow_back), tooltip: 'رجوع', onPressed: back) : null,
           actions: [
             if (!_reading && short && !busy && _prefs != null) IconButton(tooltip: 'بحث', icon: const Icon(Icons.search_rounded), onPressed: () => setState(() => _searching = true)),

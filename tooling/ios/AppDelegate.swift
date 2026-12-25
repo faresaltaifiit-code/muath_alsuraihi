@@ -379,7 +379,7 @@ import CoreLocation
     let payload = response.notification.request.content.userInfo["payload"] as? String
     if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
        let payload = payload,
-       (payload == "open_adhan" || payload == "open_adhan_nafis" || payload == "open_kahf" || payload == "open_azkar_sleep" || payload == "open_reading" || payload.hasPrefix("open_azkar_morning|") || payload.hasPrefix("open_azkar_evening|")) {
+       (payload == "open_adhan" || payload == "open_adhan_nafis" || payload == "open_kahf" || payload == "open_azkar_sleep" || payload == "open_reading" || payload == "open_calendar" || payload.hasPrefix("open_azkar_morning|") || payload.hasPrefix("open_azkar_evening|")) {
       let identifier = response.notification.request.identifier
       let delivered = response.notification.date.timeIntervalSince1970
       openPage(payload: payload, eventId: "\(identifier)|\(delivered)")

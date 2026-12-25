@@ -173,6 +173,38 @@ class HijriCalendar {
     return null;
   }
 
+  /// The first day of a month as it was announced, or as printed until then.
+  /// Null outside the years known.
+  DateTime? startOf(int year, int month) {
+    final printed = printedStart(year, month);
+    if (printed == null) return null;
+    for (final shift in const [0, 1, -1, 2, -2]) {
+      final day = DateTime(printed.year, printed.month, printed.day + shift);
+      if (dateOf(day) == (year: year, month: month, day: 1)) return day;
+    }
+    return null;
+  }
+
+  /// Twenty-nine or thirty.
+  int? lengthOf(int year, int month) {
+    final first = startOf(year, month);
+    if (first == null) return null;
+    return dateOf(DateTime(first.year, first.month, first.day + 29))?.month == month ? 30 : 29;
+  }
+
+  /// The days left to the next [day] of [month], none on the day itself.
+  int? daysTo(DateTime from, int month, int day) {
+    for (var days = 0; days <= 385; days++) {
+      final date = dateOf(DateTime(from.year, from.month, from.day + days));
+      if (date == null) return null;
+      if (date.month == month && date.day == day) return days;
+    }
+    return null;
+  }
+
+  /// «رجب», without its vowels.
+  static String monthName(int month) => _plainMonth(month);
+
   static String _plainMonth(int month) =>
       _hijriMonths[month - 1].replaceAll(RegExp('[\u064B-\u0652]'), '');
 

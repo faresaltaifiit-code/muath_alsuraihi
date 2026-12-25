@@ -6,6 +6,7 @@ import 'package:muath_alsuraihi/core/services/umm_al_qura.dart';
 import 'package:muath_alsuraihi/core/theme/app_theme.dart';
 import 'package:muath_alsuraihi/data/models/surah_model.dart';
 import 'package:muath_alsuraihi/features/home/data/day_cards.dart';
+import 'package:muath_alsuraihi/features/home/presentation/day_card.dart';
 import 'package:muath_alsuraihi/features/home/presentation/home_screen.dart';
 import 'package:muath_alsuraihi/features/khatma/data/khatma_store.dart';
 import 'package:muath_alsuraihi/features/mushaf/data/mushaf_books.dart';
@@ -76,7 +77,28 @@ void main() {
     expect(_on(DateTime(2027, 1, 29, 12), kahf: true), night);
     final after = _on(DateTime(2027, 1, 29, 19));
     expect(of(after, DateTime.saturday), isTrue);
-    expect(_on(DateTime(2027, 1, 30, 12)), after);
+    // The evening keeps its text, and midnight brings Saturday's own.
+    expect(_on(DateTime(2027, 1, 29, 23, 59)), after);
+    expect(_on(DateTime(2027, 1, 30)).card, dayCards[DateTime.saturday]![1]);
+  });
+
+  test('the card changes at every midnight but that of Friday, and at both maghribs', () {
+    DayCardText at(DateTime day, int hour, [int minute = 0]) {
+      final moment = DateTime(day.year, day.month, day.day, hour, minute);
+      return _on(moment, kahf: moment.weekday == DateTime.thursday && hour >= 18 ||
+          moment.weekday == DateTime.friday && hour < 18).card;
+    }
+    for (var i = 0; i < 400; i++) {
+      final day = DateTime(2026, 12, 20 + i), next = DateTime(2026, 12, 21 + i);
+      final midnight = at(day, 23, 59) != at(next, 0);
+      final maghrib = at(day, 17, 59) != at(day, 18);
+      expect(midnight, day.weekday != DateTime.thursday, reason: '$day at midnight');
+      expect(maghrib, day.weekday == DateTime.thursday || day.weekday == DateTime.friday,
+          reason: '$day at maghrib');
+      if (day.weekday == DateTime.friday) {
+        expect(at(day, 20).isVerse, isNot(at(next, 9).isVerse), reason: '$day');
+      }
+    }
   });
 
   test('no one is called to fast in Ramadan or on the days of Eid', () {
@@ -218,5 +240,26 @@ void main() {
     expect(find.text(next.title), findsOneWidget);
     expect(find.textContaining(next.text, findRichText: true), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a light runs round the card of the day, and rests with less motion', (tester) async {
+    Future<void> show({required bool still}) => tester.pumpWidget(MaterialApp(
+          theme: AppTheme.light,
+          home: MediaQuery(
+            data: MediaQueryData(disableAnimations: still),
+            child: Scaffold(body: Center(child: SizedBox(
+                width: 340, height: 150, child: DayCard(choice: _on(DateTime(2026, 12, 26)))))),
+          ),
+        ));
+    await show(still: false);
+    final light = find.byKey(const ValueKey('day-card-light'));
+    expect(tester.getSize(light), tester.getSize(find.byKey(const ValueKey('day-card'))));
+    expect(tester.hasRunningAnimations, isTrue);
+    // It never comes between the finger and the card.
+    expect(tester.widget<IgnorePointer>(
+        find.ancestor(of: light, matching: find.byType(IgnorePointer)).first).ignoring, isTrue);
+    await tester.pumpWidget(const SizedBox());
+    await show(still: true);
+    expect(tester.hasRunningAnimations, isFalse);
   });
 }

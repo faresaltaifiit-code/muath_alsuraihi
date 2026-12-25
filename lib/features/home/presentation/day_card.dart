@@ -1,9 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../widgets/app_design_widgets.dart';
 import '../../../widgets/app_share.dart';
+import '../../../widgets/ramadan_night.dart' show QuietLoop;
 import '../../mushaf/data/mushaf_books.dart';
 import '../data/day_cards.dart';
 
@@ -48,7 +51,7 @@ class DayCard extends StatelessWidget {
           ],
         );
 
-    return Card(
+    return _RunningLight(child: Card(
       key: const ValueKey('day-card'),
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
@@ -138,8 +141,91 @@ class DayCard extends StatelessWidget {
         ]),
         ),
       ),
-    );
+    ));
   }
+}
+
+/// Two lights that run after each other round the frame of the card, so that
+/// the eye finds what is new today. They never pass over the words.
+class _RunningLight extends StatelessWidget {
+  const _RunningLight({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+        fit: StackFit.passthrough,
+        children: [
+          child,
+          Positioned.fill(
+            child: IgnorePointer(
+              child: RepaintBoundary(
+                child: QuietLoop(
+                  period: const Duration(seconds: 7),
+                  builder: (context, turn) => CustomPaint(
+                    key: const ValueKey('day-card-light'),
+                    painter: _FramePainter(turn,
+                        still: MediaQuery.disableAnimationsOf(context),
+                        dark: Theme.of(context).brightness == Brightness.dark),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+}
+
+class _FramePainter extends CustomPainter {
+  _FramePainter(this.turn, {required this.still, required this.dark}) : super(repaint: turn);
+  final Animation<double> turn;
+
+  /// The frame alone, for whoever asked the phone for less motion.
+  final bool still;
+
+  /// A pale page needs a deeper gold than a dark one.
+  final bool dark;
+
+  /// How much of the way round each light leaves behind it, and in how many steps.
+  static const _tail = .24, _steps = 30;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final frame = RRect.fromRectAndRadius(
+        (Offset.zero & size).deflate(1), const Radius.circular(21));
+    Paint line(double width, Color color) => Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = width
+      ..color = color;
+    canvas.drawRRect(frame, line(1.2, (dark ? AppColors.softGold : AppColors.goldAccent).withValues(alpha: .38)));
+    if (still) return;
+    final light = dark ? const Color(0xFFFFDC8F) : const Color(0xFFD99A22);
+    final tip = dark ? Colors.white : const Color(0xFFFFD36B);
+    final way = (Path()..addRRect(frame)).computeMetrics().first;
+    final length = way.length;
+    // The tail is laid from its end to the light again and again, each time
+    // shorter, so that it grows brighter with no joint in it.
+    for (final head in [turn.value * length + length, (turn.value + .5) * length + length]) {
+      for (var i = _steps; i >= 1; i--) {
+        final long = _tail * length * i / _steps, near = 1 - (i - 1) / _steps;
+        final start = (head - long) % length;
+        final path = way.extractPath(start, math.min(length, start + long));
+        if (start + long > length) {
+          path.addPath(way.extractPath(0, start + long - length), Offset.zero);
+        }
+        canvas
+          ..drawPath(path, line(3 + 4 * near, light.withValues(alpha: .018)))
+          ..drawPath(path, line(1.2 + 1.7 * near, Color.lerp(light, tip, near * near)!.withValues(alpha: .13)));
+      }
+      final at = way.getTangentForOffset(head % length)!.position;
+      final spot = Rect.fromCircle(center: at, radius: 7);
+      canvas.drawCircle(at, 7, Paint()
+        ..shader = RadialGradient(colors: [tip.withValues(alpha: .85), light.withValues(alpha: 0)])
+            .createShader(spot));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_FramePainter old) => old.turn != turn || old.still != still || old.dark != dark;
 }
 
 class _KahfButton extends StatelessWidget {

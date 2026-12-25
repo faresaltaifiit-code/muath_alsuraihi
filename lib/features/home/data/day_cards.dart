@@ -38,14 +38,19 @@ typedef DayCardChoice = ({DayCardText card, String phrase});
 final _firstWeek = DateTime.utc(2027, 1, 23);
 
 /// The night of Friday belongs to Friday, so its card comes with [kahfTime] and
-/// leaves with it; what is left of Friday is given to Saturday.
+/// leaves with it. What is left of Friday has a text of its own from those of
+/// Saturday, so that midnight still brings a new one.
 DayCardChoice dayCardAt(DateTime now, {required bool kahfTime, required HijriCalendar calendar}) {
   var day = DateTime.utc(now.year, now.month, now.day);
-  if (kahfTime ? day.weekday == DateTime.thursday : day.weekday == DateTime.friday) {
+  final evening = !kahfTime && day.weekday == DateTime.friday;
+  if (evening || kahfTime && day.weekday == DateTime.thursday) {
     day = day.add(const Duration(days: 1));
   }
   final cards = dayCards[day.weekday]!;
-  final card = cards[(day.difference(_firstWeek).inDays / 7).floor() % cards.length];
+  final week = (day.difference(_firstWeek).inDays / 7).floor();
+  // As far as can be from the weeks the text is a Saturday's, and a verse where
+  // Saturday has a hadith.
+  final card = cards[(evening ? week + cards.length ~/ 2 + 1 : week) % cards.length];
   final hijri = calendar.dateOf(day);
   final noFast = hijri != null &&
       (hijri.month == 9 || hijri.month == 10 && hijri.day == 1 ||

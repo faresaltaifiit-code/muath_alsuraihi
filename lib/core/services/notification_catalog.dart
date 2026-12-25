@@ -20,6 +20,7 @@ String? notificationScope(int id) {
   if (id == 45001 || id == 45101) return 'fridayEvening';
   if (id == 45100) return 'firstAdhan';
   if (id == 45102) return 'fridayLast';
+  if (id >= 46000 && id < 47000) return 'occasions';
   return null;
 }
 
