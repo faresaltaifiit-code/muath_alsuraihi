@@ -107,7 +107,7 @@ void main() {
     addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues({
       'tasmee_bell': false,
-      'qcf4_last_page': 598,
+      'tasmee_last_page': 598,
     });
     passages = [];
     lastWords = [];
@@ -185,8 +185,13 @@ void main() {
       await settle();
       return settle();
     }
-    await tester.tap(find.text(surah == null ? 'ابدأ' : 'ابدأ التسميع'));
+    await tester.tap(find.text(surah == null ? 'سمّع من أي آية' : 'ابدأ التسميع'));
     await settle();
+    // The open Mushaf shows its ayahs until the reader hides them.
+    if (surah == null) {
+      await tester.tap(find.text('أخفِ الآيات'));
+      await settle();
+    }
   }
 
   Future<void> send(Map<String, Object?> event) async {
@@ -560,6 +565,30 @@ void main() {
     expect(find.byType(TasmeeScreen), findsNothing);
     expect(recital.message, isNull);
     expect(await saved(), isEmpty);
+  });
+
+  testWidgets('from the list of surahs one step leads back to the Mushaf', (tester) async {
+    await open(tester, recital: RecitalInMushaf(598, MushafAppearance.daytime));
+    await send(place(97, 1, 5));
+    await settle();
+    await recite(97, 1, 5);
+    await settle();
+    await tester.tap(ending);
+    await settle();
+    final list = find.text('اختيار سورة');
+    if (list.evaluate().isEmpty) {
+      await tester.tap(find.byIcon(Icons.expand_more));
+      await settle();
+    }
+    await tester.ensureVisible(list);
+    await settle();
+    await tester.tap(list);
+    await settle();
+    expect(find.byType(TextField), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await settle();
+    expect(find.text('المصحف'), findsOneWidget);
+    expect(find.byType(TasmeeScreen), findsNothing);
   });
 
   testWidgets('any surah may follow, however far', (tester) async {

@@ -6,11 +6,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../data/models/surah_model.dart';
 import '../../../providers/prayer_times_provider.dart';
 import '../../../providers/settings_provider.dart';
-import '../../../providers/downloads_provider.dart';
-import '../../../providers/recitations_provider.dart';
 import '../../../widgets/app_design_widgets.dart';
 import '../../../widgets/app_share.dart';
 import '../../../widgets/text_size_choice.dart';
@@ -21,8 +18,6 @@ import 'feedback_screen.dart';
 import 'notification_settings_screen.dart';
 import '../../mushaf/data/mushaf_appearance.dart';
 import '../../mushaf/presentation/mushaf_appearance_picker.dart';
-import '../../mushaf/data/mushaf_remote_store.dart';
-import '../../mushaf/presentation/mushaf_download_card.dart';
 
 /// The app's page in the store of this phone.
 String storeUrl({bool review = false}) => defaultTargetPlatform == TargetPlatform.android
@@ -37,18 +32,6 @@ class MoreScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsProvider>();
-    final downloads = context.watch<DownloadsProvider>();
-    final recitations = context.watch<RecitationsProvider>();
-    final pending = recitations.surahs
-        .where((item) => item.available && !item.isBundled &&
-            item.remoteAudioUrl?.isNotEmpty == true && !downloads.isDownloaded(item))
-        .toList();
-    final pendingSize = pending.fold<int>(0, (sum, item) => sum + item.fileSizeBytes);
-    final pendingLabel = !downloads.isReady || recitations.surahs.isEmpty
-        ? 'جار تحديد الحجم'
-        : pending.isEmpty ? 'كل التلاوات محمّلة'
-        : pending.any((item) => item.fileSizeBytes <= 0) ? 'الحجم غير متاح لبعض التلاوات'
-        : 'بقي ${_formatBytes(pendingSize)}';
     final city = context.select((PrayerTimesProvider? prayers) =>
         prayers != null && prayers.hasLocation
             ? prayers.locationLabel
@@ -100,82 +83,6 @@ class MoreScreen extends StatelessWidget {
               title: 'مواقيت الصلاة',
               subtitle: city,
               onTap: () => _open(context, const PrayerTimesScreen()),
-            ),
-          ]),
-          const AppSectionTitle('التنزيلات'),
-          AppListCard(children: [
-            if (MushafRemoteStore.pilotEnabled)
-              const _Downloads(
-                key: ValueKey('more_mushaf_downloads'),
-                icon: Icons.menu_book_rounded,
-                color: AppColors.emerald,
-                title: 'المصحف',
-                subtitle: 'للقراءة دون إنترنت',
-                children: [MushafDownloadCard(management: true)],
-              ),
-            _Downloads(
-              key: const ValueKey('more_audio_downloads'),
-              icon: Icons.headphones_rounded,
-              color: AppColors.goldAccent,
-              title: 'التلاوات',
-              subtitle: 'للاستماع دون إنترنت',
-              children: [
-                const Divider(height: 1),
-                AppListRow(
-                  icon: Icons.storage_rounded,
-                  title: 'مساحة التلاوات المحمّلة',
-                  subtitle: 'الصوتيات المحمّلة فقط',
-                  trailing: Text(
-                    downloads.isReady ? _formatBytes(downloads.storageBytes) : 'جار الحساب',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                ),
-                const Divider(height: 1),
-                AppListRow(
-                  icon: Icons.download_rounded,
-                  color: AppColors.goldAccent,
-                  title: downloads.isDownloadingAll
-                      ? 'يتم تنزيل جميع التلاوات'
-                      : 'تنزيل جميع التلاوات',
-                  subtitle: !downloads.isDownloadingAll
-                      ? pendingLabel
-                      : downloads.downloadAllExpectedBytes == 0
-                          ? 'جار تجهيز التنزيلات…'
-                          : 'يتم تنزيل ${downloads.downloadAllCompleted + 1} من ${downloads.downloadAllTotal} · ${(100 * (downloads.downloadAllProgress ?? 0)).round()}٪',
-                  trailing: downloads.isDownloadingAll
-                      ? IconButton(
-                          tooltip: 'إلغاء تنزيل الكل',
-                          onPressed: downloads.cancelDownloadAll,
-                          icon: const Icon(Icons.close_rounded),
-                        )
-                      : null,
-                  onTap: downloads.isDownloadingAll || pending.isEmpty
-                      ? null
-                      : () => _confirmDownloadAll(context, downloads, pending),
-                ),
-                if (downloads.isDownloadingAll)
-                  LinearProgressIndicator(
-                    value: downloads.downloadAllExpectedBytes == 0
-                        ? null
-                        : downloads.downloadAllProgress,
-                  ),
-                const Divider(height: 1),
-                AppListRow(
-                  icon: Icons.delete_outline_rounded,
-                  color: AppColors.favoriteRed,
-                  title: 'حذف التلاوات المحمّلة',
-                  enabled: downloads.storageBytes > 0,
-                  onTap: () => _confirmDeleteAll(context, downloads),
-                ),
-                if (downloads.error != null)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(20, 8, 20, 16),
-                    child: Text(
-                      downloads.error!,
-                      style: TextStyle(color: Theme.of(context).colorScheme.error),
-                    ),
-                  ),
-              ],
             ),
           ]),
           const AppSectionTitle('تابع تلاوات القارئ معاذ السريحي'),
@@ -258,84 +165,5 @@ class MoreScreen extends StatelessWidget {
     if (!opened && context.mounted) {
       showAppMessage(context, 'تعذر فتح الرابط الآن.');
     }
-  }
-
-  static String _formatBytes(int bytes) {
-    if (bytes >= 1000000000) return '\u2066${(bytes / 1000000000).toStringAsFixed(2)} GB\u2069';
-    if (bytes < 1000000) return '\u2066${(bytes / 1000).toStringAsFixed(1)} KB\u2069';
-    return '\u2066${(bytes / 1000000).toStringAsFixed(1)} MB\u2069';
-  }
-
-  Future<void> _confirmDownloadAll(
-    BuildContext context,
-    DownloadsProvider downloads,
-    List<SurahModel> recitations,
-  ) async {
-    final approved = await showDialog<bool>(
-      context: context,
-      builder: (context) => AppDialog(icon: Icons.download_rounded,
-        title: '\u062a\u0646\u0632\u064a\u0644 \u062c\u0645\u064a\u0639 \u0627\u0644\u062a\u0644\u0627\u0648\u0627\u062a\u061f',
-        content: const Text(
-          '\u0633\u064a\u0633\u062a\u062e\u062f\u0645 \u0647\u0630\u0627 \u0645\u0633\u0627\u062d\u0629 \u0645\u0646 \u0627\u0644\u062c\u0647\u0627\u0632\u060c \u0648\u064a\u0645\u0643\u0646 \u062d\u0630\u0641 \u0627\u0644\u062a\u0646\u0632\u064a\u0644\u0627\u062a \u0644\u0627\u062d\u0642\u064b\u0627.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('\u0625\u0644\u063a\u0627\u0621'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('\u062a\u0646\u0632\u064a\u0644'),
-          ),
-        ],
-      ),
-    );
-    if (approved == true) {
-      await downloads.downloadAll(recitations);
-    }
-  }
-
-  Future<void> _confirmDeleteAll(
-      BuildContext context, DownloadsProvider downloads) async {
-    final approved = await showDialog<bool>(
-      context: context,
-      builder: (context) => AppDialog(icon: Icons.delete_outline_rounded,
-        title: 'حذف كل التنزيلات؟',
-        content: const Text(
-            'سيُحذف الصوت المحفوظ على هذا الجهاز فقط، ويمكن تنزيله لاحقًا.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('إلغاء')),
-          FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('حذف')),
-        ],
-      ),
-    );
-    if (approved == true) await downloads.deleteAll();
-  }
-}
-
-/// A row that opens to what can be downloaded.
-class _Downloads extends StatelessWidget {
-  const _Downloads({super.key, required this.icon, required this.color, required this.title, required this.subtitle, required this.children});
-  final IconData icon;
-  final Color color;
-  final String title, subtitle;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return ExpansionTile(
-      shape: const Border(),
-      minTileHeight: 62,
-      tilePadding: const EdgeInsetsDirectional.fromSTEB(14, 4, 14, 4),
-      leading: TintedIconTile(icon: icon, color: color, size: 42),
-      title: Text(title, style: text.bodyLarge?.copyWith(fontSize: AppText.row, fontWeight: FontWeight.w500)),
-      subtitle: Text(subtitle, style: text.bodyMedium),
-      children: children,
-    );
   }
 }

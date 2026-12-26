@@ -181,8 +181,11 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 300));
       });
       await tester.pumpAndSettle();
-      expect(find.byType(TextField), findsOneWidget);
+      // It opens on the Mushaf; the surahs are one touch away.
+      expect(find.byType(TextField), findsNothing);
+      await tester.tap(find.text('اختر سورة'));
       await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsOneWidget);
       await tester.enterText(find.byType(TextField), '٢');
       await tester.pumpAndSettle();
       await tester.tap(find.text('سورة البقرة'));
@@ -470,6 +473,8 @@ void main() {
       expect(prefs.getBool('tasmee_haptic'), isFalse);
       await tester.tapAt(const Offset(20, 20));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('اختر سورة'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('سورة البقرة'));
       await tester.pumpAndSettle();
       // The page of the surah keeps only what belongs to this recitation.
@@ -556,6 +561,8 @@ void main() {
 
     for (var visit = 1; visit <= 3; visit++) {
       await tester.pumpWidget(app(TasmeeScreen(key: ValueKey(visit))));
+      await settle();
+      await tester.tap(find.text('اختر سورة'));
       await settle();
       await tester.tap(find.text('سورة البقرة'));
       await settle();
@@ -924,9 +931,9 @@ void main() {
     await settle();
     expect(find.text('اختبرني'), findsOneWidget);
 
-    // Without a microphone the reader is told, among the surahs.
+    // Without a microphone the reader is told, on the Mushaf.
     denied = true;
-    await tester.tap(find.text('ابدأ'));
+    await tester.tap(find.text('سمّع من أي آية'));
     await settle();
     expect(find.textContaining('إذن الميكروفون'), findsOneWidget);
     expect(find.text('سمّع من أي آية'), findsOneWidget);
@@ -935,8 +942,8 @@ void main() {
         .removeCurrentSnackBar();
     await settle();
 
-    // Back goes to the surahs, and nothing is kept.
-    await tester.tap(find.text('ابدأ'));
+    // Back goes to the Mushaf at rest, and nothing is kept.
+    await tester.tap(find.text('سمّع من أي آية'));
     await settle();
     expect(passages.last, isNull);
     expect(find.text('اقرأ من أي آية'), findsOneWidget);
@@ -948,7 +955,7 @@ void main() {
     expect(log.last, 'disposeSession');
 
     // Ended before anything was found.
-    await tester.tap(find.text('ابدأ'));
+    await tester.tap(find.text('سمّع من أي آية'));
     await settle();
     await tell(position(2, 5, 1, 'ambiguous'));
     await settle();
@@ -963,7 +970,7 @@ void main() {
     await settle();
 
     // Left open, it does not listen for ever.
-    await tester.tap(find.text('ابدأ'));
+    await tester.tap(find.text('سمّع من أي آية'));
     await settle();
     await tester.pump(const Duration(minutes: 11));
     await settle();
@@ -972,7 +979,11 @@ void main() {
         .removeCurrentSnackBar();
     await settle();
 
-    await tester.tap(find.text('ابدأ'));
+    await tester.tap(find.text('سمّع من أي آية'));
+    await settle();
+    // The ways to begin have gone, and the ayahs can be hidden.
+    expect(find.text('اختبرني'), findsNothing);
+    await tester.tap(find.text('أخفِ الآيات'));
     await settle();
     await tell({
       'type': 'place',
@@ -1059,6 +1070,8 @@ void main() {
     }
 
     await settle();
+    await tester.tap(find.text('اختر سورة'));
+    await settle();
     await tester.tap(find.text('سورة البقرة'));
     await settle();
     await tester.tap(find.text('ابدأ التسميع'));
@@ -1102,13 +1115,15 @@ void main() {
       () => Future<void>.delayed(const Duration(milliseconds: 300)),
     );
     await tester.pumpAndSettle();
-    expect(find.text('آية واحدة من جلساتك السابقة'), findsOneWidget);
+    expect(find.text('أخطاؤك'), findsOneWidget);
     await tester.tap(find.byTooltip('جلسات التسميع'));
     await tester.pumpAndSettle();
     expect(find.text('لا توجد جلسات محفوظة.'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
     // The basmala stands above the first ayah, apart from its words.
+    await tester.tap(find.text('اختر سورة'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('سورة البقرة'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('إظهار الآيات للمساعدة'));
@@ -1275,7 +1290,7 @@ void main() {
     await tester.pumpAndSettle();
     // Readied as Tasmee opens: a recitation is one tap away.
     expect(log, ['create']);
-    await tester.tap(find.text('مواضع تحتاج مراجعة'));
+    await tester.tap(find.text('أخطاؤك'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('البقرة · الآية 5'));
     await tester.pumpAndSettle();
@@ -1284,5 +1299,123 @@ void main() {
     expect(log.toSet(), {'create'});
     expect(find.textContaining('تعذر'), findsNothing);
     expect(find.text('ابدأ التسميع'), findsOneWidget);
+  });
+
+  testWidgets('Tasmee opens where it was left, apart from the Mushaf, and listens only when asked', (tester) async {
+    for (final size in const [Size(393, 852), Size(320, 568)]) {
+      SharedPreferences.setMockInitialValues({
+        'qcf4_last_page': 20,
+        'tasmee_last_page': 598,
+      });
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = size;
+      addTearDown(tester.view.reset);
+      final messenger = tester.binding.defaultBinaryMessenger;
+      const methods = MethodChannel('dev.tilawa/methods');
+      final log = <String>[];
+      messenger.setMockMethodCallHandler(methods, (call) async {
+        log.add(call.method);
+        return null;
+      });
+      final player = _Player([]);
+      final catalog = _Catalog();
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(methods, null);
+        player.dispose();
+        catalog.dispose();
+      });
+      Future<void> settle() async {
+        for (var i = 0; i < 4; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 60)),
+          );
+          await tester.pump(const Duration(milliseconds: 400));
+        }
+      }
+
+      await tester.pumpWidget(
+        MultiProvider(
+          key: UniqueKey(),
+          providers: [
+            ChangeNotifierProvider<PlayerProvider>.value(value: player),
+            ChangeNotifierProvider<RecitationsProvider>.value(value: catalog),
+          ],
+          child: MaterialApp(
+            home: Directionality(
+              textDirection: TextDirection.rtl,
+              child: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => TasmeeScreen.open(context),
+                  child: const Text('الرئيسية'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('الرئيسية'));
+      // A second touch opens it no second time.
+      await tester.tap(find.text('الرئيسية'), warnIfMissed: false);
+      await settle();
+      expect(find.byType(TasmeeScreen, skipOffstage: false), findsOneWidget);
+      expect(find.text('سورة العلق · صفحة ٥٩٨'), findsOneWidget);
+      expect(tester.widget<TasmeePageView>(find.byType(TasmeePageView).first).number, 598);
+      expect(log.where((m) => m == 'listen' || m == 'start'), isEmpty);
+      // The page ends above the ways to begin, and they above the strip.
+      final page = tester.getRect(find.byType(TasmeePageView).first);
+      final ways = tester.getRect(find.text('أخطاؤك'));
+      expect(page.bottom, lessThanOrEqualTo(ways.top));
+      expect(ways.bottom, lessThan(tester.getRect(find.text('سمّع من أي آية')).top));
+
+      await tester.tap(find.text('أخطاؤك'));
+      await settle();
+      expect(find.textContaining('لا أخطاء تراجعها'), findsOneWidget);
+      ScaffoldMessenger.of(tester.element(find.text('أخطاؤك'))).removeCurrentSnackBar();
+      await settle();
+
+      // From the list, and from a surah of it, back leads to the page turned to.
+      await tester.drag(find.byType(PageView), const Offset(-260, 0));
+      await settle();
+      final turned = tester.widget<TasmeePageView>(
+        find.byType(TasmeePageView).hitTestable().first,
+      ).number;
+      expect(turned, isNot(598));
+      await tester.tap(find.text('اختر سورة'));
+      await settle();
+      expect(find.byType(TextField), findsOneWidget);
+      await tester.tap(find.text('سورة البقرة'));
+      await settle();
+      expect(find.text('ابدأ التسميع'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await settle();
+      expect(find.byType(TextField), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await settle();
+      expect(
+        tester
+            .widget<TasmeePageView>(
+              find.byType(TasmeePageView).hitTestable().first,
+            )
+            .number,
+        turned,
+      );
+      expect(find.text('سورة العلق · صفحة ٥٩٨'), findsNothing);
+      expect(find.text('سمّع من أي آية'), findsOneWidget);
+      await tester.tap(find.byTooltip('رجوع'));
+      await settle();
+      expect(find.byType(TasmeeScreen), findsNothing);
+      // The place in the Mushaf has not moved, and Tasmee keeps its own.
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getInt('qcf4_last_page'), 20);
+      expect(prefs.getInt('tasmee_last_page'), turned);
+      await tester.tap(find.text('الرئيسية'));
+      await settle();
+      expect(
+        tester.widget<TasmeePageView>(find.byType(TasmeePageView).first).number,
+        turned,
+      );
+      expect(tester.takeException(), isNull);
+    }
   });
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../widgets/app_layout.dart';
 import '../mushaf/data/mushaf_appearance.dart';
 import '../mushaf/data/mushaf_furniture.dart';
 import 'tasmee_widgets.dart';
@@ -37,6 +38,8 @@ class TasmeeOnMushaf extends StatelessWidget {
     required this.arrived,
     required this.page,
     required this.strip,
+    this.choices,
+    this.onSettings,
   });
 
   final MushafPageColors colors;
@@ -48,20 +51,37 @@ class TasmeeOnMushaf extends StatelessWidget {
   final String? arrived;
   final Widget page, strip;
 
+  /// Before a recitation begins: other ways to begin, in a row above the
+  /// strip. They go as it begins, and the page takes their room.
+  final List<TasmeeChoice>? choices;
+
+  /// Before a recitation begins, with the way back beside it.
+  final VoidCallback? onSettings;
+
   // Those of the Mushaf: its line above the page, and the number below it.
   static const _top = 24.0, _bottom = 26.0;
+
+  static final _button = IconButton.styleFrom(
+    fixedSize: const Size(46, 36),
+    minimumSize: const Size(46, 36),
+    padding: EdgeInsets.zero,
+    iconSize: 23,
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+  );
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final safe = MediaQuery.paddingOf(context);
-      final strip = box.maxHeight < 640 ? 54.0 : 64.0;
-      // The home indicator needs less room than its safe area leaves.
-      final below = safe.bottom > 20 ? safe.bottom - 14 : safe.bottom + 8;
+      final low = box.maxHeight < 640;
+      final strip = low ? 46.0 : 52.0, row = low ? 30.0 : 32.0;
+      final below = footRoom(safe.bottom);
+      final waits = choices != null;
       return ColoredBox(
         color: colors.paper,
         child: TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0, end: 1),
+          // Opened by itself, it is there from the start.
+          tween: Tween(begin: waits ? 1 : 0, end: 1),
           duration: MediaQuery.disableAnimationsOf(context)
               ? Duration.zero
               : const Duration(milliseconds: 280),
@@ -69,19 +89,42 @@ class TasmeeOnMushaf extends StatelessWidget {
           child: page,
           builder: (context, at, page) => Stack(
             children: [
-              Positioned(
-                top: safe.top + _top + 12 * at,
-                bottom:
-                    safe.bottom + _bottom +
-                    (below + strip + 8 - safe.bottom - _bottom) * at,
-                left: safe.left,
-                right: safe.right,
-                child: page!,
+              TweenAnimationBuilder<double>(
+                tween: Tween(end: waits ? 1 : 0),
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 280),
+                curve: Curves.easeOutCubic,
+                child: page,
+                builder: (context, more, page) => Positioned(
+                  top: safe.top + _top + 12 * at,
+                  bottom:
+                      safe.bottom +
+                      _bottom +
+                      (below + strip + 8 - safe.bottom - _bottom) * at +
+                      (row + 7) * more,
+                  left: safe.left,
+                  right: safe.right,
+                  child: page!,
+                ),
               ),
+              if (waits)
+                Positioned(
+                  left: safe.left + 10,
+                  right: safe.right + 10,
+                  bottom: below + strip + 7,
+                  height: row,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 520),
+                      child: _Choices(choices!, colors),
+                    ),
+                  ),
+                ),
               Positioned(
                 top: safe.top,
-                left: 12,
-                right: 12,
+                left: onSettings == null ? 12 : 58,
+                right: onSettings == null ? 12 : 58,
                 height: _top + 12,
                 child: Opacity(
                   opacity: at,
@@ -107,6 +150,32 @@ class TasmeeOnMushaf extends StatelessWidget {
                   ),
                 ),
               ),
+              if (onSettings case final onSettings?)
+                Positioned(
+                  top: safe.top,
+                  left: safe.left + 6,
+                  right: safe.right + 6,
+                  height: _top + 12,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      IconButton(
+                        tooltip: 'رجوع',
+                        style: _button,
+                        color: colors.ink,
+                        icon: const Icon(Icons.arrow_back),
+                        onPressed: () => Navigator.of(context).maybePop(),
+                      ),
+                      IconButton(
+                        tooltip: 'إعدادات التسميع',
+                        style: _button,
+                        color: colors.ink,
+                        icon: const Icon(Icons.tune_rounded),
+                        onPressed: onSettings,
+                      ),
+                    ],
+                  ),
+                ),
               Positioned(
                 left: safe.left + 10,
                 right: safe.right + 10,
@@ -125,6 +194,187 @@ class TasmeeOnMushaf extends StatelessWidget {
       );
     },
   );
+}
+
+/// One of the ways to begin that stand above the strip.
+typedef TasmeeChoice = ({
+  IconData icon,
+  String label,
+  String tip,
+  bool gold,
+  VoidCallback? onTap,
+});
+
+class _Choices extends StatelessWidget {
+  const _Choices(this.choices, this.colors);
+  final List<TasmeeChoice> choices;
+  final MushafPageColors colors;
+
+  bool get _dark =>
+      ThemeData.estimateBrightnessForColor(colors.paper) == Brightness.dark;
+
+  @override
+  Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
+    maxScaleFactor: 1.15,
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 6,
+      children: [
+        for (final (index, choice) in choices.indexed)
+          Expanded(
+            // The first has two words.
+            flex: index == 0 ? 11 : 10,
+            child: Tooltip(
+              message: choice.tip,
+              child: Material(
+                color: Color.alphaBlend(
+                  _dark ? const Color(0x14ffffff) : const Color(0xbfffffff),
+                  colors.paper,
+                ),
+                shape: StadiumBorder(
+                  side: BorderSide(
+                    color: _dark
+                        ? const Color(0xff6f6440)
+                        : const Color(0xffd9c79a),
+                  ),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: choice.onTap,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 7),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        spacing: 4,
+                        children: [
+                          Icon(
+                            choice.icon,
+                            size: 15,
+                            color: choice.gold
+                                ? AppColors.goldAccent
+                                : _dark
+                                ? AppColors.softGold
+                                : AppColors.emerald,
+                          ),
+                          Text(
+                            choice.label,
+                            style: TextStyle(
+                              fontFamily: 'Tajawal',
+                              fontSize: 13,
+                              height: 1.3,
+                              fontWeight: FontWeight.w700,
+                              color: _dark
+                                  ? AppColors.softGold
+                                  : AppColors.forestGreen,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+/// The strip before a recitation begins: one touch opens the microphone.
+class TasmeeStart extends StatelessWidget {
+  const TasmeeStart({super.key, required this.onTap});
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    TextStyle style(double size, Color color, FontWeight weight) => TextStyle(
+      fontFamily: 'Tajawal',
+      fontSize: size,
+      height: 1.3,
+      fontWeight: weight,
+      color: color,
+    );
+    final low = MediaQuery.sizeOf(context).height < 640;
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.15,
+      child: LayoutBuilder(
+        builder: (context, box) => Material(
+          color: AppColors.forestGreen,
+          elevation: 4,
+          shadowColor: const Color(0x8014503f),
+          shape: const StadiumBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: Ink(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topRight,
+                end: Alignment.bottomLeft,
+                colors: [AppColors.emerald, AppColors.forestGreen],
+              ),
+            ),
+            child: InkWell(
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(5, 0, 18, 0),
+                child: Row(
+                  children: [
+                    Container(
+                      width: box.maxHeight - 10,
+                      height: box.maxHeight - 10,
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: AppColors.softGold,
+                      ),
+                      child: Icon(
+                        Icons.mic_rounded,
+                        size: box.maxHeight * .46,
+                        color: AppColors.forestGreen,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Padding(
+                        // The letters of this font hang low in their line.
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'سمّع من أي آية',
+                                style: style(
+                                  low ? 14.5 : 16,
+                                  Colors.white,
+                                  FontWeight.w700,
+                                ),
+                              ),
+                              Text(
+                                'اضغط واقرأ، ونجد لك الموضع',
+                                style: style(
+                                  low ? 11.5 : 12.5,
+                                  AppColors.softGold,
+                                  FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _Arrived extends StatelessWidget {
@@ -198,13 +448,14 @@ class TasmeeStrip extends StatelessWidget {
     final quiet = dark ? const Color(0xffb9c7bf) : const Color(0xff4f5b54);
     final red = dark ? const Color(0xffffb4ab) : const Color(0xffb3261e);
     final urgent = actionIcon == null;
-    TextStyle style(double size, Color color, [FontWeight? weight]) => TextStyle(
-      fontFamily: 'Tajawal',
-      fontSize: size,
-      height: 1.3,
-      fontWeight: weight ?? FontWeight.w700,
-      color: color,
-    );
+    TextStyle style(double size, Color color, [FontWeight? weight]) =>
+        TextStyle(
+          fontFamily: 'Tajawal',
+          fontSize: size,
+          height: 1.3,
+          fontWeight: weight ?? FontWeight.w700,
+          color: color,
+        );
     Widget fitted(Widget child) => FittedBox(
       fit: BoxFit.scaleDown,
       alignment: AlignmentDirectional.centerStart,
@@ -241,7 +492,7 @@ class TasmeeStrip extends StatelessWidget {
                         dimension: box.maxHeight - 10,
                         child: const Icon(
                           Icons.stop_rounded,
-                          size: 28,
+                          size: 25,
                           color: AppColors.softGold,
                         ),
                       ),
@@ -304,7 +555,7 @@ class TasmeeStrip extends StatelessWidget {
                   child: InkWell(
                     onTap: onAction,
                     child: SizedBox(
-                      height: 44,
+                      height: box.maxHeight - 12,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 13),
                         child: Row(

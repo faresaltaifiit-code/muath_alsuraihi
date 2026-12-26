@@ -403,6 +403,10 @@ void main() {
     }
 
     await settle();
+    await tester.tap(find.text('اختر سورة'));
+    await settle();
+    await tester.enterText(find.byType(TextField), 'الملك');
+    await settle();
     await tester.tap(find.text('سورة الملك'));
     await settle();
     await tester.tap(find.text('ابدأ التسميع'));
@@ -611,6 +615,10 @@ void main() {
       }
     }
 
+    await settle();
+    await tester.tap(find.text('اختر سورة'));
+    await settle();
+    await tester.enterText(find.byType(TextField), 'الملك');
     await settle();
     await tester.tap(find.text('سورة الملك'));
     await settle();

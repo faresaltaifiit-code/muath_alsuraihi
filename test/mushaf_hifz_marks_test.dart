@@ -357,4 +357,55 @@ void main() {
     expect(HifzCard.speedLabel(1), contains('×1\u2069'));
     expect(HifzCard.speedLabel(1.25), contains('×1.25'));
   });
+
+  testWidgets('the tools stand at the foot, and سمّع above them, and go together', (tester) async {
+    for (final (size, top, bottom) in const [
+      (Size(393, 852), 59.0, 34.0), (Size(375, 667), 20.0, 0.0), (Size(360, 640), 24.0, 48.0),
+    ]) {
+      SharedPreferences.setMockInitialValues({'qcf4_last_page': 3});
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = size
+        ..padding = tester.view.viewPadding = FakeViewPadding(top: top, bottom: bottom);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        key: UniqueKey(),
+        home: ProfessionalMushafScreen(
+          catalog: fullMushafCatalog,
+          pageBuilder: (_, page) => Center(child: Text('page $page')),
+          onListen: (_) async => null,
+          onRecitePage: (_) async {},
+        ),
+      ));
+      await tester.pumpAndSettle();
+      final page = tester.getRect(find.byType(PageView));
+      final listen = tester.getRect(find.byTooltip('استمع للسورة'));
+      final recite = tester.getRect(find.byTooltip('سمّع من المصحف'));
+      final search = tester.getRect(find.byTooltip('البحث والفهرس'));
+      expect(recite.bottom, lessThan(listen.top));
+      expect((recite.left - listen.left).abs() < size.width / 2, isTrue);
+      // Above the buttons of the phone, and below the page's middle.
+      expect(listen.bottom, lessThanOrEqualTo(size.height - (bottom == 48 ? 48 : 0)));
+      expect(listen.top, greaterThan(size.height * .8));
+      // The heading ends where the first line begins, and is not a small target.
+      expect(search.height, greaterThanOrEqualTo(38));
+      expect(search.bottom, lessThanOrEqualTo(page.top + 9));
+      await tester.tapAt(search.topCenter + const Offset(0, 3));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('استمع للسورة').hitTestable(), findsNothing, reason: 'the index opened');
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await tester.pumpAndSettle();
+
+      await tester.tapAt(size.center(Offset.zero));
+      await tester.pumpAndSettle();
+      for (final tip in ['استمع للسورة', 'سمّع من المصحف', 'البحث والفهرس']) {
+        expect(find.byTooltip(tip), findsNothing);
+      }
+      expect(tester.getRect(find.byType(PageView)), page, reason: 'the page never moves');
+      await tester.tapAt(size.center(Offset.zero));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('سمّع من المصحف').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
 }

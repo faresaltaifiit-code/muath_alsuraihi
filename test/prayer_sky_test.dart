@@ -33,6 +33,22 @@ void main() {
     expect(PrayerSky.at(at(8), List.filled(6, null)), PrayerSky.dhuhr);
   });
 
+  test('the night comes little by little, and is whole when the twilight sets', () {
+    final times = [at(5, 38), at(6, 58), at(12, 24), at(15, 28), at(17, 49), at(19, 19)];
+    double night(DateTime now, [DateTime? end]) => PrayerSky.nightAt(now, times, end);
+    expect(night(at(17, 48), at(18, 59)), 0);
+    expect(night(at(17, 49), at(18, 59)), 0);
+    expect(night(at(18, 24), at(18, 59)), closeTo(.5, .01));
+    expect(night(at(18, 59), at(18, 59)), 1);
+    expect(night(at(19, 4), at(18, 59)), 1);
+    expect(night(at(23), at(18, 59)), 1);
+    expect(night(at(3), at(18, 59)), 1);
+    expect(night(at(5, 38), at(18, 59)), 0);
+    // Without a twilight, isha ends the evening.
+    expect(night(at(18, 34)), closeTo(.5, .01));
+    expect(PrayerSky.nightAt(at(18), List.filled(6, null), null), 0);
+  });
+
   Future<void> show(WidgetTester tester, DateTime Function() clock, double width, double scale) async {
     SharedPreferences.setMockInitialValues({
       'prayer_latitude': 21.4858, 'prayer_longitude': 39.1925, 'prayer_location_label': 'جدة',
@@ -73,6 +89,23 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   }
+
+  testWidgets('the night does not fall at once at isha', (tester) async {
+    var now = at(17, 50);
+    await show(tester, () => now, 354, 1);
+    double night() => tester.widget<PrayerSkyView>(find.byType(PrayerSkyView)).night;
+    final seen = [night()];
+    for (final time in [at(18, 10), at(18, 30), at(18, 50), at(19, 4), at(19, 20)]) {
+      now = time;
+      await tester.pump(const Duration(seconds: 1));
+      seen.add(night());
+    }
+    expect(seen, orderedEquals([...seen]..sort()));
+    expect(seen.first, lessThan(.05));
+    expect(seen[4], 1);
+    expect(seen[5], 1);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('the sky changes by itself when the time comes', (tester) async {
     var now = at(17, 48);
