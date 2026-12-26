@@ -8,6 +8,7 @@ import 'package:muath_alsuraihi/features/mushaf/hifz/hifz_card.dart';
 import 'package:muath_alsuraihi/features/mushaf/presentation/mushaf_hub_screen.dart';
 import 'package:muath_alsuraihi/features/mushaf/presentation/mushaf_trial_index_sheet.dart';
 import 'package:muath_alsuraihi/features/mushaf/presentation/professional_mushaf_screen.dart';
+import 'package:muath_alsuraihi/features/tasmee/tasmee_strip.dart';
 import 'package:muath_alsuraihi/providers/player_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -42,7 +43,7 @@ const _mulk = HifzPlan(surah: 67, name: 'الملك', first: 1, last: 30);
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({'qcf4_last_page': 562}));
 
-  Future<_Player> open(WidgetTester tester, {List<HifzPlan>? plans, List<(int, int, int)>? recited, ThemeData? theme, Size size = const Size(390, 844)}) async {
+  Future<_Player> open(WidgetTester tester, {List<HifzPlan>? plans, List<int>? recited, void Function(RecitalInMushaf)? recite, ThemeData? theme, Size size = const Size(390, 844)}) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -53,7 +54,7 @@ void main() {
         home: ProfessionalMushafScreen(catalog: fullMushafCatalog,
           pageBuilder: (_, page) => Center(child: Text('page $page')),
           onListen: (_) async => null,
-          onRecite: (surah, first, last) => recited?.add((surah, first, last)),
+          onRecitePage: (recital) async { recited?.add(recital.page); recite?.call(recital); },
           onRepeat: (plan) async {
             plans?.add(plan);
             player.plan = plan;
@@ -257,28 +258,37 @@ void main() {
     expect(tester.getSize(find.byType(PageView)), before);
   });
 
-  testWidgets('the page is recited to Tasmee from the bar', (tester) async {
-    final recited = <(int, int, int)>[];
+  testWidgets('the page is recited from its foot, with the bar and not without it', (tester) async {
+    final recited = <int>[];
+    final button = find.byTooltip('سمّع من المصحف');
     for (final width in [320.0, 390.0, 844.0]) {
       await open(tester, recited: recited, size: Size(width, 700));
       expect(tester.takeException(), isNull);
-      for (final tip in ['سمّع هذه الصفحة', 'استمع للسورة', 'لون المصحف',
+      for (final tip in ['سمّع من المصحف', 'استمع للسورة', 'لون المصحف',
           'البحث والفهرس', 'فواصل المصحف']) {
         final rect = tester.getRect(find.byTooltip(tip));
         expect(rect.left >= 0 && rect.right <= width && rect.width >= 40, isTrue, reason: '$tip at $width');
       }
-      await tap(tester, find.byTooltip('سمّع هذه الصفحة'));
+      expect(tester.getRect(button).overlaps(tester.getRect(find.text('٥٦٢'))), isFalse);
+      await tap(tester, button);
+      expect(button, findsNothing);
+      if (width < 800) await tester.pumpWidget(const SizedBox());
     }
-    expect(recited, List.filled(3, (67, 1, 12)));
+    expect(recited, [562, 562, 562]);
+    await tester.tapAt(const Offset(422, 350));
+    await tester.pumpAndSettle();
+    expect(button, findsOneWidget);
   });
 
-  testWidgets('a page of several surahs asks which one to recite', (tester) async {
-    SharedPreferences.setMockInitialValues({'qcf4_last_page': 604});
-    final recited = <(int, int, int)>[];
-    await open(tester, recited: recited);
-    await tap(tester, find.byTooltip('سمّع هذه الصفحة'));
-    await tap(tester, find.text('سورة الفلق'));
-    expect(recited, [(113, 1, 5)]);
+  testWidgets('the Mushaf opens where the recitation came to', (tester) async {
+    await open(tester, recite: (recital) => recital
+      ..page = 603
+      ..message = 'تعذر بدء التسميع.');
+    await tap(tester, find.byTooltip('سمّع من المصحف'));
+    expect(find.text('page 603'), findsOneWidget);
+    expect(find.text('تعذر بدء التسميع.'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('a range is heard from one surah to another', (tester) async {

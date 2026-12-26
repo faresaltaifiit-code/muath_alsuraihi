@@ -3,11 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_colors.dart';
-import '../../../core/theme/app_theme.dart';
 import '../../../widgets/app_design_widgets.dart';
 import '../../../widgets/ramadan_night.dart' show QuietLoop;
 
-/// The mark, the name and the words under it at the head of Home. Every few
+/// The mark, the name and the words under it, on the sky of Home in either look. Every few
 /// seconds a light draws the star of the mark, then passes over the name. The
 /// mark itself is the picture of the app, and nothing in it is redrawn.
 class LivingBrand extends StatelessWidget {
@@ -19,15 +18,19 @@ class LivingBrand extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final still = MediaQuery.disableAnimationsOf(context);
-    final style = theme.textTheme.displaySmall
-        ?.copyWith(fontSize: 25, fontWeight: FontWeight.w700);
-    final ink = style?.color ?? theme.colorScheme.onSurface;
+    const ink = AppColors.darkText;
+    final style = theme.textTheme.displaySmall?.copyWith(
+        fontSize: 17, height: 1.4, fontWeight: FontWeight.w700, color: ink);
     final name = AppNameText(style: style);
     return QuietLoop(
       period: period,
       builder: (context, turn) => Row(children: [
         Stack(children: [
-          const BrandMark(),
+          const BrandMark(size: 44),
+          Positioned.fill(child: DecoratedBox(decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(44 * .23),
+            border: Border.all(color: const Color(0xCCD9B765)),
+          ))),
           if (!still)
             Positioned.fill(
               child: IgnorePointer(
@@ -38,7 +41,7 @@ class LivingBrand extends StatelessWidget {
               ),
             ),
         ]),
-        const SizedBox(width: 12),
+        const SizedBox(width: 9),
         Expanded(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -55,7 +58,7 @@ class LivingBrand extends StatelessWidget {
                       shaderCallback: (box) => LinearGradient(
                         begin: Alignment(at - .45, -.2),
                         end: Alignment(at + .45, .2),
-                        colors: [ink, const Color(0xFFD9A441), ink],
+                        colors: const [ink, Color(0xFFE8B24C), ink],
                       ).createShader(box),
                       child: child,
                     );
@@ -64,11 +67,18 @@ class LivingBrand extends StatelessWidget {
                 ),
               ),
               // Clear of the tail of the last letter of the name.
-              const SizedBox(height: 5),
+              const SizedBox(height: 4),
+              Container(width: 80, height: 1, decoration: BoxDecoration(gradient: LinearGradient(
+                begin: AlignmentDirectional.centerStart, end: AlignmentDirectional.centerEnd,
+                stops: const [0, .55, 1],
+                colors: [AppColors.softGold, AppColors.softGold, AppColors.softGold.withValues(alpha: 0)],
+              ))),
+              const SizedBox(height: 3),
               Text('رفيقك في الطاعة',
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: AppColors.goldAccent,
-                    fontSize: AppText.small,
+                    color: AppColors.softGold,
+                    fontSize: 11,
+                    height: 1.2,
                     fontWeight: FontWeight.w500,
                   )),
             ],

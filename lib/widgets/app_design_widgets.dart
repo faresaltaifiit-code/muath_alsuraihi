@@ -292,7 +292,7 @@ class SquareTile extends StatelessWidget {
     required this.subtitle,
     required this.onTap,
     this.progress,
-    this.low = false,
+    this.height,
   });
   final IconData icon;
   final Color color;
@@ -301,8 +301,8 @@ class SquareTile extends StatelessWidget {
   final VoidCallback? onTap;
   final double? progress;
 
-  /// No taller than its words, where the page gives it its height.
-  final bool low;
+  /// The least height, where the page has one of its own for it.
+  final double? height;
 
   @override
   Widget build(BuildContext context) {
@@ -322,10 +322,10 @@ class SquareTile extends StatelessWidget {
             CornerStar(color: color),
             Container(
               constraints: BoxConstraints(
-                  minHeight: low ? 66 : 80, minWidth: double.infinity),
+                  minHeight: height ?? 80, minWidth: double.infinity),
               alignment: AlignmentDirectional.centerStart,
               padding: EdgeInsets.symmetric(
-                  horizontal: narrow ? 10 : 12, vertical: low ? 5 : 10),
+                  horizontal: narrow ? 10 : 12, vertical: height == null ? 10 : 5),
               child: Row(
                 children: [
                   TintedIconTile(icon: icon, color: color, size: narrow ? 36 : 42),

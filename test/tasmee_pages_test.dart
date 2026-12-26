@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:muath_alsuraihi/features/mushaf/data/mushaf_furniture.dart';
 import 'package:muath_alsuraihi/features/mushaf/data/mushaf_marker_geometry.dart';
 import 'package:muath_alsuraihi/features/tasmee/tasmee_page_view.dart';
 import 'package:muath_alsuraihi/features/tasmee/tasmee_pages.dart';
@@ -71,6 +72,17 @@ void main() {
           page.rows.whereType<TasmeeLineRow>().expand((row) => row.markers),
           hasLength(geometry.pages[number]!.markers.length),
         );
+        // Every sign of an ayah is printed, with its number.
+        for (final role in [MushafPieceRole.star, MushafPieceRole.digit]) {
+          expect(
+            page.ayahOf.entries
+                .where((entry) => entry.key.role == role)
+                .map((entry) => entry.value)
+                .toSet(),
+            hasLength(page.markers.length),
+            reason: 'Page $number',
+          );
+        }
       }
       expect(surahs, [for (var surah = 1; surah <= 114; surah++) surah]);
       for (var surah = 1; surah <= 114; surah++) {
@@ -95,10 +107,33 @@ void main() {
         Size(800, 200),
       ]) {
         final layout = TasmeePageLayout.of(page, size);
-        expect(layout.gap / layout.scale, greaterThan(25.4));
-        expect(page.width * layout.scale, lessThanOrEqualTo(size.width + .01));
-        expect(layout.x, greaterThanOrEqualTo(-.01));
         expect(layout.height, greaterThanOrEqualTo(size.height - .01));
+        // No word leaves the screen, and none covers the line below it.
+        var below = 0.0;
+        for (final row in page.rows.whereType<TasmeeLineRow>()) {
+          final middles = [
+            for (final word in row.words) layout.rectOf(word).center.dy,
+          ];
+          for (final word in row.words) {
+            final rect = layout.rectOf(word);
+            expect(rect.left, greaterThanOrEqualTo(-.5), reason: '$number $size');
+            expect(rect.right, lessThanOrEqualTo(size.width + .5));
+            expect(rect.bottom, lessThanOrEqualTo(layout.height + 2));
+          }
+          final middle = middles.reduce((a, b) => a + b) / middles.length;
+          expect(middle, greaterThan(below));
+          below = middle + 8 * layout.place.scale;
+        }
+        // Touching a word or a number finds it.
+        for (final word in page.words) {
+          expect(layout.wordAt(layout.rectOf(word).center), isNotNull);
+        }
+        for (final (surah, ayah, _) in page.markers) {
+          expect(
+            layout.ayahAt(layout.markerOf(surah, ayah)!.center),
+            (surah, ayah),
+          );
+        }
       }
     }
   });

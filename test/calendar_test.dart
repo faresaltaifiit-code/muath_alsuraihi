@@ -96,7 +96,7 @@ void main() {
         builder: (context, child) => MediaQuery.withClampedTextScaling(
             minScaleFactor: scale, maxScaleFactor: scale,
             child: Directionality(textDirection: TextDirection.rtl, child: child!)),
-        home: Scaffold(body: Center(child: CalendarLeaf(today: const HijriCalendar().dateOf(now)))),
+        home: Scaffold(body: Center(child: CalendarLeaf(today: const HijriCalendar().dateOf(now), date: now))),
       ),
     ));
     expect(find.text('رجب'), findsOneWidget);
@@ -119,6 +119,45 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('the leaf turns between the Hijri and the civil date, and waits behind a tab', (tester) async {
+    Future<void> leaf({bool still = false, bool seen = true, HijriDate? today}) => tester.pumpWidget(MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(disableAnimations: still),
+            child: IndexedStack(index: seen ? 0 : 1, children: [
+              Center(child: CalendarLeaf(today: today, date: now)),
+              const SizedBox(),
+            ]),
+          ),
+        ));
+    final today = const HijriCalendar().dateOf(now);
+    const turned = Duration(seconds: 1);
+    for (final still in [false, true]) {
+      await leaf(still: still, today: today);
+      for (final (month, year) in [('رجب', '1448 هـ'), ('ديسمبر', '2026 م'), ('رجب', '1448 هـ')]) {
+        expect(find.text(month), findsOneWidget);
+        expect(find.text(year), findsOneWidget);
+        expect(find.bySemanticsLabel(RegExp('16 رجب 1448 هـ، 25 ديسمبر 2026 م')), findsOneWidget);
+        await tester.pump(CalendarLeaf.rest - turned);
+        await tester.pump(turned);
+        await tester.pump(turned ~/ 2);
+        expect(tester.takeException(), isNull);
+        await tester.pump(turned ~/ 2);
+        await tester.pump();
+      }
+      await tester.pumpWidget(const SizedBox());
+    }
+    await leaf(today: today, seen: false);
+    await tester.pump(CalendarLeaf.rest * 3);
+    expect(tester.hasRunningAnimations, isFalse);
+    // Without a date there is nothing to turn.
+    await leaf();
+    await tester.pump(CalendarLeaf.rest);
+    await tester.pump();
+    expect(find.byIcon(Icons.calendar_month_rounded), findsOneWidget);
+    expect(tester.hasRunningAnimations, isFalse);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('the whole page is seen at once on a usual phone', (tester) async {
     await show(tester);

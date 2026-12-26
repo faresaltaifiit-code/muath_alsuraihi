@@ -24,7 +24,7 @@ class ResumeListeningTile extends StatelessWidget {
         ? '${at ~/ 3600}:${two(at ~/ 60)}:${two(at)}'
         : '${at ~/ 60}:${two(at)}';
     return Padding(padding: padding, child: SquareTile(
-      low: true,
+      height: 66,
       icon: Icons.headphones_rounded,
       color: AppColors.goldAccent,
       title: 'تابع الاستماع',

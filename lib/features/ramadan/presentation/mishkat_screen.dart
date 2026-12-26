@@ -197,6 +197,8 @@ class _LanternsPainter extends CustomPainter {
               alpha: (.12 + random.nextDouble() * .3) * (.7 + .3 * _wave(8 + k % 5, k * 1.0))));
     }
 
+    _garlands(canvas, size.width, now);
+
     final sway = [for (var i = 0; i < _lamps.length; i++)
       still ? 0.0 : _wave(10, i * 1.2) * (i == 5 ? .035 : .045)];
     final at = [for (final (i, lamp) in _lamps.indexed) _hang(size.width, i, lamp, sway[i], now)];
@@ -226,6 +228,69 @@ class _LanternsPainter extends CustomPainter {
     }
     for (final (i, lamp) in _lamps.indexed) {
       _lantern(canvas, at[i], lamp.size * unit, sway[i], lit[i], _icons[i]);
+    }
+  }
+
+  /// Strings of small lights: three under the ceiling, and two that cross the
+  /// room behind the lanterns. For each its ends, how deep it falls, how strong
+  /// its light is and how large the bulbs are.
+  static const _strings = [
+    (from: Offset(-.02, -.02), to: Offset(.333, -.02), dip: .062, light: .9, bulb: 1.7),
+    (from: Offset(.333, -.02), to: Offset(.667, -.02), dip: .062, light: .9, bulb: 1.7),
+    (from: Offset(.667, -.02), to: Offset(1.02, -.02), dip: .062, light: .9, bulb: 1.7),
+    (from: Offset(-.04, .375), to: Offset(1.04, .375), dip: .155, light: .8, bulb: 1.6),
+    (from: Offset(-.04, .70), to: Offset(1.04, .70), dip: .15, light: .7, bulb: 1.5),
+  ];
+
+  /// Where the bulbs are along each string while it hangs still, from 0 to 1.
+  List<List<double>>? _bulbs;
+
+  static final _glow = Paint()
+    ..shader = const RadialGradient(colors: [Color(0x57FFCF73), Color(0x00FFCF73)])
+        .createShader(Rect.fromCircle(center: Offset.zero, radius: 1));
+
+  Path _wire(Offset a, Offset b, double deep) => Path()
+    ..moveTo(a.dx, a.dy)
+    ..quadraticBezierTo((a.dx + b.dx) / 2, (a.dy + b.dy) / 2 + deep, b.dx, b.dy);
+
+  void _garlands(Canvas canvas, double width, double now) {
+    final show = ((now - .3) / 1.2).clamp(0.0, 1.0);
+    if (show == 0) return;
+    Offset at(Offset place) => Offset(width * place.dx, ceiling + room * place.dy);
+    final bulbs = _bulbs ??= [
+      for (final (:from, :to, :dip, light: _, bulb: _) in _strings)
+        () {
+          final a = at(from), b = at(to);
+          final way = _wire(a, b, room * dip * 2).computeMetrics().first;
+          final count = (way.length / 21).round();
+          return [
+            for (var i = 1; i < count; i++)
+              (way.getTangentForOffset(way.length * i / count)!.position.dx - a.dx) / (b.dx - a.dx),
+          ];
+        }(),
+    ];
+    var k = 0;
+    for (final (i, (:from, :to, :dip, :light, :bulb)) in _strings.indexed) {
+      final a = at(from), b = at(to);
+      final deep = room * dip * 2 + (still ? 0 : 1.6 * _wave(5, k * 1.0));
+      canvas.drawPath(_wire(a, b, deep), Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = .8
+        ..color = const Color(0xFFD9B765).withValues(alpha: .34 * light * show));
+      for (final t in bulbs[i]) {
+        final place = Offset.lerp(a, b, t)! + Offset(0, 2 * t * (1 - t) * deep + 2.4);
+        // Each breathes slowly, in its own time.
+        final lit = light * show * (still ? .8 : .72 + .28 * _wave(6 + k * 7 % 4, k * 2.4));
+        canvas
+          ..save()
+          ..translate(place.dx, place.dy)
+          ..scale(bulb * 4.6)
+          ..drawCircle(Offset.zero, 1, _glow..color = Colors.white.withValues(alpha: lit))
+          ..restore()
+          ..drawCircle(place, bulb,
+              Paint()..color = const Color(0xFFFFE9B0).withValues(alpha: .9 * lit));
+        k++;
+      }
     }
   }
 

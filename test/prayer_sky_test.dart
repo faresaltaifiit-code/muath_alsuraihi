@@ -66,7 +66,9 @@ void main() {
         expect(find.text(prayer.arabicName), findsOneWidget);
       }
       expect(find.text('الشروق'), findsOneWidget);
-      expect(find.textContaining('جدة'), findsOneWidget);
+      expect(find.text('جدة'), findsOneWidget);
+      // The leaf of the calendar says the date.
+      expect(find.textContaining('2026'), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     });

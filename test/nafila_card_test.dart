@@ -21,7 +21,9 @@ void main() {
     ))));
     await tester.pump();
     expect(find.text('الضحى'), findsOneWidget);
-    expect(find.text('قيام الليل'), findsOneWidget);
+    expect(find.text('الثلث الأخير من الليل'), findsOneWidget);
+    expect(find.text('وقت قيام الليل'), findsOneWidget);
+    expect(find.text('منتصف الليل'), findsOneWidget);
     expect(find.text('الوتر'), findsNothing);
     expect(find.byIcon(Icons.notifications_none_outlined), findsNothing);
     await tester.tap(find.text('الضحى'));

@@ -669,14 +669,10 @@ void main() {
       tester.widget<TasmeePageView>(view.first).number,
     )!;
     Future<void> touch(int ayah, int word) async {
-      final row = page.rowOf(67, ayah, word)!;
-      final bounds = (page.rows[row] as TasmeeLineRow).words
-          .firstWhere((w) => w.ayah == ayah && w.word == word)
-          .bounds;
       final layout = TasmeePageLayout.of(page, tester.getSize(view.first));
       await tester.tapAt(
         tester.getTopLeft(view.first) +
-            Offset(layout.at(page, bounds.center.dx), layout.middle(row)),
+            layout.rectOf(page.wordOf(67, ayah, word)!).center,
       );
       await settle();
     }

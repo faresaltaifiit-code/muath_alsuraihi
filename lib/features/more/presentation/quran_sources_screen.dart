@@ -17,8 +17,9 @@ class QuranSourcesScreen extends StatelessWidget {
         ['مركز تفسير للدراسات القرآنية', 'QuranEnc.com · الإصدار 1.0.0']),
     (Icons.lightbulb_outline_rounded, 'معاني الكلمات', 'السراج في بيان غريب القرآن',
         ['محمد الخضيري', 'QuranEnc.com · الإصدار 1.0.1']),
-    (Icons.format_quote_rounded, 'أحاديث بطاقة اليوم', 'موسوعة الأحاديث النبوية',
-        ['HadeethEnc.com']),
+    (Icons.format_quote_rounded, 'قراءة سورة الكهف يوم الجمعة', 'حديث أبي سعيد الخدري رضي الله عنه',
+        ['رواه الحاكم (3392) والبيهقي (6209)، وصحّحه الألباني',
+          'ورجّح بعض أهل العلم أنه من قول أبي سعيد']),
     (Icons.grid_on_rounded, 'مواضع الآيات والكلمات', 'Quran.ws', <String>[]),
   ];
 
