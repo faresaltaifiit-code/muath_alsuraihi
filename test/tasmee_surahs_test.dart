@@ -591,6 +591,78 @@ void main() {
     expect(find.byType(TasmeeScreen), findsNothing);
   });
 
+  for (final heard in [false, true]) {
+    for (final byList in [true, false]) {
+      testWidgets('after a session ${heard ? 'heard' : 'unheard'} back leads to the Mushaf '
+          '${byList ? 'by the list' : 'at once'}', (tester) async {
+        await open(tester, surah: null);
+        Future<void> toList() async {
+          final list = find.text('اختيار سورة');
+          if (list.evaluate().isEmpty) {
+            await tester.tap(find.byIcon(Icons.expand_more));
+            await settle();
+          }
+          await tester.ensureVisible(list);
+          await settle();
+          await tester.tap(list);
+          await settle();
+          expect(find.byType(TextField), findsOneWidget);
+        }
+
+        Future<void> rests() async {
+          expect(tester.takeException(), isNull);
+          expect(find.text('سمّع من أي آية'), findsOneWidget);
+          expect(find.text('جلساتك'), findsOneWidget);
+          expect(find.byType(TasmeePageView), findsWidgets);
+        }
+
+        // Of the open Mushaf, and then of a surah chosen in the list.
+        if (heard) {
+          await send(place(97, 1, 5));
+          await settle();
+          await recite(97, 1, 5);
+          await settle();
+        }
+        await tester.tap(ending);
+        await settle();
+        if (heard && byList) await toList();
+        if (heard) await tester.binding.handlePopRoute();
+        await settle();
+        if (find.byType(TextField).evaluate().isNotEmpty) {
+          await tester.binding.handlePopRoute();
+          await settle();
+        }
+        await rests();
+
+        await tester.tap(find.text('اختر سورة'));
+        await settle();
+        await tester.tap(find.text('سورة البقرة'));
+        await settle();
+        await tester.tap(find.text('ابدأ التسميع'));
+        await settle();
+        if (heard) {
+          await recite(2, 1, 1);
+          await settle();
+        }
+        await tester.tap(ending);
+        await settle();
+        if (byList) await toList();
+        await tester.binding.handlePopRoute();
+        await settle();
+        if (find.byType(TextField).evaluate().isNotEmpty) {
+          await tester.binding.handlePopRoute();
+          await settle();
+        }
+        await rests();
+        // It begins again from there.
+        await tester.tap(find.text('سمّع من أي آية'));
+        await settle();
+        expect(find.text('اقرأ من أي آية'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
   testWidgets('any surah may follow, however far', (tester) async {
     await open(tester, surah: 1, last: 7);
     for (final (ayah, words) in [(2, 4), (3, 2), (4, 3), (5, 4), (6, 3), (7, 9)]) {

@@ -61,6 +61,13 @@ class TasmeeOnMushaf extends StatelessWidget {
   // Those of the Mushaf: its line above the page, and the number below it.
   static const _top = 24.0, _bottom = 26.0;
 
+  /// How far the ways to begin and the strip rise above the safe area.
+  static double rise(BuildContext context) {
+    final low = MediaQuery.sizeOf(context).height < 640;
+    final inset = MediaQuery.paddingOf(context).bottom;
+    return footRoom(inset) - inset + (low ? 46 + 30 : 52 + 32) + 7;
+  }
+
   static final _button = IconButton.styleFrom(
     fixedSize: const Size(46, 36),
     minimumSize: const Size(46, 36),
@@ -300,7 +307,7 @@ class TasmeeStart extends StatelessWidget {
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.15,
       child: LayoutBuilder(
-        builder: (context, box) => Material(
+        builder: (context, box) => SizedBox(height: box.maxHeight, child: Material(
           color: AppColors.forestGreen,
           elevation: 4,
           shadowColor: const Color(0x8014503f),
@@ -371,7 +378,7 @@ class TasmeeStart extends StatelessWidget {
               ),
             ),
           ),
-        ),
+        )),
       ),
     );
   }
