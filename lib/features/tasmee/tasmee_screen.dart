@@ -442,7 +442,11 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   /// The Mushaf again, at the page last seen.
   void _rest() {
     _choosing = false;
-    _finished = false;
+    // Nothing of the session before is left on the page.
+    _legs.clear();
+    _queue = const [];
+    _chosen = _upcoming = _hint = _found = _sayAgain = _openMistake = null;
+    _practice = _details = _finished = false;
     _shownPage = null;
     _assist = true;
     _open = true;
@@ -1146,7 +1150,12 @@ class _TasmeeScreenState extends State<TasmeeScreen>
 
   void _tell(String message) {
     if (!mounted) return;
-    showAppMessage(context, message);
+    // The ways to begin stay in sight, above all when it speaks of them.
+    showAppMessage(
+      context,
+      message,
+      above: _resting ? TasmeeOnMushaf.rise(context) : 0,
+    );
   }
 
   /// Opens the microphone and a session anew from the ayah reached. What was

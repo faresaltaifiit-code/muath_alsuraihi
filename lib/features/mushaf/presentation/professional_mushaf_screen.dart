@@ -1177,9 +1177,25 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         ),
       ]),
     );
+    // The first of the tools, and the one that is always green.
+    final recite = widget.onRecitePage == null || _hifzTarget != null ? null : Tooltip(
+      message: 'سمّع من المصحف',
+      child: TextButton(
+        style: toolStyle().copyWith(
+          backgroundColor: const WidgetStatePropertyAll(AppColors.forestGreen),
+          side: const WidgetStatePropertyAll(BorderSide(color: AppColors.goldAccent, width: 1.3)),
+        ),
+        onPressed: _recitePage,
+        child: const FittedBox(fit: BoxFit.scaleDown, child: Row(spacing: 3, children: [
+          Icon(Icons.mic_rounded, size: 18, color: AppColors.softGold),
+          Text('سمّع', style: TextStyle(fontSize: 14, height: 1.3,
+              fontWeight: FontWeight.w700, color: Colors.white)),
+        ])),
+      ),
+    );
     final tools = Row(spacing: 5, children: [
       for (final (item, width) in [
-        (listen, 17), (pen, 14), (tajweed, 18), (meanings, 25),
+        (recite, 15), (listen, 16), (pen, 13), (tajweed, 18), (meanings, 26),
       ])
         if (item != null) Expanded(flex: width, child: item),
     ]);
@@ -1803,7 +1819,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
 
   /// What stands at the foot over the page, and comes and goes with the
   /// heading: the reading tools, what is playing, the repetition and the
-  /// khatma button. Above them is the button to recite.
+  /// khatma button.
   Widget _foot(Widget tools, bool landscape, Color paper, bool dark) {
     final repeating = _hifzTarget != null && !landscape;
     final confirm = widget.onConfirmRead == null ? null : Padding(
@@ -1823,7 +1839,8 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
               label: Text('تسجيل تقدمي · صفحة $_page'),
             ),
           );
-    final bar = landscape && confirm == null ? null : Material(
+    if (landscape && confirm == null) return const SizedBox.shrink();
+    return Material(
       color: paper,
       elevation: 5,
       shadowColor: dark ? Colors.black : const Color(0x8014503f),
@@ -1853,25 +1870,6 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         SizedBox(height: footRoom(MediaQuery.viewPaddingOf(context).bottom)
             - (landscape || repeating || confirm != null ? 0 : 7)),
       ])),
-    );
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (widget.onRecitePage != null && _hifzTarget == null)
-          SafeArea(
-            top: false,
-            bottom: bar == null,
-            child: Padding(
-              padding: EdgeInsetsDirectional.only(start: 8, bottom: bar == null ? 0 : 8),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: _ReciteButton(onTap: _recitePage),
-              ),
-            ),
-          ),
-        ?bar,
-      ],
     );
   }
 
@@ -2066,31 +2064,6 @@ class _QuietFadeState extends State<_QuietFade> with SingleTickerProviderStateMi
                   position: _fade.drive(Tween(begin: Offset(0, widget.slide), end: Offset.zero)
                       .chain(CurveTween(curve: Curves.easeOutCubic))),
                   child: widget.child)));
-}
-
-/// Begins to follow the reader on the page before them.
-class _ReciteButton extends StatelessWidget {
-  const _ReciteButton({required this.onTap});
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Tooltip(
-    message: 'سمّع من المصحف',
-    child: Material(
-      color: AppColors.forestGreen,
-      elevation: 3,
-      shape: const StadiumBorder(side: BorderSide(color: AppColors.goldAccent, width: 1.3)),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(onTap: onTap, child: const SizedBox(height: 38, child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: 16),
-        child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
-          Icon(Icons.mic_rounded, size: 21, color: AppColors.softGold),
-          Text('سمّع', style: TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w700,
-              fontSize: 15.5, height: 1.3, color: Colors.white)),
-        ]),
-      ))),
-    ),
-  );
 }
 
 /// Three of the colours that tajweed gives the letters.

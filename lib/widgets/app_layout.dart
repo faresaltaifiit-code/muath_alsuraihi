@@ -423,6 +423,8 @@ void showAppMessage(
   String? action,
   VoidCallback? onAction,
   Duration duration = const Duration(seconds: 4),
+  // The room to leave at the foot, for buttons that stand there.
+  double above = 0,
 }) {
   assert((action == null) == (onAction == null));
   ScaffoldMessenger.of(context)
@@ -431,7 +433,7 @@ void showAppMessage(
       behavior: SnackBarBehavior.floating,
       backgroundColor: AppColors.forestGreen,
       elevation: 4,
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      margin: EdgeInsets.fromLTRB(16, 0, 16, 10 + above),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
       duration: duration,

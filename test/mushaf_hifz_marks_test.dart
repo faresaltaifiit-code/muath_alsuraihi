@@ -358,7 +358,7 @@ void main() {
     expect(HifzCard.speedLabel(1.25), contains('×1.25'));
   });
 
-  testWidgets('the tools stand at the foot, and سمّع above them, and go together', (tester) async {
+  testWidgets('the tools stand at the foot, سمّع the first of them, and go together', (tester) async {
     for (final (size, top, bottom) in const [
       (Size(393, 852), 59.0, 34.0), (Size(375, 667), 20.0, 0.0), (Size(360, 640), 24.0, 48.0),
     ]) {
@@ -382,8 +382,10 @@ void main() {
       final listen = tester.getRect(find.byTooltip('استمع للسورة'));
       final recite = tester.getRect(find.byTooltip('سمّع من المصحف'));
       final search = tester.getRect(find.byTooltip('البحث والفهرس'));
-      expect(recite.bottom, lessThan(listen.top));
-      expect((recite.left - listen.left).abs() < size.width / 2, isTrue);
+      // In one row, so that no word of the page is under it.
+      expect(recite.center.dy, listen.center.dy);
+      expect(recite.height, listen.height);
+      expect(recite.overlaps(listen), isFalse);
       // Above the buttons of the phone, and below the page's middle.
       expect(listen.bottom, lessThanOrEqualTo(size.height - (bottom == 48 ? 48 : 0)));
       expect(listen.top, greaterThan(size.height * .8));
