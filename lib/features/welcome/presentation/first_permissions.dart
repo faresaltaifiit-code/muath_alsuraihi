@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/services/prayer_notifications_service.dart';
@@ -9,6 +10,26 @@ import '../../../core/theme/app_theme.dart';
 import '../../../providers/prayer_times_provider.dart';
 import '../../../widgets/app_ask_sheet.dart';
 import '../../../widgets/app_design_widgets.dart';
+
+/// Set when the person has been led to the questions of the phone, or had
+/// nothing left to answer.
+const _askedKey = 'first_permissions_asked';
+
+/// Asks whoever passed the welcome pages without ever coming to the questions,
+/// as when the app was closed before them.
+Future<void> askMissedFirstPermissions(
+  NavigatorState navigator,
+  PrayerTimesProvider prayers, {
+  Future<void> Function(BuildContext context)? onNotifications,
+}) async {
+  final preferences = await SharedPreferences.getInstance();
+  if (preferences.getBool(_askedKey) == true) return;
+  await askFirstPermissions(navigator, prayers,
+      after: Future<void>.value(),
+      location: true,
+      notifications: true,
+      onNotifications: onNotifications);
+}
 
 /// Tells once, over the home page after the welcome pages, why the phone will
 /// ask, then lets it ask. Only what is missing is named, and nobody is asked
@@ -32,7 +53,12 @@ Future<void> askFirstPermissions(
     final needsNotifications = notifications &&
         !prayers.alertsEnabled &&
         !await prayers.alertsWereChosen();
-    if (!navigator.mounted || !needsLocation && !needsNotifications) return;
+    final preferences = await SharedPreferences.getInstance();
+    if (!needsLocation && !needsNotifications) {
+      await preferences.setBool(_askedKey, true);
+      return;
+    }
+    if (!navigator.mounted) return;
 
     await showAppAskSheet(
       navigator.context,
@@ -48,6 +74,7 @@ Future<void> askFirstPermissions(
       ],
       yes: 'متابعة',
     );
+    await preferences.setBool(_askedKey, true);
 
     // The phone asks one thing after the other. Finding the city takes a
     // while, and does not hold up the second question.

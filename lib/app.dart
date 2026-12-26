@@ -76,6 +76,7 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
     unawaited(_prayerNotifications.initialize());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_refreshPrayersOnOpen());
+      unawaited(_askMissedPermissions());
     });
     final launchAction = PrayerNotificationEvents.takePendingAction();
     if (launchAction != null) _queuePrayerNotification(launchAction);
@@ -94,6 +95,22 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
     } else if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
       unawaited(widget.runtime.player.savePosition());
     }
+  }
+
+  /// The questions of the first opening, if they were never reached.
+  Future<void> _askMissedPermissions() async {
+    final context = _navigatorKey.currentContext;
+    if (!mounted || context == null) return;
+    final settings = context.read<SettingsProvider>();
+    final prayers = context.read<PrayerTimesProvider>();
+    while (mounted && !(settings.isLoaded && prayers.isLoaded)) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    // The welcome pages lead to the questions themselves, and a tapped
+    // notification leads somewhere else.
+    if (!mounted || !settings.hasSeenWelcome || _skipOpeningSplash) return;
+    final navigator = _navigatorKey.currentState;
+    if (navigator != null) await askMissedPermissions(navigator, prayers);
   }
 
   Future<void> _refreshPrayersOnOpen() async {

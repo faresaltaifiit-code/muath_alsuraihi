@@ -524,6 +524,75 @@ void main() {
     expect(judge.isReady, isFalse);
   });
 
+  group('in the order of the ayahs', () {
+    // The third word of the first ayah stands third in the second one too.
+    final same = [
+      for (final (ayah, word, text) in _long)
+        (ayah, word, ayah == 2 && word == 3 ? _long[2].$3 : text),
+    ];
+    late List<JudgedWord> told;
+    setUp(() {
+      reader = _Reader(same);
+      told = [];
+    });
+    void say(List<String> words) {
+      for (final word in words) {
+        told.addAll(judge.hear(reader.say([word])));
+      }
+    }
+
+    Set<int> ayahs() => {for (final (:ayah, word: _) in judge.heard) ayah};
+
+    test('a word said again does not uncover it in a later ayah', () {
+      say(_some(0, 8));
+      say([_long[2].$3]);
+      told.addAll(judge.hear(reader.silence()));
+      told.addAll(judge.hear(reader.silence()));
+      expect(ayahs(), {1});
+      expect(judge.cameTo(2), isFalse);
+      expect(told, isEmpty);
+      // He goes on, and nothing is missing.
+      say([for (final (_, _, text) in same.sublist(8, 24)) text]);
+      expect(judge.cameTo(3), isTrue);
+      expect(judge.heard, containsAll([for (var word = 1; word < 9; word++) (ayah: 2, word: word)]));
+      expect(told, isEmpty);
+    });
+
+    test('an ayah he jumped to and left again waits until he comes to it', () {
+      reader = _Reader(_long);
+      say(_some(0, 16));
+      say(_some(40, 44));
+      told.addAll(judge.hear(reader.silence()));
+      expect(ayahs(), contains(6));
+      say(_some(16, 28));
+      expect(ayahs(), isNot(contains(6)));
+      say(_some(28, 41));
+      expect(judge.heard, isNot(contains((ayah: 6, word: 4))));
+      say(_some(41, 48));
+      expect(judge.heard, contains((ayah: 6, word: 4)));
+      expect({for (final word in told) if (!word.missed) word.id},
+          {for (final word in told) if (word.missed) word.id});
+    });
+
+    test('words of another ayah said in the middle are told', () {
+      reader = _Reader(_long);
+      say(_some(0, 11));
+      say([for (final (_, _, text) in _longer.sublist(150, 156)) text]);
+      say(_some(11, 24));
+      expect(told, hasLength(1));
+      expect((told.single.ayah, told.single.word, told.single.kind), (2, 4, 'added_word'));
+      expect(told.single.missed, isTrue);
+    });
+
+    test('but not when he says his own words again', () {
+      reader = _Reader(_long);
+      say(_some(0, 13));
+      say(_some(8, 13));
+      say(_some(9, 24));
+      expect(told, isEmpty);
+    });
+  });
+
   group('in the session', () {
     final quran = TasmeeQuran(
       File('assets/data/quran-uthmani.txt').readAsBytesSync(),

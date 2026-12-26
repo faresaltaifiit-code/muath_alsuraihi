@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:muath_alsuraihi/core/constants/adhan_content.dart';
 import 'package:muath_alsuraihi/core/services/hijri_announcements.dart';
 import 'package:muath_alsuraihi/core/services/notification_plan.dart';
 import 'package:muath_alsuraihi/core/services/prayer_notifications_service.dart';
@@ -28,7 +29,7 @@ MockClient _service(Map<String, String> announced, {List<Uri>? asked}) => MockCl
 class _Notifications extends PrayerNotificationsService {
   final isha = <DateTime>[];
   @override
-  Future<List<NotificationCandidate>> reconcileCalendar({required List<PrayerDay> prayerDays, required List<PrayerDay> calendarDays, required bool completeCalendar, required bool alertsEnabled, required Map<PrayerName, Duration> iqamaDelays, required int preAdhanReminderMinutes}) async {
+  Future<List<NotificationCandidate>> reconcileCalendar({required List<PrayerDay> prayerDays, required List<PrayerDay> calendarDays, required bool completeCalendar, required bool alertsEnabled, required Map<PrayerName, Duration> iqamaDelays, PrayerAlert Function(PrayerName, DateTime)? alertFor, required int preAdhanReminderMinutes}) async {
     isha.add(prayerDays.first.timeFor(PrayerName.isha));
     return [];
   }

@@ -30,6 +30,10 @@ const kNafisAdhanAudio = SurahModel(
   isBundled: true,
 );
 
+/// How a prayer is announced: with the adhan, with the phone's own tone, or
+/// not at all.
+enum PrayerAlert { adhan, alert, none }
+
 const adhanVoicePreferenceKey = 'prayer_adhan_voice_v255';
 
 /// A reciter, and how much of the adhan the notification sounds.

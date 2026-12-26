@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:crypto/crypto.dart';
 import 'package:tilawa_sdk/tilawa_sdk.dart';
@@ -377,6 +378,7 @@ class TasmeeProgress {
     _recitedBefore.clear();
     // The same mistake made again after listening alerts again.
     _alerted.removeWhere((m) => again(m.ayah));
+    _astray = null;
     _before = {..._observed};
     _roundStart = null;
     _word = null;
@@ -504,6 +506,10 @@ class TasmeeProgress {
   bool apply(TilawaEvent event) {
     if (event is OtherEvent && event.type == 'sounds') {
       final mistaken = _takeJudged(_judged.hear(event.json));
+      if (_astray case final place? when _judged.cameTo(place.observed.first.word.ayah)) {
+        _astray = null;
+        _judge(place);
+      }
       _checkComing();
       return mistaken;
     }
@@ -535,6 +541,40 @@ class TasmeeProgress {
 
   var _judged = TasmeeJudge();
 
+  /// Whether this is the word after those that were followed, be it the first
+  /// of the next ayah.
+  bool _isNext(WordRef word) {
+    final first = word.word == 1;
+    if (first && _judged.cameTo(word.ayah - 1)) return true;
+    if (!first && _judged.strays) return false;
+    final ayah = first ? word.ayah - 1 : word.ayah;
+    final before = quran.tokenFor((
+      surah: word.surah,
+      ayah: ayah,
+      word: first ? quran.wordCount(word.surah, ayah) : word.word - 1,
+    ), passage);
+    return before != null && _observed.contains((ayah: ayah, token: before));
+  }
+
+  /// Whether the engine followed him so far past the ayah he was in that he
+  /// did not only say one of its words again. Quick reading blurs, and there it
+  /// often hears him before our judge does.
+  bool _readsOn(WordRef start, WordRef word) {
+    final next = math.max(_judged.lastAyah + 1, passage.fromAyah);
+    if (start.surah != word.surah || start.ayah > word.ayah) return false;
+    final whole = start.ayah < next || start.ayah == next && start.word == 1;
+    final from = math.max(start.ayah, next);
+    var words = word.word - (start.ayah == from ? start.word - 1 : 0);
+    for (var ayah = from; ayah < word.ayah; ayah++) {
+      words += quran.wordCount(word.surah, ayah);
+    }
+    return words >= (whole ? 3 : 6);
+  }
+
+  /// The engine named a word of an ayah the reader is not known to have come
+  /// to: he may have said again a word that stands there too.
+  PositionEvent? _astray;
+
   /// Whether the engine followed the reader to the last word.
   bool get _followedToEnd {
     final Passage(:surah, :toAyah) = passage;
@@ -546,10 +586,17 @@ class TasmeeProgress {
     return last != null && _observed.contains((ayah: toAyah, token: last));
   }
 
+  bool _isAdded(JudgedWord word) {
+    final token = quran.tokenFor((surah: passage.surah, ayah: word.ayah, word: word.word), passage);
+    return errors.values.any((m) => m.kind == 'added_word' && m.ayah == word.ayah && m.token == token);
+  }
+
   bool _takeJudged(Iterable<JudgedWord> words) {
     _stood = _revealed;
     var mistaken = false;
     for (final word in words) {
+      // The engine may have told of it already.
+      if (word.missed && word.kind == 'added_word' && _isAdded(word)) continue;
       if (word.kind == 'skipped_passage') {
         _skipEnds[word.id] = (
           surah: passage.surah,
@@ -646,6 +693,7 @@ class TasmeeProgress {
         if (token != null) _observed.remove((ayah: word.ayah, token: token));
       }
       _syncRevealed();
+      _astray = null;
       if (event.state != 'locked' || event.hold != null) return false;
       final candidate = event.observed.firstOrNull;
       // Judge the fit, not `confidence`: that also falls when the words occur
@@ -657,6 +705,12 @@ class TasmeeProgress {
       final start = candidate.span.start;
       final end = candidate.span.end;
       if (quran.tokenFor(word, passage) == null) return false;
+      if (_judged.isReady && !_judged.cameTo(word.ayah) && !_isNext(word) && !_readsOn(start, word)) {
+        _astray = event;
+        _word = word;
+        _since = start;
+        return false;
+      }
       // Observations are ranked alternatives. Only the winner's aligned span is evidence.
       final validSpan =
           end == word &&

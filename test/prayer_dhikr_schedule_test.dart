@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:muath_alsuraihi/core/constants/adhan_content.dart';
 import 'package:muath_alsuraihi/core/services/prayer_notifications_service.dart';
 import 'package:muath_alsuraihi/core/services/notification_plan.dart';
 import 'package:muath_alsuraihi/core/services/prayer_times_service.dart';
@@ -9,7 +10,7 @@ class _Notifications extends PrayerNotificationsService {
   int prayerDays = 0;
   int dhikrDays = 0;
   @override
-  Future<List<NotificationCandidate>> reconcileCalendar({required List<PrayerDay> prayerDays, required List<PrayerDay> calendarDays, required bool completeCalendar, required bool alertsEnabled, required Map<PrayerName, Duration> iqamaDelays, required int preAdhanReminderMinutes}) async {
+  Future<List<NotificationCandidate>> reconcileCalendar({required List<PrayerDay> prayerDays, required List<PrayerDay> calendarDays, required bool completeCalendar, required bool alertsEnabled, required Map<PrayerName, Duration> iqamaDelays, PrayerAlert Function(PrayerName, DateTime)? alertFor, required int preAdhanReminderMinutes}) async {
     this.prayerDays = prayerDays.length;
     this.dhikrDays = calendarDays.where((day) => !day.date.isBefore(DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day))).length;
     expect(completeCalendar, isTrue);
