@@ -30,6 +30,9 @@ Future<PrayerTimesProvider> _at(DateTime now) async {
   return provider;
 }
 
+/// Ten in the morning in Riyadh, wherever the test is run.
+DateTime _morning(int day) => DateTime.utc(2026, 12, day, 7).toLocal();
+
 void main() {
   setUpAll(loadAppFonts);
   test('al-Kahf is offered from maghrib on Thursday to maghrib on Friday', () async {
@@ -65,7 +68,7 @@ void main() {
       addTearDown(tester.view.reset);
       var opened = 0;
       for (final (day, open) in [(18, true), (19, false)]) {
-        final prayers = await _at(DateTime(2026, 12, day, 10));
+        final prayers = await _at(_morning(day));
         await tester.pumpWidget(MultiProvider(
           key: ValueKey(day),
           providers: [
@@ -227,7 +230,7 @@ void main() {
         tester.view.devicePixelRatio = 1;
         tester.view.padding = FakeViewPadding(top: top);
         addTearDown(tester.view.reset);
-        final prayers = await _at(DateTime(2026, 12, day, 10)), player = PlayerProvider();
+        final prayers = await _at(_morning(day)), player = PlayerProvider();
         await tester.pumpWidget(MultiProvider(
           providers: [
             ChangeNotifierProvider.value(value: player),
@@ -265,7 +268,7 @@ void main() {
   }
 
   testWidgets('a tap on the sky opens the prayer times, and the leaf its calendar', (tester) async {
-    final prayers = await _at(DateTime(2026, 12, 26, 10)), player = PlayerProvider();
+    final prayers = await _at(_morning(26)), player = PlayerProvider();
     addTearDown(prayers.dispose);
     addTearDown(player.dispose);
     tester.view.physicalSize = const Size(390, 730);
