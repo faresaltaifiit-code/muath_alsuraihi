@@ -20,6 +20,10 @@ import '../../tasmee/voice_share.dart';
 import 'first_permissions.dart';
 import 'welcome_widgets_preview.dart';
 
+/// For whoever is past the welcome pages, when the app opens.
+Future<void> askMissedPermissions(NavigatorState navigator, PrayerTimesProvider prayers) =>
+    askMissedFirstPermissions(navigator, prayers, onNotifications: askForExactAdhan);
+
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
 
@@ -106,11 +110,14 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     setState(() => _finishing = true);
     final settings = context.read<SettingsProvider>();
     final prayers = context.read<PrayerTimesProvider>();
+    // Taken before saving: the app shows Home in place of this page at once,
+    // while the phone still saves, and the questions must come all the same.
+    final navigator = Navigator.of(context);
     final choices = _applyChoices(prayers);
     await settings.completeWelcome();
-    if (!mounted) return;
-    final navigator = Navigator.of(context);
-    unawaited(navigator.pushReplacement(MaterialPageRoute<void>(builder: (_) => const RootNavigationScreen())));
+    if (mounted) {
+      unawaited(navigator.pushReplacement(MaterialPageRoute<void>(builder: (_) => const RootNavigationScreen())));
+    }
     await askFirstPermissions(
       navigator,
       prayers,

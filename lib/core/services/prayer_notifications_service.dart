@@ -31,6 +31,10 @@ const qiyamVerseSound = 'istighfar_notification.caf';
 
 const iqamaPayload = 'open_iqama_system';
 
+/// An adhan with the phone's own tone for one prayer. It is no [AdhanVoice], so
+/// that choosing another voice leaves it as it is.
+const plainAdhanPayload = 'open_prayer_alert';
+
 /// Changes only audible adhan requests; keeps IDs, timing and recurrence.
 NotificationCandidate applyAdhanVoice(NotificationCandidate candidate, AdhanVoice voice) {
   if (AdhanVoice.fromPayload(candidate.payload) == null) {
@@ -181,6 +185,7 @@ List<NotificationCandidate> buildPrayerCandidates({
   required int limit,
   required DateTime now,
   bool stableCalendarIds = false,
+  PrayerAlert Function(PrayerName prayer, DateTime day)? alertFor,
 }) {
   final result = <NotificationCandidate>[];
   var id = firstId;
@@ -189,6 +194,8 @@ List<NotificationCandidate> buildPrayerCandidates({
       : id++;
   for (final day in days) {
     for (final prayer in PrayerName.values) {
+      final alert = alertFor?.call(prayer, day.date) ?? PrayerAlert.adhan;
+      if (alert == PrayerAlert.none) continue;
       final adhan = day.timeFor(prayer);
       final iqama = adhan.add(day.iqamaWait(prayer, iqamaDelays));
       final reminder = adhan.subtract(Duration(minutes: preAdhanReminderMinutes));
@@ -210,7 +217,8 @@ List<NotificationCandidate> buildPrayerCandidates({
           prayerKind: PrayerNotificationKind.adhan,
           title: text?.title ?? 'حان وقت صلاة ${prayer.arabicName}',
           body: text?.body ?? adhanMessageFor(prayer, adhan),
-          sound: 'adhan_notification.caf', payload: 'open_adhan'));
+          sound: alert == PrayerAlert.adhan ? 'adhan_notification.caf' : null,
+          payload: alert == PrayerAlert.adhan ? 'open_adhan' : plainAdhanPayload));
       }
       if (iqama.isAfter(now) && id < limit) {
         final text = friday ? fridayPrayerNotificationText(reminder: false, iqama: true) : null;
@@ -258,7 +266,7 @@ Map<String, List<NotificationCandidate>> buildDhikrCandidates({
 Map<String, List<NotificationCandidate>> buildFridayCandidates({
   required List<PrayerDay> days, required int firstAdhanMinutes,
   required bool firstEnabled, required bool eveningEnabled, required bool lastHourEnabled,
-  required DateTime now,
+  required DateTime now, bool plainFirst = false,
 }) {
   if (![15, 30, 45, 60].contains(firstAdhanMinutes)) throw ArgumentError('Invalid first adhan offset');
   final result = <String, List<NotificationCandidate>>{'firstAdhan': [], 'fridayEvening': [], 'fridayLast': []};
@@ -271,7 +279,8 @@ Map<String, List<NotificationCandidate>> buildFridayCandidates({
       if (firstEnabled && first.isAfter(now) && result['firstAdhan']!.isEmpty) {
         result['firstAdhan']!.add(NotificationCandidate(id: 45100, time: first,
           family: NotificationFamily.firstAdhan, title: 'الأذان الأول للجمعة · وقت تقديري',
-          body: fridayMessage(FridayMessageKind.firstAdhan, date), sound: 'adhan_notification.caf', payload: 'open_adhan'));
+          body: fridayMessage(FridayMessageKind.firstAdhan, date),
+          sound: plainFirst ? null : 'adhan_notification.caf', payload: plainFirst ? plainAdhanPayload : 'open_adhan'));
       }
       if (lastHourEnabled && last.isAfter(now) && result['fridayLast']!.isEmpty) {
         result['fridayLast']!.add(NotificationCandidate(id: 45102, time: last, family: NotificationFamily.friday,
@@ -430,7 +439,7 @@ class PrayerNotificationsService {
       'adhan_nafis_takbeer_notification' => ('adhan_nafis_takbeer', 'أول تكبيرتين بصوت أحمد النفيس'),
       'istighfar_notification' => ('istighfar', 'الاستغفار في آخر الليل'),
       _ when payload == iqamaPayload => ('iqama_system', 'الإقامة بنغمة الجوال'),
-      _ when payload == AdhanVoice.system.payload => ('adhan_system', 'الأذان بنغمة الجوال'),
+      _ when payload == AdhanVoice.system.payload || payload == plainAdhanPayload => ('adhan_system', 'الأذان بنغمة الجوال'),
       _ => ('reminders', 'التذكيرات والأذكار'),
     };
     return AndroidNotificationDetails(
@@ -916,6 +925,7 @@ class PrayerNotificationsService {
     required bool alertsEnabled,
     required Map<PrayerName, Duration> iqamaDelays,
     required int preAdhanReminderMinutes,
+    PrayerAlert Function(PrayerName prayer, DateTime day)? alertFor,
   }) => _serialize(() async {
     await initialize();
     tz.setLocalLocation(phoneTimeZone());
@@ -926,12 +936,14 @@ class PrayerNotificationsService {
     final enabled = unified ?? prefs.getBool('prayer_alerts_enabled') ?? alertsEnabled;
     final offset = prefs.getInt('friday_first_adhan_minutes') ?? 60;
     final firstMinutes = [15, 30, 45, 60].contains(offset) ? offset : 60;
-    final firstEnabled = enabled && (unified ?? prefs.getBool('friday_first_enabled') ?? true);
+    // The first adhan of Friday goes with the prayer it calls to.
+    final fridayAlert = alertFor?.call(PrayerName.dhuhr, _nextFixed(0, weekly: true)) ?? PrayerAlert.adhan;
+    final firstEnabled = enabled && fridayAlert != PrayerAlert.none && (unified ?? prefs.getBool('friday_first_enabled') ?? true);
     final eveningEnabled = unified ?? prefs.getBool('friday_evening_enabled') ?? prefs.containsKey('friday_salawat_minutes');
     final lastEnabled = unified ?? prefs.getBool('friday_last_hour_enabled') ?? true;
     final days = calendarDays.where((d) => !DateTime(d.date.year, d.date.month, d.date.day).isBefore(DateTime(now.year, now.month, now.day))).toList();
     final friday = buildFridayCandidates(days: days, firstAdhanMinutes: firstMinutes,
-      firstEnabled: firstEnabled, eveningEnabled: eveningEnabled, lastHourEnabled: lastEnabled, now: now);
+      firstEnabled: firstEnabled, eveningEnabled: eveningEnabled, lastHourEnabled: lastEnabled, now: now, plainFirst: fridayAlert == PrayerAlert.alert);
     final firstTimes = {
       ...friday['firstAdhan']!.map((c) => c.time),
       if (firstEnabled && !completeCalendar && friday['firstAdhan']!.isEmpty)
@@ -939,7 +951,7 @@ class PrayerNotificationsService {
     };
     final prayer = enabled ? buildPrayerCandidates(days: prayerDays, iqamaDelays: iqamaDelays,
       preAdhanReminderMinutes: preAdhanReminderMinutes, firstOffset: firstMinutes,
-      firstEnabled: false, firstId: 41100, limit: 41205, now: now, stableCalendarIds: true)
+      firstEnabled: false, firstId: 41100, limit: 41205, now: now, stableCalendarIds: true, alertFor: alertFor)
       .where((c) => c.family != NotificationFamily.preAdhan || !firstTimes.contains(c.time) || !c.title.contains('الجمعة')).toList()
       : <NotificationCandidate>[];
     final native = _useNativeTransactions ? await _pendingBridge.read() : <PendingNotificationSnapshot>[];

@@ -10,6 +10,7 @@ import '../../../core/utils/arabic_clock.dart';
 import '../../../core/utils/arabic_count.dart';
 import '../../../core/utils/arabic_date.dart';
 import 'nafila_card.dart';
+import 'prayer_bell.dart';
 import 'prayer_sky.dart';
 import 'prayer_city_sheet.dart';
 import 'prayer_settings_screen.dart';
@@ -404,6 +405,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                           height: row,
                           time: day.timeFor(prayer),
                           iqamaDelay: prayers.iqamaDelayFor(prayer, day),
+                          bell: PrayerBell(prayer: prayer, day: day.date, height: row - 6),
                           highlighted: isHighlighted(prayer, day),
                           past: !isHighlighted(prayer, day) &&
                               past(day.timeFor(prayer)),
@@ -447,11 +449,12 @@ class _TableHead extends StatelessWidget {
     final style = Theme.of(context).textTheme.bodyMedium;
     return Container(
       color: AppColors.goldAccent.withValues(alpha: .07),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+      padding: const EdgeInsets.fromLTRB(8, 4, 14, 4),
       child: Row(textDirection: TextDirection.rtl, children: [
         Expanded(flex: 4, child: Text('الصلاة', textAlign: TextAlign.right, style: style)),
         Expanded(flex: 3, child: Text('الوقت', textAlign: TextAlign.center, style: style)),
         Expanded(flex: 3, child: Text('الإقامة', textAlign: TextAlign.center, style: style)),
+        SizedBox(width: PrayerBell.width, child: FittedBox(fit: BoxFit.scaleDown, child: Text('التنبيه', style: style))),
       ]),
     );
   }
@@ -463,6 +466,7 @@ class _PrayerRow extends StatelessWidget {
     required this.height,
     required this.time,
     required this.iqamaDelay,
+    required this.bell,
     required this.highlighted,
     required this.past,
   });
@@ -471,6 +475,7 @@ class _PrayerRow extends StatelessWidget {
   final double height;
   final DateTime time;
   final Duration iqamaDelay;
+  final Widget bell;
   final bool highlighted, past;
 
   @override
@@ -480,20 +485,24 @@ class _PrayerRow extends StatelessWidget {
       color: highlighted
           ? AppColors.emerald.withValues(alpha: .18)
           : Colors.transparent,
-      child: Opacity(opacity: past ? .5 : 1, child: Container(
+      child: Row(textDirection: TextDirection.rtl, children: [
+        Expanded(child: Opacity(opacity: past ? .5 : 1, child: Container(
         constraints: BoxConstraints(minHeight: height),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+        padding: const EdgeInsets.fromLTRB(0, 2, 14, 2),
         child: Row(textDirection: TextDirection.rtl, children: [
           Expanded(flex: 4, child: Row(textDirection: TextDirection.rtl, children: [
             _PrayerIcon(prayer),
             const SizedBox(width: 8),
-            Expanded(child: Text(prayer == PrayerName.dhuhr && time.weekday == DateTime.friday ? 'الجمعة' : prayer.arabicName, textDirection: TextDirection.rtl, textAlign: TextAlign.right,
-              style: theme.textTheme.titleMedium?.copyWith(fontFamily: 'Tajawal', fontSize: AppText.row, fontWeight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis)),
+            Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: Text(prayer == PrayerName.dhuhr && time.weekday == DateTime.friday ? 'الجمعة' : prayer.arabicName, textDirection: TextDirection.rtl,
+              style: theme.textTheme.titleMedium?.copyWith(fontFamily: 'Tajawal', fontSize: AppText.row, fontWeight: FontWeight.w700), maxLines: 1))),
           ])),
           Expanded(flex: 3, child: _TimeCell(time, strong: true)),
           Expanded(flex: 3, child: _TimeCell(time.add(iqamaDelay))),
         ]),
-      )),
+        ))),
+        // It stays clear on a prayer that has passed: it is for the coming ones too.
+        Padding(padding: const EdgeInsets.only(left: 8), child: bell),
+      ]),
     );
   }
 }
@@ -526,7 +535,7 @@ class _EndRow extends StatelessWidget {
         key: ValueKey('end-row-$title'),
         constraints: BoxConstraints(minHeight: height),
         color: AppColors.goldAccent.withValues(alpha: .08),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 1),
+        padding: const EdgeInsets.fromLTRB(8 + PrayerBell.width, 1, 14, 1),
         child: Row(textDirection: TextDirection.rtl, children: [
           Expanded(flex: 4, child: Row(textDirection: TextDirection.rtl, children: [
             SizedBox(width: 40, child: Icon(icon, size: 20, color: AppColors.goldAccent)),

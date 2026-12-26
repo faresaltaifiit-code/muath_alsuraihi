@@ -8,6 +8,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/constants/saudi_cities.dart';
+import '../core/constants/adhan_content.dart';
 import '../core/services/hijri_announcements.dart';
 import '../core/services/prayer_notifications_service.dart';
 import '../core/services/prayer_times_service.dart';
@@ -26,6 +27,7 @@ class PrayerTimesProvider extends ChangeNotifier {
         _clock = clock ?? DateTime.now;
 
   static const _alertsKey = 'prayer_alerts_enabled';
+  static const _prayerAlertKeyPrefix = 'prayer_alert_';
   static const _latitudeKey = 'prayer_latitude';
   static const _longitudeKey = 'prayer_longitude';
   static const _locationLabelKey = 'prayer_location_label';
@@ -59,6 +61,8 @@ class PrayerTimesProvider extends ChangeNotifier {
   Future<void> _alertScheduleQueue = Future<void>.value();
   int _preAdhanReminderMinutes = 0;
   bool _qiyamVerse = false;
+  AdhanVoice _adhanVoice = AdhanVoice.muath;
+  final _prayerAlerts = <PrayerName, List<PrayerAlert>>{};
   /// Only what the listener set for their own mosque; the others follow the day.
   final Map<PrayerName, Duration> _chosenIqama = {};
 
@@ -84,6 +88,7 @@ class PrayerTimesProvider extends ChangeNotifier {
   bool get isLoaded => _isLoaded;
   bool get isRefreshing => _isRefreshing;
   bool get alertsEnabled => _alertsEnabled;
+  AdhanVoice get adhanVoice => _adhanVoice;
   String get locationLabel => _locationLabel ?? (hasLocation ? 'موقعك الحالي' : 'لم تُحدَّد المدينة');
   String? get error => _error;
   DateTime? get testNotificationScheduledAt => _testNotificationScheduledAt;
@@ -149,7 +154,52 @@ class PrayerTimesProvider extends ChangeNotifier {
       final minutes = preferences.getInt('$_iqamaDelayKeyPrefix${prayer.name}');
       if (minutes != null) _chosenIqama[prayer] = Duration(minutes: minutes);
     }
+    _adhanVoice = AdhanVoice.fromStored(preferences.getString(adhanVoicePreferenceKey));
+    _prayerAlerts.clear();
+    for (final prayer in PrayerName.values) {
+      final names = preferences.getStringList('$_prayerAlertKeyPrefix${prayer.name}') ?? const [];
+      final week = [for (final name in names) PrayerAlert.values.asNameMap()[name]].nonNulls.toList();
+      if (week.length == 7) _prayerAlerts[prayer] = week;
+    }
     _isLoaded = true;
+    notifyListeners();
+  }
+
+  /// How [prayer] is announced on each day of the week, from Monday. Until the
+  /// person chooses otherwise, every prayer has its adhan every day.
+  List<PrayerAlert> weekOf(PrayerName prayer) => [
+    for (var day = 0; day < 7; day++)
+      switch (_prayerAlerts[prayer]?[day] ?? PrayerAlert.adhan) {
+        // The phone's own tone, chosen as the voice of every adhan.
+        PrayerAlert.adhan when _adhanVoice == AdhanVoice.system => PrayerAlert.alert,
+        final alert => alert,
+      },
+  ];
+
+  PrayerAlert alertFor(PrayerName prayer, DateTime day) => weekOf(prayer)[day.weekday - 1];
+
+  /// Announces [prayers] as in [week], from Monday.
+  Future<void> chooseAlerts(Iterable<PrayerName> prayers, List<PrayerAlert> week) async {
+    if (week.length != 7) throw ArgumentError('A week has seven days');
+    final changed = {for (final prayer in prayers) prayer: List.of(week)};
+    // An adhan needs a voice. The prayers left on the phone's tone keep it.
+    final needsVoice = _adhanVoice == AdhanVoice.system && week.contains(PrayerAlert.adhan);
+    if (needsVoice) {
+      for (final prayer in PrayerName.values) { changed[prayer] ??= weekOf(prayer); }
+    }
+    _prayerAlerts.addAll(changed);
+    final preferences = await SharedPreferences.getInstance();
+    for (final MapEntry(key: prayer, value: week) in changed.entries) {
+      await preferences.setStringList('$_prayerAlertKeyPrefix${prayer.name}', [for (final alert in week) alert.name]);
+    }
+    if (needsVoice) await setAdhanVoice(AdhanVoice.muath);
+    notifyListeners();
+    if (_alertsEnabled) _rescheduleAlertsInBackground();
+  }
+
+  Future<void> setAdhanVoice(AdhanVoice voice) async {
+    await _notificationsService.setAdhanVoice(voice);
+    _adhanVoice = voice;
     notifyListeners();
   }
 
@@ -494,6 +544,7 @@ class PrayerTimesProvider extends ChangeNotifier {
       alertsEnabled: _alertsEnabled,
       iqamaDelays: Map.of(_chosenIqama),
       preAdhanReminderMinutes: _preAdhanReminderMinutes,
+      alertFor: alertFor,
     );
   }
 

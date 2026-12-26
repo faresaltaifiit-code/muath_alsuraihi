@@ -152,7 +152,7 @@ class _AdhanVoiceTileState extends State<AdhanVoiceTile> {
         builder: (_) => AdhanVoicePicker(selected: _voice),
       );
       if (!mounted || selected == null || selected == _voice) return;
-      await prayerNotificationsService.setAdhanVoice(selected);
+      await context.read<PrayerTimesProvider>().setAdhanVoice(selected);
       if (mounted) setState(() => _voice = selected);
     } catch (_) {
       if (mounted) {
