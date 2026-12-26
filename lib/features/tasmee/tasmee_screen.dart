@@ -21,6 +21,11 @@ import '../../data/models/surah_model.dart';
 import '../../providers/player_provider.dart';
 import '../../providers/recitations_provider.dart';
 import '../../widgets/app_design_widgets.dart';
+import '../mushaf/data/mushaf_appearance.dart';
+import '../mushaf/data/mushaf_full_catalog.dart';
+import '../mushaf/data/mushaf_furniture.dart';
+import '../mushaf/presentation/professional_mushaf_screen.dart'
+    show MushafPagePhysics;
 import 'ayah_audio.dart';
 import 'tasmee_engine.dart';
 import 'tasmee_judge.dart';
@@ -30,6 +35,7 @@ import 'tasmee_quiz_screen.dart';
 import 'tasmee_quran.dart';
 import 'tasmee_review.dart';
 import 'tasmee_session_bar.dart';
+import 'tasmee_strip.dart';
 import 'tasmee_widgets.dart';
 import 'voice_ask.dart';
 import 'voice_share.dart';
@@ -41,7 +47,12 @@ class TasmeeScreen extends StatefulWidget {
     super.key,
     this.createAyahAudio = RecitedAyahAudio.new,
     this.passage,
+    this.recital,
   });
+
+  /// Set where the reader recites from the Mushaf: at once, on its own page,
+  /// from any ayah. Going back returns to the page reached.
+  final RecitalInMushaf? recital;
 
   /// Ayahs chosen in the Mushaf. They open at once, and going back returns
   /// to their page instead of the list of surahs.
@@ -113,7 +124,15 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   late final RecitationsProvider _recitations;
   late final Future<TasmeeQuran> _quran = _loadQuran();
   // Until the ayahs chosen in the Mushaf are shown.
-  late bool _opening = widget.passage != null;
+  late bool _opening = widget.passage != null || widget.recital != null;
+
+  /// Whether the whole Mushaf is open to the recitation, on its own pages,
+  /// rather than some ayahs chosen before.
+  late bool _open = widget.recital != null;
+  late MushafAppearance _appearance =
+      widget.recital?.appearance ?? MushafAppearance.daytime;
+  int _lastRead = 1;
+  static final _allPages = [for (var page = 1; page <= 604; page++) page];
   TilawaSession? _session;
   Microphone? _microphone;
   VoiceTake? _take;
@@ -170,25 +189,39 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   String? _error;
   int _first = 1, _last = 1, _generation = 0;
   // The Mushaf pages of the passage; each session opens them anew.
-  PageController _pages = PageController();
+  late PageController _pages = PageController(
+    initialPage: (widget.recital?.page ?? 1) - 1,
+  );
+
+  /// Another page shown for a moment in the place of one, so that a page far
+  /// away is turned to like the next.
+  ({int index, int page})? _standIn;
   // The same pages in the result, opened at the first place to review.
   PageController _resultPages = PageController();
   // The result as a list, in the place of the Mushaf pages.
   bool _details = false;
 
   /// The Mushaf pages of the surahs in the session, and in its result.
-  List<int> _sheets = const [1], _resultSheets = const [1];
+  late List<int> _sheets = widget.recital == null ? const [1] : _allPages;
+  List<int> _resultSheets = const [1];
   bool _tajweed = false;
   int _seconds = 0;
   int? _shownPage;
 
   /// The page before the reader's eyes, which they may turn themselves.
-  int? _seenPage;
+  late int? _seenPage = widget.recital?.page;
+
+  /// The page of the reader's place, or where they are to begin.
+  int get _placePage =>
+      _shownPage ??
+      (_surah == null ? _sheets.first : tasmeePageOf(_surah!.number, _first));
 
   /// Pages being turned by the app, not by the reader, and the last of them.
   int _turning = 0, _turn = 0;
   ({int ayah, int token})? _hint;
-  bool _assist = false, _vibrate = true, _bell = true, _ownsAudio = false;
+  // Who recites from the Mushaf reads, until they hide the ayahs.
+  late bool _assist = widget.recital != null;
+  bool _vibrate = true, _bell = true, _ownsAudio = false;
   DateTime? _lastBell;
   bool _finished = false,
       _left = false,
@@ -265,13 +298,15 @@ class _TasmeeScreenState extends State<TasmeeScreen>
         _range((surah: surah, first: passage.first, last: passage.last));
       }, onError: (Object _) {}); // The screen says why.
     }
-    VoiceShare.mustAsk().then((ask) async {
+    final asked = VoiceShare.mustAsk().then((ask) async {
       if (ask && mounted) await askForVoice(context);
       unawaited(VoiceShare.send());
     }, onError: (Object _) {}); // Tasmee works without it.
-    SharedPreferences.getInstance().then((p) {
+    final settled = SharedPreferences.getInstance().then((p) {
       if (mounted)
         setState(() {
+          _lastRead = (p.getInt('qcf4_last_page') ?? 1).clamp(1, 604);
+          if (widget.recital == null) _appearance = savedMushafAppearance(p);
           _tajweed = p.getBool('tasmee_tajweed') ?? false;
           _vibrate = p.getBool('tasmee_haptic') ?? true;
           _bell = p.getBool('tasmee_bell') ?? true;
@@ -279,6 +314,19 @@ class _TasmeeScreenState extends State<TasmeeScreen>
           _readHistory(p);
         });
     });
+    if (widget.recital != null) {
+      Future.wait([_quran, asked, settled]).then(
+        (_) async {
+          final quran = await _quran;
+          if (!mounted) return;
+          setState(() => _opening = false);
+          _find(quran);
+        },
+        onError: (Object _) {
+          if (mounted) setState(() => _opening = false);
+        },
+      );
+    }
   }
 
   @override
@@ -390,6 +438,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     final count = quran.verseCount(selected.number);
     unawaited(_stopAyah());
     setState(() {
+      _open = false;
       _surah = selected;
       // A weak ayah is practised with the one before it, to fix the joining.
       _first = ayah == null ? 1 : (ayah - 1).clamp(1, count);
@@ -426,7 +475,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       _openMistake = null;
       _repeatAyah = false;
       _shownPage = null;
-      _sheets = _pagesOf([leg.part]);
+      _sheets = _open ? _allPages : _pagesOf([leg.part]);
       _legs
         ..clear()
         ..add(leg);
@@ -441,7 +490,13 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     if (_busy || _listening) return;
     final generation = ++_generation;
     final cancelled = _cancelled = Completer<void>();
+    if (!_open) {
+      _sheets = _allPages;
+      _seenPage = _lastRead;
+      _layAt(_lastRead);
+    }
     _update(() {
+      _open = true;
       _finding = quran;
       _practice = false;
       _doubt = null;
@@ -501,13 +556,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     _doubt?.cancel();
     if (_stopping == null) _found = _first;
     _legs.add(leg..started = _startedAt ?? DateTime.now());
-    _seenPage = _shownPage;
-    _sheets = _pagesOf([leg.part]);
     if (_left) return; // Kept, but no page shows it.
-    // Ready at once: the reader may end the session before the page is.
-    final old = _pages;
-    _pages = PageController();
-    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
     unawaited(_showPlace());
   }
 
@@ -589,7 +638,9 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     }
     if (_finding == null || _left) return;
     _update(() => _finding = null);
-    if (_stopping == null) _tellFound();
+    if (_stopping != null) return;
+    _tellFound();
+    unawaited(_openPage(_shownPage!));
   }
 
   void _tellFound() => _telling = Timer(
@@ -599,6 +650,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
 
   /// Back to the surahs, leaving out what was heard.
   Future<void> _stopFinding() async {
+    if (widget.recital != null) return Navigator.of(context).pop();
     _discard = true;
     _update(() {
       _finding = null;
@@ -617,6 +669,13 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     if (_finding == null) return;
     _finding = null;
     if (_legs.isNotEmpty || _left) return;
+    if (widget.recital case final recital?) {
+      recital.message = _error ?? 'لم نجد موضعك. أكمل القراءة أكثر.';
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop();
+      }
+      return;
+    }
     _tell(_error ?? 'لم نجد موضعك. أكمل القراءة أكثر، أو اختر السورة.');
     _error = null;
   }
@@ -765,7 +824,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       ]);
       if (engine == null || !active()) return;
       _modelReady = true;
-      final page = resumed || passage == null ? null : _prepare(_sheets.first);
+      final page = resumed || passage == null ? null : _prepare(_placePage);
       _replayed = 0;
       _passed = false;
       if (!keepAudio) {
@@ -832,7 +891,8 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       } else {
         final old = _pages;
         _update(() {
-          _seenPage = _shownPage ?? _sheets.first;
+          _standIn = null;
+          _seePage(_placePage);
           _pages = PageController(initialPage: _sheets.indexOf(_seenPage!));
           _startedAt = _followedSince;
           _listening = true;
@@ -908,7 +968,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   int _ayahToHear(TasmeeQuran quran, TasmeeProgress progress) {
     if (progress.held case final held?) return held.ayah;
     final surah = _surah!.number;
-    final here = _shownPage ?? _sheets.first, shown = _seenPage ?? here;
+    final here = _placePage, shown = _seenPage ?? here;
     if (shown != here) {
       for (var ayah = _first; ayah <= _last; ayah++) {
         if (tasmeePageOf(surah, ayah) == shown) return ayah;
@@ -1195,6 +1255,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   /// Takes in the pages of a surah come to. The one before the reader's eyes
   /// stays there, wherever it stands among them now.
   void _layPages() {
+    if (_open) return;
     final seen = _seenPage ?? _sheets.first, stood = _sheets.indexOf(seen);
     _sheets = {
       ..._pagesOf([for (final leg in _legs) leg.part]),
@@ -1203,9 +1264,21 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     }.toList()..sort();
     final stands = _sheets.indexOf(seen);
     if (stands == stood) return;
+    _layAt(seen);
+  }
+
+  /// Lays the pages anew, opened at one of them.
+  void _layAt(int page) {
     final old = _pages;
-    _pages = PageController(initialPage: stands);
+    _standIn = null;
+    _pages = PageController(initialPage: _sheets.indexOf(page));
     WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+  }
+
+  void _seePage(int page) {
+    if (_standIn != null) return;
+    _update(() => _seenPage = page);
+    widget.recital?.page = page;
   }
 
   Future<void> _openPage(int page) async {
@@ -1220,17 +1293,37 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       final target = _sheets.indexOf(page);
       if (!mounted || turn != _turn || target < 0 || !_pages.hasClients) return;
       final shown = _pages.page?.round();
-      if (shown == null || shown == target) return;
-      if ((shown - target).abs() > 1 ||
-          MediaQuery.disableAnimationsOf(context)) {
-        _pages.jumpToPage(target);
-      } else {
-        await _pages.animateToPage(
-          target,
-          duration: const Duration(milliseconds: 350),
-          curve: Curves.easeInOutCubic,
-        );
+      if (shown == null) return;
+      if (shown != target) {
+        if (MediaQuery.disableAnimationsOf(context)) {
+          _pages.jumpToPage(target);
+        } else {
+          if ((shown - target).abs() > 1) {
+            // The page seen goes on being seen, but now beside the other.
+            final beside = shown < target ? target - 1 : target + 1;
+            _update(
+              () => _standIn = (
+                index: beside,
+                page: _standIn?.index == shown
+                    ? _standIn!.page
+                    : _sheets[shown],
+              ),
+            );
+            _pages.jumpToPage(beside);
+            await WidgetsBinding.instance.endOfFrame;
+            if (!mounted || turn != _turn || !_pages.hasClients) return;
+          }
+          await _pages.animateToPage(
+            target,
+            duration: const Duration(milliseconds: 350),
+            curve: Curves.easeInOutCubic,
+          );
+        }
       }
+      if (turn != _turn || _left) return;
+      _standIn = null;
+      // A touch may have held it at another.
+      if (_pages.hasClients) _seePage(_sheets[_pages.page!.round()]);
     } finally {
       _turning--;
       _update(() {});
@@ -1580,9 +1673,9 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   @override
   Widget build(BuildContext context) => PopScope(
     // Back returns to the surah list first; during a session it ends and leaves.
-    canPop: _finding == null &&
+    canPop: (_finding == null || widget.recital != null) &&
         (_surah == null || _listening || _busy ||
-            widget.passage != null &&
+            (widget.passage != null || widget.recital != null) &&
                 !(_finished && (_details || _openMistake != null))),
     onPopInvokedWithResult: (didPop, _) {
       if (didPop) return;
@@ -1695,8 +1788,13 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   /// Whether the Mushaf page of a session fills the screen.
   bool get _reciting => _listening && _finding == null && _progress != null;
 
+  /// Whether the Mushaf itself does, from the first moment on.
+  bool get _onMushaf =>
+      _open &&
+      (_finding != null || _reciting || widget.recital != null && _opening);
+
   Widget _scaffold(BuildContext context) => Scaffold(
-    appBar: _reciting ? null : AppBar(
+    appBar: _reciting || _onMushaf ? null : AppBar(
       title: Text(
         _finished && _legs.length > 3
             ? surahsCount(_legs.length)
@@ -1745,9 +1843,9 @@ class _TasmeeScreenState extends State<TasmeeScreen>
         if (snapshot.hasError)
           return const Center(child: Text('تعذر قراءة فهرس القرآن للتسميع.'));
         final quran = snapshot.data;
+        if (_onMushaf) return _mushafView(quran);
         if (quran == null || _opening) return const QuietLoading();
         final enabled = !_busy && !_listening;
-        if (_finding != null) return _findingView();
         final surah = _surah;
         if (surah == null) {
           final rows =
@@ -2419,11 +2517,32 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       _legs.where((leg) => leg.has(surah, ayah)).firstOrNull;
 
   bool _inRange(int surah, int ayah) =>
-      _legOf(surah, ayah) != null || _upcoming?.surah.number == surah;
+      _onMushaf ||
+      _legOf(surah, ayah) != null ||
+      _upcoming?.surah.number == surah;
+
+  /// Whether the page is a dark one: the reader's own in the Mushaf, that of
+  /// the app elsewhere.
+  bool get _dark => _onMushaf
+      ? normalizeMushafAppearance(_appearance) == MushafAppearance.emerald
+      : Theme.of(context).brightness == Brightness.dark;
+
+  MushafPageColors get _pageColors => MushafPageColors.of(
+    _onMushaf
+        ? _appearance
+        : _dark
+        ? MushafAppearance.emerald
+        : MushafAppearance.daytime,
+  );
 
   ({Color red, Color gold, Color green, Color past}) get _reviewColors {
-    final theme = Theme.of(context);
-    return theme.brightness == Brightness.dark
+    final here = Theme.of(context);
+    final theme = _dark == (here.brightness == Brightness.dark)
+        ? here
+        : _dark
+        ? AppTheme.dark
+        : AppTheme.light;
+    return _dark
         ? (
             red: theme.colorScheme.error,
             gold: AppColors.goldAccent,
@@ -2458,7 +2577,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       final prompted =
           next && _upcomingShown && word.ayah == 1 && word.word == 1;
       return (
-        visible: prompted || next && _assist,
+        visible: prompted || (next || _onMushaf) && _assist,
         tone: prompted ? _promptTone : null,
         ink: prompted ? _reviewColors.green : null,
         mark: null,
@@ -2517,6 +2636,8 @@ class _TasmeeScreenState extends State<TasmeeScreen>
             ? _promptTone
             : visible && leg.past.contains(ref)
             ? colors.past
+            : current && _onMushaf
+            ? _promptTone
             : null,
         ink: mark ?? (current || prompted ? colors.green : null),
         mark: mark,
@@ -2580,7 +2701,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   /// The pages the reader may be at: a word at the foot of one page is
   /// followed by the first of the next.
   Set<int> _placePages(TasmeeQuran quran, TasmeeProgress progress) => {
-    _shownPage ?? _sheets.first,
+    _placePage,
     if (_nextWord(quran, progress) case final next?)
       tasmeePageOf(_surah!.number, next.ayah),
     if (_following case final next?) tasmeePageOf(next.surah.number, 1),
@@ -2589,20 +2710,10 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   /// What the session has to say, beside the page's number.
   Widget _note(TasmeeQuran quran, TasmeeProgress progress) {
     // Those of the whole session, as its result will count them.
-    final alerted = _legs
-        .where((leg) => leg.progress.lastAlert != null)
-        .lastOrNull;
+    final alerted = _alerted;
     final alert = alerted?.progress.lastAlert;
     final colors = _reviewColors;
-    final mistakes = _legs.fold(
-      0,
-      (sum, leg) =>
-          sum +
-          leg.progress.errors.values
-              .where((m) => !_isTajweed(m.kind))
-              .toSet()
-              .length,
-    );
+    final mistakes = _mistakeCount;
     if (_hearing case final ayah?) {
       return TasmeeNote('تستمع إلى الآية $ayah', color: colors.green);
     }
@@ -2668,7 +2779,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
 
   /// The Mushaf pages of the passage, as the session and its result show them.
   Widget _mushaf(
-    TasmeeQuran quran,
+    TasmeeQuran? quran,
     TasmeeLook Function(TasmeeWord) look, {
     required PageController pages,
     required List<int> sheets,
@@ -2679,28 +2790,34 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   }) {
     // The bar of the session names the page itself.
     final session = onPage != null;
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final colors = _pageColors;
     return PageView.builder(
       key: ValueKey(pages),
       controller: pages,
       allowImplicitScrolling: true,
       onPageChanged: (index) => onPage?.call(sheets[index]),
+      physics: _onMushaf ? const MushafPagePhysics() : null,
       itemCount: sheets.length,
       itemBuilder: (_, index) {
-        final number = sheets[index];
+        final standIn = session && _standIn?.index == index ? _standIn : null;
+        final number = standIn?.page ?? sheets[index];
         return Column(
           children: [
             Expanded(
               child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: session ? 6 : 14),
+                padding: EdgeInsets.symmetric(horizontal: session ? 0 : 14),
                 child: TasmeePageView(
+                  key: ValueKey(number),
+                  colors: colors,
                   number: number,
                   look: look,
                   inRange: _inRange,
                   current: current,
                   onWord: onWord,
                   onAyah: onAyah,
-                  semanticLabel: (page) => _describe(quran, page, look),
+                  semanticLabel: (page) => quran == null
+                      ? 'الصفحة ${page.number}'
+                      : _describe(quran, page, look),
                   fallback: (_) => ListView(
                     padding: const EdgeInsets.all(6),
                     children: [
@@ -2713,7 +2830,12 @@ class _TasmeeScreenState extends State<TasmeeScreen>
                           if (tasmeePageOf(leg.surah.number, ayah) == number)
                             Padding(
                               padding: const EdgeInsets.only(bottom: 12),
-                              child: _verse(quran, ayah, leg: leg, large: true),
+                              child: _verse(
+                                quran!,
+                                ayah,
+                                leg: leg,
+                                large: true,
+                              ),
                             ),
                     ],
                   ),
@@ -2729,7 +2851,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
                     fontFamily: 'Amiri',
                     fontSize: 19,
                     height: 1.4,
-                    color: dark ? AppColors.softGold : AppColors.forestGreen,
+                    color: colors.ink,
                   ),
                 ),
               ),
@@ -2739,105 +2861,153 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     );
   }
 
-  Widget _findingView() {
-    final theme = Theme.of(context).textTheme;
-    final green = _reviewColors.green;
-    Widget ring(double size, double strength, Widget child) => Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: green.withValues(alpha: strength),
+  /// The whole Mushaf, from the moment the reader is to begin.
+  Widget _mushafView(TasmeeQuran? quran) {
+    final progress = _finding == null ? _progress : null;
+    final seen = _seenPage ?? _placePage;
+    final ranges = fullMushafCatalog.page(seen)!.ranges;
+    final name = ranges
+        .firstWhere(
+          (range) => range.surah == _surah?.number,
+          orElse: () => ranges.first,
+        )
+        .name;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: _dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      child: TasmeeOnMushaf(
+        colors: _pageColors,
+        heading: 'سورة $name · صفحة ${arabicDigits(seen)}',
+        arrived: progress == null || _found == null
+            ? null
+            : 'سورة ${_surah!.name} · الآية ${arabicDigits(_found!)}',
+        page: _mushaf(
+          quran,
+          quran == null || progress == null
+              ? (_) => (visible: _assist, tone: null, ink: null, mark: null)
+              : _looks(quran),
+          pages: _pages,
+          sheets: _sheets,
+          current: quran == null || progress == null
+              ? null
+              : _currentWord(quran, progress),
+          onAyah: quran == null || progress == null
+              ? null
+              : (surah, ayah) => _touchAyah(quran, surah, ayah),
+          onPage: _seePage,
+        ),
+        strip: quran == null || progress == null
+            ? _findingStrip()
+            : _recitalStrip(quran, progress),
       ),
-      child: child,
-    );
-    return Column(
-      children: [
-        Expanded(
-          child: Center(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  children: [
-                    ring(
-                      190,
-                      .07,
-                      ring(
-                        142,
-                        .12,
-                        Container(
-                          width: 94,
-                          height: 94,
-                          decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: AppColors.forestGreen,
-                          ),
-                          child: const Icon(
-                            Icons.mic,
-                            size: 46,
-                            color: AppColors.softGold,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 30),
-                    Text(
-                      _listening ? 'اقرأ من أي آية' : 'لحظة ثم اقرأ',
-                      style: theme.titleLarge?.copyWith(
-                        fontSize: 28,
-                        height: 1.5,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        !_listening
-                            ? _modelReady
-                                  ? 'نجهّز الميكروفون'
-                                  : 'يُنزَّل نموذج التسميع مرة واحدة (نحو 34 ميجابايت)'
-                            : _unheard
-                            ? 'لا أسمع قراءة الآن'
-                            : _unclear
-                            ? 'أكمل القراءة، لم يتضح الموضع بعد'
-                            : 'نبحث عن موضعك…',
-                        style: theme.bodyMedium?.copyWith(fontSize: AppText.row),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-        TasmeeActionBar(
-          children: [
-            if (_starting != null)
-              ..._startingView()
-            else ...[
-              Row(
-                children: [
-                  TasmeeControl(
-                    icon: Icons.format_list_bulleted_rounded,
-                    label: 'اختر السورة',
-                    onPressed: _busy ? null : _stopFinding,
-                  ),
-                  TasmeeControl(
-                    icon: Icons.stop_rounded,
-                    label: 'إنهاء',
-                    onPressed: _busy ? null : _finish,
-                  ),
-                ],
-              ),
-            ],
-          ],
-        ),
-      ],
     );
   }
+
+  void _toggleAyahs() => setState(() {
+    _assist = !_assist;
+    _leg?.assisted |= _assist;
+  });
+
+  Widget _strip({
+    required String text,
+    required VoidCallback? onStop,
+    Color? textColor,
+    VoidCallback? onText,
+    String? detail,
+    String? mistakes,
+    VoidCallback? onMistakes,
+    (String, VoidCallback?)? action,
+  }) => TasmeeStrip(
+    dark: _dark,
+    text: text,
+    textColor: textColor,
+    onText: onText,
+    detail: detail,
+    since: _startedAt,
+    mistakes: mistakes,
+    onMistakes: onMistakes,
+    onStop: onStop,
+    action: action?.$1 ?? (_assist ? 'أخفِ الآيات' : 'أظهر الآيات'),
+    actionIcon: action != null
+        ? null
+        : _assist
+        ? Icons.visibility_off_outlined
+        : Icons.visibility_outlined,
+    onAction: action == null ? _toggleAyahs : action.$2,
+  );
+
+  Widget _findingStrip() {
+    final download = TasmeeEngine.download.value;
+    final loading = !TasmeeEngine.isLoaded && !_modelReady;
+    return _strip(
+      text: _listening
+          ? 'اقرأ من أي آية'
+          : loading && _starting != null
+          ? 'يُنزَّل نموذج التسميع'
+          : 'لحظة ثم اقرأ',
+      detail: _listening
+          ? _unheard
+                ? 'لا أسمع قراءة الآن'
+                : _unclear
+                ? 'أكمل القراءة، لم يتضح الموضع بعد'
+                : 'نبحث عن موضعك…'
+          : loading && _starting != null
+          ? download != null && download.total > 0
+                ? 'مرة واحدة فقط · ${(download.fraction.clamp(0.0, 1.0) * 100).round()}%'
+                : 'مرة واحدة فقط، نحو 34 ميجابايت'
+          : 'نجهّز الميكروفون',
+      onStop: _stopping != null
+          ? null
+          : widget.recital != null || _starting != null
+          ? _stopFinding
+          : _finish,
+    );
+  }
+
+  Widget _recitalStrip(TasmeeQuran quran, TasmeeProgress progress) {
+    final note = _note(quran, progress);
+    final asks = note is TasmeeNote && note.action != null ? note : null;
+    final next = asks == null ? _following : null;
+    final alerted = _alerted;
+    final alert = alerted?.progress.lastAlert;
+    final mistakes = _mistakeCount;
+    return _strip(
+      text:
+          asks?.text ??
+          (next != null
+              ? 'أكمل سورة ${next.surah.name}'
+              : progress.followed == 0 && alert == null && !_leg!.found
+              ? 'اقرأ من الآية ${arabicDigits(_leg!.part.first)}'
+              : _assist
+              ? 'يتابع قراءتك'
+              : 'تظهر كلما قرأت'),
+      textColor: asks?.color,
+      onText: next == null
+          ? null
+          : () => _openPage(tasmeePageOf(next.surah.number, 1)),
+      mistakes: mistakes == 0 ? null : mistakeCountLabel(mistakes),
+      // A word is judged after the next one, when the page may have turned: a
+      // touch goes back to the last place alerted.
+      onMistakes: alert == null
+          ? null
+          : () => _openPage(tasmeePageOf(alerted!.surah.number, alert.ayah)),
+      action: asks == null ? null : (asks.action!, asks.onAction),
+      onStop: _stopping != null || _busy && _hearing == null ? null : _finish,
+    );
+  }
+
+  /// The surah of the last mistake told, and all those of the session.
+  _Leg? get _alerted =>
+      _legs.where((leg) => leg.progress.lastAlert != null).lastOrNull;
+
+  int get _mistakeCount => _legs.fold(
+    0,
+    (sum, leg) =>
+        sum +
+        leg.progress.errors.values
+            .where((m) => !_isTajweed(m.kind))
+            .toSet()
+            .length,
+  );
 
   Widget _sessionView(TasmeeQuran quran, TasmeeProgress progress) {
     final surah = _surah!;
@@ -2861,114 +3031,117 @@ class _TasmeeScreenState extends State<TasmeeScreen>
       value: Theme.of(context).brightness == Brightness.dark
           ? SystemUiOverlayStyle.light
           : SystemUiOverlayStyle.dark,
-      child: Column(
-        children: [
-          // The safe area leaves room below the island, which a page needs not.
-          SizedBox(height: ios && top >= 44 ? top - 10 : top),
-          Expanded(
-            child: Stack(
-              alignment: Alignment.bottomCenter,
-              children: [
-                _mushaf(
-                  quran,
-                  _looks(quran),
-                  pages: _pages,
-                  sheets: _sheets,
-                  current: _currentWord(quran, progress),
-                  onAyah: (surah, ayah) => _touchAyah(quran, surah, ayah),
-                  onPage: (page) => _update(() => _seenPage = page),
-                ),
-                // Nothing below the reader's place shows yet, so it hides none.
-                if (begins)
-                  IgnorePointer(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: TasmeeChip(
-                          children: [
-                            Text(
-                              'اقرأ من الآية $_first، أو المس آية أخرى',
-                              style: Theme.of(context).textTheme.bodyMedium,
-                            ),
-                          ],
+      child: ColoredBox(
+        color: _pageColors.paper,
+        child: Column(
+          children: [
+            // The safe area leaves room below the island, which a page needs not.
+            SizedBox(height: ios && top >= 44 ? top - 10 : top),
+            Expanded(
+              child: Stack(
+                alignment: Alignment.bottomCenter,
+                children: [
+                  _mushaf(
+                    quran,
+                    _looks(quran),
+                    pages: _pages,
+                    sheets: _sheets,
+                    current: _currentWord(quran, progress),
+                    onAyah: (surah, ayah) => _touchAyah(quran, surah, ayah),
+                    onPage: _seePage,
+                  ),
+                  // Nothing below the reader's place shows yet, so it hides none.
+                  if (begins)
+                    IgnorePointer(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: TasmeeChip(
+                            children: [
+                              Text(
+                                'اقرأ من الآية $_first، أو المس آية أخرى',
+                                style: Theme.of(context).textTheme.bodyMedium,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
+                ],
+              ),
+            ),
+            TasmeeSessionBar(
+              title: '${named.name} ${arabicDigits(page)}',
+              onPrevious: at > 0 ? () => _openPage(_sheets[at - 1]) : null,
+              onNext: at < _sheets.length - 1
+                  ? () => _openPage(_sheets[at + 1])
+                  : null,
+              note: _note(quran, progress),
+              score: scoreOf(_legs.map((leg) => leg.progress)),
+              words: _legs.fold(
+                0,
+                (sum, leg) => sum + leg.progress.revealed.length,
+              ),
+              hearing: _hearing != null,
+              since: _startedAt,
+              color: _reviewColors.green,
+              before: [
+                TasmeeControl(
+                  slim: true,
+                  flex: 5,
+                  icon: _assist
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  label: _assist ? 'إخفاء' : 'إظهار',
+                  onPressed: () => setState(() {
+                    _assist = !_assist;
+                    _leg!.assisted |= _assist;
+                  }),
+                ),
+                TasmeeControl(
+                  slim: true,
+                  flex: 7,
+                  icon: Icons.lightbulb_outline,
+                  label: 'الكلمة التالية',
+                  onPressed: _hearing != null
+                      ? null
+                      : () => _showNextWord(quran, progress),
+                ),
+              ],
+              after: [
+                if (_hearing != null)
+                  TasmeeControl(
+                    slim: true,
+                    flex: 6,
+                    icon: Icons.pause_rounded,
+                    label: 'إيقاف',
+                    onPressed: _hush,
+                  )
+                else
+                  TasmeeControl(
+                    slim: true,
+                    flex: 6,
+                    icon: Icons.headphones,
+                    label: 'استماع',
+                    onPressed: !_busy && surah.available
+                        ? () => _hear(quran, progress)
+                        : null,
                   ),
+                TasmeeControl(
+                  slim: true,
+                  flex: 6,
+                  icon: Icons.stop_rounded,
+                  label: 'إنهاء',
+                  // The microphone opening again after an ayah can be ended too.
+                  onPressed: _stopping != null || _busy && _hearing == null
+                      ? null
+                      : _finish,
+                ),
               ],
             ),
-          ),
-          TasmeeSessionBar(
-            title: '${named.name} ${arabicDigits(page)}',
-            onPrevious: at > 0 ? () => _openPage(_sheets[at - 1]) : null,
-            onNext: at < _sheets.length - 1
-                ? () => _openPage(_sheets[at + 1])
-                : null,
-            note: _note(quran, progress),
-            score: scoreOf(_legs.map((leg) => leg.progress)),
-            words: _legs.fold(
-              0,
-              (sum, leg) => sum + leg.progress.revealed.length,
-            ),
-            hearing: _hearing != null,
-            since: _startedAt,
-            color: _reviewColors.green,
-            before: [
-              TasmeeControl(
-                slim: true,
-                flex: 5,
-                icon: _assist
-                    ? Icons.visibility_off_outlined
-                    : Icons.visibility_outlined,
-                label: _assist ? 'إخفاء' : 'إظهار',
-                onPressed: () => setState(() {
-                  _assist = !_assist;
-                  _leg!.assisted |= _assist;
-                }),
-              ),
-              TasmeeControl(
-                slim: true,
-                flex: 7,
-                icon: Icons.lightbulb_outline,
-                label: 'الكلمة التالية',
-                onPressed: _hearing != null
-                    ? null
-                    : () => _showNextWord(quran, progress),
-              ),
-            ],
-            after: [
-              if (_hearing != null)
-                TasmeeControl(
-                  slim: true,
-                  flex: 6,
-                  icon: Icons.pause_rounded,
-                  label: 'إيقاف',
-                  onPressed: _hush,
-                )
-              else
-                TasmeeControl(
-                  slim: true,
-                  flex: 6,
-                  icon: Icons.headphones,
-                  label: 'استماع',
-                  onPressed: !_busy && surah.available
-                      ? () => _hear(quran, progress)
-                      : null,
-                ),
-              TasmeeControl(
-                slim: true,
-                flex: 6,
-                icon: Icons.stop_rounded,
-                label: 'إنهاء',
-                // The microphone opening again after an ayah can be ended too.
-                onPressed: _stopping != null || _busy && _hearing == null
-                    ? null
-                    : _finish,
-              ),
-            ],
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -3138,11 +3311,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
         ),
       ),
       TextButton(
-        onPressed: _stopping != null
-            ? null
-            : _finding == null
-            ? _finish
-            : _stopFinding,
+        onPressed: _stopping != null ? null : _finish,
         child: const Text('إلغاء البدء'),
       ),
     ];

@@ -148,4 +148,40 @@ void main() {
       },
     );
   }
+
+  for (final (pages, first) in [([4, 5], 3), ([20], 20)]) {
+    testWidgets('a portion recited on to page ${pages.last} begins at $first',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      (int, int)? kept;
+      await tester.pumpWidget(MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: ProfessionalMushafScreen(
+            catalog: fullMushafCatalog,
+            pageBuilder: (_, page) => Center(child: Text('mock page $page')),
+            initialKhatmaPage: 3,
+            initialKhatmaRangeStart: 3,
+            onReadingSessionChanged: (first, current) async =>
+                kept = (first, current),
+            onExit: () {},
+            onConfirmRead: (_, _) async => '',
+            onRecitePage: (recital) async {
+              for (final page in pages) {
+                recital.page = page;
+              }
+            },
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('سمّع من المصحف'));
+      await tester.pumpAndSettle();
+      expect(find.text('mock page ${pages.last}'), findsOneWidget);
+      expect(kept, (first, pages.last));
+    });
+  }
 }

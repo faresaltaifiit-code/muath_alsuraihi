@@ -37,6 +37,7 @@ import '../data/mushaf_tajweed.dart';
 import '../data/mushaf_safe_fit_bounds.dart';
 import 'mushaf_trial_index_sheet.dart';
 import 'mushaf_audio_controls.dart';
+import '../../tasmee/tasmee_strip.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/services/hifz_repeat.dart';
 import '../../../providers/player_provider.dart';
@@ -53,6 +54,7 @@ class ProfessionalMushafScreen extends StatefulWidget {
     this.onListen,
     this.onRepeat,
     this.onRecite,
+    this.onRecitePage,
     this.catalog,
     this.onConfirmRead,
     this.onConfirmPartialRead,
@@ -103,6 +105,9 @@ class ProfessionalMushafScreen extends StatefulWidget {
 
   /// Opens Tasmee for these ayahs, and comes back to the page.
   final void Function(int surah, int first, int last)? onRecite;
+
+  /// Follows the reader on the page itself, and returns once they are done.
+  final Future<void> Function(RecitalInMushaf recital)? onRecitePage;
 
   @override
   State<ProfessionalMushafScreen> createState() =>
@@ -1091,11 +1096,6 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         }
       },
     ));
-    final recite = widget.onRecite == null ? null : Tooltip(message: 'سمّع هذه الصفحة', child: TextButton(
-      style: tool,
-      onPressed: _recitePage,
-      child: toolChild(const Icon(Icons.mic_none_rounded), 'سمّع'),
-    ));
     final search = IconButton(
       tooltip: 'البحث والفهرس', style: button, icon: const Icon(Icons.search_rounded),
       onPressed: () async {
@@ -1189,7 +1189,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
         final wide = box.maxWidth >= 720;
         final tools = Row(spacing: 5, children: [
           for (final (item, width) in [
-            (listen, 17), (recite, 15), (pen, 14), (tajweed, 18), (meanings, 25),
+            (listen, 17), (pen, 14), (tajweed, 18), (meanings, 25),
           ])
             if (item != null) Expanded(flex: width, child: item),
         ]);
@@ -1596,29 +1596,35 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       MushafMarkerGeometry.load();
   late final Future<MushafAyahGeometry> _ayahGeometry = MushafAyahGeometry.load();
 
-  /// The ayahs of one surah on the page, or a choice where there are more.
+  bool _openingRecital = false;
+
+  /// The page is recited where it is. The reader comes back to the one reached.
   Future<void> _recitePage() async {
-    final ranges = _entry(_page).ranges;
-    final range = ranges.length == 1 ? ranges.first : await showModalBottomSheet<MushafVerseRange>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (context) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text('سمّع من هذه الصفحة', style: Theme.of(context).textTheme.titleLarge?.copyWith(
-            fontFamily: 'Amiri', fontSize: 24, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 4),
-        Flexible(child: ListView(shrinkWrap: true, children: [
-          for (final range in ranges) ListTile(
-            leading: const Icon(Icons.mic_none_rounded, color: AppColors.emerald),
-            title: Text('سورة ${range.name}'),
-            subtitle: Text(range.firstVerse == range.lastVerse
-                ? 'الآية ${range.firstVerse}' : 'الآيات ${range.firstVerse} إلى ${range.lastVerse}'),
-            onTap: () => Navigator.pop(context, range)),
-        ])),
-        const SizedBox(height: 8),
-      ])),
-    );
-    if (mounted && range != null) widget.onRecite!(range.surah, range.firstVerse, range.lastVerse);
+    if (_openingRecital || _confirmingRead) return;
+    _openingRecital = true;
+    _closeWord();
+    _ayahBar?.close();
+    final recital = RecitalInMushaf(_page, _appearance);
+    try {
+      await widget.onRecitePage!(recital);
+    } finally {
+      _openingRecital = false;
+    }
+    if (!mounted) return;
+    setState(() => _showControls = false);
+    if (recital.page != _page) {
+      if (recital.inOrder) {
+        // Read on to there, so a portion of a khatma still begins where it did.
+        final step = recital.page > _page ? 1 : -1;
+        while (_page != recital.page) {
+          _changePage(_page + step);
+        }
+        _jumpTo(recital.page);
+      } else {
+        _openIndexTarget(MushafIndexTarget(recital.page));
+      }
+    }
+    if (recital.message case final message?) showAppMessage(context, message);
   }
 
   Future<void> _selectAyah(int page, int surah, int verse) async {
@@ -1939,6 +1945,13 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                 ),
                 ),
               ),
+              // Comes and goes with the tools above, beside the page's number.
+              if (widget.onRecitePage != null && _hifzTarget == null)
+                PositionedDirectional(
+                  end: 8,
+                  bottom: widget.onConfirmRead == null ? 0 : landscape ? 46 : 64,
+                  child: _QuietFade(shown: _showControls && !_reviewPen, child: _ReciteButton(onTap: _recitePage)),
+                ),
               if (_openedWord != null) _wordCard(context, body.biggest, landscape),
           ],
         )),
@@ -1985,6 +1998,31 @@ class _QuietFadeState extends State<_QuietFade> with SingleTickerProviderStateMi
       ? const SizedBox.shrink()
       : IgnorePointer(ignoring: !widget.shown,
           child: FadeTransition(opacity: _fade.drive(CurveTween(curve: Curves.easeOut)), child: widget.child));
+}
+
+/// Begins to follow the reader on the page before them.
+class _ReciteButton extends StatelessWidget {
+  const _ReciteButton({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: 'سمّع من المصحف',
+    child: Material(
+      color: AppColors.forestGreen,
+      elevation: 3,
+      shape: const StadiumBorder(side: BorderSide(color: AppColors.goldAccent, width: 1.3)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(onTap: onTap, child: const SizedBox(height: 38, child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 16),
+        child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+          Icon(Icons.mic_rounded, size: 21, color: AppColors.softGold),
+          Text('سمّع', style: TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w700,
+              fontSize: 15.5, height: 1.3, color: Colors.white)),
+        ]),
+      ))),
+    ),
+  );
 }
 
 /// Three of the colours that tajweed gives the letters.

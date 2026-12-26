@@ -12,6 +12,7 @@ import '../../../core/utils/arabic_date.dart';
 import 'nafila_card.dart';
 import 'prayer_bell.dart';
 import 'prayer_sky.dart';
+import 'sky_clock.dart';
 import 'prayer_city_sheet.dart';
 import 'prayer_settings_screen.dart';
 import 'package:provider/provider.dart';
@@ -36,9 +37,22 @@ class PrayerTimesScreen extends StatefulWidget {
   State<PrayerTimesScreen> createState() => _PrayerTimesScreenState();
 }
 
-/// The entry on Home, with the times of the whole day under the next prayer.
+/// The head of Home: the sky from the very top of the phone, and the times of the
+/// whole day under the next prayer. It is as tall as the page lets it be.
 class PrayerTimesHomeStrip extends StatelessWidget {
   const PrayerTimesHomeStrip({super.key});
+
+  /// Down to the foot of the leaf of the calendar. The city stands at the other
+  /// side, under the name of the app, which is taller in larger text.
+  static double _head(BuildContext context) =>
+      MediaQuery.paddingOf(context).top + 82 + 76 * (_grow(context) - 1);
+
+  /// The times of the day, and the curve under them.
+  static double _foot(BuildContext context) => 44 + 38 * _grow(context);
+
+  /// Its height with [sky] between the leaf and the ground.
+  static double heightOf(BuildContext context, {required double sky}) =>
+      _head(context) + sky * _grow(context) + _foot(context);
 
   @override
   Widget build(BuildContext context) => _NextPrayerCard(
@@ -47,6 +61,10 @@ class PrayerTimesHomeStrip extends StatelessWidget {
         ),
       );
 }
+
+/// Larger text gets a taller sky to stand in.
+double _grow(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.5);
 
 /// The next prayer under the sky of the hour, at the head of Home and of the
 /// prayer times.
@@ -126,9 +144,9 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
       ],
     ];
     final next = prayer == null ? null : prayer == PrayerName.fajr ? 0 : prayer.index + 1;
-    // Larger text gets a taller sky to stand in.
-    final grow = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.5);
-    final head = (home ? 29.0 : 25.0) * grow, sky = (home ? 96.0 : 90.0) * grow;
+    final grow = _grow(context);
+    final head = home ? PrayerTimesHomeStrip._head(context) : 25 * grow;
+    final foot = home ? PrayerTimesHomeStrip._foot(context) : 32 * grow;
     final waiting = prayer == null
         ? title
         : 'بقي على ${currentIqama != null ? 'إقامة ' : ''}$title';
@@ -138,25 +156,42 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
       label: 'مواقيت الصلاة. $title',
       child: Material(
         color: AppColors.forestGreen,
-        borderRadius: BorderRadius.circular(22),
+        shape: home ? const _HomeSkyBorder()
+            : RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: widget.onTap,
-          child: Stack(children: [
+          child: LayoutBuilder(builder: (context, box) {
+          final sky = !home ? 90 * grow
+              : box.hasBoundedHeight ? box.maxHeight - head - foot : 110 * grow;
+          // Always right above the words of the next prayer. A low sky has no room
+          // for it, so there it stands at the foot of the head.
+          final city = home && prayers.hasLocation ? _City(prayers.locationLabel) : null;
+          final roomy = sky > 112 * grow;
+          return Stack(children: [
             Positioned.fill(
-              child: PrayerSkyView(sky: PrayerSky.at(now, times), ground: head + sky),
+              child: PrayerSkyView(sky: PrayerSky.at(now, times), ground: head + sky,
+                  clear: home ? head : 0),
             ),
+            if (home)
+              if (skyClockPlace(box.maxWidth, head + sky, head) case (:final x, :final top, :final height))
+                Positioned(
+                  left: x - height / SkyClock.tall,
+                  top: top,
+                  child: SkyClock(now: now, times: times, size: height / SkyClock.tall),
+                ),
             Column(children: [
               Container(
-                key: const ValueKey('home-dates'),
                 height: head,
-                alignment: Alignment.bottomCenter,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: _CardLine([
-                  hijri == null ? weekday : '$weekday، $hijri',
-                  gregorian,
-                  if (home && prayers.hasLocation) prayers.locationLabel,
-                ].join('  ·  '), _small, at: Alignment.center),
+                alignment: home ? AlignmentDirectional.bottomStart : Alignment.bottomCenter,
+                padding: home ? const EdgeInsetsDirectional.only(start: 17, end: 90)
+                    : const EdgeInsets.symmetric(horizontal: 14),
+                child: !home
+                    ? _CardLine([
+                        hijri == null ? weekday : '$weekday، $hijri',
+                        gregorian,
+                      ].join('  ·  '), _small, at: Alignment.center)
+                    : roomy ? null : city,
               ),
               SizedBox(
                 height: sky,
@@ -171,16 +206,18 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Flexible(child: _CardLine(waiting, const TextStyle(
-                            color: Colors.white, fontFamily: 'Amiri', fontSize: 21,
+                        if (city != null && roomy) Flexible(child: city),
+                        Flexible(child: _CardLine(waiting, TextStyle(
+                            color: Colors.white, fontFamily: 'Amiri', fontSize: sky > 100 ? 25 : 21,
                             height: 1.45, fontWeight: FontWeight.w700, shadows: _shade))),
                         Flexible(child: _CardLine(
                             countdown != null && !countdown.isNegative
                                 ? _formatDuration(countdown)
                                 : '--:--:--',
-                            const TextStyle(color: Colors.white, fontSize: 32, height: 1.15,
+                            TextStyle(color: Colors.white,
+                                fontSize: sky > 140 ? 40 : sky > 100 ? 36 : 32, height: 1.2,
                                 fontWeight: FontWeight.w700, shadows: _shade,
-                                fontFeatures: [FontFeature.tabularFigures()]),
+                                fontFeatures: const [FontFeature.tabularFigures()]),
                             direction: TextDirection.ltr)),
                         if (home)
                           Flexible(child: _CardLine(
@@ -191,8 +228,10 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
                 ),
               ),
               if (home)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 9),
+                Container(
+                  height: foot,
+                  alignment: Alignment.topCenter,
+                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
                   child: Row(children: [
                     for (final (index, time) in times.indexed)
                       Expanded(child: _DayTime(
@@ -211,7 +250,7 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
                 InkWell(
                   onTap: widget.onChangeCity,
                   child: Container(
-                    height: 32 * grow,
+                    height: foot,
                     width: double.infinity,
                     alignment: Alignment.center,
                     padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -233,7 +272,8 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
                   ),
                 ),
             ]),
-          ]),
+          ]);
+          }),
         ),
       ),
     );
@@ -252,6 +292,59 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
         ? '${daysCount(days)} $hours:$minutes:$seconds'
         : '$hours:$minutes:$seconds';
   }
+}
+
+/// The foot of the sky of Home: a curve with a gold edge.
+class _HomeSkyBorder extends ShapeBorder {
+  const _HomeSkyBorder();
+
+  static const _deep = 26.0;
+
+  Path _path(Rect rect) => Path()
+    ..moveTo(rect.left, rect.top)
+    ..lineTo(rect.right, rect.top)
+    ..lineTo(rect.right, rect.bottom - _deep)
+    ..quadraticBezierTo(rect.center.dx, rect.bottom + _deep, rect.left, rect.bottom - _deep)
+    ..close();
+
+  @override
+  EdgeInsetsGeometry get dimensions => EdgeInsets.zero;
+
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) => _path(rect);
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) => _path(rect);
+
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) => canvas.drawPath(
+      Path()
+        ..moveTo(rect.right, rect.bottom - _deep)
+        ..quadraticBezierTo(rect.center.dx, rect.bottom + _deep, rect.left, rect.bottom - _deep),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3
+        ..color = const Color(0xFFD9B765));
+
+  @override
+  ShapeBorder scale(double t) => this;
+}
+
+/// The city whose times are on Home.
+class _City extends StatelessWidget {
+  const _City(this.name);
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.location_on_outlined, color: _cream, size: 16),
+          const SizedBox(width: 3),
+          Text(name, softWrap: false,
+              style: _NextPrayerCardState._small.copyWith(fontWeight: FontWeight.w700)),
+        ]),
+      );
 }
 
 /// One line that is drawn smaller rather than broken or cut.
@@ -284,7 +377,7 @@ class _DayTime extends StatelessWidget {
         decoration: next
             ? BoxDecoration(color: AppColors.softGold, borderRadius: BorderRadius.circular(12))
             : null,
-        child: Column(children: [
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
           _CardLine(name, TextStyle(fontSize: AppText.small, height: 1.3,
               color: next ? AppColors.forestGreen : _cream,
               fontWeight: next ? FontWeight.w700 : null)),
@@ -302,7 +395,7 @@ class _DayTime extends StatelessWidget {
 
 /// The height of everything on the page but the rows of the table, with a few
 /// points to spare: each system rounds the height of its lines its own way.
-const _restOfPage = 334.0;
+const _restOfPage = 392.0;
 
 class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
   Timer? _ticker;
@@ -371,8 +464,8 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
               // the rows, down to a height that is still easy to read.
               final bottom = math.max(8.0, MediaQuery.paddingOf(context).bottom);
               final room = box.maxHeight - bottom - _restOfPage;
-              final endRow = ((room - 5 * 44) / 3).clamp(35.0, 42.0);
-              final row = ((room - 3 * endRow) / 5).clamp(44.0, 58.0);
+              final endRow = ((room - 5 * 44) / 2).clamp(35.0, 42.0);
+              final row = ((room - 2 * endRow) / 5).clamp(44.0, 58.0);
               return RefreshIndicator(
               onRefresh: () => prayers.refreshPrayerTimes(force: true),
               child: ListView(
@@ -511,7 +604,6 @@ class _PrayerRow extends StatelessWidget {
 (IconData, String, DateTime?, String)? _endOf(PrayerName prayer, PrayerDay day) => switch (prayer) {
       PrayerName.fajr => (Icons.wb_twilight, 'الشروق', day.sunrise, 'ينتهي\nوقت الفجر'),
       PrayerName.maghrib => (Icons.brightness_4_outlined, 'غروب الشفق\nالأحمر', day.twilightEnd, 'ينتهي\nوقت المغرب'),
-      PrayerName.isha => (Icons.timelapse, 'منتصف الليل', day.midnight, 'ينتهي وقت\nالعشاء الاختياري'),
       _ => null,
     };
 

@@ -955,7 +955,7 @@ void main() {
     expect(find.text('اقرأ من أي آية'), findsOneWidget);
     await tester.pump(const Duration(seconds: 7));
     expect(find.textContaining('لم يتضح الموضع'), findsOneWidget);
-    await tester.tap(find.text('إنهاء'));
+    await tester.tap(find.byTooltip('إنهاء'));
     await settle();
     expect(find.textContaining('لم نجد موضعك'), findsOneWidget);
     ScaffoldMessenger.of(tester.element(find.text('سمّع من أي آية')))
@@ -985,8 +985,7 @@ void main() {
     await tell(position(2, 6, 3, 'locked'));
     await settle();
     expect(find.byType(AppBar), findsNothing);
-    expect(find.text('البقرة ٣'), findsOneWidget);
-    expect(find.text('وجدنا موضعك: الآية 6'), findsOneWidget);
+    expect(find.text('سورة البقرة · الآية ٦'), findsOneWidget);
     final view = tester.widget<TasmeePageView>(
       find.byType(TasmeePageView).first,
     );
@@ -1004,11 +1003,11 @@ void main() {
     // Told for a moment only.
     await tester.pump(const Duration(seconds: 5));
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.textContaining('وجدنا موضعك'), findsNothing);
+    expect(find.text('سورة البقرة · صفحة ٣'), findsOneWidget);
     expect(log.where((m) => m == 'listen'), hasLength(5));
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.text('إنهاء'));
+    await tester.tap(find.byTooltip('إنهاء'));
     await settle();
     final prefs = await SharedPreferences.getInstance();
     final saved =

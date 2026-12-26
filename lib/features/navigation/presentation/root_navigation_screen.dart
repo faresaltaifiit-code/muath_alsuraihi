@@ -17,11 +17,12 @@ import '../../mushaf/data/surah_read_request.dart';
 import '../../khatma/presentation/khatma_screen.dart';
 import '../../khatma/data/khatma_store.dart';
 import '../../more/presentation/more_screen.dart';
-import '../../search/presentation/unified_search_screen.dart';
 import '../../surahs/presentation/recitations_screen.dart';
 import '../../../providers/player_provider.dart';
 import '../../qibla/qibla_screen.dart';
+import '../../tasmee/tasmee_pages.dart';
 import '../../tasmee/tasmee_screen.dart';
+import '../../tasmee/tasmee_strip.dart';
 import '../../../providers/recitations_provider.dart';
 import '../../../widgets/mini_player.dart';
 import '../../../widgets/app_layout.dart';
@@ -105,6 +106,7 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
               onListen: _listenToSurah,
               onRepeat: _repeatAyahs,
               onRecite: _recite,
+              onRecitePage: _reciteOnPage,
               onExit: () {
                 if (readerContext.mounted && ModalRoute.of(readerContext)?.isCurrent == true) {
                   Navigator.of(readerContext).pop();
@@ -159,10 +161,6 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
     _readerTarget = null;
   });
 
-  void _search() => Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => UnifiedSearchScreen(
-          onRead: (target) => _openReading(target: target))));
-
   Future<String?> _listenToSurah(int number) async {
     final recitations = context.read<RecitationsProvider>();
     final player = context.read<PlayerProvider>();
@@ -179,6 +177,20 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
   void _recite(int surah, int first, int last) => Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) =>
           TasmeeScreen(passage: (surah: surah, first: first, last: last))));
+
+  /// Follows the reader on the Mushaf page itself. It is ready before it comes
+  /// over the one they see, so that nothing seems to change.
+  Future<void> _reciteOnPage(RecitalInMushaf recital) async {
+    await TasmeePages.instance.load(recital.page);
+    if (!mounted) return;
+    await Navigator.of(context).push(PageRouteBuilder<void>(
+      transitionDuration: const Duration(milliseconds: 160),
+      reverseTransitionDuration: const Duration(milliseconds: 160),
+      pageBuilder: (_, _, _) => TasmeeScreen(recital: recital),
+      transitionsBuilder: (_, animation, _, child) =>
+          FadeTransition(opacity: animation, child: child),
+    ));
+  }
 
   Future<String?> _repeatAyahs(HifzPlan plan) async {
     final recitations = context.read<RecitationsProvider>();
@@ -245,7 +257,8 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
               pageBuilder: widget.readerPageBuilder,
               onListen: _listenToSurah,
               onRepeat: _repeatAyahs,
-                    onRecite: _recite,
+              onRecite: _recite,
+              onRecitePage: _reciteOnPage,
               initialKhatmaRangeStart: initialRangeStart,
               initialKhatmaPage: page,
 
@@ -389,7 +402,8 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
         }
       },
       child: AnnotatedRegion<SystemUiOverlayStyle>(
-      value: Theme.of(context).brightness == Brightness.dark
+      // The clock of the phone stands on the sky of Home.
+      value: _index == 0 || Theme.of(context).brightness == Brightness.dark
           ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Scaffold(
         resizeToAvoidBottomInset: !_readerOpen,
@@ -399,8 +413,7 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
             child: IndexedStack(
               index: _index,
               children: [
-                HomeScreen(onSearch: _search,
-                  onOpenKahf: () => _openReading(page: 293)),
+                HomeScreen(onOpenKahf: () => _openReading(page: 293)),
                 const RecitationsScreen(),
                 if (_readerOpen)
                   ProfessionalMushafScreen(
@@ -410,6 +423,7 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
                     onListen: _listenToSurah,
                     onRepeat: _repeatAyahs,
                     onRecite: _recite,
+                    onRecitePage: _reciteOnPage,
                     initialIndexTarget: _readerTarget,
                   )
                 else

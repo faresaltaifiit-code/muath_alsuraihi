@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../widgets/ramadan_night.dart' show QuietLoop;
+import 'sky_clock.dart';
 
 /// The six stretches of the day, each with a sky of its own.
 enum PrayerSky {
@@ -31,11 +32,15 @@ enum PrayerSky {
 
 /// The sky, which gives way slowly to the next one when its time comes.
 class PrayerSkyView extends StatelessWidget {
-  const PrayerSkyView({super.key, required this.sky, required this.ground});
+  const PrayerSkyView({super.key, required this.sky, required this.ground, this.clear = 0});
   final PrayerSky sky;
 
   /// How far the ground is from the top.
   final double ground;
+
+  /// Where the sky is free of the words of Home, from the top. Without them the
+  /// whole of it is.
+  final double clear;
 
   @override
   Widget build(BuildContext context) => RepaintBoundary(
@@ -45,17 +50,17 @@ class PrayerSkyView extends StatelessWidget {
           layoutBuilder: (current, previous) =>
               Stack(fit: StackFit.expand, children: [...previous, ?current]),
           child: Stack(key: ValueKey(sky), fit: StackFit.expand, children: [
-            CustomPaint(painter: PrayerSkyPainter(sky: sky, base: ground)),
+            CustomPaint(painter: PrayerSkyPainter(sky: sky, base: ground, clear: clear)),
             // What moves lies between the sky and the mosque, and is drawn alone.
             RepaintBoundary(
               child: QuietLoop(
                 period: const Duration(seconds: 24),
                 builder: (context, turn) => CustomPaint(
                     key: const ValueKey('sky-life'),
-                    painter: _LifePainter(turn, sky: sky, base: ground)),
+                    painter: _LifePainter(turn, sky: sky, base: ground, clear: clear)),
               ),
             ),
-            RepaintBoundary(child: CustomPaint(painter: _MosquePainter(sky: sky, base: ground))),
+            RepaintBoundary(child: CustomPaint(painter: _MosquePainter(sky: sky, base: ground, clear: clear))),
           ]),
         ),
       );
@@ -64,24 +69,53 @@ class PrayerSkyView extends StatelessWidget {
 /// Where the mosque stands, from the left of the card.
 const _mosqueAt = .235;
 
-/// The place and the size of the sun or the moon.
-(Offset, double) _lightOf(PrayerSky sky, double w, double base) => switch (sky) {
-      PrayerSky.fajr => (Offset(w * .312, base * .42), 11.5),
-      PrayerSky.morning => (Offset(w * .305, base * .60), 13.0),
-      PrayerSky.dhuhr => (Offset(w * _mosqueAt, base * .405), 12.0),
-      PrayerSky.asr => (Offset(w * .162, base * .56), 14.0),
-      PrayerSky.maghrib => (Offset(w * _mosqueAt, base - 7), 31.0),
-      PrayerSky.isha => (Offset(w * .16, base * .42), 12.5),
-    };
+/// The size of the mosque. On Home it leaves the clock its place above it.
+double _mosqueSize(double base, double clear) => clear == 0
+    ? (base / 118).clamp(.62, 1.1)
+    : ((base - clear) / 150).clamp(.4, 1.42);
+
+/// Where the clock of Home stands above the mosque: from the left of a sky that
+/// is [width] wide, its top, and the height it has there.
+({double x, double top, double height}) skyClockPlace(double width, double base, double clear) {
+  final x = width * _mosqueAt;
+  final room = math.max(0.0, base - clear - 56 * _mosqueSize(base, clear) - 4);
+  // The sun is whole at the left end of its way, at the edge of the screen.
+  final height = math.min(room, (x - 4) / SkyClock.reach * SkyClock.tall);
+  return (x: x, top: clear + 2 + (room - height) / 2, height: height);
+}
+
+/// How far down a [part] of the sky is. On Home it begins beside the name.
+double _down(double base, double clear, double part) {
+  final from = clear == 0 ? 0 : clear - 53;
+  return from + (base - from) * part;
+}
+
+/// The place and the size of the sun or the moon. On Home they go round the
+/// clock, and only their light is in the sky.
+(Offset, double) _lightOf(PrayerSky sky, double w, double base, double clear) {
+  if (sky == PrayerSky.maghrib) return (Offset(w * _mosqueAt, base - 7), clear > 0 ? 0 : 31);
+  if (clear > 0) {
+    final (:x, :top, :height) = skyClockPlace(w, base, clear);
+    return (Offset(x, top + height * .6), 0);
+  }
+  final (x, y, radius) = switch (sky) {
+    PrayerSky.fajr => (.312, .42, 11.5),
+    PrayerSky.morning => (.305, .60, 13.0),
+    PrayerSky.dhuhr => (_mosqueAt, .405, 12.0),
+    PrayerSky.asr => (.162, .56, 14.0),
+    _ => (.16, .42, 12.5),
+  };
+  return (Offset(w * x, base * y), radius);
+}
 
 /// The sky of the hour behind a mosque: where the sun or the moon stands, its
 /// light, the stars and the windows are those of the time of the day.
 class PrayerSkyPainter extends CustomPainter {
-  const PrayerSkyPainter({required this.sky, required this.base});
+  const PrayerSkyPainter({required this.sky, required this.base, this.clear = 0});
   final PrayerSky sky;
 
-  /// The height of the ground.
-  final double base;
+  /// The height of the ground, and where the sky is free above it.
+  final double base, clear;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -89,7 +123,7 @@ class PrayerSkyPainter extends CustomPainter {
     canvas.drawRect(all, Paint()
       ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: sky.colors, stops: const [0, .55, 1])
           .createShader(Rect.fromLTWH(0, 0, w, base)));
-    final (at, radius) = _lightOf(sky, w, base);
+    final (at, radius) = _lightOf(sky, w, base, clear);
     final x = w * _mosqueAt;
     final moon = sky == PrayerSky.fajr || sky == PrayerSky.isha;
     void glow(Offset center, double reach, double alpha) => canvas.drawCircle(center, reach, Paint()
@@ -100,7 +134,9 @@ class PrayerSkyPainter extends CustomPainter {
     glow(at, switch (sky) { PrayerSky.maghrib => 190, PrayerSky.isha => 62, PrayerSky.fajr => 40, PrayerSky.dhuhr => 105, _ => 120 },
         switch (sky) { PrayerSky.isha || PrayerSky.fajr => .24, PrayerSky.dhuhr => .5, _ => .6 });
     final disc = Rect.fromCircle(center: at, radius: radius);
-    if (moon) {
+    if (radius == 0) {
+      // Drawn with the clock.
+    } else if (moon) {
       canvas.drawPath(Path.combine(PathOperation.difference, Path()..addOval(disc),
           Path()..addOval(Rect.fromCircle(center: at + Offset(radius * .46, -radius * .34), radius: radius * .84))), Paint()..color = sky.light);
     } else {
@@ -116,16 +152,17 @@ class PrayerSkyPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(PrayerSkyPainter old) => old.sky != sky || old.base != base;
+  bool shouldRepaint(PrayerSkyPainter old) =>
+      old.sky != sky || old.base != base || old.clear != clear;
 }
 
 /// What lives in the sky: stars that glitter and one that falls, clouds, birds
 /// and the rays of the sun. A round of it ends where it began.
 class _LifePainter extends CustomPainter {
-  _LifePainter(this.turn, {required this.sky, required this.base}) : super(repaint: turn);
+  _LifePainter(this.turn, {required this.sky, required this.base, required this.clear}) : super(repaint: turn);
   final Animation<double> turn;
   final PrayerSky sky;
-  final double base;
+  final double base, clear;
 
   /// A wave that goes [times] whole times through a round.
   double _wave(int times, [double from = 0]) =>
@@ -135,19 +172,19 @@ class _LifePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     canvas.clipRect(Rect.fromLTRB(0, 0, w, base));
-    final (at, radius) = _lightOf(sky, w, base);
+    final (at, radius) = _lightOf(sky, w, base, clear);
     switch (sky) {
       case PrayerSky.isha:
         _breath(canvas, at, 46, .16);
         _stars(canvas, w, 120, 1.1);
         // Two in the clear part of the sky, one far and faint.
-        _falling(canvas, .10, Offset(w * .60, base * .04), Offset(w * .33, base * .50), 1);
-        _falling(canvas, .43, Offset(w * .40, base * .02), Offset(w * .06, base * .34), .85);
-        _falling(canvas, .74, Offset(w * .92, base * .03), Offset(w * .66, base * .30), .55);
+        _falling(canvas, .10, Offset(w * .60, _down(base, clear, .04)), Offset(w * .33, _down(base, clear, .50)), 1);
+        _falling(canvas, .43, Offset(w * .40, _down(base, clear, .02)), Offset(w * .06, _down(base, clear, .34)), .85);
+        _falling(canvas, .74, Offset(w * .92, _down(base, clear, .03)), Offset(w * .66, _down(base, clear, .30)), .55);
       case PrayerSky.fajr:
         _breath(canvas, Offset(w * _mosqueAt, base + 4), 120, .20);
         _stars(canvas, w, 40, .8);
-        _falling(canvas, .22, Offset(w * .60, base * .04), Offset(w * .36, base * .42), .8);
+        _falling(canvas, .22, Offset(w * .60, _down(base, clear, .04)), Offset(w * .36, _down(base, clear, .42)), .8);
         _birds(canvas, w, .56, .30, 3);
       case PrayerSky.morning:
         _rays(canvas, at, radius);
@@ -186,14 +223,14 @@ class _LifePainter extends CustomPainter {
   void _stars(Canvas canvas, double w, int count, double strong) {
     final random = math.Random(9);
     for (var i = 0; i < count; i++) {
-      final star = Offset(random.nextDouble() * w, random.nextDouble() * base * .86);
+      final star = Offset(random.nextDouble() * w, random.nextDouble() * _down(base, clear, .86));
       final radius = .45 + random.nextDouble() * .95, light = .30 + random.nextDouble() * .60;
       final glitter = .60 + .40 * _wave(3 + random.nextInt(9), random.nextDouble());
       final color = const Color(0xFFFFF0C9)
           .withValues(alpha: math.min(1, light * glitter * strong) * _clear(star.dx, w));
       canvas.drawCircle(star, radius, Paint()..color = color);
       // The brightest throw four rays when they glitter.
-      if (i % 7 == 0 && star.dx < w * .56 && star.dy > base * .28) {
+      if (i % 7 == 0 && star.dx < w * .56 && star.dy > _down(base, clear, .28)) {
         final reach = 4.4 * math.max(0, glitter - .55) / .45;
         final line = Paint()
           ..color = color
@@ -236,6 +273,7 @@ class _LifePainter extends CustomPainter {
   }
 
   void _rays(Canvas canvas, Offset at, double radius) {
+    if (radius == 0) return;
     final ray = Paint()
       ..color = sky.light.withValues(alpha: .75)
       ..strokeWidth = 2
@@ -298,20 +336,21 @@ class _LifePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_LifePainter old) => old.turn != turn || old.sky != sky || old.base != base;
+  bool shouldRepaint(_LifePainter old) =>
+      old.turn != turn || old.sky != sky || old.base != base || old.clear != clear;
 }
 
 /// The mosque and the roofs, in front of all that moves.
 class _MosquePainter extends CustomPainter {
-  const _MosquePainter({required this.sky, required this.base});
+  const _MosquePainter({required this.sky, required this.base, required this.clear});
   final PrayerSky sky;
-  final double base;
+  final double base, clear;
 
   @override
   void paint(Canvas canvas, Size size) => _mosque(canvas, size, size.width * _mosqueAt);
 
   void _mosque(Canvas canvas, Size size, double x) {
-    final u = (base / 118).clamp(.62, 1.1);
+    final u = _mosqueSize(base, clear);
     final far = Path(), near = Path()..addRect(Rect.fromLTRB(0, base, size.width, size.height));
     void dome(Path path, double at, double r, double wall) {
       r *= u;
@@ -358,5 +397,6 @@ class _MosquePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_MosquePainter old) => old.sky != sky || old.base != base;
+  bool shouldRepaint(_MosquePainter old) =>
+      old.sky != sky || old.base != base || old.clear != clear;
 }

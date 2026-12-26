@@ -3,15 +3,19 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../../core/constants/app_colors.dart';
+import '../mushaf/data/mushaf_furniture.dart';
+import '../mushaf/data/mushaf_marker_geometry.dart';
+import '../mushaf/data/mushaf_safe_fit_bounds.dart';
 import 'tasmee_pages.dart';
 
 /// How a word's place looks: whether the word itself shows, the colours behind
 /// it and of it, and that of the dots under a place to review.
 typedef TasmeeLook = ({bool visible, Color? tone, Color? ink, Color? mark});
 
-/// A printed Mushaf page whose words appear as they are recited. Its lines,
-/// ayah numbers and surah heads are always there.
+/// A page of the King Fahd print whose words appear as they are recited. Its
+/// frame, ayah numbers and surah heads are always there. It stands where the
+/// Mushaf shows the same page, so that going from one to the other moves
+/// nothing.
 class TasmeePageView extends StatefulWidget {
   const TasmeePageView({
     super.key,
@@ -20,12 +24,14 @@ class TasmeePageView extends StatefulWidget {
     required this.inRange,
     required this.semanticLabel,
     required this.fallback,
+    required this.colors,
     this.current,
     this.onWord,
     this.onAyah,
   });
 
   final int number;
+  final MushafPageColors colors;
   final TasmeeLook Function(TasmeeWord word) look;
 
   /// Whether an ayah belongs to the recited passage; the others are dimmed.
@@ -115,22 +121,12 @@ class _TasmeePageViewState extends State<TasmeePageView>
     if (_failed) return widget.fallback(context);
     final page = _page;
     if (page == null) return const SizedBox.expand();
-    final looks = {
-      for (final row in page.rows)
-        if (row is TasmeeLineRow)
-          for (final word in row.words) word: widget.look(word),
-    };
+    final looks = {for (final word in page.words) word: widget.look(word)};
     _noteFresh({
       for (final MapEntry(:key, :value) in looks.entries)
         if (value.visible) key,
     });
-    final scheme = Theme.of(context).colorScheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final colors = (
-      ink: scheme.onSurface,
-      star: dark ? scheme.surface : const Color(0xfffffdf7),
-      digits: dark ? AppColors.softGold : AppColors.forestGreen,
-    );
+    final colors = widget.colors;
     return Semantics(
       label: widget.semanticLabel(page),
       child: LayoutBuilder(
@@ -142,26 +138,24 @@ class _TasmeePageViewState extends State<TasmeePageView>
               RepaintBoundary(
                 child: CustomPaint(
                   size: size,
-                  painter: _PagePainter(
-                    page,
-                    layout,
-                    looks,
-                    _fresh,
-                    colors,
-                    {
-                      for (final row in page.rows)
-                        if (row is TasmeeLineRow)
-                          for (final (surah, ayah, _) in row.markers)
-                            if (widget.inRange(surah, ayah)) (surah, ayah),
-                    },
-                  ),
+                  painter: _PrintPainter(layout, colors, {
+                    for (final (surah, ayah, _) in page.markers)
+                      if (!widget.inRange(surah, ayah)) (surah, ayah),
+                  }),
+                ),
+              ),
+              // Colours lie behind the letters, as in the Mushaf.
+              CustomPaint(size: size, painter: _TonePainter(layout, looks)),
+              RepaintBoundary(
+                child: CustomPaint(
+                  size: size,
+                  painter: _WordPainter(layout, looks, _fresh, colors.ink),
                 ),
               ),
               RepaintBoundary(
                 child: CustomPaint(
                   size: size,
-                  painter: _FreshPainter(
-                    page,
+                  painter: _WordPainter(
                     layout,
                     looks,
                     _fresh,
@@ -178,9 +172,9 @@ class _TasmeePageViewState extends State<TasmeePageView>
               : GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTapUp: (tap) {
-                    final word = layout.wordAt(page, tap.localPosition);
+                    final word = layout.wordAt(tap.localPosition);
                     if (word != null) onWord?.call(word);
-                    if (layout.ayahAt(page, tap.localPosition)
+                    if (layout.ayahAt(tap.localPosition)
                         case (final surah, final ayah)?) {
                       onAyah?.call(surah, ayah);
                     }
@@ -188,8 +182,8 @@ class _TasmeePageViewState extends State<TasmeePageView>
                   child: words,
                 );
           if (size.height <= box.maxHeight + .5) return child;
-          final row = switch (widget.current) {
-            (final surah, final ayah, final word) => page.rowOf(
+          final reached = switch (widget.current) {
+            (final surah, final ayah, final word) => page.wordOf(
               surah,
               ayah,
               word,
@@ -197,7 +191,9 @@ class _TasmeePageViewState extends State<TasmeePageView>
             null => null,
           };
           return FollowScroll(
-            position: row == null ? null : (row + .5) / page.rows.length,
+            position: reached == null
+                ? null
+                : layout.rectOf(reached).center.dy / layout.height,
             child: child,
           );
         },
@@ -206,339 +202,246 @@ class _TasmeePageViewState extends State<TasmeePageView>
   }
 }
 
-/// Where the rows go: they share the height evenly, as the printed lines do.
+/// Where the parts of a page go: just where the Mushaf shows them.
 class TasmeePageLayout {
-  const TasmeePageLayout._(this.scale, this.x, this.top, this.gap, this.height);
+  TasmeePageLayout._(this.page, this.size, this.place);
 
-  factory TasmeePageLayout.of(TasmeePage page, Size size) {
-    final rows = page.rows.length;
-    final full = size.width / page.width;
-    // The lines need this much of the print's own spacing to stay apart.
-    const tightest = 25.5;
-    final scale = math.min(
-      full,
-      math.max(size.height / rows / tightest, full * .75),
-    );
-    final x = (size.width - page.width * scale) / 2;
-    final gap = math.max(tightest * scale, size.height / rows);
-    if (page.number > 2) {
-      return TasmeePageLayout._(scale, x, 0, gap, gap * rows);
-    }
-    // The two opening pages hold fewer lines, set together in the middle.
-    final close = math.min(gap, 34 * scale);
-    final height = math.max(size.height, close * rows);
+  /// A page is seen whole. Only on a screen lying on its side is it as wide as
+  /// the screen, and scrolls.
+  factory TasmeePageLayout.of(TasmeePage page, Size view) {
+    final fit = mushafSafeFitBounds[page.number]!;
+    final size = view.width > view.height
+        ? Size(
+            view.width,
+            math.max(view.height, view.width * fit.height / fit.width),
+          )
+        : view;
     return TasmeePageLayout._(
-      scale,
-      x,
-      (height - close * rows) * .38,
-      close,
-      height,
+      page,
+      size,
+      page.print.placement(size, readingBounds: fit)!,
     );
   }
 
-  final double scale, x, top, gap, height;
+  final TasmeePage page;
+  final Size size;
+  final MushafPlacement place;
 
-  double middle(int row) => top + gap * (row + .5);
-  double rule(int row) => middle(row) + gap * .42;
-  double at(TasmeePage page, double left) => x + (left - page.left) * scale;
+  double get height => size.height;
 
-  /// The word whose place is at [point], with the gap around it.
-  TasmeeWord? wordAt(TasmeePage page, Offset point) {
-    for (final (index, row) in page.rows.indexed) {
-      if (row is! TasmeeLineRow) continue;
-      if ((point.dy - middle(index)).abs() > gap / 2) continue;
-      for (final word in row.words) {
-        if (point.dx >= at(page, word.bounds.left) - 2 &&
-            point.dx <= at(page, word.bounds.right) + 2) {
-          return word;
-        }
-      }
+  /// The height from one line to the next.
+  late final double gap =
+      (27 +
+          (place.lines == null ? 0 : place.extra / place.lines!.cuts.length)) *
+      place.scale;
+
+  Offset _origin(Rect bounds) =>
+      place.origin.translate(0, place.shiftAt(bounds.center));
+
+  Rect _rect(Rect bounds) =>
+      _origin(bounds) + bounds.topLeft * place.scale &
+      bounds.size * place.scale;
+
+  late final Map<TasmeeWord, Rect> _words = {
+    for (final word in page.words) word: _rect(word.bounds),
+  };
+
+  Rect rectOf(TasmeeWord word) => _words[word]!;
+
+  /// Where the sign of an ayah stands.
+  Rect? markerOf(int surah, int ayah) {
+    for (final (s, a, bounds) in page.markers) {
+      if (s == surah && a == ayah) return _rect(bounds);
     }
     return null;
+  }
+
+  /// The word whose place is at [point], with the gap around it.
+  TasmeeWord? wordAt(Offset point) {
+    TasmeeWord? found;
+    var nearest = gap / 2;
+    for (final MapEntry(key: word, value: rect) in _words.entries) {
+      if (point.dx < rect.left - 2 || point.dx > rect.right + 2) continue;
+      final away = (point.dy - rect.center.dy).abs();
+      if (away < nearest) {
+        nearest = away;
+        found = word;
+      }
+    }
+    return found;
   }
 
   /// The ayah at [point]: that of the word or the number there, or the first
   /// one below the head of a surah.
-  (int, int)? ayahAt(TasmeePage page, Offset point) {
-    if (wordAt(page, point) case final word?) return (word.surah, word.ayah);
+  (int, int)? ayahAt(Offset point) {
+    if (wordAt(point) case final word?) return (word.surah, word.ayah);
+    for (final (surah, ayah, bounds) in page.markers) {
+      if (_rect(bounds).inflate(6).contains(point)) return (surah, ayah);
+    }
     for (final (index, row) in page.rows.indexed) {
-      if ((point.dy - middle(index)).abs() > gap / 2) continue;
-      if (row is! TasmeeLineRow) {
-        final word = page.rows
-            .skip(index)
-            .whereType<TasmeeLineRow>()
-            .firstOrNull
-            ?.words
-            .firstOrNull;
-        return word == null ? null : (word.surah, word.ayah);
-      }
-      for (final (surah, ayah, bounds) in row.markers) {
-        if ((point.dx - at(page, bounds.center.dx)).abs() <=
-            bounds.width / 2 * scale + 6) {
-          return (surah, ayah);
-        }
-      }
+      if (row is! TasmeeSurahRow) continue;
+      final lines = page.rows[index + 1] is TasmeeBasmalaRow ? 2 : 1;
+      final first = page.wordOf(row.surah, 1, 1);
+      if (first == null) continue;
+      final above = rectOf(first).center.dy - gap / 2 - point.dy;
+      if (above > 0 && above < gap * lines) return (row.surah, 1);
     }
     return null;
   }
 
-  /// Moves the canvas so that the line's words can be drawn as they are.
-  void place(Canvas canvas, TasmeePage page, int row, TasmeeLineRow line) =>
-      canvas
-        ..translate(x - page.left * scale, middle(row) - line.middle * scale)
-        ..scale(scale);
+  /// Draws a [path] of the page that is moved down by [shift].
+  void draw(Canvas canvas, Path path, double shift, Paint paint) => canvas
+    ..save()
+    ..translate(place.origin.dx, place.origin.dy + shift)
+    ..scale(place.scale)
+    ..drawPath(path, paint)
+    ..restore();
+
+  void drawWord(Canvas canvas, TasmeeWord word, Paint paint) =>
+      draw(canvas, word.path, place.shiftAt(word.bounds.center), paint);
 
   @override
   bool operator ==(Object other) =>
-      other is TasmeePageLayout &&
-      other.scale == scale &&
-      other.x == x &&
-      other.top == top &&
-      other.gap == gap &&
-      other.height == height;
+      other is TasmeePageLayout && other.page == page && other.size == size;
 
   @override
-  int get hashCode => Object.hash(scale, x, top, gap, height);
+  int get hashCode => Object.hash(page, size);
 }
-
-typedef _Colors = ({Color ink, Color star, Color digits});
 
 bool _sameLooks(Map<TasmeeWord, TasmeeLook> a, Map<TasmeeWord, TasmeeLook> b) =>
     a.entries.every((entry) => b[entry.key] == entry.value);
 
-/// Everything but the words that are just appearing.
-class _PagePainter extends CustomPainter {
-  _PagePainter(
-    this.page,
-    this.layout,
-    this.looks,
-    this.fresh,
-    this.colors,
-    this.inRange,
-  );
-  final TasmeePage page;
+/// The page as printed, without its words.
+class _PrintPainter extends CustomPainter {
+  _PrintPainter(this.layout, this.colors, this.dimmed);
   final TasmeePageLayout layout;
-  final Map<TasmeeWord, TasmeeLook> looks;
-  final Set<TasmeeWord> fresh;
-  final _Colors colors;
-  final Set<(int, int)> inRange;
+  final MushafPageColors colors;
+
+  /// The ayahs that are not to be recited.
+  final Set<(int, int)> dimmed;
 
   @override
   void paint(Canvas canvas, Size size) {
-    for (final (index, row) in page.rows.indexed) {
-      switch (row) {
-        case TasmeeSurahRow():
-          _surah(canvas, size, index, row.name);
-        case TasmeeBasmalaRow():
-          final scale = math.min(
-            layout.scale,
-            layout.gap * .92 / row.bounds.height,
-          );
-          canvas
-            ..save()
-            ..translate(size.width / 2, layout.middle(index))
-            ..scale(scale)
-            ..translate(-row.bounds.center.dx, -row.bounds.center.dy)
-            ..drawPath(row.path, Paint()..color = colors.ink)
-            ..restore();
-        case TasmeeLineRow():
-          _line(canvas, index, row);
-      }
-    }
-  }
-
-  void _surah(Canvas canvas, Size size, int index, String name) {
-    final box = RRect.fromRectAndRadius(
-      Rect.fromCenter(
-        center: Offset(size.width / 2, layout.middle(index)),
-        width: page.width * layout.scale,
-        height: layout.gap * .84,
-      ),
-      Radius.circular(layout.gap * .26),
+    final page = layout.page, place = layout.place;
+    final shown = mushafSafeFitBounds[page.number]!;
+    final lines = place.lines?.cuts.length ?? 0;
+    double shift(int line) =>
+        lines == 0 ? 0 : place.extra * (line / lines - .5) * place.scale;
+    double x(double at) => place.origin.dx + at * place.scale;
+    double y(double at, int line) =>
+        place.origin.dy + at * place.scale + shift(line);
+    final view = Rect.fromLTRB(
+      x(shown.left),
+      y(shown.top, 0),
+      x(shown.right),
+      y(shown.bottom, lines),
     );
-    canvas
-      ..drawRRect(
-        box,
-        Paint()
-          ..shader = const LinearGradient(
-            colors: [AppColors.emerald, AppColors.forestGreen],
-          ).createShader(box.outerRect),
-      )
-      ..drawRRect(
-        box,
-        Paint()
-          ..color = AppColors.goldAccent
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.2,
+    final ornament = Paint()..color = colors.frame;
+    if (page.furniture.frame case final frame?) {
+      final inner = Rect.fromLTRB(
+        math.max(view.left, x(frame.left)),
+        math.max(view.top, y(frame.top, 0)),
+        math.min(view.right, x(frame.right)),
+        math.min(view.bottom, y(frame.bottom, lines)),
       );
-    _text(
-      canvas,
-      box.center,
-      'سورة $name',
-      layout.gap * .48,
-      AppColors.softGold,
-      height: 1.3,
-    );
-  }
-
-  void _text(
-    Canvas canvas,
-    Offset center,
-    String text,
-    double size,
-    Color color, {
-    double height = 1,
-    FontWeight? weight,
-  }) {
-    final painter = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: TextStyle(
-          fontFamily: 'Amiri',
-          fontSize: size,
-          height: height,
-          color: color,
-          fontWeight: weight,
-        ),
-      ),
-      textDirection: TextDirection.rtl,
-    )..layout();
-    painter
-      ..paint(canvas, center - painter.size.center(Offset.zero))
-      ..dispose();
-  }
-
-  void _line(Canvas canvas, int index, TasmeeLineRow line) {
-    final rule = layout.rule(index);
-    for (final word in line.words) {
-      if (looks[word]!.tone case final tone?) {
-        canvas.drawRRect(
-          RRect.fromLTRBR(
-            layout.at(page, word.bounds.left) - 1.5,
-            layout.middle(index) - layout.gap * .42,
-            layout.at(page, word.bounds.right) + 1.5,
-            rule - 1,
-            const Radius.circular(5),
-          ),
-          Paint()..color = tone,
+      canvas.drawPath(
+        Path()
+          ..fillType = PathFillType.evenOdd
+          ..addRect(view)
+          ..addRect(inner),
+        ornament,
+      );
+    } else {
+      // The two opening pages are a circle on a coloured panel, which goes on
+      // to the edges of the screen.
+      canvas
+        ..drawRect(Offset.zero & size, ornament)
+        ..drawRect(
+          view.deflate(2 * place.scale),
+          Paint()..color = colors.paper,
         );
-      }
-      if (looks[word]!.mark case final mark?) {
-        final to = layout.at(page, word.bounds.right) - 1;
-        final paint = Paint()..color = mark;
-        for (var x = layout.at(page, word.bounds.left) + 1; x <= to; x += 4.4) {
-          canvas.drawCircle(Offset(x, rule - 2.5), 1.25, paint);
-        }
-      }
     }
-    for (final (surah, ayah, bounds) in line.markers) {
-      _marker(
+    canvas
+      ..save()
+      ..clipRect(view);
+    for (final piece in page.furniture.pieces) {
+      final faint = dimmed.contains(page.ayahOf[piece]);
+      final color = piece.colour(colors);
+      layout.draw(
         canvas,
-        Offset(layout.at(page, bounds.center.dx), layout.middle(index)),
-        ayah,
-        math.min(layout.gap * .32, bounds.width / 2 * layout.scale + 1),
-        inRange.contains((surah, ayah)) ? 1 : .35,
+        piece.path,
+        shift(piece.line),
+        Paint()..color = faint ? color.withValues(alpha: .4) : color,
       );
-    }
-    canvas.save();
-    layout.place(canvas, page, index, line);
-    for (final word in line.words) {
-      final look = looks[word]!;
-      if (look.visible && !fresh.contains(word)) {
-        canvas.drawPath(word.path, Paint()..color = look.ink ?? colors.ink);
-      }
     }
     canvas.restore();
   }
 
-  void _marker(
-    Canvas canvas,
-    Offset center,
-    int ayah,
-    double radius,
-    double alpha,
-  ) {
-    final star = Path();
-    for (var i = 0; i < 16; i++) {
-      final angle = i * math.pi / 8;
-      final reach = i.isEven ? radius : radius * .8;
-      final x = center.dx + math.sin(angle) * reach;
-      final y = center.dy - math.cos(angle) * reach;
-      if (i == 0) {
-        star.moveTo(x, y);
-      } else {
-        star.lineTo(x, y);
+  @override
+  bool shouldRepaint(_PrintPainter old) =>
+      old.layout != layout ||
+      old.colors != colors ||
+      !setEquals(old.dimmed, dimmed);
+}
+
+/// The colours behind the words, and the dots under a place to review.
+class _TonePainter extends CustomPainter {
+  _TonePainter(this.layout, this.looks);
+  final TasmeePageLayout layout;
+  final Map<TasmeeWord, TasmeeLook> looks;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final MapEntry(key: word, value: look) in looks.entries) {
+      if (look.tone == null && look.mark == null) continue;
+      final rect = layout.rectOf(word);
+      if (look.tone case final tone?) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(rect.inflate(2), const Radius.circular(6)),
+          Paint()..color = tone,
+        );
+      }
+      if (look.mark case final mark?) {
+        final paint = Paint()..color = mark;
+        for (var x = rect.left + 1; x <= rect.right - 1; x += 4.4) {
+          canvas.drawCircle(Offset(x, rect.bottom + 2.4), 1.25, paint);
+        }
       }
     }
-    star.close();
-    canvas
-      ..drawPath(star, Paint()..color = colors.star.withValues(alpha: alpha))
-      ..drawPath(
-        star,
-        Paint()
-          ..color = AppColors.goldAccent.withValues(alpha: alpha)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.2,
-      );
-    _text(
-      canvas,
-      center,
-      arabicDigits(ayah),
-      radius * (ayah > 99 ? .86 : 1.04),
-      colors.digits.withValues(alpha: alpha),
-      weight: FontWeight.bold,
-    );
   }
 
   @override
-  bool shouldRepaint(_PagePainter old) =>
-      old.page != page ||
-      old.layout != layout ||
-      old.colors != colors ||
-      old.fresh != fresh ||
-      !setEquals(old.inRange, inRange) ||
-      !_sameLooks(old.looks, looks);
+  bool shouldRepaint(_TonePainter old) =>
+      old.layout != layout || !_sameLooks(old.looks, looks);
 }
 
-/// The words just recited, apart so that only they are drawn as they appear.
-class _FreshPainter extends CustomPainter {
-  _FreshPainter(
-    this.page,
-    this.layout,
-    this.looks,
-    this.fresh,
-    this.ink,
-    this.appear,
-  ) : super(repaint: appear);
-  final TasmeePage page;
+/// The words that show. Those just recited are apart, drawn with [appear], so
+/// that only they are drawn anew while they come.
+class _WordPainter extends CustomPainter {
+  _WordPainter(this.layout, this.looks, this.fresh, this.ink, [this.appear])
+    : super(repaint: appear);
   final TasmeePageLayout layout;
   final Map<TasmeeWord, TasmeeLook> looks;
   final Set<TasmeeWord> fresh;
   final Color ink;
-  final Animation<double> appear;
+  final Animation<double>? appear;
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (fresh.isEmpty) return;
-    for (final (index, line) in page.rows.indexed) {
-      if (line is! TasmeeLineRow || !line.words.any(fresh.contains)) continue;
-      canvas.save();
-      layout.place(canvas, page, index, line);
-      for (final word in line.words) {
-        if (!fresh.contains(word)) continue;
-        final color = looks[word]!.ink ?? ink;
-        canvas.drawPath(
-          word.path,
-          Paint()..color = color.withValues(alpha: color.a * appear.value),
-        );
-      }
-      canvas.restore();
+    for (final MapEntry(key: word, value: look) in looks.entries) {
+      if (!look.visible || fresh.contains(word) != (appear != null)) continue;
+      final color = look.ink ?? ink;
+      layout.drawWord(
+        canvas,
+        word,
+        Paint()
+          ..color = color.withValues(alpha: color.a * (appear?.value ?? 1)),
+      );
     }
   }
 
   @override
-  bool shouldRepaint(_FreshPainter old) =>
-      old.page != page ||
+  bool shouldRepaint(_WordPainter old) =>
       old.layout != layout ||
       old.ink != ink ||
       old.fresh != fresh ||

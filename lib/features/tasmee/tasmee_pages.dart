@@ -1,12 +1,12 @@
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../mushaf/data/mushaf_full_catalog.dart';
+import '../mushaf/data/mushaf_furniture.dart';
 import '../mushaf/data/mushaf_marker_geometry.dart';
 import '../mushaf/presentation/mushaf_review_overlay.dart';
 
@@ -28,58 +28,45 @@ class TasmeeSurahRow extends TasmeeRow {
   final String name;
 }
 
-class TasmeeBasmalaRow extends TasmeeRow {
-  TasmeeBasmalaRow(this.path) : bounds = path.getBounds();
-  final Path path;
-  final Rect bounds;
-}
+class TasmeeBasmalaRow extends TasmeeRow {}
 
 class TasmeeLineRow extends TasmeeRow {
-  TasmeeLineRow(this.words, this.markers) {
-    final all = [
-      for (final w in words) w.bounds,
-      for (final m in markers) m.$3,
-    ];
-    final ys = [for (final b in all) b.center.dy]..sort();
-    middle = ys[ys.length ~/ 2];
-    left = all.map((b) => b.left).reduce(math.min);
-    right = all.map((b) => b.right).reduce(math.max);
-  }
+  TasmeeLineRow(this.words, this.markers);
   final List<TasmeeWord> words;
   final List<(int surah, int ayah, Rect bounds)> markers;
-  late final double middle, left, right;
 }
 
+/// A page of the King Fahd print: its words, which appear as they are recited,
+/// and all the rest of it, which is always there.
 class TasmeePage {
-  TasmeePage(this.number, this.rows) {
-    final lines = rows.whereType<TasmeeLineRow>();
-    final from = lines.map((l) => l.left).reduce(math.min);
-    final to = lines.map((l) => l.right).reduce(math.max);
-    // The short surahs' lines do not reach the margins: keep the print size.
-    final missing = math.max(
-      0.0,
-      (number < 3 ? 200.0 : _printWidth) - (to - from),
-    );
-    left = from - missing / 2;
-    width = to - from + missing;
-  }
-  static const _printWidth = 242.6;
+  TasmeePage(this.number, this.rows, this.print, this.furniture)
+    : words = [
+        for (final row in rows)
+          if (row is TasmeeLineRow) ...row.words,
+      ],
+      markers = [
+        for (final row in rows)
+          if (row is TasmeeLineRow) ...row.markers,
+      ];
   final int number;
   final List<TasmeeRow> rows;
-  late final double left, width;
+  final MushafMarkerPage print;
+  final MushafFurniturePage furniture;
+  final List<TasmeeWord> words;
+  final List<(int surah, int ayah, Rect bounds)> markers;
 
-  /// The line an ayah's word stands on, to keep it in view on a short screen.
-  int? rowOf(int surah, int ayah, int word) {
-    for (final (index, row) in rows.indexed) {
-      if (row is TasmeeLineRow &&
-          row.words.any(
-            (w) => w.surah == surah && w.ayah == ayah && w.word == word,
-          )) {
-        return index;
-      }
-    }
-    return null;
-  }
+  /// The ayah each sign and its number belong to.
+  late final Map<MushafPiece, (int, int)> ayahOf = {
+    for (final piece in furniture.pieces)
+      if (piece.role == MushafPieceRole.star ||
+          piece.role == MushafPieceRole.digit)
+        for (final (surah, ayah, bounds) in markers)
+          if (bounds.contains(piece.bounds.center)) piece: (surah, ayah),
+  };
+
+  TasmeeWord? wordOf(int surah, int ayah, int word) => words
+      .where((w) => w.surah == surah && w.ayah == ayah && w.word == word)
+      .firstOrNull;
 }
 
 /// The page an ayah is printed on. No ayah runs over two pages.
@@ -127,7 +114,7 @@ class TasmeePages {
   final _cache = LinkedHashMap<int, TasmeePage>();
   final _pending = <int, Future<TasmeePage?>>{};
   MushafMarkerGeometry? _markers;
-  Path? _basmala;
+  MushafFurniture? _furniture;
   Set<String>? _extra;
 
   TasmeePage? ready(int page) => _cache[page];
@@ -137,7 +124,8 @@ class TasmeePages {
     _cache.clear();
     _pending.clear();
     _markers = null;
-    _basmala = null;
+    _furniture = null;
+    MushafFurniture.clear();
     _extra = null;
   }
 
@@ -153,7 +141,7 @@ class TasmeePages {
       try {
         final built = await _build(page);
         _cache[page] = built;
-        while (_cache.length > 5) {
+        while (_cache.length > 8) {
           _cache.remove(_cache.keys.first);
         }
         return built;
@@ -217,27 +205,30 @@ class TasmeePages {
         );
       }
     }
-    final basmala = _basmala ??= _path(
-      (await _asset('basmala'))['commands'] as List,
-    );
-    return TasmeePage(page, [
-      for (final line in _lines(words.values, markers)) ...[
-        for (final word in line.words)
-          if (word.ayah == 1 && word.word == 1) ...[
-            TasmeeSurahRow(
-              word.surah,
-              fullMushafCatalog
-                  .page(page)!
-                  .ranges
-                  .firstWhere((range) => range.surah == word.surah)
-                  .name,
-            ),
-            // Al-Fatihah counts it as an ayah, and At-Tawbah has none.
-            if (word.surah != 1 && word.surah != 9) TasmeeBasmalaRow(basmala),
-          ],
-        line,
+    final furniture = _furniture ??= await MushafFurniture.load();
+    return TasmeePage(
+      page,
+      [
+        for (final line in _lines(words.values, markers)) ...[
+          for (final word in line.words)
+            if (word.ayah == 1 && word.word == 1) ...[
+              TasmeeSurahRow(
+                word.surah,
+                fullMushafCatalog
+                    .page(page)!
+                    .ranges
+                    .firstWhere((range) => range.surah == word.surah)
+                    .name,
+              ),
+              // Al-Fatihah counts it as an ayah, and At-Tawbah has none.
+              if (word.surah != 1 && word.surah != 9) TasmeeBasmalaRow(),
+            ],
+          line,
+        ],
       ],
-    ]);
+      markers,
+      furniture.page(page),
+    );
   }
 
   static List<TasmeeLineRow> _lines(

@@ -9,30 +9,32 @@ import '../../ramadan/presentation/mishkat_screen.dart';
 /// The way to the Ramadan section, under a lantern that sways, and how long it
 /// is to Ramadan.
 class MishkatCard extends StatelessWidget {
-  const MishkatCard({super.key, this.count});
+  const MishkatCard({super.key, this.count, this.height = 82});
+
+  /// The least height of the card.
+  final double height;
 
   /// The days to Ramadan, at the other end of the card.
   final RamadanCount? count;
 
   @override
   Widget build(BuildContext context) {
-    final screen = MediaQuery.sizeOf(context);
-    // A short phone keeps its room for the card of the day.
-    final small = screen.width < 350 || screen.height < 700;
+    final narrow = MediaQuery.sizeOf(context).width < 350;
+    final small = height < 74;
     return Card(
       key: const ValueKey('mishkat-card'),
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       child: RamadanNight(
-        lantern: small ? 50 : 72,
+        lantern: small || narrow ? 50 : 60,
         child: InkWell(
           onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(builder: (_) => const MishkatScreen())),
           child: Container(
-            constraints: BoxConstraints(minHeight: small ? 64 : 84, minWidth: double.infinity),
+            constraints: BoxConstraints(minHeight: height, minWidth: double.infinity),
             alignment: AlignmentDirectional.centerStart,
             padding: EdgeInsetsDirectional.only(
-                start: small ? 72 : 104, end: small ? 10 : 16, top: 4, bottom: 4),
+                start: small || narrow ? 72 : 86, end: small || narrow ? 10 : 16, top: 4, bottom: 4),
             child: Row(children: [
               Expanded(child: FittedBox(
                 fit: BoxFit.scaleDown,
