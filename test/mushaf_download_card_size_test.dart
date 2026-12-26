@@ -23,6 +23,9 @@ class TestDownloadController extends MushafDownloadController {
   int get verifiedBytes => savedBytes;
 
   @override
+  int get permanentBytes => savedBytes;
+
+  @override
   Future<void> refresh() async {}
 }
 
@@ -67,14 +70,15 @@ void main() {
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
   });
 
-  testWidgets('management retains details for a partial download', (tester) async {
-    final model = TestDownloadController(full: true, savedBytes: 1000000);
-    addTearDown(model.dispose);
-    await tester.pumpWidget(MaterialApp(home: Scaffold(
-      body: SingleChildScrollView(child: MushafDownloadCard(controller: model, management: true)),
-    )));
-    expect(find.textContaining('/ 1208'), findsOneWidget);
-    expect(find.textContaining('مساحة التحميل الكامل'), findsOneWidget);
-    expect(find.textContaining('مساحة القراءة المؤقتة'), findsOneWidget);
+  testWidgets('what was downloaded can be deleted where it was downloaded', (tester) async {
+    for (final bytes in [0, 1000000]) {
+      final model = TestDownloadController(full: true, savedBytes: bytes);
+      addTearDown(model.dispose);
+      await tester.pumpWidget(MaterialApp(home: Scaffold(
+        body: SingleChildScrollView(child: MushafDownloadCard(key: ValueKey(bytes), controller: model)),
+      )));
+      expect(find.text('حذف المصحف المحمّل'), bytes == 0 ? findsNothing : findsOneWidget);
+      expect(find.textContaining('المزيد'), findsNothing);
+    }
   });
 }

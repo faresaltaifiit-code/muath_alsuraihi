@@ -48,14 +48,50 @@ class TasmeeScreen extends StatefulWidget {
     this.createAyahAudio = RecitedAyahAudio.new,
     this.passage,
     this.recital,
+    this.at,
   });
+
+  /// Opens «تسميع» on the page it was left at, once that is ready to be shown.
+  static Future<void> open(BuildContext context) async {
+    if (_onTheWay) return;
+    _onTheWay = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final page = _lastPage(prefs);
+      await TasmeePages.instance
+          .load(page)
+          .timeout(const Duration(milliseconds: 250), onTimeout: () => null);
+      if (!context.mounted) return;
+      unawaited(
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                TasmeeScreen(at: (page, savedMushafAppearance(prefs))),
+          ),
+        ),
+      );
+    } finally {
+      _onTheWay = false;
+    }
+  }
+
+  static bool _onTheWay = false;
+
+  /// Its own place, apart from that of the reader in the Mushaf.
+  static int _lastPage(SharedPreferences prefs) =>
+      (prefs.getInt(_lastPageKey) ?? 1).clamp(1, 604);
+  static const _lastPageKey = 'tasmee_last_page';
+
+  /// The page of the Mushaf it opens on, and its colour, where they are known
+  /// already.
+  final (int page, MushafAppearance appearance)? at;
 
   /// Set where the reader recites from the Mushaf: at once, on its own page,
   /// from any ayah. Going back returns to the page reached.
   final RecitalInMushaf? recital;
 
   /// Ayahs chosen in the Mushaf. They open at once, and going back returns
-  /// to their page instead of the list of surahs.
+  /// to their page.
   final ({int surah, int first, int last})? passage;
 
   final AyahAudio Function() createAyahAudio;
@@ -128,10 +164,20 @@ class _TasmeeScreenState extends State<TasmeeScreen>
 
   /// Whether the whole Mushaf is open to the recitation, on its own pages,
   /// rather than some ayahs chosen before.
-  late bool _open = widget.recital != null;
+  late bool _open = widget.passage == null;
+
+  /// Set while the reader looks among the surahs for one to recite.
+  bool _choosing = false;
+
+  /// Whether the Mushaf waits for the reader, who chooses there how to begin.
+  bool get _resting =>
+      _open &&
+      widget.recital == null &&
+      _surah == null &&
+      !_choosing &&
+      _finding == null;
   late MushafAppearance _appearance =
-      widget.recital?.appearance ?? MushafAppearance.daytime;
-  int _lastRead = 1;
+      widget.recital?.appearance ?? widget.at?.$2 ?? MushafAppearance.daytime;
   static final _allPages = [for (var page = 1; page <= 604; page++) page];
   TilawaSession? _session;
   Microphone? _microphone;
@@ -190,7 +236,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   int _first = 1, _last = 1, _generation = 0;
   // The Mushaf pages of the passage; each session opens them anew.
   late PageController _pages = PageController(
-    initialPage: (widget.recital?.page ?? 1) - 1,
+    initialPage: (_seenPage ?? 1) - 1,
   );
 
   /// Another page shown for a moment in the place of one, so that a page far
@@ -202,14 +248,14 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   bool _details = false;
 
   /// The Mushaf pages of the surahs in the session, and in its result.
-  late List<int> _sheets = widget.recital == null ? const [1] : _allPages;
+  late List<int> _sheets = _open ? _allPages : const [1];
   List<int> _resultSheets = const [1];
   bool _tajweed = false;
   int _seconds = 0;
   int? _shownPage;
 
   /// The page before the reader's eyes, which they may turn themselves.
-  late int? _seenPage = widget.recital?.page;
+  late int? _seenPage = widget.recital?.page ?? widget.at?.$1;
 
   /// The page of the reader's place, or where they are to begin.
   int get _placePage =>
@@ -219,8 +265,8 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   /// Pages being turned by the app, not by the reader, and the last of them.
   int _turning = 0, _turn = 0;
   ({int ayah, int token})? _hint;
-  // Who recites from the Mushaf reads, until they hide the ayahs.
-  late bool _assist = widget.recital != null;
+  // Who recites on the open Mushaf reads, until they hide the ayahs.
+  late bool _assist = _open;
   bool _vibrate = true, _bell = true, _ownsAudio = false;
   DateTime? _lastBell;
   bool _finished = false,
@@ -305,8 +351,10 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     final settled = SharedPreferences.getInstance().then((p) {
       if (mounted)
         setState(() {
-          _lastRead = (p.getInt('qcf4_last_page') ?? 1).clamp(1, 604);
           if (widget.recital == null) _appearance = savedMushafAppearance(p);
+          if (_open && _seenPage == null) {
+            _layAt(_seenPage = TasmeeScreen._lastPage(p));
+          }
           _tajweed = p.getBool('tasmee_tajweed') ?? false;
           _vibrate = p.getBool('tasmee_haptic') ?? true;
           _bell = p.getBool('tasmee_bell') ?? true;
@@ -373,9 +421,33 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     if (mounted && !_left) setState(() {});
   }
 
+  /// Back to where the surah was chosen: the list, or the Mushaf.
   void _pickSurah() {
     unawaited(_stopAyah());
-    setState(() => _surah = null);
+    setState(() {
+      _surah = null;
+      if (!_choosing) _rest();
+    });
+  }
+
+  /// Opens the list of the surahs.
+  void _choose() {
+    unawaited(_stopAyah());
+    setState(() {
+      _surah = null;
+      _choosing = true;
+    });
+  }
+
+  /// The Mushaf again, at the page last seen.
+  void _rest() {
+    _choosing = false;
+    _finished = false;
+    _shownPage = null;
+    _assist = true;
+    _open = true;
+    _sheets = _allPages;
+    _layAt(_seenPage ??= 1);
   }
 
   Future<void> _playAyah(
@@ -438,6 +510,8 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     final count = quran.verseCount(selected.number);
     unawaited(_stopAyah());
     setState(() {
+      // Ayahs chosen are recited from memory, unless the reader asks for them.
+      if (_open) _assist = false;
       _open = false;
       _surah = selected;
       // A weak ayah is practised with the one before it, to fix the joining.
@@ -490,13 +564,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     if (_busy || _listening) return;
     final generation = ++_generation;
     final cancelled = _cancelled = Completer<void>();
-    if (!_open) {
-      _sheets = _allPages;
-      _seenPage = _lastRead;
-      _layAt(_lastRead);
-    }
     _update(() {
-      _open = true;
       _finding = quran;
       _practice = false;
       _doubt = null;
@@ -648,7 +716,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     () => _update(() => _found = null),
   );
 
-  /// Back to the surahs, leaving out what was heard.
+  /// Back to where the reader began, leaving out what was heard.
   Future<void> _stopFinding() async {
     if (widget.recital != null) return Navigator.of(context).pop();
     _discard = true;
@@ -664,7 +732,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     }
   }
 
-  /// Nothing was found: the reader is back at the surahs, and told why.
+  /// Nothing was found: the reader is back where they began, and told why.
   void _endFinding() {
     if (_finding == null) return;
     _finding = null;
@@ -1279,6 +1347,13 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     if (_standIn != null) return;
     _update(() => _seenPage = page);
     widget.recital?.page = page;
+    // Whoever recites from the Mushaf leaves the place of «تسميع» as it was.
+    if (widget.recital != null || widget.passage != null) return;
+    unawaited(
+      SharedPreferences.getInstance()
+          .then((prefs) => prefs.setInt(TasmeeScreen._lastPageKey, page))
+          .then((_) {}, onError: (Object _) {}),
+    );
   }
 
   Future<void> _openPage(int page) async {
@@ -1672,9 +1747,13 @@ class _TasmeeScreenState extends State<TasmeeScreen>
 
   @override
   Widget build(BuildContext context) => PopScope(
-    // Back returns to the surah list first; during a session it ends and leaves.
+    // Back returns first to where the surah was chosen; during a session it
+    // ends and leaves.
     canPop: (_finding == null || widget.recital != null) &&
-        (_surah == null || _listening || _busy ||
+        (_surah == null &&
+                (!_choosing || widget.passage != null || widget.recital != null) ||
+            _listening ||
+            _busy ||
             (widget.passage != null || widget.recital != null) &&
                 !(_finished && (_details || _openMistake != null))),
     onPopInvokedWithResult: (didPop, _) {
@@ -1685,6 +1764,8 @@ class _TasmeeScreenState extends State<TasmeeScreen>
         _toggleDetails();
       } else if (_finished && _openMistake != null) {
         _closeMistake();
+      } else if (_surah == null) {
+        setState(_rest);
       } else {
         _pickSurah();
       }
@@ -1791,7 +1872,10 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   /// Whether the Mushaf itself does, from the first moment on.
   bool get _onMushaf =>
       _open &&
-      (_finding != null || _reciting || widget.recital != null && _opening);
+      (_finding != null ||
+          _reciting ||
+          _resting ||
+          widget.recital != null && _opening);
 
   Widget _scaffold(BuildContext context) => Scaffold(
     appBar: _reciting || _onMushaf ? null : AppBar(
@@ -1802,10 +1886,10 @@ class _TasmeeScreenState extends State<TasmeeScreen>
             ? [for (final leg in _ordered) leg.surah.name].join(' · ')
             : _finding == null && _surah != null
             ? _surah!.displayName
-            : 'تسميع',
+            : 'اختر سورة',
       ),
       actions: [
-        if (_finding == null) ...[
+        if (_surah != null) ...[
           IconButton(
             icon: const Icon(Icons.tune_rounded),
             tooltip: 'إعدادات التسميع',
@@ -1814,25 +1898,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
           IconButton(
             icon: const Icon(Icons.history),
             tooltip: 'جلسات التسميع',
-            onPressed: _busy
-                ? null
-                : () async {
-                    await _finish();
-                    final TasmeeQuran quran;
-                    try {
-                      quran = await _quran;
-                    } catch (_) {
-                      return; // The screen already says why.
-                    }
-                    if (!context.mounted) return;
-                    await Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => _TasmeeHistory(quran),
-                      ),
-                    );
-                    final prefs = await SharedPreferences.getInstance();
-                    _update(() => _readHistory(prefs));
-                  },
+            onPressed: _busy ? null : _openHistory,
           ),
         ],
       ],
@@ -1846,23 +1912,13 @@ class _TasmeeScreenState extends State<TasmeeScreen>
         if (_onMushaf) return _mushafView(quran);
         if (quran == null || _opening) return const QuietLoading();
         final enabled = !_busy && !_listening;
-        final surah = _surah;
-        if (surah == null) {
-          final rows =
-              context
-                  .watch<RecitationsProvider>()
-                  .surahs
-                  .where((s) => quran.verseCount(s.number) > 0)
-                  .toList()
-                ..sort((a, b) => a.number.compareTo(b.number));
+        if (_surah == null) {
+          context.watch<RecitationsProvider>();
           return _SurahPicker(
-            rows,
+            _surahsOf(quran),
             quran,
             _history,
-            _weak,
-            (s, ayah) => _select(quran, s, ayah),
-            () => _openQuiz(quran, rows),
-            () => _find(quran),
+            (surah) => _select(quran, surah),
           );
         }
         final progress = _progress;
@@ -1874,7 +1930,48 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     ),
   );
 
-  Future<void> _openQuiz(TasmeeQuran quran, List<SurahModel> surahs) async {
+  List<SurahModel> _surahsOf(TasmeeQuran quran) =>
+      _recitations.surahs
+          .where((surah) => quran.verseCount(surah.number) > 0)
+          .toList()
+        ..sort((a, b) => a.number.compareTo(b.number));
+
+  Future<void> _openHistory() async {
+    await _finish();
+    final TasmeeQuran quran;
+    try {
+      quran = await _quran;
+    } catch (_) {
+      return; // The screen already says why.
+    }
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => _TasmeeHistory(quran)),
+    );
+    final prefs = await SharedPreferences.getInstance();
+    _update(() => _readHistory(prefs));
+  }
+
+  /// The ayahs mistaken before, to choose one and recite it again.
+  Future<void> _openWeak(TasmeeQuran quran) async {
+    final surahs = {for (final s in _surahsOf(quran)) s.number: s};
+    final weak = [
+      for (final ref in _weak)
+        if (surahs.containsKey(ref.surah) &&
+            ref.ayah >= 1 &&
+            ref.ayah <= quran.verseCount(ref.surah))
+          ref,
+    ];
+    if (weak.isEmpty) {
+      return _tell('لا أخطاء تراجعها. ما تخطئ فيه عند التسميع يظهر هنا.');
+    }
+    final picked = await showWeakAyahs(context, quran, weak, surahs);
+    if (picked != null && mounted) {
+      _select(quran, surahs[picked.surah]!, picked.ayah);
+    }
+  }
+
+  Future<void> _openQuiz(TasmeeQuran quran) async {
     final review = await Navigator.of(context).push(
       MaterialPageRoute<WeakAyah>(
         builder: (_) =>
@@ -1884,9 +1981,9 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
     _update(() => _readHistory(prefs));
-    if (surahs.where((s) => s.number == review?.surah).firstOrNull
-        case final surah?) {
-      _select(quran, surah, review!.ayah);
+    if (review == null) return;
+    if (_surahOf(review.surah) case final surah?) {
+      _select(quran, surah, review.ayah);
     }
   }
 
@@ -2155,7 +2252,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
             ),
             TextButton.icon(
               icon: const Icon(Icons.menu_book_outlined),
-              onPressed: _pickSurah,
+              onPressed: _choose,
               label: const Text('اختيار سورة'),
             ),
           ],
@@ -2883,7 +2980,12 @@ class _TasmeeScreenState extends State<TasmeeScreen>
         page: _mushaf(
           quran,
           quran == null || progress == null
-              ? (_) => (visible: _assist, tone: null, ink: null, mark: null)
+              ? (_) => (
+                  visible: _assist || _resting,
+                  tone: null,
+                  ink: null,
+                  mark: null,
+                )
               : _looks(quran),
           pages: _pages,
           sheets: _sheets,
@@ -2895,9 +2997,44 @@ class _TasmeeScreenState extends State<TasmeeScreen>
               : (surah, ayah) => _touchAyah(quran, surah, ayah),
           onPage: _seePage,
         ),
-        strip: quran == null || progress == null
+        strip: _resting
+            ? TasmeeStart(onTap: quran == null ? null : () => _find(quran))
+            : quran == null || progress == null
             ? _findingStrip()
             : _recitalStrip(quran, progress),
+        onSettings: _resting ? _openSettings : null,
+        choices: !_resting
+            ? null
+            : [
+                (
+                  icon: Icons.menu_book_rounded,
+                  label: 'اختر سورة',
+                  tip: 'اختر سورة أو آيات منها',
+                  gold: false,
+                  onTap: quran == null ? null : _choose,
+                ),
+                (
+                  icon: Icons.quiz_outlined,
+                  label: 'اختبرني',
+                  tip: 'أسئلة من حفظك',
+                  gold: false,
+                  onTap: quran == null ? null : () => _openQuiz(quran),
+                ),
+                (
+                  icon: Icons.replay_rounded,
+                  label: 'أخطاؤك',
+                  tip: 'مواضع تحتاج مراجعة',
+                  gold: true,
+                  onTap: quran == null ? null : () => _openWeak(quran),
+                ),
+                (
+                  icon: Icons.history_rounded,
+                  label: 'جلساتك',
+                  tip: 'جلسات التسميع',
+                  gold: true,
+                  onTap: _openHistory,
+                ),
+              ],
       ),
     );
   }
@@ -3182,7 +3319,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
         trailing: enabled
             ? const Icon(Icons.swap_horiz_rounded, color: AppColors.softGold)
             : null,
-        onTap: enabled ? _pickSurah : null,
+        onTap: enabled ? _choose : null,
       ),
       Card(
         child: Padding(
@@ -3573,103 +3710,79 @@ String _digits(String input) =>
       return (code >= 0x6f0 ? code - 0x6f0 : code - 0x660).toString();
     });
 
+/// Asks which of the ayahs mistaken before to recite again.
+Future<WeakAyah?> showWeakAyahs(
+  BuildContext context,
+  TasmeeQuran quran,
+  List<WeakAyah> weak,
+  Map<int, SurahModel> surahs,
+) => showModalBottomSheet<WeakAyah>(
+  context: context,
+  showDragHandle: true,
+  backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+  isScrollControlled: true,
+  builder: (context) => SafeArea(
+    child: ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * .7,
+      ),
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        children: [
+          Text(
+            'مواضع تحتاج مراجعة',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const Text('تُزال الآية إذا سمّعتها كاملة من حفظك دون خطأ.'),
+          for (final ref in weak)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Card(
+                clipBehavior: Clip.antiAlias,
+                child: ListTile(
+                  leading: StarNumberBadge(number: ref.ayah, size: 38),
+                  title: Text(
+                    '${surahs[ref.surah]!.displayName} · الآية ${ref.ayah}',
+                  ),
+                  subtitle: Text(
+                    ayahText(quran, ref.surah, ref.ayah),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: 'Amiri',
+                      fontSize: 18,
+                      height: 1.9,
+                    ),
+                  ),
+                  onTap: () => Navigator.pop(context, ref),
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  ),
+);
+
 class _SurahPicker extends StatefulWidget {
-  const _SurahPicker(
-    this.surahs,
-    this.quran,
-    this.history,
-    this.weak,
-    this.select,
-    this.quiz,
-    this.find,
-  );
-  final VoidCallback quiz, find;
-  final void Function(SurahModel surah, int? ayah) select;
+  const _SurahPicker(this.surahs, this.quran, this.history, this.select);
+  final void Function(SurahModel surah) select;
   final List<SurahModel> surahs;
   final TasmeeQuran quran;
   final List<String> history;
-  final List<WeakAyah> weak;
   @override
   State<_SurahPicker> createState() => _SurahPickerState();
 }
 
 class _SurahPickerState extends State<_SurahPicker> {
   String _query = '';
-  List<WeakAyah> _weak = const [];
-  Map<int, DateTime> _dates = const {};
-
-  @override
-  void initState() {
-    super.initState();
-    _review();
-  }
+  late Map<int, DateTime> _dates = lastSessions(widget.history);
 
   @override
   void didUpdateWidget(_SurahPicker old) {
     super.didUpdateWidget(old);
-    if (old.history != widget.history || old.weak != widget.weak) _review();
-  }
-
-  void _review() {
-    _weak = [
-      for (final ref in widget.weak)
-        if (ref.ayah >= 1 && ref.ayah <= widget.quran.verseCount(ref.surah))
-          ref,
-    ];
-    _dates = lastSessions(widget.history);
-  }
-
-  Future<void> _openWeak(Map<int, SurahModel> surahs) async {
-    final picked = await showModalBottomSheet<WeakAyah>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      isScrollControlled: true,
-      builder: (context) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * .7,
-          ),
-          child: ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-            children: [
-              Text(
-                'مواضع تحتاج مراجعة',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const Text('تُزال الآية إذا سمّعتها كاملة من حفظك دون خطأ.'),
-              for (final ref in _weak)
-                if (surahs[ref.surah] case final surah?)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Card(
-                      clipBehavior: Clip.antiAlias,
-                      child: ListTile(
-                        leading: StarNumberBadge(number: ref.ayah, size: 38),
-                        title: Text('${surah.displayName} · الآية ${ref.ayah}'),
-                        subtitle: Text(
-                          ayahText(widget.quran, ref.surah, ref.ayah),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontFamily: 'Amiri',
-                            fontSize: 18,
-                            height: 1.9,
-                          ),
-                        ),
-                        onTap: () => Navigator.pop(context, ref),
-                      ),
-                    ),
-                  ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (picked != null && mounted) {
-      widget.select(surahs[picked.surah]!, picked.ayah);
-    }
+    if (old.history != widget.history) _dates = lastSessions(widget.history);
   }
 
   String _normalize(String text) => _digits(
@@ -3687,42 +3800,9 @@ class _SurahPickerState extends State<_SurahPicker> {
         )
         .toList();
     final theme = Theme.of(context);
-    final byNumber = {for (final s in widget.surahs) s.number: s};
-    final weak = _weak.where((ref) => byNumber.containsKey(ref.surah)).length;
-    final head = [
-      if (query.isEmpty) ...[
-        GreenHeader(
-          icon: Icons.mic_none_rounded,
-          title: 'سمّع من أي آية',
-          subtitle: 'اقرأ، ونجد لك الموضع',
-          trailing: FilledButton(
-            style: goldButtonStyle,
-            onPressed: widget.find,
-            child: const Text('ابدأ'),
-          ),
-        ),
-        const SizedBox(height: 12),
-        AppListCard(
-          children: [
-            AppListRow(
-              icon: Icons.quiz_outlined,
-              title: 'اختبرني',
-              subtitle: 'أسئلة من حفظك',
-              onTap: widget.quiz,
-            ),
-            if (weak > 0)
-              AppListRow(
-                icon: Icons.replay_rounded,
-                color: AppColors.goldAccent,
-                title: 'مواضع تحتاج مراجعة',
-                subtitle: '${ayahCountLabel(weak)} من جلساتك السابقة',
-                onTap: () => _openWeak(byNumber),
-              ),
-          ],
-        ),
-        const AppSectionTitle('السور'),
-      ],
-    ];
+    final small = theme.textTheme.bodyMedium?.copyWith(
+      fontSize: AppText.small,
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
       child: Column(
@@ -3737,53 +3817,44 @@ class _SurahPickerState extends State<_SurahPicker> {
                 ? const Center(child: Text('لا توجد نتائج مطابقة'))
                 : ListView.builder(
                     padding: const EdgeInsets.only(bottom: 16),
-                    itemCount: head.length + rows.length,
+                    itemCount: rows.length,
                     itemBuilder: (context, index) {
-                      if (index < head.length) return head[index];
-                      final row = rows[index - head.length];
+                      final row = rows[index];
                       final last = _dates[row.number];
                       return JoinedRow(
-                        index: index - head.length,
+                        index: index,
                         count: rows.length,
                         child: ListTile(
-                          minTileHeight: 62,
+                          minTileHeight: 54,
+                          minVerticalPadding: 2,
                           contentPadding: const EdgeInsetsDirectional.fromSTEB(
-                            14, 4, 14, 4,
+                            12, 0, 14, 0,
                           ),
-                          leading: StarNumberBadge(number: row.number),
+                          leading: StarNumberBadge(
+                            number: row.number,
+                            size: 38,
+                            numberFontSize: 14,
+                          ),
                           title: Text(
                             'سورة ${row.displayName}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.titleLarge?.copyWith(
                               fontSize: AppText.card,
                               height: 1.5,
                             ),
                           ),
-                          subtitle: Text(
-                            [
-                              ayahCountLabel(
-                                widget.quran.verseCount(row.number),
-                              ),
-                              if (last != null)
-                                'آخر تسميع ${arabicDayMonth(last)}',
-                            ].join(' · '),
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontSize: AppText.small,
-                            ),
+                          subtitle: last == null
+                              ? null
+                              : Text(
+                                  'آخر تسميع ${arabicDayMonth(last)}',
+                                  style: small,
+                                ),
+                          trailing: Text(
+                            ayahCountLabel(widget.quran.verseCount(row.number)),
+                            style: small,
                           ),
-                          trailing: Container(
-                            width: 38,
-                            height: 38,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: AppColors.emerald.withValues(alpha: .14),
-                            ),
-                            child: const Icon(
-                              Icons.mic_none_rounded,
-                              size: 20,
-                              color: AppColors.emerald,
-                            ),
-                          ),
-                          onTap: () => widget.select(row, null),
+                          onTap: () => widget.select(row),
                         ),
                       );
                     },

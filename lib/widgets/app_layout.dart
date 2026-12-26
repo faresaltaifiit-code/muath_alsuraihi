@@ -837,3 +837,8 @@ class AppErrorNote extends StatelessWidget {
     );
   }
 }
+
+/// The room to leave below what stands at the foot of the screen. The line of
+/// the home indicator needs less than its safe area; buttons need all of it.
+double footRoom(double inset) =>
+    inset > 20 && inset < 40 ? inset - 14 : inset + 8;

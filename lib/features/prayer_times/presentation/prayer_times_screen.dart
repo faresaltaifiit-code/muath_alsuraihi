@@ -170,7 +170,8 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
           final roomy = sky > 112 * grow;
           return Stack(children: [
             Positioned.fill(
-              child: PrayerSkyView(sky: PrayerSky.at(now, times), ground: head + sky,
+              child: PrayerSkyView(sky: PrayerSky.at(now, times),
+                  night: PrayerSky.nightAt(now, times, today?.twilightEnd), ground: head + sky,
                   clear: home ? head : 0),
             ),
             if (home)

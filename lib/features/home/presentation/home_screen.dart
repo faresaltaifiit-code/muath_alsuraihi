@@ -53,7 +53,7 @@ class HomeScreen extends StatelessWidget {
                       color: AppColors.emerald,
                       title: 'تسميع',
                       subtitle: 'راجع حفظك',
-                      onTap: () => _push(context, const TasmeeScreen()),
+                      onTap: () => TasmeeScreen.open(context),
                     ),
                     SquareTile(
                       height: tile,

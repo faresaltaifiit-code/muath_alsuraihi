@@ -92,6 +92,9 @@ void main() {
     final button =
         find.byKey(const ValueKey('khatma_record_progress'));
 
+    // What was told of the last ones is over the tools for a moment.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
     await showMushafTools(tester);
     expect(button.hitTestable(), findsOneWidget);
 
@@ -689,6 +692,8 @@ void main() {
 
       pending.dispose();
 
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
       await tap(tester, progressButton);
 
       expect(

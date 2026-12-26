@@ -7,11 +7,9 @@ import '../data/mushaf_remote_store.dart';
 class MushafDownloadCard extends StatefulWidget {
   const MushafDownloadCard({
     super.key,
-    this.management = false,
     this.controller,
   });
 
-  final bool management;
   final MushafDownloadController? controller;
 
   @override
@@ -127,7 +125,7 @@ class _MushafDownloadCardState extends State<MushafDownloadCard> {
                                   : '604 صفحات · ${_mb(model.totalBytes)}',
                               style: theme.textTheme.bodySmall,
                             ),
-                            if (model.ready && !model.complete && (widget.management || hasProgress))
+                            if (model.ready && !model.complete && hasProgress)
                               Text(
                                 'الحجم المتبقي: ${_mb(remaining)}',
                                 style: theme.textTheme.bodySmall,
@@ -154,20 +152,6 @@ class _MushafDownloadCardState extends State<MushafDownloadCard> {
                           ? 'اكتمل ${(model.progress * 100).floor()}٪ من الحجم الإجمالي'
                           : '${model.completed} / 604 صفحات · ${(model.progress * 100).floor()}٪',
                     ),
-                    if (includesAppearances && widget.management) ...[
-                      Text(
-                        'الصفحات الأصلية: ${model.originalCompleted} / 604',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                      Text(
-                        'ملفات المظاهر: ${model.appearanceCompleted} / ${model.appearanceTotal}',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                      Text(
-                        'الصفحات المكتملة بجميع المظاهر: ${model.completed} / 604',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ],
                     if (model.stopping)
                       const Text(
                         'جار إيقاف التحميل بعد اكتمال الملف الحالي…',
@@ -183,7 +167,7 @@ class _MushafDownloadCardState extends State<MushafDownloadCard> {
                         ),
                       ),
                     ),
-                  if (widget.management && _showReadingDiagnostics) ...[
+                  if (_showReadingDiagnostics) ...[
                     const Divider(),
                     const Text('Internal reading diagnostics'),
                     ValueListenableBuilder<List<String>>(
@@ -196,15 +180,6 @@ class _MushafDownloadCardState extends State<MushafDownloadCard> {
                         textDirection: TextDirection.ltr,
                         style: const TextStyle(fontSize: 12),
                       ),
-                    ),
-                  ],
-                  if (widget.management) ...[
-                    const Divider(),
-                    Text(
-                      'مساحة التحميل الكامل: ${model.ready ? _mb(model.permanentBytes) : "جار الحساب"}',
-                    ),
-                    Text(
-                      'مساحة القراءة المؤقتة: ${model.ready ? _mb(model.temporaryBytes) : "جار الحساب"}',
                     ),
                   ],
                   if (!model.complete) ...[
@@ -221,18 +196,12 @@ class _MushafDownloadCardState extends State<MushafDownloadCard> {
                     const Text(
                       'أبقِ التطبيق مفتوحًا أثناء التحميل. يمكنك استكماله لاحقًا.',
                     ),
-                  ] else if (!widget.management)
-                    const Text('لإدارة التحميل، انتقل إلى المزيد.'),
-                  if (widget.management && model.permanentBytes > 0)
+                  ],
+                  if (model.permanentBytes > 0)
                     TextButton.icon(
                       onPressed: model.busy ? null : _confirmDelete,
                       icon: const Icon(Icons.delete_outline),
                       label: const Text('حذف المصحف المحمّل'),
-                    ),
-                  if (widget.management)
-                    TextButton(
-                      onPressed: model.busy ? null : model.refresh,
-                      child: const Text('تحديث المساحة'),
                     ),
                 ],
               ),

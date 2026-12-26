@@ -77,6 +77,21 @@ class _AudioDownloadSheet extends StatelessWidget {
     return '\u2066${(bytes / 1000000).toStringAsFixed(1)} MB\u2069';
   }
 
+  Future<void> _confirmDeleteAll(BuildContext context, DownloadsProvider downloads) async {
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (context) => AppDialog(icon: Icons.delete_outline_rounded,
+        title: 'حذف التلاوات المحمّلة؟',
+        content: const Text('سيُحذف الصوت المحفوظ على هذا الجهاز فقط، ويمكن تنزيله لاحقًا.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('حذف')),
+        ],
+      ),
+    );
+    if (approved == true) await downloads.deleteAll();
+  }
+
   @override
   Widget build(BuildContext context) {
     final downloads = context.watch<DownloadsProvider>();
@@ -178,6 +193,12 @@ class _AudioDownloadSheet extends StatelessWidget {
                       ? 'لا توجد تنزيلات متبقية'
                       : 'تحميل جميع التلاوات المتاحة'),
             ),
+            if (downloads.storageBytes > 0 && !downloads.isDownloadingAll)
+              TextButton.icon(
+                onPressed: () => _confirmDeleteAll(context, downloads),
+                icon: const Icon(Icons.delete_outline_rounded),
+                label: const Text('حذف التلاوات المحمّلة'),
+              ),
             TextButton(
               onPressed: () => Navigator.pop(context),
               child: const Text('إغلاق'),
