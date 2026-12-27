@@ -116,31 +116,20 @@ void main() {
     }
   });
 
-  testWidgets('tajweed has one switch, and its colours are explained when on',
+  testWidgets('the colour of the page is chosen without the colours of tajweed',
       (tester) async {
-    bool? chosen;
     await tester.pumpWidget(MaterialApp(
-      home: Directionality(
-        textDirection: TextDirection.rtl,
-        child: Builder(
-          builder: (context) => TextButton(
-            onPressed: () => showMushafAppearancePicker(
-                context, MushafAppearance.ivory,
-                onTajweed: (value) => chosen = value),
-            child: const Text('open'),
-          ),
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () => showMushafAppearancePicker(context, MushafAppearance.ivory),
+          child: const Text('open'),
         ),
       ),
     ));
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    expect(find.text('تلوين التجويد'), findsOneWidget);
-    expect(find.text('قلقلة'), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('mushaf-tajweed-switch')));
-    await tester.pumpAndSettle();
-    expect(chosen, isTrue);
-    for (final rule in MushafTajweedRule.values) {
-      expect(find.text(rule.label), findsOneWidget);
-    }
+    expect(find.text('لون المصحف'), findsOneWidget);
+    expect(find.byType(Switch), findsNothing);
+    expect(find.textContaining('التجويد'), findsNothing);
   });
 }
