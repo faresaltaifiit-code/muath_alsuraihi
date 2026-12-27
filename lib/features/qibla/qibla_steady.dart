@@ -3,6 +3,82 @@ import 'dart:math' as math;
 
 double _turn(double to, double from) => (to - from + 540) % 360 - 180;
 
+/// A direction as seen from the screen: to its right, to its top, out of it.
+typedef Direction = (double, double, double);
+
+double _along(Direction a, Direction b) => a.$1 * b.$1 + a.$2 * b.$2 + a.$3 * b.$3;
+
+Direction _across(Direction a, Direction b) => (
+      a.$2 * b.$3 - a.$3 * b.$2,
+      a.$3 * b.$1 - a.$1 * b.$3,
+      a.$1 * b.$2 - a.$2 * b.$1,
+    );
+
+Direction _sum(Direction a, double times, Direction b) =>
+    (a.$1 + times * b.$1, a.$2 + times * b.$2, a.$3 + times * b.$3);
+
+Direction? _unit(Direction a) {
+  final length = math.sqrt(_along(a, a));
+  return length.isFinite && length > 1e-6 ? _sum((0, 0, 0), 1 / length, a) : null;
+}
+
+/// Where the phone points by its own feeling alone, in degrees from a north of
+/// its own. It keeps hold of one level direction while the phone turns, tilts
+/// and rolls around it, so a movement of the wrist is not taken for a turn.
+class FeltHeading {
+  Direction? _north, _rate;
+  double? _at, _value;
+  bool _steep = false;
+
+  double? get value => _value;
+
+  /// Held upright or face down, where a compass that measures from the top of
+  /// the phone cannot tell, or points the other way round.
+  bool get steep => _steep;
+
+  void reset() {
+    _north = _rate = null;
+    _at = _value = null;
+    _steep = false;
+  }
+
+  /// The phone turns at [rate], in radians a second about each direction of the
+  /// screen by the right hand, with [up] pointing at the sky, [at] so many seconds.
+  double? read(Direction rate, Direction up, double at) {
+    final sky = _unit(up);
+    if (sky == null || !at.isFinite || !_along(rate, rate).isFinite) return _value;
+    final passed = at - (_at ?? at), before = _rate ?? rate;
+    var north = _north ?? (sky.$1.abs() < .9 ? (1.0, 0.0, 0.0) : (0.0, 1.0, 0.0));
+    if (passed > 0 && passed < .5) {
+      // What stands still turns the other way round for the phone.
+      final turn = _sum(_sum((0, 0, 0), .5, before), .5, rate);
+      final angle = -math.sqrt(_along(turn, turn)) * passed;
+      if (_unit(turn) case final axis?) {
+        final (sine, cosine) = (math.sin(angle), math.cos(angle));
+        north = _sum(
+          _sum(_sum((0, 0, 0), cosine, north), sine, _across(axis, north)),
+          _along(axis, north) * (1 - cosine),
+          axis,
+        );
+      }
+    }
+    final level = _unit(_sum(north, -_along(north, sky), sky));
+    if (level == null) return _value;
+    _north = level;
+    _rate = rate;
+    _at = at;
+    _steep = sky.$2 > .9 || sky.$3 < .1;
+    // Held upright, the top of the phone points at the sky, so the direction
+    // its back faces is used, and the one passes into the other.
+    final rising = ((sky.$2 - .9) / .08).clamp(0.0, 1.0);
+    final upright = rising * rising * (3 - 2 * rising);
+    final Direction pointing = (0, 1 - upright, -upright);
+    final east = _across(level, sky);
+    return _value =
+        (math.atan2(_along(pointing, east), _along(pointing, level)) * 180 / math.pi + 360) % 360;
+  }
+}
+
 /// The heading as a steady hand would hold it. A sensor trembles by a few
 /// degrees and at times jumps: the tremor is smoothed away while the phone is
 /// still, and a real turn is followed at once.
@@ -26,61 +102,74 @@ class SteadyHeading {
   double _otherSince = 0, _doubtSince = 0;
   double? _readAt, _readTurn;
 
-  /// Whether north is known only from a phone held upright, where a compass
-  /// may point the other way round.
-  bool _fromSteep = false;
+  /// Whether north is known only from a compass that could not be sure.
+  bool _fromUnsure = false;
+
+  /// Since when no compass that could be sure was heard.
+  double? _heardAt;
 
   /// What is left of a correction, so that the dial glides and never jumps.
   double _glide = 0;
 
   double? get value => _value;
 
-  /// Whether the compass has been saying something else for a while.
-  bool get doubted =>
-      _other != null && (_readAt ?? 0) - _doubtSince >= .5;
+  /// Whether the compass has been saying something else for a while, or could
+  /// not be asked for so long that the feeling may have strayed.
+  bool get doubted {
+    final now = _readAt;
+    if (now == null) return false;
+    return _other != null && now - _doubtSince >= .5 ||
+        now - (_heardAt ?? now) >= 120;
+  }
+
+  /// Whether the compass agrees, and has for a while: only then is the
+  /// direction to be confirmed.
+  bool get settled => _north == null || _agreed >= _settling && _other == null;
 
   void reset() {
     _value = _target = _doubtful = _north = _other = null;
-    _readAt = _readTurn = null;
+    _readAt = _readTurn = _heardAt = null;
     _doubtAge = _drift = _agreed = _glide = 0;
     _trusted = 180;
-    _fromSteep = false;
+    _fromUnsure = false;
   }
 
   /// The compass reads [heading], right to within [accuracy], [at] so many
-  /// seconds, when the phone has [turn]ed so many degrees to the right in all.
-  /// [steep]: it is held upright.
+  /// seconds, when the phone points to [turn] by its own feeling.
+  /// [unsure]: the compass is not to be asked as the phone is held or carried.
   void follow(
     double heading, {
     required double turn,
     required double at,
     required double accuracy,
-    bool steep = false,
+    bool unsure = false,
   }) {
     final said = (heading - turn) % 360;
     final north = _north;
     final past = math.max(0.0, at - (_readAt ?? at));
     final quick =
-        past > 0 && (turn - (_readTurn ?? turn)).abs() / past > _tooQuick;
+        past > 0 && _turn(turn, _readTurn ?? turn).abs() / past > _tooQuick;
     _readAt = at;
     _readTurn = turn;
     if (north == null) {
       _north = said;
       _trusted = accuracy;
-      _fromSteep = steep;
+      _fromUnsure = unsure;
+      _heardAt = at;
       _target = _value = heading % 360;
       return;
     }
     moved(turn);
-    // The compass comes late in a quick turn, and upright it may be reversed.
+    // The compass comes late in a quick turn.
     if (quick) return;
-    if (steep && !_fromSteep) {
+    if (unsure && !_fromUnsure) {
       _other = null;
       return;
     }
-    if (_fromSteep && !steep) {
+    _heardAt = at;
+    if (_fromUnsure && !unsure) {
       // Now it can be known: what was taken before counts for nothing.
-      _fromSteep = false;
+      _fromUnsure = false;
       _agreed = 0;
       _trusted = accuracy;
     }
@@ -88,7 +177,8 @@ class SteadyHeading {
     if (off.abs() <= _near) {
       _other = null;
       final step = math.min(past, .5);
-      final slowness = _agreed < _settling ? .3 : 4.0;
+      // The longer they agree, the less one reading moves it.
+      final slowness = _agreed < _settling ? .3 : (_agreed / 2).clamp(1.0, 6.0);
       _agreed += step;
       _trusted = math.min(_trusted, accuracy);
       _correct(off * (1 - math.exp(-step / slowness)), turn);
@@ -102,11 +192,13 @@ class SteadyHeading {
       return;
     }
     _other = (other + _turn(said, other) * .1) % 360;
+    // What held for long is not given up in a moment, and still less for a
+    // reading that is itself less sure; for one clearly more sure it is.
     final wait = _agreed < _settling
         ? .5
-        : accuracy <= _trusted + 5
-        ? 3.0
-        : 8.0;
+        : accuracy < _trusted - 5
+        ? 1.5
+        : _agreed.clamp(3.0, 10.0) * (accuracy <= _trusted + 5 ? 1 : 2.5);
     if (at - _otherSince < wait) return;
     _correct(_turn(_other!, north), turn);
     _other = null;
@@ -122,7 +214,7 @@ class SteadyHeading {
     moved(turn);
   }
 
-  /// The phone has turned, [turn] degrees to the right in all.
+  /// The phone points to [turn] by its own feeling.
   void moved(double turn) {
     if (_north case final north?) _target = (north + turn) % 360;
   }

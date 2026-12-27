@@ -5,7 +5,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 enum TextSize {
   small('صغير', .9),
   normal('عادي', 1),
-  large('كبير', 1.15);
+  large('كبير', 1.15),
+  huge('كبير جدًا', 1.35);
 
   const TextSize(this.label, this.factor);
   final String label;
@@ -18,7 +19,7 @@ class SettingsProvider extends ChangeNotifier {
   static const _welcomeKey = 'has_seen_welcome';
   static const _welcomeVersionKey = 'welcome_version';
   /// Raised when the pages tell something new, to show them once more.
-  static const _welcomeVersion = 10;
+  static const _welcomeVersion = 11;
   ThemeMode _themeMode = ThemeMode.system;
   TextSize _textSize = TextSize.normal;
   bool _hasSeenWelcome = false;

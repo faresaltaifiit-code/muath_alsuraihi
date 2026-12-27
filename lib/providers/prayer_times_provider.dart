@@ -330,6 +330,9 @@ class PrayerTimesProvider extends ChangeNotifier {
       if (!await Geolocator.isLocationServiceEnabled()) return;
       final permission = await Geolocator.checkPermission();
       if (permission != LocationPermission.always && permission != LocationPermission.whileInUse) return;
+      // Allowed in the settings of the phone: the first place is looked for with
+      // the patience of the button, for there are no times without it.
+      if (!hasLocation) return await useCurrentLocation();
       final position = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium, timeLimit: Duration(seconds: 5)));
       if (!position.accuracy.isFinite || position.accuracy < 0 || position.accuracy > 10000) return;
       if (hasLocation && Geolocator.distanceBetween(_latitude!, _longitude!, position.latitude, position.longitude) < 1000) return;

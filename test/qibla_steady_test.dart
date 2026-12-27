@@ -79,7 +79,7 @@ void main() {
       required double Function(double) turn,
       double Function(double)? compass,
       double accuracy = 10,
-      bool steep = false,
+      bool unsure = false,
     }) {
       final shown = <double>[], start = time;
       while (time - start < seconds) {
@@ -91,7 +91,7 @@ void main() {
             turn: felt,
             at: time,
             accuracy: accuracy,
-            steep: steep,
+            unsure: unsure,
           );
         }
         steady.advance(1 / 60);
@@ -136,20 +136,51 @@ void main() {
       expect(step, lessThan(2.5));
     });
 
+    test('what held for long is not given up in a moment', () {
+      hold(20, turn: (_) => 100);
+      expect(farthest(hold(9, turn: (_) => 100, compass: (_) => 160), 100), lessThan(1));
+      expect(_apart(hold(4, turn: (_) => 100, compass: (_) => 160).last, 160), lessThan(2));
+    });
+
     test('a worse compass has to insist for longer', () {
       hold(5, turn: (_) => 100);
-      expect(farthest(hold(6, turn: (_) => 100, compass: (_) => 160, accuracy: 40), 100), lessThan(1));
+      expect(farthest(hold(10, turn: (_) => 100, compass: (_) => 160, accuracy: 40), 100), lessThan(1));
       expect(_apart(hold(6, turn: (_) => 100, compass: (_) => 160, accuracy: 40).last, 160), lessThan(2));
+    });
+
+    test('a clearly better compass is believed sooner', () {
+      // Beside metal the phone itself says that it is less sure.
+      hold(8, turn: (_) => 100, compass: (_) => 160, accuracy: 45);
+      expect(_apart(hold(4.5, turn: (_) => 100).last, 100), lessThan(1));
+    });
+
+    test('it is settled only while the compass agrees', () {
+      hold(.5, turn: (_) => 100);
+      expect(steady.settled, isFalse);
+      hold(2, turn: (_) => 100);
+      expect(steady.settled, isTrue);
+      hold(.2, turn: (_) => 100, compass: (_) => 160);
+      expect(steady.settled, isFalse);
+    });
+
+    test('a compass that cannot be asked for two minutes leaves a doubt', () {
+      hold(5, turn: (_) => 100);
+      hold(110, turn: (_) => 100, unsure: true);
+      expect(steady.doubted, isFalse);
+      hold(12, turn: (_) => 100, unsure: true);
+      expect(steady.doubted, isTrue);
+      hold(1, turn: (_) => 100);
+      expect(steady.doubted, isFalse);
     });
 
     test('raised upright, a reversed compass is not asked', () {
       hold(3, turn: (_) => 100);
-      expect(farthest(hold(10, turn: (_) => 100, compass: (_) => 280, steep: true), 100), lessThan(1));
+      expect(farthest(hold(10, turn: (_) => 100, compass: (_) => 280, unsure: true), 100), lessThan(1));
       expect(steady.doubted, isFalse);
     });
 
     test('opened upright, it is put right once the phone lies flat', () {
-      hold(3, turn: (_) => 100, compass: (_) => 280, steep: true);
+      hold(3, turn: (_) => 100, compass: (_) => 280, unsure: true);
       expect(_apart(hold(4, turn: (_) => 100).last, 100), lessThan(1));
     });
 

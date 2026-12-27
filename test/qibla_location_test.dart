@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:muath_alsuraihi/features/qibla/qibla_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/simulated_hand.dart';
+
 void main() {
   test('an uncertain position matters near Makkah, not far away', () {
     expect(qiblaDistance(24.7136, 46.6753) / 1000, closeTo(790, 15));
@@ -76,27 +78,86 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: QiblaScreen()));
     await tester.pump(); await tester.pump(const Duration(milliseconds: 50));
     final north = qiblaBearing(24.7136, 46.6753);
-    var time = 0.0;
-    Future<void> read(double seconds, double heading, double turn) async {
-      for (final end = time + seconds; time < end; time += .1) {
-        compass.success({'turn': turn});
-        compass.success({'ready': true, 'heading': heading % 360, 'accuracy': 8.0, 'turn': turn, 'time': time, 'steep': false});
-        await tester.pump(); await tester.pump(const Duration(milliseconds: 100));
+    final hand = SimulatedHand();
+    Future<void> read(double seconds, double wrong, {double turn = 0}) async {
+      for (var i = 0; i < (seconds * 50).round(); i++) {
+        hand.move(heading: turn / seconds * .02);
+        compass.success(hand.felt);
+        if (i % 5 == 0) compass.success(hand.compass(wrong: wrong));
+        await tester.pump(const Duration(milliseconds: 20));
       }
     }
-    // A turn that comes before the first reading says nothing yet.
-    compass.success({'turn': 0.0});
+    // What the phone feels says nothing before the first reading.
+    hand.heading = north - 40;
+    compass.success(hand.felt);
     await tester.pump();
     expect(find.byType(QiblaCompass), findsNothing);
-    await read(5, north - 40, 0);
+    await read(5, 0);
     expect(find.text('اتجه يمينًا 40°'), findsOneWidget);
-    await read(2.7, north + 60, 0);
+    await read(3, 100);
     expect(find.text('تقريبًا يمينًا 40°'), findsOneWidget);
-    // He turns to the qibla with the compass still wrong: it is not confirmed.
-    await read(2, north - 60, 40);
+    // The reader turns to the qibla with the compass still wrong: it is not confirmed.
+    await read(1, 100, turn: 40);
+    await read(1.5, -60);
     expect(find.text('اتجاه القبلة تقريبًا'), findsOneWidget);
-    await read(2, north, 40);
+    await read(4, 0);
     expect(find.text('أنت باتجاه القبلة'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('in a car the compass is not taken at its word', (tester) async {
+    SharedPreferences.setMockInitialValues({'prayer_latitude': 24.7136, 'prayer_longitude': 46.6753, 'prayer_location_label': 'الرياض'});
+    closedLocation(tester);
+    late MockStreamHandlerEventSink compass;
+    tester.binding.defaultBinaryMessenger.setMockStreamHandler(
+      const EventChannel('com.faresaltaifi.muath_alsuraihi/qibla_heading'),
+      MockStreamHandler.inline(onListen: (_, sink) { compass = sink; }),
+    );
+    await tester.pumpWidget(const MaterialApp(home: QiblaScreen()));
+    await tester.pump(); await tester.pump(const Duration(milliseconds: 50));
+    final hand = SimulatedHand()..heading = qiblaBearing(24.7136, 46.6753);
+    Future<void> read(double seconds, double wrong, {required bool carried}) async {
+      for (var i = 0; i < (seconds * 50).round(); i++) {
+        hand.move();
+        compass.success(hand.felt);
+        if (i % 5 == 0) compass.success({...hand.compass(wrong: wrong), 'top': true, 'carried': carried});
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+    }
+    await read(4, 0, carried: false);
+    expect(find.text('أنت باتجاه القبلة'), findsOneWidget);
+    // iOS now gives the direction of the road: the dial stays, but is not sure.
+    await read(20, 90, carried: true);
+    expect(find.text('اتجاه القبلة تقريبًا'), findsOneWidget);
+    await read(3, 0, carried: false);
+    expect(find.text('أنت باتجاه القبلة'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a phone that stops feeling its turning goes on with the compass', (tester) async {
+    SharedPreferences.setMockInitialValues({'prayer_latitude': 24.7136, 'prayer_longitude': 46.6753, 'prayer_location_label': 'الرياض'});
+    closedLocation(tester);
+    late MockStreamHandlerEventSink compass;
+    tester.binding.defaultBinaryMessenger.setMockStreamHandler(
+      const EventChannel('com.faresaltaifi.muath_alsuraihi/qibla_heading'),
+      MockStreamHandler.inline(onListen: (_, sink) { compass = sink; }),
+    );
+    await tester.pumpWidget(const MaterialApp(home: QiblaScreen()));
+    await tester.pump(); await tester.pump(const Duration(milliseconds: 50));
+    final hand = SimulatedHand()..heading = qiblaBearing(24.7136, 46.6753) - 40;
+    for (var i = 0; i < 20; i++) {
+      hand.move();
+      compass.success(hand.felt);
+      compass.success(hand.compass());
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(find.text('اتجه يمينًا 40°'), findsOneWidget);
+    for (var i = 0; i < 100; i++) {
+      hand.move(heading: i < 60 ? 20 / 60 : 0);
+      compass.success(hand.compass());
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+    expect(find.text('اتجه يمينًا 20°'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -178,7 +239,8 @@ void main() {
     closedLocation(tester);
     await tester.pumpWidget(const MaterialApp(home: QiblaScreen()));
     await tester.pump(); await tester.pump(const Duration(milliseconds: 50));
-    expect(find.textContaining('فعّل خدمات الموقع'), findsOneWidget);
+    expect(find.text('القبلة تحتاج موقعك'), findsOneWidget);
+    expect(find.text('تفعيل الموقع'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }

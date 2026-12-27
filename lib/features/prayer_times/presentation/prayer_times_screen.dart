@@ -10,6 +10,7 @@ import '../../../core/utils/arabic_clock.dart';
 import '../../../core/utils/arabic_count.dart';
 import '../../../core/utils/arabic_date.dart';
 import 'nafila_card.dart';
+import 'place_needed.dart';
 import 'prayer_bell.dart';
 import 'prayer_sky.dart';
 import 'sky_clock.dart';
@@ -117,6 +118,7 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
             prayers.today?.timeFor(prayer) == adhanAt ? prayers.today : prayers.tomorrow))
         : null;
     final now = prayers.now;
+    final lost = prayers.isLoaded && !prayers.hasLocation && !prayers.isRefreshing;
     // The time of fajr lasts until the sunrise, so that comes before dhuhr.
     final sunrise = prayers.awaitedSunrise;
     final countdown = currentIqama != null
@@ -127,7 +129,7 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
         ? 'الجمعة'
         : prayer?.arabicName ??
         (prayers.isRefreshing ? 'جاري تحديث المواقيت'
-            : prayers.isLoaded && !prayers.hasLocation ? 'اختر مدينتك' : 'مواقيت الصلاة');
+            : lost ? 'المواقيت تحتاج موقعك' : 'مواقيت الصلاة');
 
     String formatTime(DateTime? time) =>
         time == null ? '—' : arabicClock(time.hour, time.minute);
@@ -209,7 +211,10 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
                         Flexible(child: _CardLine(waiting, TextStyle(
                             color: Colors.white, fontFamily: 'Amiri', fontSize: sky > 100 ? 25 : 21,
                             height: 1.45, fontWeight: FontWeight.w700, shadows: _shade))),
-                        Flexible(child: _CardLine(
+                        if (lost && home)
+                          Flexible(child: _TurnOnPlace(() => unawaited(turnOnPrayerPlace(prayers))))
+                        else if (!lost)
+                          Flexible(child: _CardLine(
                             countdown != null && !countdown.isNegative
                                 ? _formatDuration(countdown)
                                 : '--:--:--',
@@ -218,7 +223,7 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
                                 fontWeight: FontWeight.w700, shadows: _shade,
                                 fontFeatures: const [FontFeature.tabularFigures()]),
                             direction: TextDirection.ltr)),
-                        if (home)
+                        if (home && !lost)
                           Flexible(child: _CardLine(
                               sunrise != null ? 'ينتهي وقت الفجر ${formatTime(sunrise)}'
                                   : 'الأذان ${formatTime(adhanAt)}  ·  الإقامة ${formatTime(iqamaAt)}', _small)),
@@ -292,6 +297,30 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
         ? '${daysCount(days)} $hours:$minutes:$seconds'
         : '$hours:$minutes:$seconds';
   }
+}
+
+/// In place of the time that is left, while the place is not known.
+class _TurnOnPlace extends StatelessWidget {
+  const _TurnOnPlace(this.onTap);
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(
+                backgroundColor: _cream, foregroundColor: AppColors.forestGreen,
+                minimumSize: const Size(0, 48),
+                padding: const EdgeInsets.symmetric(horizontal: 18)),
+            onPressed: onTap,
+            icon: const Icon(Icons.location_on_rounded, size: 19),
+            label: const Text('تفعيل الموقع'),
+          ),
+        ),
+      );
 }
 
 /// The city whose times are on Home.
@@ -441,13 +470,16 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                     onChangeCity: () => choosePrayerCity(context, prayers),
                   ),
                   const SizedBox(height: 6),
-                  AppTabs<bool>(
-                    tabs: const {false: 'اليوم', true: 'غدًا'},
-                    selected: _tomorrow,
-                    onSelected: (value) => setState(() => _tomorrow = value),
-                  ),
-                  const SizedBox(height: 6),
-                  if (prayers.error case final error?) ...[
+                  if (prayers.hasLocation) ...[
+                    AppTabs<bool>(
+                      tabs: const {false: 'اليوم', true: 'غدًا'},
+                      selected: _tomorrow,
+                      onSelected: (value) => setState(() => _tomorrow = value),
+                    ),
+                    const SizedBox(height: 6),
+                  ],
+                  // The message below says already that the place is missing.
+                  if (prayers.error case final error? when error != PrayerTimesProvider.noLocationMessage) ...[
                     Text(error,
                         textAlign: TextAlign.center,
                         style: theme.textTheme.bodyMedium
@@ -455,7 +487,8 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                     const SizedBox(height: 12),
                   ],
                   if (day != null) ...[
-                    AppListCard(children: [
+                    // Four columns on a narrow phone leave no room for very large text.
+                    MediaQuery.withClampedTextScaling(maxScaleFactor: math.max(1, box.maxWidth / 393 * 1.35), child: AppListCard(children: [
                       const _TableHead(),
                       for (final prayer in PrayerName.values) ...[
                         _PrayerRow(
@@ -472,7 +505,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                           _EndRow(height: endRow, icon: icon, title: title, time: time, note: note, past: past(time),
                               highlighted: time == prayers.awaitedSunrise),
                       ],
-                    ]),
+                    ])),
                     const SizedBox(height: 6),
                     NafilaCard(
                       today: day,
@@ -485,7 +518,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                       child: Center(child: CircularProgressIndicator()),
                     )
                   else if (!prayers.hasLocation)
-                    AppListCard(children: [PrayerCityTile(prayers: prayers)])
+                    PrayerPlaceNeeded(onChooseCity: () => choosePrayerCity(context, prayers))
                   else
                     const Padding(
                       padding: EdgeInsets.all(24),

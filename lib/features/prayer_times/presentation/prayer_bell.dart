@@ -8,13 +8,15 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/arabic_date.dart';
 import '../../../providers/prayer_times_provider.dart';
 import '../../../widgets/app_design_widgets.dart';
+import '../../../widgets/app_signs.dart';
 import 'prayer_adhan_settings.dart';
 import 'prayer_settings_screen.dart';
 
-IconData _icon(PrayerAlert alert) => switch (alert) {
-      PrayerAlert.adhan => Icons.volume_up_rounded,
-      PrayerAlert.alert => Icons.notifications_none_rounded,
-      PrayerAlert.none => Icons.notifications_off_outlined,
+Widget _sign(PrayerAlert alert, {required double size, required Color color}) => switch (alert) {
+      // Finer than the bells, so a little larger.
+      PrayerAlert.adhan => AppSignView(AppSign.adhan, size: size + 3, color: color, plain: true),
+      PrayerAlert.alert => Icon(Icons.notifications_none_rounded, size: size, color: color),
+      PrayerAlert.none => Icon(Icons.notifications_off_outlined, size: size, color: color),
     };
 
 String _name(PrayerAlert alert) => switch (alert) {
@@ -72,7 +74,7 @@ class PrayerBell extends StatelessWidget {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(_icon(alert), size: 19, color: color),
+                  _sign(alert, size: 19, color: color),
                   Text(_name(alert),
                       style: TextStyle(fontFamily: 'Tajawal', fontSize: 12, height: 1.2,
                           color: color, fontWeight: FontWeight.w700)),
@@ -181,7 +183,7 @@ class _PrayerAlertSheetState extends State<_PrayerAlertSheet> {
       ])
         ListTile(
           key: ValueKey('every-day-${alert.name}'),
-          leading: Icon(_icon(alert), color: alert == PrayerAlert.alert
+          leading: _sign(alert, size: 24, color: alert == PrayerAlert.alert
               ? AppColors.goldAccent : Theme.of(context).colorScheme.primary),
           title: Text(title, style: text.bodyLarge?.copyWith(
               fontSize: AppText.row, fontWeight: FontWeight.w700)),
@@ -249,7 +251,7 @@ class _PrayerAlertSheetState extends State<_PrayerAlertSheet> {
                   PrayerAlert.none => const Color(0xFF6B746F),
                 },
               ),
-              child: Icon(_icon(alert), size: 20, color: chosen
+              child: _sign(alert, size: 20, color: chosen
                   ? Colors.white
                   : dark ? const Color(0xFF9DA8A2) : const Color(0xFF8B948F)),
             ),
