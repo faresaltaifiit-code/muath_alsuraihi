@@ -582,6 +582,17 @@ class PrayerTimesProvider extends ChangeNotifier {
     return tomorrow?.timeFor(PrayerName.fajr);
   }
 
+  /// The sunrise, from the iqama of fajr until it comes: it ends the time of
+  /// the prayer, so it is awaited before dhuhr. Null at every other time.
+  DateTime? get awaitedSunrise {
+    final sunrise = today?.sunrise;
+    if (sunrise == null || currentIqamaPrayer != null ||
+        nextPrayer != PrayerName.dhuhr || !_clock().isBefore(sunrise)) {
+      return null;
+    }
+    return sunrise;
+  }
+
   Duration? get timeUntilNextPrayer {
     final prayer = nextPrayer;
     if (prayer == null || today == null) return null;

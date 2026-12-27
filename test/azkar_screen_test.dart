@@ -9,6 +9,7 @@ import 'package:muath_alsuraihi/core/constants/adhkar_audio.dart';
 import 'package:muath_alsuraihi/providers/player_provider.dart';
 import 'package:muath_alsuraihi/core/utils/western_digits.dart';
 import 'package:muath_alsuraihi/core/services/prayer_times_service.dart';
+import 'package:muath_alsuraihi/features/prayer_times/presentation/prayer_sky.dart';
 import 'package:muath_alsuraihi/features/azkar/adhkar_listen_card.dart';
 import 'package:muath_alsuraihi/features/azkar/azkar_screen.dart';
 import 'package:muath_alsuraihi/core/theme/app_theme.dart';
@@ -20,6 +21,10 @@ DateTime _evening() => DateTime(2026, 12, 24, 12);
 
 void main() {
   setUpAll(loadAppFonts);
+  // The sky of the overview never rests, so it stands still here.
+  setUp(() => TestWidgetsFlutterBinding.instance.platformDispatcher.accessibilityFeaturesTestValue =
+      const FakeAccessibilityFeatures(disableAnimations: true));
+  tearDown(() => TestWidgetsFlutterBinding.instance.platformDispatcher.clearAccessibilityFeaturesTestValue());
   _countsWhatIsHeard();
   for (final brightness in Brightness.values) {
     testWidgets('overview and reader adapt to $brightness', (tester) async {
@@ -254,6 +259,49 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining(' 0 من $count'), findsOneWidget);
     }
+  });
+  testWidgets('the overview fits one page under its sky, on every phone', (tester) async {
+    SharedPreferences.setMockInitialValues({'azkar_info_seen_v255': true, 'azkar_touch_hint_seen': true});
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final size in const [Size(320, 568), Size(360, 640), Size(375, 667), Size(390, 844), Size(430, 932)]) {
+      await tester.binding.setSurfaceSize(size);
+      await tester.pumpWidget(MaterialApp(key: UniqueKey(), theme: AppTheme.light, home: const Directionality(textDirection: TextDirection.rtl, child: AzkarScreen(clock: _morning))));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 600)));
+      await tester.pumpAndSettle();
+      expect(find.byType(PrayerSkyView), findsOneWidget);
+      expect(find.text('زادك اليومي'), findsOneWidget);
+      expect(find.text('أكملت 0 من 17'), findsOneWidget);
+      expect(find.text('آيات وأدعية'), findsOneWidget);
+      expect(tester.getBottomLeft(find.text('رقية من السنة')).dy, lessThan(size.height), reason: '$size');
+      expect(tester.state<ScrollableState>(find.byType(Scrollable).first).position.maxScrollExtent, 0, reason: '$size');
+      expect(tester.takeException(), isNull, reason: '$size');
+    }
+    await tester.tap(find.text('ابدأ'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PrayerSkyView), findsNothing);
+    expect(_card('1 من 17'), findsOneWidget);
+  });
+  testWidgets('at noon the head goes over to the evening by itself', (tester) async {
+    SharedPreferences.setMockInitialValues({'azkar_info_seen_v255': true, 'azkar_touch_hint_seen': true});
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    var now = _morning();
+    await tester.pumpWidget(MaterialApp(theme: AppTheme.light, home: Directionality(textDirection: TextDirection.rtl, child: AzkarScreen(clock: () => now))));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 600)));
+    await tester.pumpAndSettle();
+    expect(find.text('أكملت 0 من 17'), findsOneWidget);
+    now = _evening();
+    await tester.pump(const Duration(seconds: 15));
+    expect(find.text('أكملت 0 من 22'), findsOneWidget);
+    // The search opens over the sky and gives it back.
+    await tester.tap(find.byTooltip('بحث'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsOneWidget);
+    expect(find.byType(PrayerSkyView), findsNothing);
+    await tester.tap(find.byTooltip('رجوع'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PrayerSkyView), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
   });
   testWidgets('the last dhikr closes the page', (tester) async {
     SharedPreferences.setMockInitialValues({'azkar_info_seen_v255': true, 'azkar_touch_hint_seen': true});

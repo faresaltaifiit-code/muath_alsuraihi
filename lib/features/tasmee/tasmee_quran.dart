@@ -529,11 +529,20 @@ class TasmeeProgress {
     final mistaken = _take(event);
     if (event is PositionEvent && event.state == 'locked' && event.hold == null) {
       if ((_word, _since) case (final word?, final since?)) {
-        _judged.follow(
+        final left = _judged.follow(
           word.ayah,
           word.word,
           since: (since.ayah, since.word),
+          followed: (ayah, word) => switch (quran.tokenFor((
+            surah: passage.surah,
+            ayah: ayah,
+            word: word,
+          ), passage)) {
+            final token? => _observed.contains((ayah: ayah, token: token)),
+            null => true,
+          },
         );
+        if (left.isNotEmpty) return _takeJudged(left) || mistaken;
       }
     }
     return mistaken;

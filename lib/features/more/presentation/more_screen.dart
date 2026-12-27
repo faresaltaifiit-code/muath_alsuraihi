@@ -41,7 +41,7 @@ class MoreScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
         children: [
-          const AppSectionTitle('المظهر'),
+          const AppSectionTitle('المظهر', lined: true),
           AppTabs<ThemeMode>(
             tabs: const {
               ThemeMode.system: 'تلقائي',
@@ -51,12 +51,12 @@ class MoreScreen extends StatelessWidget {
             selected: settings.themeMode,
             onSelected: settings.setThemeMode,
           ),
-          const AppSectionTitle('حجم الخط'),
+          const AppSectionTitle('حجم الخط', lined: true),
           const TextSizeChoice(),
           const SizedBox(height: 12),
           AppListCard(children: [
             AppListRow(
-              icon: Icons.contrast_rounded,
+              sign: AppSign.colours,
               color: AppColors.goldAccent,
               title: 'لون المصحف',
               subtitle: 'أصلي أو نهاري أو ليلي',
@@ -69,32 +69,32 @@ class MoreScreen extends StatelessWidget {
               },
             ),
           ]),
-          const AppSectionTitle('الإعدادات'),
+          const AppSectionTitle('الإعدادات', lined: true),
           AppListCard(children: [
             AppListRow(
-              icon: Icons.notifications_active_outlined,
+              sign: AppSign.bell,
               title: 'الإشعارات والتذكيرات',
               subtitle: 'الصلاة والأذكار والورد',
               onTap: () => _open(context, const NotificationSettingsScreen()),
             ),
             AppListRow(
-              icon: Icons.mosque_outlined,
+              sign: AppSign.mosque,
               color: AppColors.goldAccent,
               title: 'مواقيت الصلاة',
               subtitle: city,
               onTap: () => _open(context, const PrayerTimesScreen()),
             ),
           ]),
-          const AppSectionTitle('تابع تلاوات القارئ معاذ السريحي'),
+          const AppSectionTitle('تابع تلاوات القارئ معاذ السريحي', lined: true),
           AppListCard(children: [
             AppListRow(
-              icon: Icons.ondemand_video_rounded,
+              sign: AppSign.video,
               title: 'يوتيوب',
               subtitle: 'قناة تنشر تلاوات القارئ',
               onTap: () => _openSocial(context, 'https://youtube.com/@moadhalsurayhi'),
             ),
             AppListRow(
-              icon: Icons.music_note_rounded,
+              sign: AppSign.note,
               color: AppColors.goldAccent,
               title: 'تيك توك',
               subtitle: 'حساب ينشر تلاوات القارئ',
@@ -109,7 +109,7 @@ class MoreScreen extends StatelessWidget {
               color: const Color(0xffe8d6ab),
               clipBehavior: Clip.antiAlias,
               child: Builder(builder: (button) => AppListRow(
-                icon: Icons.share_outlined,
+                sign: AppSign.share,
                 color: AppColors.forestGreen,
                 title: 'ساهم في نشر الخير',
                 subtitle: 'مشاركة التطبيق مع من تحب',
@@ -117,26 +117,26 @@ class MoreScreen extends StatelessWidget {
               )),
             ),
           ),
-          const AppSectionTitle('التطبيق والدعم'),
+          const AppSectionTitle('التطبيق والدعم', lined: true),
           AppListCard(children: [
             AppListRow(
-              icon: Icons.star_outline_rounded,
+              sign: AppSign.rate,
               color: AppColors.goldAccent,
               title: 'تقييم التطبيق',
               onTap: () => _openSocial(context, storeUrl(review: true)),
             ),
             AppListRow(
-              icon: Icons.chat_bubble_outline_rounded,
+              sign: AppSign.chat,
               title: 'الملاحظات والاقتراحات',
               onTap: () => _open(context, const FeedbackScreen()),
             ),
             AppListRow(
-              icon: Icons.menu_book_outlined,
+              sign: AppSign.quran,
               title: 'مصادر القرآن والتفسير',
               onTap: () => _open(context, const QuranSourcesScreen()),
             ),
             AppListRow(
-              icon: Icons.privacy_tip_outlined,
+              sign: AppSign.privacy,
               color: AppColors.goldAccent,
               title: 'عن التطبيق والخصوصية',
               onTap: () => _open(context, const AboutPrivacyScreen()),

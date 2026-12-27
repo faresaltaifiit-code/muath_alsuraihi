@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 
 import '../core/theme/app_theme.dart';
 import '../core/constants/app_colors.dart';
+import 'app_signs.dart';
 
 export 'app_layout.dart';
+export 'app_signs.dart' show AppSign;
 
 /// The same artwork used by the iOS home-screen icon.
 class BrandMark extends StatelessWidget {
@@ -76,12 +78,17 @@ class StarNumberBadge extends StatelessWidget {
 class TintedIconTile extends StatelessWidget {
   const TintedIconTile(
       {super.key,
-      required this.icon,
+      this.icon,
+      this.sign,
       required this.color,
       this.size = 46,
-      this.radius});
+      this.radius})
+      : assert((icon == null) != (sign == null));
 
-  final IconData icon;
+  final IconData? icon;
+
+  /// One of the signs of the app, in place of [icon].
+  final AppSign? sign;
   final Color color;
   final double size;
   final double? radius;
@@ -91,11 +98,17 @@ class TintedIconTile extends StatelessWidget {
         width: size,
         height: size,
         decoration: BoxDecoration(
-          color: color.withValues(alpha: .22),
+          color: sign == null ? color.withValues(alpha: .22) : null,
+          gradient: sign == null ? null : LinearGradient(
+            begin: Alignment.topRight, end: Alignment.bottomLeft,
+            colors: [color.withValues(alpha: .12), color.withValues(alpha: .28)]),
           borderRadius:
               BorderRadius.circular(radius ?? (size == 46 ? 15 : size * .33)),
         ),
-        child: Icon(icon, color: color, size: size * .56),
+        alignment: Alignment.center,
+        child: sign == null
+            ? Icon(icon, color: color, size: size * .56)
+            : AppSignView(sign!, color: color, size: size * .7),
       );
 }
 
@@ -286,7 +299,7 @@ class TileProgressBar extends StatelessWidget {
 class SquareTile extends StatelessWidget {
   const SquareTile({
     super.key,
-    required this.icon,
+    required this.sign,
     required this.color,
     required this.title,
     required this.subtitle,
@@ -294,7 +307,7 @@ class SquareTile extends StatelessWidget {
     this.progress,
     this.height,
   });
-  final IconData icon;
+  final AppSign sign;
   final Color color;
   final String title;
   final String subtitle;
@@ -328,7 +341,7 @@ class SquareTile extends StatelessWidget {
                   horizontal: narrow ? 10 : 12, vertical: height == null ? 10 : 5),
               child: Row(
                 children: [
-                  TintedIconTile(icon: icon, color: color, size: narrow ? 36 : 42),
+                  TintedIconTile(sign: sign, color: color, size: narrow ? 36 : 42),
                   SizedBox(width: narrow ? 8 : 10),
                   Expanded(
                     child: Column(

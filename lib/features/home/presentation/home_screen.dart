@@ -49,7 +49,7 @@ class HomeScreen extends StatelessWidget {
                   part(SquarePair(
                     SquareTile(
                       height: tile,
-                      icon: Icons.mic_none_rounded,
+                      sign: AppSign.recite,
                       color: AppColors.emerald,
                       title: 'تسميع',
                       subtitle: 'راجع حفظك',
@@ -57,7 +57,7 @@ class HomeScreen extends StatelessWidget {
                     ),
                     SquareTile(
                       height: tile,
-                      icon: Icons.wb_twilight,
+                      sign: AppSign.daily,
                       color: AppColors.goldAccent,
                       title: 'زادك اليومي',
                       subtitle: 'أذكار وأدعية',

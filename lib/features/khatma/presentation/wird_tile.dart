@@ -57,7 +57,7 @@ class WirdTile extends StatelessWidget {
                         ? 'أتممت ورد اليوم، تقبّل الله منك'
                         : 'من صفحة ${wird.start} إلى ${wird.end}',
                     count: '${wird.read} من ${pagesCount(wird.target)}',
-                    icon: done ? Icons.check_circle_outline : Icons.bookmark_outline,
+                    done: done,
                     progress: wird.target <= 0
                         ? 0.0
                         : (wird.read / wird.target).clamp(0.0, 1.0).toDouble(),
@@ -70,7 +70,7 @@ class WirdTile extends StatelessWidget {
     required String title,
     required String subtitle,
     String? count,
-    IconData icon = Icons.bookmark_outline,
+    bool done = false,
     double? progress,
   }) {
     final small =
@@ -88,7 +88,9 @@ class WirdTile extends StatelessWidget {
               child: Row(
                 children: [
                   TintedIconTile(
-                      icon: icon, color: AppColors.goldAccent, size: 44),
+                      icon: done ? Icons.check_circle_outline : null,
+                      sign: done ? null : AppSign.khatma,
+                      color: AppColors.goldAccent, size: 44),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
