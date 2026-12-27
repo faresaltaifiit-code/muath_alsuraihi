@@ -85,7 +85,7 @@ class MushafHubScreen extends StatelessWidget {
                 .where((mark) => mark.read(prefs, fullMushafCatalog) != null)
                 .length;
             return SquareTile(
-              icon: Icons.bookmark_border,
+              sign: AppSign.marker,
               color: AppColors.emerald,
               title: 'فواصل المصحف',
               subtitle: switch (placed) {

@@ -164,11 +164,18 @@ class TasmeeJudge {
   /// The engine's place, and the first word it heard there. The path sees a
   /// stretch of the passage only, so a reader who jumps far beyond it is found
   /// again by the engine.
-  void follow(int ayah, int word, {(int, int)? since}) {
+  /// [followed] tells the words it has followed him through so far.
+  List<JudgedWord> follow(
+    int ayah,
+    int word, {
+    (int, int)? since,
+    bool Function(int ayah, int word)? followed,
+  }) {
     final at = _index[(ayah, word)];
-    if (at == null || _words == null) return;
+    if (at == null || _words == null) return const [];
     if (_path.sees(at)) {
       _away = 0;
+      if (followed != null) return _lost(at, followed);
     } else if (++_away >= 2) {
       _away = 0;
       _leaveOut(at);
@@ -183,6 +190,85 @@ class TasmeeJudge {
         math.max(0, (near ? first : at) - 2),
         jumped: true,
       );
+    }
+    return const [];
+  }
+
+  /// So long without a word of the passage, the path has lost the reader.
+  static const _long = 120; // About four seconds.
+
+  /// The passage left out by a reader who says other words in its place, so
+  /// many that the path takes all since then for something else. The engine
+  /// found him again [at] a word further on, and never followed him through
+  /// what is between.
+  List<JudgedWord> _lost(int at, bool Function(int ayah, int word) followed) {
+    final row = _path.last[_path.place];
+    if (row == null || at <= _path.place || _rows.length - row < _long) {
+      return const [];
+    }
+    bool known(int i) => followed(_words![i].ayah, _words![i].word);
+    var to = at;
+    while (to > _path.place && known(to)) {
+      to--;
+    }
+    var from = to++;
+    if (at - to < _onward - 1) return const [];
+    while (from > _path.place && !known(from)) {
+      from--;
+    }
+    from++;
+    if (to - from < 4 ||
+        _passages.any((old) => from < old.to && to > old.from)) {
+      return const [];
+    }
+    final gap = (
+      from: from,
+      to: to,
+      heard: '',
+      opening: false,
+      start: row,
+      end: _rows.length,
+    );
+    if (_again.length == _rows.length && _readThrough(gap)) return const [];
+    // So quick, the sounds blur until none of his own words are known.
+    final said = _path.said(math.max(row, _gone), _rows.length);
+    if (said.length > (_rows.length - row) * _Path._quickest) return const [];
+    _passages.add(_Passage(from, from, to));
+    _since[from] = _rows.length;
+    _path.seat(math.max(0, _rows.length - _recent), to, jumped: true);
+    return [
+      for (var i = from; i < to; i++)
+        if (_open.containsKey(i)) _corrected(i, undone: true),
+      _open[from] = _missed(
+        _words![from],
+        'skipped_passage',
+        resumed: _ref(to),
+      ),
+    ];
+  }
+
+  /// Mistakes asked about again, each by the moment he went back.
+  final _asked = <(int, int)>{};
+
+  /// Mistakes said right by a reader who went back to them, where the path
+  /// heard him only from the next words on. The second ear is asked whether it
+  /// heard the word itself.
+  Iterable<JudgedWord> _saidAgain() sync* {
+    if (_again.length < _rows.length) return;
+    for (final (:word, :row) in _path.returns) {
+      for (var at = word - 1; at >= word - 3; at--) {
+        if (_open[at]?.kind case null || 'skipped_passage') continue;
+        if ((_since[at] ?? row) >= row || !_asked.add((at, row))) continue;
+        final path = _Path(
+          _words!,
+          _again,
+          from: math.max(_since[at]!, row - _long),
+          first: math.max(0, at - 1),
+        )..read((_) => true);
+        if (!path.last.containsKey(at)) continue;
+        _cleared[at] = _rows.length;
+        yield _corrected(at);
+      }
     }
   }
 
@@ -779,6 +865,7 @@ class TasmeeJudge {
       out.add(judged);
       if (long) _passages.add(_Passage(at, gap.from, gap.to));
     }
+    out.addAll(_saidAgain().toList());
     out.addAll(_strange());
     for (final at in _aside.difference(_path.aside)) {
       if (!_open.containsKey(at)) heard.add(_ref(at));
@@ -793,11 +880,23 @@ class TasmeeJudge {
           passage.left.isEmpty ||
           passage.left.length < 4 &&
               !passage.left.contains(passage.at) &&
-              _path.place >= passage.to;
+              _path.place >= passage.to ||
+          _readBack(passage);
       if (done) out.add(_corrected(passage.at));
       return done;
     });
     return out;
+  }
+
+  /// Whether he went back to where he left out this passage and reads it. What
+  /// he leaves out of it now is a mistake of its own.
+  bool _readBack(_Passage passage) {
+    final from = passage.from, last = from + _inRow - 1;
+    if (passage.to - from <= _inRow || _path.place < last) return false;
+    for (var i = from; i <= last; i++) {
+      if (passage.left.contains(i)) return false;
+    }
+    return _path.place < passage.to;
   }
 
   JudgedWord _corrected(int at, {bool undone = false, Map<int, JudgedWord>? from}) {
@@ -1001,7 +1100,18 @@ class _Path {
   /// What else was said before a word, when he went on with it and the next.
   final beside = <int, String>{};
 
+  /// Where he went back and read on from, several words in a row, and when.
+  final returns = <({int word, int row})>[];
+
   void _follow(List<({int word, int from, int to})> heard) {
+    returns.clear();
+    for (var k = 1; k + TasmeeJudge._onward <= heard.length; k++) {
+      if (heard[k].word > heard[k - 1].word) continue;
+      if (heard[k + 1].word == heard[k].word + 1 &&
+          heard[k + 2].word == heard[k].word + 2) {
+        returns.add((word: _first + heard[k].word, row: _row + heard[k].from));
+      }
+    }
     astray.clear();
     aside
       ..clear()

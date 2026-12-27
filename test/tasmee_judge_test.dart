@@ -593,6 +593,75 @@ void main() {
     });
   });
 
+  group('left out, then', () {
+    late List<JudgedWord> told;
+    setUp(() {
+      reader = _Reader(_long);
+      told = [];
+    });
+    void say(List<String> words) {
+      for (final word in words) {
+        told.addAll(judge.hear(reader.say([word])));
+      }
+    }
+
+    List<(int, int, String)> standing() => [
+      for (final w in told)
+        if (w.missed && !told.any((o) => o.id == w.id && !o.missed))
+          (w.ayah, w.word, w.kind),
+    ];
+
+    test('the passage is no mistake once he goes back and reads it', () {
+      say(_some(0, 16));
+      say(_some(40, 56));
+      expect(standing(), [(3, 1, 'skipped_passage')]);
+      say(_some(16, 18));
+      expect(standing(), hasLength(1));
+      // He need not come to its end for that.
+      say(_some(18, 24));
+      expect(standing(), isEmpty);
+      expect(told.last.undone, isFalse);
+    });
+
+    test('and what he leaves out of it now is told by itself', () {
+      say(_some(0, 16));
+      say(_some(40, 56));
+      say([..._some(16, 24), ..._some(25, 34)]);
+      expect(standing(), [(4, 1, 'omitted_word')]);
+    });
+
+    // As the engine follows him: every word but those of the third ayah.
+    bool followed(int ayah, int word) => ayah != 3;
+
+    /// Sounds that are of no word near, for more than four seconds.
+    void sayOther() => say([for (var i = 0; i < 20; i++) 'ضIغUظ']);
+
+    test('other words said in its place do not hide it', () {
+      say(_some(0, 16));
+      sayOther();
+      expect(standing(), isEmpty);
+      expect(judge.follow(4, 1, followed: followed), isEmpty);
+      final left = judge.follow(4, 3, followed: followed);
+      expect(
+        (left.single.ayah, left.single.word, left.single.kind),
+        (3, 1, 'skipped_passage'),
+      );
+      expect(left.single.resumed, (ayah: 4, word: 1));
+      expect(judge.follow(4, 4, followed: followed), isEmpty);
+    });
+
+    test('but it is told only where he was followed around it alone', () {
+      say(_some(0, 16));
+      expect(judge.follow(4, 3, followed: followed), isEmpty);
+      sayOther();
+      expect(judge.follow(4, 3, followed: (_, _) => true), isEmpty);
+      expect(
+        judge.follow(4, 3, followed: (ayah, word) => ayah != 3 || word > 3),
+        isEmpty,
+      );
+    });
+  });
+
   group('in the session', () {
     final quran = TasmeeQuran(
       File('assets/data/quran-uthmani.txt').readAsBytesSync(),

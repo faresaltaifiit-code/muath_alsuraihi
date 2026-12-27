@@ -173,14 +173,48 @@ Color softFill(BuildContext context) =>
         : const Color(0xFFE9E1CB);
 
 class AppSectionTitle extends StatelessWidget {
-  const AppSectionTitle(this.title, {super.key});
+  const AppSectionTitle(this.title, {super.key, this.lined = false});
   final String title;
+
+  /// In the middle, between two lines of gold.
+  final bool lined;
 
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsetsDirectional.fromSTEB(4, 18, 4, 6),
-        child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+        child: lined
+            ? GoldHeading(title, style: Theme.of(context).textTheme.titleMedium)
+            : Text(title, style: Theme.of(context).textTheme.titleMedium),
       );
+}
+
+/// The name of a part of a page, between two lines of gold.
+class GoldHeading extends StatelessWidget {
+  const GoldHeading(this.title, {super.key, this.style});
+  final String title;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget line({required bool first}) => Expanded(child: Container(
+      height: 1.6,
+      decoration: BoxDecoration(gradient: LinearGradient(
+        begin: first ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
+        end: first ? AlignmentDirectional.centerStart : AlignmentDirectional.centerEnd,
+        colors: [AppColors.goldAccent.withValues(alpha: .9), AppColors.goldAccent.withValues(alpha: 0)]))));
+    return Row(children: [
+      line(first: true),
+      ConstrainedBox(
+        // Something of the lines is always seen.
+        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .74),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: FittedBox(fit: BoxFit.scaleDown, child: Text(title, style: style)),
+        ),
+      ),
+      line(first: false),
+    ]);
+  }
 }
 
 /// Rows joined in one card, with a thin line between them.
@@ -263,7 +297,8 @@ class JoinedRow extends StatelessWidget {
 class AppListRow extends StatelessWidget {
   const AppListRow({
     super.key,
-    required this.icon,
+    this.icon,
+    this.sign,
     this.color = AppColors.emerald,
     required this.title,
     this.subtitle,
@@ -274,7 +309,10 @@ class AppListRow extends StatelessWidget {
     this.oneLine = false,
     this.footer,
   });
-  final IconData icon;
+
+  /// Either an icon or one of the signs of the app.
+  final IconData? icon;
+  final AppSign? sign;
   final Color color;
   final String title;
   final String? subtitle;
@@ -317,7 +355,7 @@ class AppListRow extends StatelessWidget {
             widthFactor: 1,
             heightFactor: 1,
             child: TintedIconTile(
-                icon: icon, color: color, size: low ? (height - 14).clamp(30, 42) : 42),
+                icon: icon, sign: sign, color: color, size: low ? (height - 14).clamp(30, 42) : 42),
           ),
         ),
         title: _words(title, text.bodyLarge?.copyWith(fontSize: AppText.row, fontWeight: FontWeight.w500)),

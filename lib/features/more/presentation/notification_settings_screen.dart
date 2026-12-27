@@ -28,11 +28,11 @@ class NotificationSettingsScreen extends StatelessWidget {
       ((page - _rest) / _together.length).clamp(40.0, AppListRow.usualHeight);
 
   static const _together = [
-    (Icons.volume_up_outlined, AppColors.goldAccent, 'الأذان'),
-    (Icons.wb_twilight, AppColors.goldAccent, 'أذكار الصباح'),
-    (Icons.nightlight_round, AppColors.emerald, 'أذكار المساء'),
-    (Icons.nights_stay_outlined, AppColors.emerald, 'أذكار النوم'),
-    (Icons.menu_book_rounded, AppColors.emerald, 'سورة الكهف'),
+    (AppSign.adhan, AppColors.goldAccent, 'الأذان'),
+    (AppSign.dawn, AppColors.goldAccent, 'أذكار الصباح'),
+    (AppSign.dusk, AppColors.emerald, 'أذكار المساء'),
+    (AppSign.sleep, AppColors.emerald, 'أذكار النوم'),
+    (AppSign.quran, AppColors.emerald, 'سورة الكهف'),
   ];
 
   @override
@@ -62,15 +62,15 @@ class NotificationSettingsScreen extends StatelessWidget {
                   duration: const Duration(milliseconds: 150),
                   opacity: prayers.alertsEnabled ? 1 : .5,
                   child: AppListCard(children: [
-                    for (final (icon, color, title) in _together)
-                      AppListRow(icon: icon, color: color, title: title,
+                    for (final (sign, color, title) in _together)
+                      AppListRow(sign: sign, color: color, title: title,
                           height: _rowHeight(size.maxHeight - MediaQuery.paddingOf(context).bottom)),
                   ]),
                 ),
-                const AppSectionTitle('اختياري'),
+                const AppSectionTitle('اختياري', lined: true),
                 AppListCard(children: [
                   AppListRow(
-                    icon: Icons.schedule_rounded,
+                    sign: AppSign.clock,
                     title: 'قبل الأذان',
                     subtitle: prayers.preAdhanReminderMinutes == 0
                         ? 'تذكير هادئ قبل كل صلاة'
@@ -180,7 +180,7 @@ class _QiyamVerseRowState extends State<QiyamVerseRow>
     final prayers = widget.prayers;
     final enabled = widget.enabled ?? prayers.alertsEnabled;
     return AppListRow(
-      icon: Icons.headphones_rounded,
+      sign: AppSign.listen,
       color: AppColors.goldAccent,
       title: 'آية مع إشعار قيام الليل',
       subtitle: 'بصوت القارئ معاذ، كل ليلة جمعة',
@@ -273,7 +273,7 @@ class _WirdReminderRowState extends State<_WirdReminderRow> {
     final active = store?.isActive ?? false;
     final minutes = store?.reminderMinutes;
     return AppListRow(
-      icon: Icons.bookmark_outline,
+      sign: AppSign.khatma,
       color: AppColors.goldAccent,
       title: 'ورد الختمة',
       subtitle: store != null && !active

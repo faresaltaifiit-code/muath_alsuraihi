@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../core/services/prayer_times_service.dart';
 import '../../../widgets/ramadan_night.dart' show QuietLoop;
 import 'sky_clock.dart';
 
@@ -17,6 +18,14 @@ enum PrayerSky {
   const PrayerSky(this.colors, this.light);
   final List<Color> colors;
   final Color light;
+
+  /// The six times of [day]: the prayers, with the sunrise after fajr.
+  static List<DateTime?> timesOf(PrayerDay? day) => [
+        for (final prayer in PrayerName.values) ...[
+          day?.timeFor(prayer),
+          if (prayer == PrayerName.fajr) day?.sunrise,
+        ],
+      ];
 
   /// The sky at [now], from the six [times] of the day: the sunrise is second,
   /// and is unknown where the sun does not rise.
@@ -41,8 +50,55 @@ enum PrayerSky {
     return ((now.difference(from).inSeconds / whole).clamp(0.0, 1.0) * 200).floor() / 200;
   }
 
+  /// How far the day has come: none of it at the sunrise, and all of it at dhuhr.
+  /// It goes in steps too small to be seen, as the night does.
+  static double dayAt(DateTime now, List<DateTime?> times) {
+    if (at(now, times) != morning) return at(now, times) == dhuhr ? 1 : 0;
+    final from = times[1], to = times[2];
+    if (from == null || to == null) return 1;
+    final whole = to.difference(from).inSeconds;
+    if (whole <= 0) return 1;
+    return ((now.difference(from).inSeconds / whole).clamp(0.0, 1.0) * 400).floor() / 400;
+  }
+
   /// Maghrib and isha are one evening, whose sky darkens little by little.
   bool get evening => this == maghrib || this == isha;
+}
+
+/// The foot of the sky at the head of a page: a curve with a gold edge.
+class SkyCurve extends ShapeBorder {
+  const SkyCurve();
+
+  static const deep = 26.0;
+
+  Path _path(Rect rect) => Path()
+    ..moveTo(rect.left, rect.top)
+    ..lineTo(rect.right, rect.top)
+    ..lineTo(rect.right, rect.bottom - deep)
+    ..quadraticBezierTo(rect.center.dx, rect.bottom + deep, rect.left, rect.bottom - deep)
+    ..close();
+
+  @override
+  EdgeInsetsGeometry get dimensions => EdgeInsets.zero;
+
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) => _path(rect);
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) => _path(rect);
+
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) => canvas.drawPath(
+      Path()
+        ..moveTo(rect.right, rect.bottom - deep)
+        ..quadraticBezierTo(rect.center.dx, rect.bottom + deep, rect.left, rect.bottom - deep),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3
+        ..color = const Color(0xFFD9B765));
+
+  @override
+  ShapeBorder scale(double t) => this;
 }
 
 /// The glow of the red twilight, and the sky while it is at its strongest.
@@ -54,17 +110,42 @@ Color _evening(Color maghrib, Color dusk, Color isha, double night) => night < .
     ? Color.lerp(maghrib, dusk, night * 2)!
     : Color.lerp(dusk, isha, night * 2 - 1)!;
 
+/// The sky from the sunrise to dhuhr, by how far the day has come: gold at the
+/// horizon, then light, then the green of the noon.
+const _daylight = <(double, List<Color>)>[
+  (0, [Color(0xFF14503F), Color(0xFF4C7A55), Color(0xFFE2A458)]),
+  (.11, [Color(0xFF1C6350), Color(0xFF66946A), Color(0xFFEDC27C)]),
+  (.30, [Color(0xFF27796A), Color(0xFF5BA188), Color(0xFFDDD9A2)]),
+  (.65, [Color(0xFF2C8873), Color(0xFF54A78D), Color(0xFFB4DBB9)]),
+  (1, [Color(0xFF2F8F78), Color(0xFF58AE94), Color(0xFFA6D8C0)]),
+];
+
+List<Color> _dayColors(double day) {
+  for (var i = 1; i < _daylight.length; i++) {
+    final (from, before) = _daylight[i - 1];
+    final (to, after) = _daylight[i];
+    if (day <= to) {
+      return [for (var j = 0; j < 3; j++) Color.lerp(before[j], after[j], (day - from) / (to - from))!];
+    }
+  }
+  return _daylight.last.$2;
+}
+
 /// How much of what belongs to the night is seen: the stars come out late.
 double _late(double night) => Curves.easeInOut.transform(((night - .3) / .7).clamp(0.0, 1.0));
 
 /// The sky, which gives way slowly to the next one when its time comes.
 class PrayerSkyView extends StatelessWidget {
-  const PrayerSkyView({super.key, required this.sky, required this.ground, this.clear = 0, double? night})
-      : night = night ?? (sky == PrayerSky.isha ? 1 : 0);
+  const PrayerSkyView({super.key, required this.sky, required this.ground, this.clear = 0, double? night, double? day})
+      : night = night ?? (sky == PrayerSky.isha ? 1 : 0),
+        day = day ?? (sky == PrayerSky.dhuhr ? 1 : 0);
   final PrayerSky sky;
 
   /// How far the night has come since maghrib, from [PrayerSky.nightAt].
   final double night;
+
+  /// How far the day has come since the sunrise, from [PrayerSky.dayAt].
+  final double day;
 
   /// How far the ground is from the top.
   final double ground;
@@ -81,7 +162,7 @@ class PrayerSkyView extends StatelessWidget {
           layoutBuilder: (current, previous) =>
               Stack(fit: StackFit.expand, children: [...previous, ?current]),
           child: Stack(key: ValueKey(sky.evening ? PrayerSky.maghrib : sky), fit: StackFit.expand, children: [
-            CustomPaint(painter: PrayerSkyPainter(sky: sky, night: night, base: ground, clear: clear)),
+            CustomPaint(painter: PrayerSkyPainter(sky: sky, night: night, day: day, base: ground, clear: clear)),
             // What moves lies between the sky and the mosque, and is drawn alone.
             RepaintBoundary(
               child: QuietLoop(
@@ -142,9 +223,9 @@ double _down(double base, double clear, double part) {
 /// The sky of the hour behind a mosque: where the sun or the moon stands, its
 /// light, the stars and the windows are those of the time of the day.
 class PrayerSkyPainter extends CustomPainter {
-  const PrayerSkyPainter({required this.sky, required this.base, this.clear = 0, this.night = 0});
+  const PrayerSkyPainter({required this.sky, required this.base, this.clear = 0, this.night = 0, this.day = 0});
   final PrayerSky sky;
-  final double night;
+  final double night, day;
 
   /// The height of the ground, and where the sky is free above it.
   final double base, clear;
@@ -152,7 +233,8 @@ class PrayerSkyPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final all = Offset.zero & size, w = size.width;
-    final colors = !sky.evening ? sky.colors : [
+    final light = sky == PrayerSky.morning || sky == PrayerSky.dhuhr;
+    final colors = light ? _dayColors(day) : !sky.evening ? sky.colors : [
       for (var i = 0; i < 3; i++)
         _evening(PrayerSky.maghrib.colors[i], _dusk[i], PrayerSky.isha.colors[i], night),
     ];
@@ -190,6 +272,8 @@ class PrayerSkyPainter extends CustomPainter {
       if (small > 0 && late > 0) moon(high, small, late);
     } else {
       final (at, radius) = _lightOf(sky, w, base, clear);
+      // The gold of the sunrise, which leaves the horizon as the day comes.
+      if (light && day < 1) glow(Offset(x, base + 10), 230, .75 * (1 - day), const Color(0xFFFFE3A0));
       // The first light, behind the mosque.
       if (sky == PrayerSky.fajr) glow(Offset(x, base + 6), 130, .62);
       glow(at, switch (sky) { PrayerSky.fajr => 40, PrayerSky.dhuhr => 105, _ => 120 },
@@ -202,15 +286,16 @@ class PrayerSkyPainter extends CustomPainter {
         sun(at, radius);
       }
     }
-    // A little darker behind the words.
+    // A little darker behind the words, and further by day, when the sky is light.
     canvas.drawRect(all, Paint()
-      ..shader = const LinearGradient(begin: Alignment.centerRight, end: Alignment.centerLeft,
-          colors: [Color(0x66051A14), Color(0x40051A14), Color(0x00051A14)], stops: [0, .42, .62]).createShader(all));
+      ..shader = LinearGradient(begin: Alignment.centerRight, end: Alignment.centerLeft,
+          colors: [const Color(0x66051A14), Color(light ? 0x52051A14 : 0x40051A14), const Color(0x00051A14)],
+          stops: light ? const [0, .48, .74] : const [0, .42, .62]).createShader(all));
   }
 
   @override
   bool shouldRepaint(PrayerSkyPainter old) =>
-      old.sky != sky || old.night != night || old.base != base || old.clear != clear;
+      old.sky != sky || old.night != night || old.day != day || old.base != base || old.clear != clear;
 }
 
 /// What lives in the sky: stars that glitter and one that falls, clouds, birds
@@ -238,13 +323,13 @@ class _LifePainter extends CustomPainter {
         _birds(canvas, w, .56, .30, 3);
       case PrayerSky.morning:
         _rays(canvas, at, radius);
-        _clouds(canvas, w, .20);
+        _dayClouds(canvas, w);
         _birds(canvas, w, .02, .32, 5);
         _birds(canvas, w, .52, .46, 3);
       case PrayerSky.dhuhr:
         _breath(canvas, at, 70, .22);
         _rays(canvas, at, radius);
-        _clouds(canvas, w, .26);
+        _dayClouds(canvas, w);
       case PrayerSky.asr:
         _breath(canvas, at, 80, .22);
         _clouds(canvas, w, .22);
@@ -282,7 +367,7 @@ class _LifePainter extends CustomPainter {
   }
 
   /// Fainter behind the words, which stand on the right.
-  double _clear(double x, double w) => 1 - .45 * ((x / w - .36) / .20).clamp(0.0, 1.0);
+  double _clear(double x, double w, [double faint = .45]) => 1 - faint * ((x / w - .36) / .20).clamp(0.0, 1.0);
 
   void _stars(Canvas canvas, double w, int count, double strong) {
     final random = math.Random(9);
@@ -363,6 +448,25 @@ class _LifePainter extends CustomPainter {
             ..addOval(Rect.fromCircle(center: Offset(x - wide * .12, foot - high * .9), radius: wide * .17))
             ..addOval(Rect.fromCircle(center: Offset(x + wide * .14, foot - high * .8), radius: wide * .13)),
           paint);
+    }
+  }
+
+  /// White clouds, lit from above, for the light of the day.
+  void _dayClouds(Canvas canvas, double w) {
+    for (final (from, y, wide) in const [(.10, .38, 74.0), (.46, .30, 60.0), (.80, .20, 52.0)]) {
+      final x = ((from + turn.value) % 1) * (w + 200) - 100, foot = base * y, high = wide * .20;
+      final alpha = .85 * _clear(x, w, .78);
+      canvas.drawPath(
+          Path()
+            ..addRRect(RRect.fromLTRBR(x - wide / 2, foot - high, x + wide / 2, foot, Radius.circular(high / 2)))
+            ..addOval(Rect.fromCircle(center: Offset(x - wide * .14, foot - high * .95), radius: wide * .17))
+            ..addOval(Rect.fromCircle(center: Offset(x + wide * .12, foot - high * 1.25), radius: wide * .21))
+            ..addOval(Rect.fromCircle(center: Offset(x + wide * .31, foot - high * .6), radius: wide * .11)),
+          Paint()
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.6)
+            ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [
+              const Color(0xFFFFFDF3).withValues(alpha: alpha), const Color(0xFFFFFDF3).withValues(alpha: alpha * .35),
+            ]).createShader(Rect.fromLTRB(x - wide / 2, foot - wide * .5, x + wide / 2, foot)));
     }
   }
 

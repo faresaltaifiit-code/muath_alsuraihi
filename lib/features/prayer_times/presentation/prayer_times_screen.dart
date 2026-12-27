@@ -116,10 +116,13 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
             // After isha the next prayer is tomorrow's.
             prayers.today?.timeFor(prayer) == adhanAt ? prayers.today : prayers.tomorrow))
         : null;
+    final now = prayers.now;
+    // The time of fajr lasts until the sunrise, so that comes before dhuhr.
+    final sunrise = prayers.awaitedSunrise;
     final countdown = currentIqama != null
         ? prayers.timeUntilIqama
-        : prayers.timeUntilNextPrayer;
-    final title = prayer != null && adhanAt != null &&
+        : sunrise?.difference(now) ?? prayers.timeUntilNextPrayer;
+    final title = sunrise != null ? 'الشروق' : prayer != null && adhanAt != null &&
             prayer == PrayerName.dhuhr && adhanAt.weekday == DateTime.friday
         ? 'الجمعة'
         : prayer?.arabicName ??
@@ -129,7 +132,6 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
     String formatTime(DateTime? time) =>
         time == null ? '—' : arabicClock(time.hour, time.minute);
 
-    final now = prayers.now;
     final today = prayers.today;
     final hijri = today != null && DateUtils.isSameDay(today.date, now)
         ? today.hijriDate
@@ -137,13 +139,8 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
     final weekday = arabicWeekdays[now.weekday - 1];
     final gregorian = '${now.day} ${westernDigits(MaterialLocalizations.of(context).formatMonthYear(now))} م';
     final home = widget.onChangeCity == null;
-    final times = [
-      for (final prayer in PrayerName.values) ...[
-        today?.timeFor(prayer),
-        if (prayer == PrayerName.fajr) today?.sunrise,
-      ],
-    ];
-    final next = prayer == null ? null : prayer == PrayerName.fajr ? 0 : prayer.index + 1;
+    final times = PrayerSky.timesOf(today);
+    final next = sunrise != null ? 1 : prayer == null ? null : prayer == PrayerName.fajr ? 0 : prayer.index + 1;
     final grow = _grow(context);
     final head = home ? PrayerTimesHomeStrip._head(context) : 25 * grow;
     final foot = home ? PrayerTimesHomeStrip._foot(context) : 32 * grow;
@@ -156,7 +153,7 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
       label: 'مواقيت الصلاة. $title',
       child: Material(
         color: AppColors.forestGreen,
-        shape: home ? const _HomeSkyBorder()
+        shape: home ? const SkyCurve()
             : RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -171,7 +168,8 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
           return Stack(children: [
             Positioned.fill(
               child: PrayerSkyView(sky: PrayerSky.at(now, times),
-                  night: PrayerSky.nightAt(now, times, today?.twilightEnd), ground: head + sky,
+                  night: PrayerSky.nightAt(now, times, today?.twilightEnd),
+                  day: PrayerSky.dayAt(now, times), ground: head + sky,
                   clear: home ? head : 0),
             ),
             if (home)
@@ -222,7 +220,8 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
                             direction: TextDirection.ltr)),
                         if (home)
                           Flexible(child: _CardLine(
-                              'الأذان ${formatTime(adhanAt)}  ·  الإقامة ${formatTime(iqamaAt)}', _small)),
+                              sunrise != null ? 'ينتهي وقت الفجر ${formatTime(sunrise)}'
+                                  : 'الأذان ${formatTime(adhanAt)}  ·  الإقامة ${formatTime(iqamaAt)}', _small)),
                       ],
                     ),
                   ),
@@ -242,7 +241,7 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
                                 ? 'الجمعة'
                                 : PrayerName.values[math.max(0, index - 1)].arabicName,
                         // After isha the next fajr is tomorrow's.
-                        time: index == next ? adhanAt : time,
+                        time: index == next && sunrise == null ? adhanAt : time,
                         next: index == next,
                       )),
                   ]),
@@ -293,42 +292,6 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
         ? '${daysCount(days)} $hours:$minutes:$seconds'
         : '$hours:$minutes:$seconds';
   }
-}
-
-/// The foot of the sky of Home: a curve with a gold edge.
-class _HomeSkyBorder extends ShapeBorder {
-  const _HomeSkyBorder();
-
-  static const _deep = 26.0;
-
-  Path _path(Rect rect) => Path()
-    ..moveTo(rect.left, rect.top)
-    ..lineTo(rect.right, rect.top)
-    ..lineTo(rect.right, rect.bottom - _deep)
-    ..quadraticBezierTo(rect.center.dx, rect.bottom + _deep, rect.left, rect.bottom - _deep)
-    ..close();
-
-  @override
-  EdgeInsetsGeometry get dimensions => EdgeInsets.zero;
-
-  @override
-  Path getInnerPath(Rect rect, {TextDirection? textDirection}) => _path(rect);
-
-  @override
-  Path getOuterPath(Rect rect, {TextDirection? textDirection}) => _path(rect);
-
-  @override
-  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) => canvas.drawPath(
-      Path()
-        ..moveTo(rect.right, rect.bottom - _deep)
-        ..quadraticBezierTo(rect.center.dx, rect.bottom + _deep, rect.left, rect.bottom - _deep),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3
-        ..color = const Color(0xFFD9B765));
-
-  @override
-  ShapeBorder scale(double t) => this;
 }
 
 /// The city whose times are on Home.
@@ -431,7 +394,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
   Widget build(BuildContext context) {
     final prayers = context.watch<PrayerTimesProvider>();
     final theme = Theme.of(context);
-    final now = DateTime.now();
+    final now = prayers.now;
     final currentIqama = prayers.currentIqamaPrayer;
     final highlighted = currentIqama ?? prayers.nextPrayer;
     final highlightedAt = currentIqama != null
@@ -441,6 +404,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
     // After isha the next prayer is tomorrow's, under the other tab.
     bool isHighlighted(PrayerName prayer, PrayerDay day) =>
         prayer == highlighted &&
+        prayers.awaitedSunrise == null &&
         highlightedAt != null &&
         DateUtils.isSameDay(highlightedAt, day.date);
     bool past(DateTime time) => !_tomorrow && time.isBefore(now);
@@ -505,7 +469,8 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
                               past(day.timeFor(prayer)),
                         ),
                         if (_endOf(prayer, day) case (final icon, final title, final time?, final note))
-                          _EndRow(height: endRow, icon: icon, title: title, time: time, note: note, past: past(time)),
+                          _EndRow(height: endRow, icon: icon, title: title, time: time, note: note, past: past(time),
+                              highlighted: time == prayers.awaitedSunrise),
                       ],
                     ]),
                     const SizedBox(height: 6),
@@ -611,12 +576,12 @@ class _PrayerRow extends StatelessWidget {
 /// A time that ends a prayer and has no adhan, so it says what it ends where
 /// the prayers have their iqama.
 class _EndRow extends StatelessWidget {
-  const _EndRow({required this.height, required this.icon, required this.title, required this.time, required this.note, required this.past});
+  const _EndRow({required this.height, required this.icon, required this.title, required this.time, required this.note, required this.past, required this.highlighted});
   final double height;
   final IconData icon;
   final String title, note;
   final DateTime time;
-  final bool past;
+  final bool past, highlighted;
 
   @override
   Widget build(BuildContext context) {
@@ -627,7 +592,8 @@ class _EndRow extends StatelessWidget {
       child: Container(
         key: ValueKey('end-row-$title'),
         constraints: BoxConstraints(minHeight: height),
-        color: AppColors.goldAccent.withValues(alpha: .08),
+        color: highlighted ? AppColors.emerald.withValues(alpha: .18)
+            : AppColors.goldAccent.withValues(alpha: .08),
         padding: const EdgeInsets.fromLTRB(8 + PrayerBell.width, 1, 14, 1),
         child: Row(textDirection: TextDirection.rtl, children: [
           Expanded(flex: 4, child: Row(textDirection: TextDirection.rtl, children: [

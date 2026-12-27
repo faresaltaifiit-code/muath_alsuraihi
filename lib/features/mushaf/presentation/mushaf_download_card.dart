@@ -76,10 +76,10 @@ class _MushafDownloadCardState extends State<MushafDownloadCard> {
 
           final description = model.complete
               ? includesAppearances
-                  ? 'تم التحقق من حفظ المصحف كاملًا بجميع مظاهره الثلاثة على جهازك.'
+                  ? 'تم التحقق من حفظ المصحف كاملًا بألوانه الثلاثة على جهازك.'
                   : 'تم التحقق من حفظ الصفحات الأصلية الـ604 على جهازك.'
               : includesAppearances
-                  ? 'حمّل المصحف بمظاهره للقراءة دون إنترنت.'
+                  ? 'حمّل المصحف بألوانه للقراءة دون إنترنت.'
                   : 'حمّل صفحات المصحف الأصلية للقراءة دون اتصال بالإنترنت.';
 
           final buttonLabel = model.downloading
@@ -121,7 +121,7 @@ class _MushafDownloadCardState extends State<MushafDownloadCard> {
                             const SizedBox(height: 8),
                             Text(
                               includesAppearances
-                                  ? '604 صفحات · 3 مظاهر · ${_mb(model.totalBytes)}'
+                                  ? 'مصحف واحد بثلاثة ألوان: الأصلي والنهاري والليلي\n604 صفحات · ${_mb(model.totalBytes)}'
                                   : '604 صفحات · ${_mb(model.totalBytes)}',
                               style: theme.textTheme.bodySmall,
                             ),

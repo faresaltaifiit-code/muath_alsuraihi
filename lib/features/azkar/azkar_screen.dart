@@ -19,6 +19,7 @@ import 'adhkar_listen_card.dart';
 import 'azkar_progress_store.dart';
 import 'mulk_card.dart';
 import 'sakinah_card.dart';
+import 'zad_head.dart';
 import '../../providers/player_provider.dart';
 import '../../providers/prayer_times_provider.dart';
 import 'package:provider/provider.dart';
@@ -573,18 +574,18 @@ class _AzkarScreenState extends State<AzkarScreen> {
     context: context,
     builder: (context) {
       final settings = context.read<PrayerTimesProvider?>() != null;
-      Widget at(IconData icon, Color color, String title, String time) => Padding(
+      Widget at(AppSign sign, Color color, String title, String time) => Padding(
         padding: const EdgeInsets.only(bottom: 8),
-        child: AppListCard(children: [AppListRow(icon: icon, color: color, title: title, subtitle: time, height: 58, oneLine: true, trailing: const SizedBox.shrink())]),
+        child: AppListCard(children: [AppListRow(sign: sign, color: color, title: title, subtitle: time, height: 58, oneLine: true, trailing: const SizedBox.shrink())]),
       );
       return AppDialog(
         icon: Icons.notifications_active_outlined,
         title: 'رفيقك في ذكر الله',
         stacked: true,
         content: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          at(Icons.wb_twilight, AppColors.goldAccent, 'أذكار الصباح', 'بعد إقامة الفجر بساعة'),
-          at(Icons.nightlight_outlined, AppColors.emerald, 'أذكار المساء', 'قبل المغرب بساعة'),
-          at(Icons.bedtime_outlined, AppColors.emerald, 'أذكار النوم', 'الساعة 9:30 مساءً'),
+          at(AppSign.dawn, AppColors.goldAccent, 'أذكار الصباح', 'بعد إقامة الفجر بساعة'),
+          at(AppSign.dusk, AppColors.emerald, 'أذكار المساء', 'قبل المغرب بساعة'),
+          at(AppSign.sleep, AppColors.emerald, 'أذكار النوم', 'الساعة 9:30 مساءً'),
           const SizedBox(height: 4),
           const Text('تصلك التذكيرات عند تفعيل الإشعارات، وتقرأ الأذكار في أي وقت دون إنترنت.'),
         ]),
@@ -609,10 +610,10 @@ class _AzkarScreenState extends State<AzkarScreen> {
     return (done: items.where((item) => (counts[item.id] ?? 0) >= (item.repetitions ?? 1)).length, total: items.length);
   }
 
-  Widget _tile(String title, String category, IconData icon, {bool gold = false, bool tight = false}) {
+  Widget _tile(String title, String category, AppSign sign, {bool gold = false, bool tight = false}) {
     return _ZadTile(
       tight: tight,
-      icon: icon, color: gold ? AppColors.goldAccent : AppColors.emerald, title: title,
+      sign: sign, color: gold ? AppColors.goldAccent : AppColors.emerald, title: title,
       onTap: () => _openCategory(category));
   }
 
@@ -641,59 +642,62 @@ class _AzkarScreenState extends State<AzkarScreen> {
         onTap: () => _openCategory(matches[i].categories.first, dhikr: matches[i].id))));
   }
 
-  Widget _banner(bool tight) {
+  /// The adhkar of this half of the day.
+  ({String title, int done, int total, VoidCallback open}) _due() {
     final daily = widget.clock().hour < 12 ? 'الصباح' : 'المساء';
     final (:done, :total) = _progressOf(daily);
-    final progress = total == 0 ? 0.0 : done / total;
-    return _ZadBanner(
-      tight: tight,
-      leading: SizedBox.square(dimension: 54, child: Stack(alignment: Alignment.center, children: [
-        SizedBox.expand(child: CircularProgressIndicator(value: progress, strokeWidth: 5, backgroundColor: Colors.white24, color: AppColors.softGold)),
-        Text('${(progress * 100).round()}%', textScaler: TextScaler.noScaling, style: const TextStyle(color: Colors.white, fontSize: AppText.small, fontWeight: FontWeight.bold)),
-      ])),
-      title: 'أذكار $daily', subtitle: 'أكملت $done من $total',
-      action: done == 0 ? 'ابدأ' : done < total ? 'أكمل' : 'افتح',
-      onTap: () => _openCategory(daily));
+    return (title: 'أذكار $daily', done: done, total: total, open: () => _openCategory(daily));
   }
 
-  /// Everything on one screen, with cards of one height: on a short phone they
-  /// share what is left. Only when the text is very large does the page scroll.
+  /// Everything on one screen under the sky, which takes what the cards leave.
+  /// Only when the text is very large does the page scroll.
   Widget _overview() {
     return LayoutBuilder(builder: (context, box) {
-    final bottom = MediaQuery.paddingOf(context).bottom;
-    final room = (box.maxHeight - bottom) / MediaQuery.textScalerOf(context).scale(1);
-    // Smaller phones get lower cards.
-    final tight = room < 650, least = room < 520;
-    final gap = SizedBox(height: least ? 5 : tight ? 7 : 10);
-    Widget pair(Widget a, Widget b) {
-      final row = Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Expanded(child: a), const SizedBox(width: 10), Expanded(child: b)]);
-      return tight ? Expanded(child: row) : SizedBox(height: MediaQuery.textScalerOf(context).scale(67), child: row);
-    }
-    Widget heading(String text, IconData icon) => Padding(
-      padding: EdgeInsets.symmetric(vertical: !tight ? 10 : room < 570 ? 4 : 7),
-      child: _ZadHeading(text, icon: icon, fontSize: least ? AppText.row : AppText.card));
+    final media = MediaQuery.of(context);
+    final scale = media.textScaler.scale(1), bottom = media.viewPadding.bottom;
+    final free = (box.maxHeight - ZadHead.heightOf(context, 0) - bottom) / scale;
+    final tight = free < 600;
+    final sky = (free - 528).clamp(tight ? 104.0 : 128.0, 190.0) * scale;
+    final gap = SizedBox(height: tight ? 5 : 12);
+    final head = ZadHead(
+      sky: sky, clock: widget.clock, onInfo: _showReminderInfo,
+      onSearch: _prefs == null ? null : () => setState(() => _searching = true),
+      due: _prefs == null ? null : _due);
+    Widget pair(Widget a, Widget b) => Flexible(child: ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: 72 * scale),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Expanded(child: a), const SizedBox(width: 12), Expanded(child: b)])));
+    Widget heading(String text) => Padding(
+      padding: EdgeInsets.only(top: tight ? 3 : 10, bottom: tight ? 3 : 8),
+      child: GoldHeading(text, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: tight ? AppText.row : 20, height: 1.3)));
     return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(16, least ? 2 : 4, 16, (least ? 6 : 12) + bottom),
       child: ConstrainedBox(
-        // Taller cards would only be emptier.
-        constraints: BoxConstraints(minHeight: !tight ? 0 : math.min(box.maxHeight - (least ? 8 : 16) - bottom, MediaQuery.textScalerOf(context).scale(650))),
+        constraints: BoxConstraints(minHeight: box.maxHeight),
         child: IntrinsicHeight(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          _banner(tight),
-          heading('الأذكار اليومية', Icons.wb_twilight),
-          pair(_tile('أذكار الصباح', 'الصباح', Icons.wb_twilight, gold: true, tight: tight), _tile('أذكار المساء', 'المساء', Icons.nightlight_outlined, tight: tight)),
-          gap,
-          pair(_tile('أذكار النوم', 'النوم', Icons.bedtime_outlined, tight: tight), _tile('أذكار الاستيقاظ', 'الاستيقاظ', Icons.wb_sunny_outlined, gold: true, tight: tight)),
-          gap,
-          pair(_tile('أذكار بعد الصلاة', 'بعد الصلاة', Icons.mosque_outlined, tight: tight),
-            _ZadTile(icon: Icons.favorite_outline, color: AppColors.favoriteRed, title: 'المفضلة', tight: tight, onTap: () => _openCategory('المفضلة'))),
-          // The green card parts the two halves where there is no room to say so.
-          if (least) gap else heading('آيات وأدعية', Icons.auto_stories_outlined),
-          SakinahCard(tight: tight),
-          gap,
-          pair(_tile('أدعية القرآن', 'أدعية القرآن', Icons.menu_book_outlined, tight: tight), _tile('أدعية السنة', 'أدعية السنة', Icons.auto_stories_outlined, gold: true, tight: tight)),
-          gap,
-          pair(_tile('رقية من القرآن', 'الرقية من القرآن', Icons.auto_awesome_outlined, tight: tight), _tile('رقية من السنة', 'الرقية من السنة', Icons.eco_outlined, gold: true, tight: tight)),
+          head,
+          Expanded(child: _prefs == null ? const QuietLoading() : Padding(
+            padding: EdgeInsets.fromLTRB(18, 0, 18, (tight ? 6 : 16) + bottom),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              heading('الأذكار اليومية'),
+              pair(_tile('أذكار الصباح', 'الصباح', AppSign.dawn, gold: true, tight: tight), _tile('أذكار المساء', 'المساء', AppSign.dusk, tight: tight)),
+              gap,
+              pair(_tile('أذكار النوم', 'النوم', AppSign.sleep, tight: tight), _tile('أذكار الاستيقاظ', 'الاستيقاظ', AppSign.wake, gold: true, tight: tight)),
+              gap,
+              pair(_tile('أذكار بعد الصلاة', 'بعد الصلاة', AppSign.mosque, tight: tight),
+                _ZadTile(sign: AppSign.heart, color: AppColors.favoriteRed, title: 'المفضلة', tight: tight, onTap: () => _openCategory('المفضلة'))),
+              heading('آيات وأدعية'),
+              DecoratedBox(
+                position: DecorationPosition.foreground,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: const Color(0xFFD9B765), width: 1.2)),
+                child: SakinahCard(tight: tight)),
+              gap,
+              pair(_tile('أدعية القرآن', 'أدعية القرآن', AppSign.quran, tight: tight), _tile('أدعية السنة', 'أدعية السنة', AppSign.hands, gold: true, tight: tight)),
+              gap,
+              pair(_tile('رقية من القرآن', 'الرقية من القرآن', AppSign.ruqyahQuran, tight: tight), _tile('رقية من السنة', 'الرقية من السنة', AppSign.ruqyahSunnah, gold: true, tight: tight)),
+            ]),
+          )),
         ]))),
     );
     });
@@ -966,25 +970,24 @@ class _AzkarScreenState extends State<AzkarScreen> {
   }();
 
   @override Widget build(BuildContext context) {
-    final media = MediaQuery.of(context);
-    // On a short phone the search waits behind its icon, to leave its room.
-    final short = media.size.height - media.viewPadding.vertical < 700;
     final busy = _searching || _query.isNotEmpty;
+    // Opened at a section, the page goes to it as soon as it is loaded.
+    final plain = _reading || busy || (_prefs == null && widget.initialCategory != null);
     void back() => _reading ? _leave() : _closeSearch();
     return PopScope(
       canPop: !_reading && !busy,
       onPopInvokedWithResult: (didPop, _) { if (!didPop) back(); },
       child: Scaffold(
-        appBar: AppBar(title: Text(!_reading ? 'زادك اليومي' : _category == 'المفضلة' ? _category : _category.startsWith('الرقية') ? 'الرقية الشرعية' : dhikrSectionTitle(_category)),
+        // The sky of the overview is its own head.
+        appBar: !plain ? null : AppBar(title: Text(!_reading ? 'زادك اليومي' : _category == 'المفضلة' ? _category : _category.startsWith('الرقية') ? 'الرقية الشرعية' : dhikrSectionTitle(_category)),
           leading: _reading || busy ? IconButton(icon: const Icon(Icons.arrow_back), tooltip: 'رجوع', onPressed: back) : null,
           actions: [
-            if (!_reading && short && !busy && _prefs != null) IconButton(tooltip: 'بحث', icon: const Icon(Icons.search_rounded), onPressed: () => setState(() => _searching = true)),
             if (_reading) IconButton(tooltip: 'حجم الخط', icon: TextSizeSign(color: Theme.of(context).brightness == Brightness.dark ? AppColors.softGold : AppColors.goldAccent), onPressed: () => showTextSizeChoice(context)),
             IconButton(tooltip: 'معلومات التذكيرات', icon: const Icon(Icons.info_outline), onPressed: _showReminderInfo),
           ]),
-        body: _prefs == null ? const QuietLoading() : _reading ? _reader() : Column(children: [
-          if (!short || busy) Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 8), child: _searchField()),
-          Expanded(child: _query.isEmpty ? _overview() : _results()),
+        body: !plain ? _overview() : _prefs == null ? const QuietLoading() : _reading ? _reader() : Column(children: [
+          Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 8), child: _searchField()),
+          Expanded(child: _query.isEmpty ? const SizedBox.shrink() : _results()),
         ])));
   }
 }
@@ -1084,9 +1087,9 @@ class _TouchHint extends StatelessWidget {
 
 /// A section of this page: its icon and its name.
 class _ZadTile extends StatelessWidget {
-  const _ZadTile({required this.icon, required this.color, required this.title, required this.onTap, this.tight = false});
+  const _ZadTile({required this.sign, required this.color, required this.title, required this.onTap, this.tight = false});
   final bool tight;
-  final IconData icon;
+  final AppSign sign;
   final Color color;
   final String title;
   final VoidCallback onTap;
@@ -1101,61 +1104,10 @@ class _ZadTile extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 40),
         padding: EdgeInsets.symmetric(horizontal: tight ? 9 : 12),
         child: Row(children: [
-          TintedIconTile(icon: icon, color: color, size: tight ? 34 : 42),
+          TintedIconTile(sign: sign, color: color, size: tight ? 34 : 42),
           SizedBox(width: tight ? 8 : 10),
           Expanded(child: Align(alignment: AlignmentDirectional.centerStart, child: TileTitle(title))),
         ]),
       ),
     ])));
-}
-
-/// The name of a part of the page, in a box of its own.
-class _ZadHeading extends StatelessWidget {
-  const _ZadHeading(this.text, {required this.icon, required this.fontSize});
-  final String text;
-  final IconData icon;
-  final double fontSize;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        color: AppColors.goldAccent.withValues(alpha: theme.brightness == Brightness.dark ? .16 : .13),
-        border: Border.all(color: AppColors.goldAccent.withValues(alpha: .35))),
-      child: Row(children: [
-        Icon(icon, size: 19, color: AppColors.goldAccent),
-        const SizedBox(width: 9),
-        // Amiri sits high on its line.
-        Expanded(child: Padding(padding: const EdgeInsets.only(top: 4),
-          child: Text(text, style: theme.textTheme.titleLarge?.copyWith(fontSize: fontSize, height: 1.35)))),
-      ]));
-  }
-}
-
-class _ZadBanner extends StatelessWidget {
-  const _ZadBanner({required this.leading, required this.title, required this.subtitle, required this.action, required this.onTap, this.tight = false});
-  final bool tight;
-  final Widget leading;
-  final String title, subtitle, action;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => GreenBanner(
-    padding: EdgeInsets.symmetric(horizontal: 14, vertical: tight ? 4 : 8),
-    child: Row(children: [
-      leading,
-      const SizedBox(width: 12),
-      Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: Text(title, style: const TextStyle(fontFamily: 'Amiri', fontSize: AppText.section, height: 1.45, fontWeight: FontWeight.w700, color: Colors.white))),
-        Text(subtitle, style: const TextStyle(color: AppColors.softGold, fontSize: AppText.small)),
-      ])),
-      const SizedBox(width: 8),
-      FilledButton(
-        style: FilledButton.styleFrom(backgroundColor: AppColors.softGold, foregroundColor: AppColors.forestGreen, minimumSize: const Size(72, 44), padding: const EdgeInsets.symmetric(horizontal: 16), shape: const StadiumBorder()),
-        onPressed: onTap,
-        child: Text(action, style: const TextStyle(fontWeight: FontWeight.w700))),
-    ]));
 }

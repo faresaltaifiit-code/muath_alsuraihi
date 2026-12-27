@@ -49,6 +49,24 @@ void main() {
     expect(PrayerSky.nightAt(at(18), List.filled(6, null), null), 0);
   });
 
+  test('the day comes little by little from the sunrise to dhuhr', () {
+    final times = [at(5, 38), at(6, 58), at(12, 24), at(15, 28), at(17, 49), at(19, 19)];
+    double day(DateTime now) => PrayerSky.dayAt(now, times);
+    expect(day(at(6, 57)), 0);
+    expect(day(at(6, 58)), 0);
+    expect(day(at(9, 41)), closeTo(.5, .01));
+    final seen = [for (var m = 0; m <= 326; m++) day(at(6, 58).add(Duration(minutes: m)))];
+    for (var i = 1; i < seen.length; i++) {
+      expect(seen[i] - seen[i - 1], inInclusiveRange(0, .01), reason: 'no jump at minute $i');
+    }
+    expect(seen.last, 1);
+    expect(day(at(14)), 1);
+    expect(day(at(21)), 0);
+    // Where the sun does not rise, and before any time is known.
+    expect(PrayerSky.dayAt(at(8), [...times]..[1] = null), 0);
+    expect(PrayerSky.dayAt(at(8), List.filled(6, null)), 1);
+  });
+
   Future<void> show(WidgetTester tester, DateTime Function() clock, double width, double scale) async {
     SharedPreferences.setMockInitialValues({
       'prayer_latitude': 21.4858, 'prayer_longitude': 39.1925, 'prayer_location_label': 'جدة',
@@ -89,6 +107,36 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   }
+
+  testWidgets('after the iqama of fajr the card waits for the sunrise', (tester) async {
+    var now = at(5, 45);
+    await show(tester, () => now, 354, 1);
+    final prayers = tester.element(find.byType(PrayerTimesHomeStrip)).read<PrayerTimesProvider>();
+    final sunrise = prayers.today!.sunrise!;
+    expect(find.text('بقي على إقامة الفجر'), findsOneWidget);
+    expect(prayers.awaitedSunrise, isNull);
+    now = at(6, 9);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('بقي على الشروق'), findsOneWidget);
+    expect(find.textContaining('ينتهي وقت الفجر'), findsOneWidget);
+    expect(find.textContaining('الإقامة'), findsNothing);
+    expect(find.textContaining('00:4'), findsOneWidget);
+    expect(prayers.awaitedSunrise, sunrise);
+    now = sunrise.subtract(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('00:00:01'), findsOneWidget);
+    // At its very moment dhuhr is next.
+    now = sunrise;
+    await tester.pump(const Duration(seconds: 1));
+    expect(prayers.awaitedSunrise, isNull);
+    expect(find.text('بقي على الظهر'), findsOneWidget);
+    expect(find.textContaining('ينتهي وقت الفجر'), findsNothing);
+    for (final other in [at(4), at(12, 30), at(16), at(18), at(22)]) {
+      now = other;
+      expect(prayers.awaitedSunrise, isNull, reason: '$other');
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('the night does not fall at once at isha', (tester) async {
     var now = at(17, 50);
