@@ -141,6 +141,12 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver, 
     _ticker.stop(); _level.reset(); _steady.reset(); _heading.value = null; _near = false;
   }
 
+  void _move() {
+    if (_ticker.isActive) return;
+    _ticked = Duration.zero;
+    unawaited(_ticker.start());
+  }
+
   void _advance(Duration elapsed) {
     final seconds = (elapsed - _ticked).inMicroseconds / 1e6;
     _ticked = elapsed;
@@ -234,6 +240,15 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver, 
       'latitude': latitude, 'longitude': longitude,
     }).listen((event) {
       if (!mounted || event is! Map) return;
+      // How far the phone has turned by its own feeling, where it has one.
+      final turn = (event['turn'] as num?)?.toDouble();
+      final at = (event['time'] as num?)?.toDouble();
+      if (!event.containsKey('ready')) {
+        if (turn == null || _steady.value == null) return;
+        _steady.moved(turn);
+        _move();
+        return;
+      }
       final heading = qiblaTrueHeading(event, _declination);
       if (heading == null) {
         _alignment.update(null, null);
@@ -249,13 +264,19 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver, 
       }
       _lostTimer?.cancel(); _lostTimer = null;
       final first = _steady.value == null;
-      _level.read(qiblaLevel((event['accuracy'] as num).toDouble()));
-      _steady.read(heading);
+      final accuracy = (event['accuracy'] as num).toDouble();
+      if (turn != null && at != null) {
+        _steady.follow(heading, turn: turn, at: at, accuracy: accuracy, steep: event['steep'] == true);
+      } else {
+        _steady.read(heading);
+      }
+      // A compass that contradicts itself is not to be relied on just then.
+      final level = qiblaLevel(accuracy);
+      _level.read(_steady.doubted ? math.max(level, 2) : level);
       if (first) {
         setState(() { _heading.value = heading; _settle(); });
-      } else if (!_ticker.isActive) {
-        _ticked = Duration.zero;
-        unawaited(_ticker.start());
+      } else {
+        _move();
       }
     }, onError: (Object _) { unawaited(_subscription?.cancel()); _subscription = null; _lostTimer?.cancel(); _lostTimer = null; if (mounted) setState(() { _forget(); _noCompass = true; }); });
   }

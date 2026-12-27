@@ -64,6 +64,106 @@ void main() {
     expect(steady.advance(1 / 60), isFalse);
   });
 
+  group('where the phone feels its own turning', () {
+    late SteadyHeading steady;
+    late double time;
+    setUp(() {
+      steady = SteadyHeading();
+      time = 0;
+    });
+
+    /// [turn] is where the phone really points, [compass] what is read there.
+    /// The phone counts its turning from another place than north.
+    List<double> hold(
+      double seconds, {
+      required double Function(double) turn,
+      double Function(double)? compass,
+      double accuracy = 10,
+      bool steep = false,
+    }) {
+      final shown = <double>[], start = time;
+      while (time - start < seconds) {
+        final now = time - start, felt = turn(now) - 77;
+        steady.moved(felt);
+        if ((time * 60).round() % 4 == 0) {
+          steady.follow(
+            (compass ?? turn)(now) % 360,
+            turn: felt,
+            at: time,
+            accuracy: accuracy,
+            steep: steep,
+          );
+        }
+        steady.advance(1 / 60);
+        shown.add(steady.value!);
+        time += 1 / 60;
+      }
+      return shown;
+    }
+
+    double farthest(List<double> shown, double from) =>
+        shown.map((v) => _apart(v, from)).reduce(math.max);
+
+    test('metal that swings the compass does not swing the dial', () {
+      hold(5, turn: (_) => 100);
+      // To one side and another, each for a second or two.
+      final shown = [
+        ...hold(2, turn: (_) => 100, compass: (_) => 190),
+        ...hold(1, turn: (_) => 100, compass: (_) => 20),
+        ...hold(2, turn: (_) => 100, compass: (_) => 280),
+      ];
+      expect(farthest(shown, 100), lessThan(1));
+      expect(steady.doubted, isTrue);
+      hold(1, turn: (_) => 100);
+      expect(steady.doubted, isFalse);
+    });
+
+    test('a turn is followed while the compass is lost', () {
+      hold(5, turn: (_) => 350);
+      hold(1, turn: (t) => 350 + 90 * t, compass: (t) => 40 + 200 * t);
+      expect(farthest(hold(1, turn: (_) => 80, compass: (_) => 200).skip(30).toList(), 80), lessThan(1));
+    });
+
+    test('a compass that insists is believed, and the dial glides there', () {
+      // It was opened beside metal.
+      hold(5, turn: (_) => 100, compass: (_) => 160);
+      final shown = hold(8, turn: (_) => 100);
+      expect(_apart(shown.last, 100), lessThan(1));
+      var step = 0.0;
+      for (var i = 1; i < shown.length; i++) {
+        step = math.max(step, _apart(shown[i], shown[i - 1]));
+      }
+      expect(step, lessThan(2.5));
+    });
+
+    test('a worse compass has to insist for longer', () {
+      hold(5, turn: (_) => 100);
+      expect(farthest(hold(6, turn: (_) => 100, compass: (_) => 160, accuracy: 40), 100), lessThan(1));
+      expect(_apart(hold(6, turn: (_) => 100, compass: (_) => 160, accuracy: 40).last, 160), lessThan(2));
+    });
+
+    test('raised upright, a reversed compass is not asked', () {
+      hold(3, turn: (_) => 100);
+      expect(farthest(hold(10, turn: (_) => 100, compass: (_) => 280, steep: true), 100), lessThan(1));
+      expect(steady.doubted, isFalse);
+    });
+
+    test('opened upright, it is put right once the phone lies flat', () {
+      hold(3, turn: (_) => 100, compass: (_) => 280, steep: true);
+      expect(_apart(hold(4, turn: (_) => 100).last, 100), lessThan(1));
+    });
+
+    test('a small error of the first moment fades away', () {
+      final random = math.Random(3);
+      double noisy(double _) => 100 + random.nextDouble() * 10 - 5;
+      steady.follow(109, turn: 23, at: 0, accuracy: 10);
+      final shown = hold(20, turn: (_) => 100, compass: noisy);
+      expect(farthest(shown.skip(240).toList(), 100), lessThan(1.5));
+      hold(5, turn: (_) => 100);
+      expect(steady.waiting, isFalse);
+    });
+  });
+
   testWidgets('a level changes only when it lasts', (tester) async {
     var changes = 0;
     final level = SteadyLevel(() => changes++);
