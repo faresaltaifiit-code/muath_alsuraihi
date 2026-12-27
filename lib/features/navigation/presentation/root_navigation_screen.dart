@@ -459,7 +459,10 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
           border:
               Border(top: BorderSide(color: Theme.of(context).dividerColor)),
         ),
-        child: NavigationBar(
+        // The names stay whole in very large text on a narrow phone.
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: (MediaQuery.sizeOf(context).width / 393 * 1.3).clamp(1.0, 1.3),
+          child: NavigationBar(
           selectedIndex: _index,
           onDestinationSelected: (value) => setState(() => _index = value),
           destinations: const [
@@ -484,7 +487,7 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
                 selectedIcon: _SelectedNavIcon(Icons.more_horiz_rounded),
                 label: 'المزيد'),
           ],
-        ),
+        )),
       ),
     )));
   }

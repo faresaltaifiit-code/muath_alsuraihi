@@ -10,12 +10,14 @@ import '../../../providers/settings_provider.dart';
 import '../../../providers/prayer_times_provider.dart';
 import '../../../core/services/prayer_notifications_service.dart';
 import '../../../widgets/app_design_widgets.dart';
+import '../../../widgets/app_signs.dart';
 import '../../../widgets/text_size_choice.dart';
 import '../../more/presentation/notification_settings_screen.dart';
 import '../../navigation/presentation/root_navigation_screen.dart';
 import '../../prayer_times/presentation/prayer_adhan_settings.dart';
 import '../../prayer_times/presentation/exact_adhan.dart';
 import '../../prayer_times/presentation/prayer_settings_screen.dart';
+import '../../prayer_times/presentation/prayer_sky.dart';
 import '../../tasmee/voice_share.dart';
 import 'first_permissions.dart';
 import 'welcome_widgets_preview.dart';
@@ -75,33 +77,33 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     }
   }
   static final _pages = <_WelcomePageData>[
-    _WelcomePageData(icon: Icons.menu_book_rounded, line: 'بسم الله الرحمن الرحيم', title: 'القرآن الكريم', points: [
-      (Icons.graphic_eq_rounded, 'تلاوات القارئ معاذ السريحي، مع التنزيل'),
-      (Icons.lightbulb_outline_rounded, 'تفسير كل آية، ومعاني الكلمات بلمسة'),
-      (Icons.search_rounded, 'ابحث عن أي آية، واسمع منها'),
-      (Icons.palette_rounded, 'تلوين التجويد، وفواصل وقلم للتظليل'),
-      (Icons.verified_rounded, 'مجاني بلا إعلانات أو اشتراكات'),
+    _WelcomePageData(icon: AppSign.quran, line: 'بسم الله الرحمن الرحيم', title: 'القرآن الكريم', sky: PrayerSky.fajr, points: [
+      (AppSign.quran, 'مصحف مجمع الملك فهد بألوان التجويد'),
+      (AppSign.listen, 'تلاوات القارئ معاذ السريحي، مع التنزيل'),
+      (AppSign.chat, 'تفسير كل آية، ومعاني الكلمات بلمسة'),
+      (AppSign.marker, 'بحث في الآيات، وفواصل وقلم للتظليل'),
+      (AppSign.heart, 'مجاني بلا إعلانات أو اشتراكات'),
     ]),
-    _WelcomePageData(icon: Icons.mic_rounded, title: 'الحفظ والتسميع', points: [
-      (Icons.record_voice_over_rounded, 'يتابعك كلمة بكلمة، ويلقّنك إذا توقفت'),
-      (Icons.touch_app_rounded, 'سمّع من أي آية، وينتقل معك بين السور'),
-      (Icons.speed_rounded, 'يتابع قراءتك، مرتّلة كانت أو سريعة'),
-      (Icons.repeat_rounded, '«كرّر للحفظ» و«اختبرني» يثبّتان حفظك'),
-      (Icons.lock_rounded, VoiceShare.available ? 'لا يُرسل صوتك إلا بموافقتك' : 'صوتك يبقى على جهازك'),
+    _WelcomePageData(icon: AppSign.recite, title: 'الحفظ والتسميع', sky: PrayerSky.morning, points: [
+      (AppSign.recite, 'يتابعك كلمة بكلمة، ويلقّنك إذا توقفت'),
+      (AppSign.quran, 'سمّع على صفحة المصحف نفسها'),
+      (AppSign.marker, 'ابدأ من أي آية، وينتقل معك بين السور'),
+      (AppSign.daily, '«كرّر للحفظ» و«اختبرني» يثبّتان حفظك'),
+      (AppSign.privacy, VoiceShare.available ? 'لا يُرسل صوتك إلا بموافقتك' : 'صوتك يبقى على جهازك'),
     ]),
-    _WelcomePageData(icon: Icons.favorite_rounded, title: 'صلاتك وزادك اليومي', points: [
-      (Icons.schedule_rounded, 'مواقيت الصلاة لمدينتك، والأذان والقبلة'),
-      (Icons.wb_twilight, 'الأذكار والرقية بصوت د. راشد الحليبة'),
-      (Icons.auto_awesome_rounded, 'كل يوم آية مع تفسيرها أو حديث'),
-      (Icons.nightlight_round, 'سورة الملك قبل النوم، وآيات السكينة'),
-      (Icons.event_available_rounded, 'خطة ختمة وورد يومي مع تذكير'),
+    _WelcomePageData(icon: AppSign.mosque, title: 'صلاتك وزادك اليومي', sky: PrayerSky.asr, points: [
+      (AppSign.mosque, 'مواقيت الصلاة لمدينتك، والأذان والقبلة'),
+      (AppSign.bell, 'تنبيه لكل صلاة في الأيام التي تختارها'),
+      (AppSign.dusk, 'الأذكار والرقية بصوت د. راشد الحليبة'),
+      (AppSign.clock, 'التقويم الهجري، ومناسباتك مع تذكير'),
+      (AppSign.khatma, 'خطة ختمة، وسورة الملك قبل النوم'),
     ]),
-    _WelcomePageData(title: 'أضف مُعين إلى شاشة جوالك', points: [
-      (Icons.schedule_rounded, 'الصلاة القادمة والوقت الباقي عليها'),
-      (Icons.event_available_rounded, 'ورد الختمة وما قرأته اليوم'),
+    _WelcomePageData(title: 'أضف مُعين إلى شاشة جوالك', sky: PrayerSky.maghrib, words: 560, points: [
+      (AppSign.clock, 'الصلاة القادمة والوقت الباقي عليها'),
+      (AppSign.khatma, 'ورد الختمة وما قرأته اليوم'),
     ]),
-    _WelcomePageData(icon: Icons.tune_rounded, title: 'خصّص تجربتك'),
-    _WelcomePageData(title: 'اختر حجم الخط'),
+    _WelcomePageData(icon: AppSign.bell, title: 'خصّص تجربتك', sky: PrayerSky.maghrib, words: 543),
+    _WelcomePageData(title: 'اختر حجم الخط', sky: PrayerSky.isha, words: 330),
   ];
   static final _choicesPage = _pages.length - 2;
 
@@ -144,18 +146,14 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   void dispose() { _controller.dispose(); super.dispose(); }
 
   /// The choices of the person, all on one page.
-  Widget _choices(BuildContext context, bool animate, bool animationsAllowed) {
+  Widget _choices(BuildContext context) {
     final prayers = context.watch<PrayerTimesProvider>();
     final notifications = _prayers ?? prayers.alertsEnabled;
     return _OnePage(
-      words: 545,
-      hero: (size) => size < 70 ? const SizedBox.shrink() : _WelcomeHero(
-        icon: _pages[_choicesPage].icon!,
-        size: size,
-        animate: animate,
-        animationsAllowed: animationsAllowed,
-      ),
+      words: _pages[_choicesPage].words,
       children: [
+        // Room for the shadda over the title.
+        const SizedBox(height: 8),
         Text(_pages[_choicesPage].title, textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.displaySmall?.copyWith(fontSize: 32)),
         Text('يمكنك تغيير اختياراتك لاحقًا', style: Theme.of(context).textTheme.bodyMedium),
@@ -206,15 +204,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 
   /// The last page: the size of the words, seen on a dhikr as it is chosen.
-  Widget _textSize(BuildContext context, bool animate, bool animationsAllowed) {
+  Widget _textSize(BuildContext context) {
     final text = Theme.of(context).textTheme;
     return _OnePage(
-      words: 390,
-      hero: (size) => _WelcomeHero(
-        size: size < 90 ? 90 : size,
-        animate: animate,
-        animationsAllowed: animationsAllowed,
-      ),
+      words: _pages.last.words,
       children: [
         const SizedBox(height: 12),
         Text(_pages.last.title, textAlign: TextAlign.center, style: text.displaySmall?.copyWith(fontSize: 32)),
@@ -240,11 +233,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     final isLast = _page == _pages.length - 1;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: Theme.of(context).brightness == Brightness.dark
-          ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      value: SystemUiOverlayStyle.light,
       child: Scaffold(
-      body: SafeArea(
-        child: Padding(
+      body: Column(children: [_SkyHead(_pages[_page]), Expanded(child: SafeArea(
+        top: false, child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 28),
           child: Column(
             children: [
@@ -255,11 +247,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   itemCount: _pages.length,
                   onPageChanged: (value) => setState(() => _page = value),
                   itemBuilder: (context, index) {
-                    final animate = !reduceMotion && index == _page;
-                    if (index == _choicesPage) return _choices(context, animate, !reduceMotion);
+                    if (index == _choicesPage) return _choices(context);
                     return index == _pages.length - 1
-                        ? _textSize(context, animate, !reduceMotion)
-                        : _WelcomePage(data: _pages[index], animate: animate, animationsAllowed: !reduceMotion);
+                        ? _textSize(context)
+                        : _WelcomePage(_pages[index]);
                   },
                 ),
               ),
@@ -307,7 +298,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             ],
           ),
         ),
-      ),
+      )),
+      ]),
       ),
     );
   }
@@ -317,25 +309,21 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 /// words leave, and a very small phone shrinks the page a little. It scrolls
 /// only with enlarged text, or on a phone that is held sideways.
 class _OnePage extends StatelessWidget {
-  const _OnePage({required this.words, required this.hero, required this.children, this.largest = 190});
-
-  static const _rings = 14.0;
+  const _OnePage({required this.words, required this.children, this.hero, this.largest = 0});
 
   /// The usual height of what is under the picture.
   final double words;
   final double largest;
-  final Widget Function(double size) hero;
+  final Widget Function(double size)? hero;
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
         final page = Column(children: [
-          // The rings around the circle open into this space.
-          const SizedBox(height: _rings),
-          hero((box.maxHeight - words - _rings).clamp(0, largest)),
+          ?hero?.call((box.maxHeight - words).clamp(0, largest)),
           ...children,
         ]);
-        return MediaQuery.textScalerOf(context).scale(16) > 19 || box.maxHeight < words * .8
+        return MediaQuery.textScalerOf(context).scale(16) > 19 || box.maxHeight < words * .7
             ? SingleChildScrollView(child: page)
             : FittedBox(
                 fit: BoxFit.scaleDown,
@@ -346,14 +334,8 @@ class _OnePage extends StatelessWidget {
 }
 
 class _WelcomePage extends StatelessWidget {
-  const _WelcomePage({
-    required this.data,
-    required this.animate,
-    required this.animationsAllowed,
-  });
+  const _WelcomePage(this.data);
   final _WelcomePageData data;
-  final bool animate;
-  final bool animationsAllowed;
 
   @override
   Widget build(BuildContext context) {
@@ -362,21 +344,14 @@ class _WelcomePage extends StatelessWidget {
       ...data.points,
       if (icon == null)
         Theme.of(context).platform == TargetPlatform.iOS
-            ? (Icons.menu_book_rounded, 'آيات وأدعية متجددة')
-            : (Icons.phonelink_lock_rounded, 'تراها دون أن تفتح التطبيق'),
+            ? (AppSign.quran, 'آيات وأدعية متجددة')
+            : (AppSign.privacy, 'تراها دون أن تفتح التطبيق'),
     ];
     return _OnePage(
-      // The circle keeps its place from page to page.
-      words: icon == null ? 270 : 390,
-      largest: icon == null ? 320 : 190,
-      hero: (size) => icon == null
-          ? SizedBox(height: size < 200 ? 200 : size, child: const FittedBox(fit: BoxFit.scaleDown, child: WelcomeWidgetsPreview()))
-          : _WelcomeHero(
-              icon: icon,
-              size: size < 110 ? 110 : size,
-              animate: animate,
-              animationsAllowed: animationsAllowed,
-            ),
+      words: icon == null ? 270 : data.words,
+      largest: 320,
+      hero: icon != null ? null : (size) => SizedBox(height: size < 200 ? 200 : size,
+          child: const FittedBox(fit: BoxFit.scaleDown, child: WelcomeWidgetsPreview())),
       children: [
         const SizedBox(height: 12),
         if (data.line != null)
@@ -388,10 +363,10 @@ class _WelcomePage extends StatelessWidget {
               : Text(data.title, style: Theme.of(context).textTheme.displaySmall),
         ),
         const SizedBox(height: 10),
-        for (final (icon, text) in points) Padding(
+        for (final (index, (sign, text)) in points.indexed) Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: Row(children: [
-            TintedIconTile(icon: icon, color: AppColors.goldAccent, size: 42),
+            TintedIconTile(sign: sign, color: index.isEven ? AppColors.emerald : AppColors.goldAccent, size: 44),
             const SizedBox(width: 14),
             Expanded(child: Text(text, style: Theme.of(context).textTheme.bodyLarge?.copyWith(fontSize: AppText.row, height: 1.4))),
           ]),
@@ -422,127 +397,75 @@ class _WidgetsTitle extends StatelessWidget {
   }
 }
 
-class _WelcomeHero extends StatelessWidget {
-  const _WelcomeHero({
-    this.icon,
-    required this.size,
-    required this.animate,
-    required this.animationsAllowed,
-  });
-
-  /// The page of the size of the words has its letters instead.
-  final IconData? icon;
-  final double size;
-  final bool animate;
-  final bool animationsAllowed;
-
-  @override
-  Widget build(BuildContext context) => SizedBox.square(
-        dimension: size,
-        child: FittedBox(child: SizedBox.square(dimension: 276, child: Stack(
-          alignment: Alignment.center,
-          children: [
-            if (animationsAllowed) ...[
-              _PulseRing(delay: Duration.zero),
-              const _PulseRing(delay: Duration(milliseconds: 1700)),
-            ],
-            AnimatedScale(
-              scale: animate ? 1 : .96,
-              duration: animationsAllowed
-                  ? const Duration(milliseconds: 450)
-                  : Duration.zero,
-              curve: Curves.easeOutCubic,
-              child: Container(
-                width: 250,
-                height: 250,
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    begin: Alignment.topRight,
-                    end: Alignment.bottomLeft,
-                    colors: [AppColors.emerald, AppColors.forestGreen],
-                  ),
-                ),
-                child: Center(
-                  child: StarNumberBadge(
-                    number: 0,
-                    size: 138,
-                    inverted: true,
-                    child: icon == null
-                        ? const TextSizeSign(color: AppColors.softGold, size: 56)
-                        : Icon(icon, size: 64, color: AppColors.softGold),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ))),
-      );
-}
-
-class _PulseRing extends StatefulWidget {
-  const _PulseRing({required this.delay});
-  final Duration delay;
-
-  @override
-  State<_PulseRing> createState() => _PulseRingState();
-}
-
-class _PulseRingState extends State<_PulseRing>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 3400),
-  );
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.delay == Duration.zero) {
-      _controller.repeat();
-    } else {
-      Future<void>.delayed(widget.delay, () {
-        if (mounted) _controller.repeat();
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-        animation: _controller,
-        child: Container(
-          width: 250,
-          height: 250,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: AppColors.goldAccent),
-          ),
-        ),
-        builder: (context, child) {
-          final progress = Curves.easeOut.transform(_controller.value);
-          final scale = .96 + (.32 * progress);
-          return Transform.scale(
-            scale: scale,
-          child: Opacity(
-              opacity: (1 - progress) * .5,
-            child: child,
-          ),
-          );
-        },
-      );
-}
-
 class _WelcomePageData {
-  const _WelcomePageData({this.icon, this.line, required this.title, this.points = const []});
+  const _WelcomePageData({this.icon, this.line, required this.title, this.points = const [], this.words = 370, required this.sky});
+  /// The usual height of what is under the sky.
+  final double words;
+  /// The day goes on from page to page, from fajr to the night.
+  final PrayerSky sky;
   /// The page of the widgets has a picture of them instead.
-  final IconData? icon;
+  final AppSign? icon;
   final String? line;
   final String title;
-  final List<(IconData, String)> points;
+  final List<(AppSign, String)> points;
+}
+
+/// The sky of Home over every page, with the sign of the page. It takes the
+/// height that the words leave.
+class _SkyHead extends StatelessWidget {
+  const _SkyHead(this.data);
+  final _WelcomePageData data;
+
+  /// The dots and the button at the foot.
+  static const _foot = 120.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context), edge = MediaQuery.paddingOf(context);
+    final still = MediaQuery.disableAnimationsOf(context);
+    final signed = data.words < 500;
+    final larger = MediaQuery.textScalerOf(context).scale(16) / 16;
+    final least = edge.top + SkyCurve.deep + (signed ? 82 : 6);
+    final height = (size.height - edge.bottom - _foot - data.words * larger)
+        .clamp(least, edge.top + SkyCurve.deep + (signed ? 200 : 84));
+    return AnimatedContainer(
+      duration: still ? Duration.zero : const Duration(milliseconds: 300),
+      curve: Curves.easeOut,
+      height: height,
+      child: Material(
+        color: AppColors.forestGreen,
+        shape: const SkyCurve(),
+        clipBehavior: Clip.antiAlias,
+        child: LayoutBuilder(builder: (context, box) => Stack(children: [
+          Positioned.fill(child: PrayerSkyView(
+            sky: data.sky,
+            ground: box.maxHeight - SkyCurve.deep,
+            day: data.sky == PrayerSky.morning ? .3 : null,
+          )),
+          if (signed)
+            Positioned(
+              top: edge.top, bottom: SkyCurve.deep,
+              // The other side is the mosque's.
+              right: size.width * .10, width: size.width * .38,
+              child: ExcludeSemantics(child: AnimatedSwitcher(
+                duration: still ? Duration.zero : const Duration(milliseconds: 300),
+                child: FittedBox(
+                  key: ValueKey(data.title),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: StarNumberBadge(
+                      number: 0, size: 128, inverted: true,
+                      child: data.icon == null
+                          ? const TextSizeSign(color: AppColors.softGold, size: 52)
+                          : Theme(data: ThemeData.dark(),
+                              child: AppSignView(data.icon!, color: AppColors.goldAccent, size: 74)),
+                    ),
+                  ),
+                ),
+              )),
+            ),
+        ])),
+      ),
+    );
+  }
 }

@@ -84,7 +84,7 @@ TextStyle _letter(double size, Color color) => TextStyle(
     fontWeight: FontWeight.w700,
     color: color);
 
-/// Small, usual or large, each with a letter of its size.
+/// Small, usual, large or very large, each with a letter of its size.
 class TextSizeChoice extends StatelessWidget {
   const TextSizeChoice({super.key});
 
@@ -111,7 +111,7 @@ class TextSizeChoice extends StatelessWidget {
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
                     onTap: () => settings.setTextSize(size),
-                    // The three keep their sizes: they show the difference.
+                    // All of them keep their sizes: they show the difference.
                     child: MediaQuery.withNoTextScaling(
                       child: SizedBox(
                         height: 74,
@@ -124,7 +124,8 @@ class TextSizeChoice extends StatelessWidget {
                                         switch (size) {
                                           TextSize.small => 18,
                                           TextSize.normal => 25,
-                                          TextSize.large => 33,
+                                          TextSize.large => 31,
+                                          TextSize.huge => 37,
                                         },
                                         size == settings.textSize
                                             ? AppColors.softGold

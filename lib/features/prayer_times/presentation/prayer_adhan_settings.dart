@@ -165,7 +165,7 @@ class _AdhanVoiceTileState extends State<AdhanVoiceTile> {
 
   @override
   Widget build(BuildContext context) => AppListRow(
-        icon: Icons.volume_up_outlined,
+        sign: AppSign.adhan,
         color: AppColors.goldAccent,
         title: 'صوت الأذان',
         subtitle: _loaded ? adhanChoiceLabel(_voice) : 'جارٍ تحميل الإعداد',
@@ -413,7 +413,7 @@ class _FridayFirstAdhanTileState extends State<FridayFirstAdhanTile> {
 
   @override
   Widget build(BuildContext context) => AppListRow(
-        icon: Icons.mosque_outlined,
+        sign: AppSign.adhan,
         color: AppColors.goldAccent,
         title: 'الأذان الأول للجمعة',
         subtitle: _loaded

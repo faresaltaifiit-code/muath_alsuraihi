@@ -3,7 +3,9 @@ import 'dart:ui' show ClipOp;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/constants/app_colors.dart';
 import '../../../widgets/app_design_widgets.dart';
+import '../../../widgets/app_signs.dart';
 
 const emerald = Color(0xff2f8f78);
 const deep = Color(0xff14503f);
@@ -116,14 +118,14 @@ class _SplashArt extends StatelessWidget {
 
   /// What the app has, clockwise from the top.
   static const _services = [
-    (Icons.menu_book_rounded, 'مصحف'),
-    (Icons.lightbulb_outline_rounded, 'تفسير'),
-    (Icons.headphones_rounded, 'تلاوات'),
-    (Icons.wb_twilight_rounded, 'أذكار'),
-    (Icons.auto_awesome_outlined, 'رقية'),
-    (Icons.mic_none_rounded, 'تسميع'),
-    (Icons.bookmark_border_rounded, 'ختمتي'),
-    (Icons.mosque_outlined, 'أذان'),
+    (AppSign.quran, 'مصحف'),
+    (AppSign.chat, 'تفسير'),
+    (AppSign.listen, 'تلاوات'),
+    (AppSign.dusk, 'أذكار'),
+    (AppSign.ruqyahQuran, 'رقية'),
+    (AppSign.recite, 'تسميع'),
+    (AppSign.khatma, 'ختمتي'),
+    (AppSign.adhan, 'أذان'),
   ];
 
   /// Where a star sits, from the middle of the circle.
@@ -131,13 +133,13 @@ class _SplashArt extends StatelessWidget {
       2 * math.pi / _services.length * index - math.pi / 2, _radius);
 
   /// One star of the circle: the star itself sits on the ring, its name under it.
-  Widget _service(double p, int index, IconData icon, String label) {
+  Widget _service(double p, int index, AppSign icon, String label) {
     return Transform.translate(
       offset: _place(index) + const Offset(0, 14),
       child: Opacity(opacity: p, child: Transform.scale(scale: .7+.3*p, child: Column(
         mainAxisSize: MainAxisSize.min, children: [
           SizedBox.square(dimension: 62, child: CustomPaint(painter: const _ServiceStar(),
-            child: Icon(icon, color: softGold, size: 25))),
+            child: Center(child: Theme(data: ThemeData.dark(), child: AppSignView(icon, color: AppColors.goldAccent, size: 32))))),
           const SizedBox(height: 4),
           SizedBox(height: 24, child: Text(label, textDirection: TextDirection.rtl, style: const TextStyle(
             fontFamily: 'Tajawal', fontWeight: FontWeight.w500, color: ivory, fontSize: 17, height: 1.4))),

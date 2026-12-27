@@ -11,7 +11,7 @@ import 'package:muath_alsuraihi/features/welcome/presentation/welcome_screen.dar
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test('new welcome shows once to existing users without changing other settings', () async {
-    SharedPreferences.setMockInitialValues({'has_seen_welcome': true, 'welcome_version': 9, 'theme_mode': 'dark', 'prayer_alerts_enabled': true});
+    SharedPreferences.setMockInitialValues({'has_seen_welcome': true, 'welcome_version': 10, 'theme_mode': 'dark', 'prayer_alerts_enabled': true});
     final first = SettingsProvider();
     await first.load();
     expect(first.hasSeenWelcome, isFalse);
@@ -65,14 +65,14 @@ void main() {
 
   const features = [
     ['القرآن الكريم', 'تلاوات القارئ معاذ السريحي، مع التنزيل', 'تفسير كل آية، ومعاني الكلمات بلمسة'],
-    ['الحفظ والتسميع', 'سمّع من أي آية، وينتقل معك بين السور'],
-    ['صلاتك وزادك اليومي', 'مواقيت الصلاة لمدينتك، والأذان والقبلة', 'الأذكار والرقية بصوت د. راشد الحليبة', 'سورة الملك قبل النوم، وآيات السكينة'],
+    ['الحفظ والتسميع', 'سمّع على صفحة المصحف نفسها', 'ابدأ من أي آية، وينتقل معك بين السور'],
+    ['صلاتك وزادك اليومي', 'مواقيت الصلاة لمدينتك، والأذان والقبلة', 'الأذكار والرقية بصوت د. راشد الحليبة', 'تنبيه لكل صلاة في الأيام التي تختارها', 'خطة ختمة، وسورة الملك قبل النوم'],
     ['إلى شاشة جوالك', 'الشاشة الرئيسية'],
     ['خصّص تجربتك', 'صوت الأذان', 'تذكير قبل الأذان', 'آية مع إشعار قيام الليل'],
-    ['اختر حجم الخط', 'هكذا يظهر النص في التطبيق', 'صغير', 'عادي', 'كبير'],
+    ['اختر حجم الخط', 'هكذا يظهر النص في التطبيق', 'صغير', 'عادي', 'كبير', 'كبير جدًا'],
   ];
   for (final platform in const [TargetPlatform.iOS, TargetPlatform.android]) {
-    for (final size in const [Size(360, 640), Size(375, 667), Size(360, 780), Size(390, 844), Size(440, 956)]) {
+    for (final size in const [Size(360, 640), Size(375, 667), Size(360, 780), Size(390, 844), Size(440, 956), Size(320, 568)]) {
       testWidgets('six whole pages, none skipped, on $size of $platform', (tester) async {
         await show(tester, size: size, platform: platform);
         for (final (index, words) in features.indexed) {
@@ -132,7 +132,7 @@ void main() {
 
   testWidgets('what a present user chose before stays and can be changed', (tester) async {
     final (_, prayers) = await show(tester, saved: {
-      'has_seen_welcome': true, 'welcome_version': 9, 'prayer_alerts_enabled': true, 'unified_notifications_v255': true,
+      'has_seen_welcome': true, 'welcome_version': 10, 'prayer_alerts_enabled': true, 'unified_notifications_v255': true,
       'prayer_latitude': 24.7, 'prayer_longitude': 46.7,
     });
     for (var i = 0; i < 4; i++) { await next(tester); }

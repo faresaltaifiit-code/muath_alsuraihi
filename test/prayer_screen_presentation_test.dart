@@ -9,6 +9,9 @@ import 'package:muath_alsuraihi/providers/prayer_times_provider.dart';
 class _PrayerFixture extends PrayerTimesProvider {
   final DateTime now = DateTime.now();
   @override bool get isLoaded => true;
+  @override bool get hasLocation => true;
+  @override PrayerDay? get yesterday => null;
+  @override PrayerDay? get tomorrow => null;
   @override PrayerDay get today => PrayerDay(
     date: now,
     times: {

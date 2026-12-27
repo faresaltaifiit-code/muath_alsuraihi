@@ -10,6 +10,9 @@ import '../../core/constants/app_colors.dart';
 import '../../core/utils/strong_vibration.dart';
 import 'magnetic_declination.dart';
 import 'qibla_steady.dart';
+import '../../providers/prayer_times_provider.dart';
+import '../prayer_times/presentation/place_needed.dart';
+import 'package:provider/provider.dart';
 
 /// Initial great-circle bearing relative to geographic north.
 const _kaabaLatitude = 21.422487, _kaabaLongitude = 39.826206;
@@ -101,6 +104,10 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver, 
   double? _bearing, _distance;
   /// The steady reading is what the page shows; the dial follows it by itself.
   final _steady = SteadyHeading();
+  /// How the phone itself feels it turns, and how often the compass has spoken
+  /// since it last did.
+  final _felt = FeltHeading();
+  int _unfelt = 0;
   final _heading = ValueNotifier<double?>(null);
   late final SteadyLevel _level = SteadyLevel(() { if (mounted) setState(_settle); });
   late final Ticker _ticker = createTicker(_advance);
@@ -113,6 +120,8 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver, 
   String? _savedPlace;
   bool _noCompass = false;
   String? _error;
+  /// Why the phone gives no place, when that is what is missing.
+  PlaceTrouble? _trouble;
   bool _loading = true, _aligned = false;
   bool _starting = false, _active = true;
   int _generation = 0;
@@ -138,7 +147,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver, 
   @override void dispose() { _helpTimer?.cancel(); _lostTimer?.cancel(); _level.reset(); _ticker.dispose(); _heading.dispose(); _alignment.dispose(); WidgetsBinding.instance.removeObserver(this); unawaited(_subscription?.cancel()); super.dispose(); }
 
   void _forget() {
-    _ticker.stop(); _level.reset(); _steady.reset(); _heading.value = null; _near = false;
+    _ticker.stop(); _level.reset(); _steady.reset(); _felt.reset(); _unfelt = 0; _heading.value = null; _near = false;
   }
 
   void _move() {
@@ -166,7 +175,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver, 
     final angle = qiblaRelativeAngle(_bearing!, heading);
     if (qiblaRelativeAngle(angle, _degrees.toDouble()).abs() > .75) _degrees = angle.round();
     _near = angle.abs() <= (_near ? qiblaLeft : qiblaFacing);
-    _alignment.update(angle.abs(), level <= 1 ? qiblaReliableAccuracy : null);
+    _alignment.update(angle.abs(), level <= 1 && _steady.settled ? qiblaReliableAccuracy : null);
     _aligned = _near && level <= 1 && _alignment.confirmed;
   }
 
@@ -174,19 +183,21 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver, 
     if (_subscription != null || _starting || !_active) return;
     _starting = true;
     final generation = _generation;
-    if (mounted) setState(() { _loading = true; _error = null; _noCompass = false; _forget(); _aligned = false; });
+    if (mounted) setState(() { _loading = true; _error = null; _trouble = null; _noCompass = false; _forget(); _aligned = false; });
     bool current() => mounted && _active && generation == _generation;
     try {
       String? problem;
+      PlaceTrouble? trouble;
       if (!await Geolocator.isLocationServiceEnabled()) {
-        problem = 'فعّل خدمات الموقع ثم حاول مجددًا.';
+        trouble = PlaceTrouble.service;
       } else {
         var permission = await Geolocator.checkPermission();
         if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
-        if (permission == LocationPermission.deniedForever) problem = 'فعّل إذن الموقع من إعدادات الجهاز.';
-        if (permission == LocationPermission.denied) problem = 'نحتاج إذن الموقع لحساب اتجاه القبلة.';
+        if (permission == LocationPermission.deniedForever) trouble = PlaceTrouble.refused;
+        if (permission == LocationPermission.denied) trouble = PlaceTrouble.permission;
       }
-      if (problem == null) {
+      if (trouble == null) {
+        if (current()) _tellPrayers();
         // A fresh earlier position shows the direction at once; the exact one follows.
         try {
           final last = await Geolocator.getLastKnownPosition();
@@ -206,19 +217,41 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver, 
           }
         } catch (_) { problem = 'تعذر تحديد الموقع. حاول مجددًا.'; }
       }
-      if (problem == null || _subscription != null || !current()) return;
+      if (problem == null && trouble == null || _subscription != null || !current()) return;
       // Without a position the place saved for the prayer times still gives the direction.
       final saved = await SharedPreferences.getInstance();
       final latitude = saved.getDouble('prayer_latitude'), longitude = saved.getDouble('prayer_longitude');
       if (!current()) return;
+      _trouble = trouble;
       if (latitude != null && longitude != null && qiblaPositionError(latitude, longitude, 10000) <= qiblaPositionLimit) {
         _use(latitude, longitude, saved: saved.getString('prayer_location_label') ?? 'موقعك المحفوظ');
       } else {
-        setState(() { _loading = false; _error = problem; });
+        setState(() { _loading = false; _error = problem ?? 'القبلة تحتاج موقعك'; });
       }
     } catch (error) {
       if (current() && _subscription == null) setState(() { _loading = false; _error = 'تعذر تحديد الموقع. حاول مجددًا.'; });
     } finally { _starting = false; if (mounted && _active && generation != _generation && _subscription == null) unawaited(_start()); }
+  }
+
+  /// The place that is allowed here serves the prayer times too.
+  void _tellPrayers() {
+    final prayers = context.read<PrayerTimesProvider?>();
+    if (prayers != null && prayers.isLoaded && !prayers.hasLocation && !prayers.isRefreshing) {
+      unawaited(prayers.useCurrentLocation());
+    }
+  }
+
+  /// Asks again, or opens the settings: the page starts by itself on the way back.
+  Future<void> _turnOnPlace() async {
+    try {
+      final trouble = await askForPlace();
+      if (!mounted) return;
+      if (trouble != null) { setState(() => _trouble = trouble); return; }
+      // The saved place gives way to the one of the phone.
+      _generation++;
+      await _subscription?.cancel(); _subscription = null;
+      if (mounted) await _start();
+    } catch (_) { /* The button stays. */ }
   }
 
   void _use(double latitude, double longitude, {String? saved}) {
@@ -240,13 +273,14 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver, 
       'latitude': latitude, 'longitude': longitude,
     }).listen((event) {
       if (!mounted || event is! Map) return;
-      // How far the phone has turned by its own feeling, where it has one.
-      final turn = (event['turn'] as num?)?.toDouble();
       final at = (event['time'] as num?)?.toDouble();
-      if (!event.containsKey('ready')) {
-        if (turn == null || _steady.value == null) return;
-        _steady.moved(turn);
-        _move();
+      // Where the phone can feel its own turning, that comes on its own.
+      if (event case {'rate': [final num x, final num y, final num z], 'up': [final num right, final num top, final num out]}) {
+        _unfelt = 0;
+        final felt = _felt.read((x.toDouble(), y.toDouble(), z.toDouble()), (right.toDouble(), top.toDouble(), out.toDouble()), at ?? double.nan);
+        if (felt == null || _steady.value == null) return;
+        _steady.moved(felt);
+        if (_steady.waiting) _move();
         return;
       }
       final heading = qiblaTrueHeading(event, _declination);
@@ -263,16 +297,21 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver, 
         return;
       }
       _lostTimer?.cancel(); _lostTimer = null;
+      // A feeling that has fallen silent would hold the dial still.
+      if (_felt.value != null && ++_unfelt > 20) { _felt.reset(); _steady.reset(); }
       final first = _steady.value == null;
+      final turn = _felt.value;
+      // An iPhone in a car may give the direction of the road as its own.
+      final carried = event['carried'] == true;
       final accuracy = (event['accuracy'] as num).toDouble();
       if (turn != null && at != null) {
-        _steady.follow(heading, turn: turn, at: at, accuracy: accuracy, steep: event['steep'] == true);
+        _steady.follow(heading, turn: turn, at: at, accuracy: accuracy, unsure: carried || event['top'] == true && _felt.steep);
       } else {
         _steady.read(heading);
       }
       // A compass that contradicts itself is not to be relied on just then.
       final level = qiblaLevel(accuracy);
-      _level.read(_steady.doubted ? math.max(level, 2) : level);
+      _level.read(_steady.doubted || carried ? math.max(level, 2) : level);
       if (first) {
         setState(() { _heading.value = heading; _settle(); });
       } else {
@@ -291,10 +330,12 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver, 
     final status = _noCompass ? 'لا توجد بوصلة في هذا الجهاز' : !ready ? 'حرّك الهاتف لمعايرة البوصلة' : _aligned ? 'أنت باتجاه القبلة' : approximate ? (_near ? 'اتجاه القبلة تقريبًا' : 'تقريبًا $turn') : _near ? 'ثبّت الهاتف للتأكد من الاتجاه' : 'اتجه $turn';
     return Scaffold(appBar: AppBar(title: const Text('اتجاه القبلة')), body: SafeArea(child:
       _loading ? const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [CircularProgressIndicator(), SizedBox(height: 18), Text('جارٍ تحديد موقعك…')])) :
+      _error != null && _trouble != null ? _PlaceOff(trouble: _trouble!, onTurnOn: () => unawaited(_turnOnPlace())) :
       _error != null ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [Text(_error!, textAlign: TextAlign.center), TextButton(onPressed: _start, child: const Text('إعادة المحاولة'))])) :
       ListView(padding: const EdgeInsets.all(16), children: [
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [const Icon(Icons.location_on_outlined, color: AppColors.emerald, size: 20), Flexible(child: Text(_savedPlace == null ? 'اتجاه القبلة من موقعك الحالي' : 'تعذر تحديد موقعك، الاتجاه من: $_savedPlace', style: theme.textTheme.bodySmall))]),
-        const SizedBox(height: 16),
+        if (_savedPlace != null && _trouble != null) Center(child: TextButton.icon(onPressed: () => unawaited(_turnOnPlace()), icon: const Icon(Icons.location_on_rounded, size: 19), label: const Text('تفعيل الموقع')))
+        else const SizedBox(height: 16),
         Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(children: [
           ConstrainedBox(constraints: const BoxConstraints(maxWidth: 330), child: AspectRatio(aspectRatio: 1, child: ready
             ? ValueListenableBuilder(valueListenable: _heading, builder: (_, heading, _) => QiblaCompass(heading: heading!, relative: qiblaRelativeAngle(_bearing!, heading), aligned: _aligned))
@@ -323,6 +364,28 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver, 
         ])),
       ])));
   }
+}
+
+/// The dial at rest, and under it what it waits for.
+class _PlaceOff extends StatelessWidget {
+  const _PlaceOff({required this.trouble, required this.onTurnOn});
+  final PlaceTrouble trouble;
+  final VoidCallback onTurnOn;
+
+  @override Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+    final dial = (box.maxHeight - 330).clamp(120.0, 300.0);
+    return SingleChildScrollView(child: ConstrainedBox(
+      constraints: BoxConstraints(minHeight: box.maxHeight),
+      child: Padding(padding: const EdgeInsets.fromLTRB(18, 8, 18, 18), child: Column(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+          ExcludeSemantics(child: Stack(alignment: Alignment.center, children: [
+            Opacity(opacity: .32, child: SizedBox.square(dimension: dial, child: const QiblaCompass(heading: 0, relative: -52, aligned: false))),
+            PlaceOffStar(size: dial * .44),
+          ])),
+          const SizedBox(height: 12),
+          PlaceNeeded(title: 'القبلة تحتاج موقعك', purpose: 'ويظهر لك الاتجاه مباشرة', trouble: trouble, onTurnOn: onTurnOn, star: false),
+        ]))));
+  });
 }
 
 @visibleForTesting

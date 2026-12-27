@@ -14,15 +14,18 @@ enum AppSign {
 
 /// Draws a sign in [color], the colour of its tile.
 class AppSignView extends StatelessWidget {
-  const AppSignView(this.sign, {super.key, required this.color, required this.size});
+  const AppSignView(this.sign, {super.key, required this.color, required this.size, this.plain = false});
   final AppSign sign;
   final Color color;
   final double size;
 
+  /// The whole of it in [color], as an ordinary icon is.
+  final bool plain;
+
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final (line, accent) = color == AppColors.favoriteRed
+    final (line, accent) = plain || color == AppColors.favoriteRed
         ? (color, color)
         : color == AppColors.goldAccent
             ? dark
@@ -68,7 +71,8 @@ class _SignPainter extends CustomPainter {
    case AppSign.daily: both(Path()..addArc(Rect.fromCircle(center: const Offset(9.4, 17), radius: 4.9), math.pi, math.pi)..close()); canvas.drawLine(const Offset(2, 17), const Offset(22, 17), l); canvas.drawLine(const Offset(6, 20.4), const Offset(18, 20.4), l); for (final a in [-90.0, -135.0, -45.0]) { final d = Offset.fromDirection(a * math.pi / 180), o = const Offset(9.4, 17); canvas.drawLine(o + d * 7.4, o + d * 9.6, l); } canvas.drawPath(moon(17.4, 6.8, 4.3), g);
    case AppSign.khatma: canvas.drawArc(Rect.fromCircle(center: const Offset(12, 12), radius: 9.6), -math.pi / 2, math.pi * 2, false, Paint()..color = color.withValues(alpha: .28)..style = PaintingStyle.stroke..strokeWidth = 2); canvas.drawArc(Rect.fromCircle(center: const Offset(12, 12), radius: 9.6), -math.pi / 2, math.pi * 1.35, false, Paint()..color = accent..style = PaintingStyle.stroke..strokeWidth = 2..strokeCap = StrokeCap.round); both(book(12, 9.6, 5.4, 6.4)); canvas.drawLine(const Offset(12, 9.6), const Offset(12, 16), l);
    case AppSign.marker: both(Path()..moveTo(6, 3.4)..lineTo(18, 3.4)..lineTo(18, 21)..lineTo(12, 16.4)..lineTo(6, 21)..close()); star(12, 9.4, 3);
-   case AppSign.adhan: both(Path()..moveTo(6, 21)..lineTo(6, 10)..lineTo(11, 10)..lineTo(11, 21)..close()); canvas.drawPath(Path()..moveTo(4.8, 10)..lineTo(12.2, 10)..moveTo(6, 10)..quadraticBezierTo(6.4, 7, 8.5, 5.4)..quadraticBezierTo(10.6, 7, 11, 10), l); canvas.drawCircle(const Offset(8.5, 3.4), 1.2, g); for (final r in [3.0, 6.0]) { canvas.drawArc(Rect.fromCircle(center: const Offset(13, 9.6), radius: r + .6), -math.pi / 3.6, math.pi / 1.8, false, gl); }
+   case AppSign.adhan: both(Path()..moveTo(2.6, 21)..lineTo(2.6, 16.4)..cubicTo(2.6, 13, 6, 12.6, 7.4, 9.8)..cubicTo(8.8, 12.6, 12.2, 13, 12.2, 16.4)..lineTo(12.2, 21)..close()); canvas.drawPath(moon(7.4, 6.8, 1.8), g); canvas.drawPath(Path()..moveTo(5.7, 21)..lineTo(5.7, 18.8)..quadraticBezierTo(5.8, 17.2, 7.4, 16.4)..quadraticBezierTo(9, 17.2, 9.1, 18.8)..lineTo(9.1, 21), gl);
+     both(Path()..moveTo(14.4, 21)..lineTo(14.4, 9)..lineTo(17.6, 9)..lineTo(17.6, 21)..close()); canvas.drawPath(Path()..moveTo(13.5, 9)..lineTo(18.5, 9)..moveTo(14.5, 9)..quadraticBezierTo(14.8, 6.4, 16, 5.2)..quadraticBezierTo(17.2, 6.4, 17.5, 9), l); canvas.drawCircle(const Offset(16, 3.2), 1, g); canvas.drawArc(Rect.fromCircle(center: const Offset(16, 6.6), radius: 5.6), -math.pi / 4, math.pi / 2, false, gl);
    case AppSign.bell: both(Path()..moveTo(4, 17.6)..cubicTo(6.4, 15.6, 5.4, 12, 6, 9.4)..cubicTo(6.8, 6, 9, 4.6, 12, 4.6)..cubicTo(15, 4.6, 17.2, 6, 18, 9.4)..cubicTo(18.6, 12, 17.6, 15.6, 20, 17.6)..close()); canvas.drawPath(Path()..moveTo(12, 4.4)..lineTo(12, 2.8), l); canvas.drawArc(const Rect.fromLTWH(9.6, 17.4, 4.8, 4), .2, math.pi - .4, false, gl); star(18.6, 5, 2.5);
    case AppSign.colours: both(Path()..addOval(Rect.fromCircle(center: const Offset(12, 12), radius: 8.6))); canvas.drawPath(Path()..addArc(Rect.fromCircle(center: const Offset(12, 12), radius: 5.6), -math.pi / 2, math.pi)..close(), g);
    case AppSign.video: both(Path()..addRRect(RRect.fromLTRBR(2.6, 5, 21.4, 19, const Radius.circular(4.4)))); canvas.drawPath(Path()..moveTo(10, 8.8)..lineTo(15.4, 12)..lineTo(10, 15.2)..close(), g);

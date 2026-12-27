@@ -25,13 +25,8 @@ class QiblaHeadingHandler(private val activity: Activity) : EventChannel.StreamH
     /** The normal strength of the field here, in microtesla, and the one measured. */
     private var expectedField = 0f
     private var measuredField = 0f
-    /**
-     * How many degrees the phone has turned to the right, felt by the phone itself.
-     * Metal bends the compass, but not this. Null where the phone cannot feel it.
-     */
-    private var turn: Double? = null
-    private var turnSent = 0.0
-    private var feltAt = 0L
+    /** Whether the phone feels its own turning. Metal bends the compass, but not this. */
+    private var feels = false
     private var up: FloatArray? = null
     private var magnetic = SensorManager.SENSOR_STATUS_UNRELIABLE
     private var lastHeading: Double? = null
@@ -52,8 +47,6 @@ class QiblaHeadingHandler(private val activity: Activity) : EventChannel.StreamH
         declination = earth.declination
         expectedField = earth.fieldStrength / 1000
         measuredField = 0f
-        turn = null
-        feltAt = 0L
         up = null
         magnetic = SensorManager.SENSOR_STATUS_UNRELIABLE
         lastHeading = null
@@ -64,26 +57,27 @@ class QiblaHeadingHandler(private val activity: Activity) : EventChannel.StreamH
         manager.registerListener(this, field, SensorManager.SENSOR_DELAY_UI)
         val gyroscope = manager.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
         val gravity = manager.getDefaultSensor(Sensor.TYPE_GRAVITY)
-        if (gyroscope != null && gravity != null) {
-            manager.registerListener(this, gravity, SensorManager.SENSOR_DELAY_UI)
+        feels = gyroscope != null && gravity != null
+        if (feels) {
+            manager.registerListener(this, gravity, SensorManager.SENSOR_DELAY_GAME)
             manager.registerListener(this, gyroscope, SensorManager.SENSOR_DELAY_GAME)
         }
     }
 
-    /** Adds up the turning about the vertical, however the phone is tilted. */
-    private fun feel(event: SensorEvent) {
-        val up = up ?: return
-        val passed = if (feltAt == 0L) 0.0 else (event.timestamp - feltAt) / 1e9
-        feltAt = event.timestamp
-        val (x, y, z) = event.values
-        // Seen from above, a positive rate turns to the left.
-        val left = x * up[0] + y * up[1] + z * up[2]
-        val first = turn == null
-        val now = (turn ?: 0.0) - if (passed < .5) Math.toDegrees(left * passed) else 0.0
-        turn = now
-        if (!first && abs(now - turnSent) < .05) return
-        turnSent = now
-        sink?.success(mapOf("turn" to now))
+    @Suppress("DEPRECATION")
+    private val turned get() = activity.windowManager.defaultDisplay.rotation
+
+    /** From the sides of the phone to those of the screen, which may be turned. */
+    private fun onScreen(values: FloatArray): DoubleArray {
+        val x = values[0].toDouble()
+        val y = values[1].toDouble()
+        val z = values[2].toDouble()
+        return when (turned) {
+            Surface.ROTATION_90 -> doubleArrayOf(-y, x, z)
+            Surface.ROTATION_180 -> doubleArrayOf(-x, -y, z)
+            Surface.ROTATION_270 -> doubleArrayOf(y, -x, z)
+            else -> doubleArrayOf(x, y, z)
+        }
     }
 
     override fun onCancel(arguments: Any?) {
@@ -96,11 +90,13 @@ class QiblaHeadingHandler(private val activity: Activity) : EventChannel.StreamH
     }
 
     override fun onSensorChanged(event: SensorEvent) {
-        if (event.sensor.type == Sensor.TYPE_GYROSCOPE) return feel(event)
         if (event.sensor.type == Sensor.TYPE_GRAVITY) {
-            val (x, y, z) = event.values
-            val strength = sqrt(x * x + y * y + z * z)
-            if (strength > 0) up = floatArrayOf(x / strength, y / strength, z / strength)
+            up = event.values.copyOf(3)
+            return
+        }
+        if (event.sensor.type == Sensor.TYPE_GYROSCOPE) {
+            val up = up ?: return
+            sink?.success(mapOf("rate" to onScreen(event.values), "up" to onScreen(up), "time" to event.timestamp / 1e9))
             return
         }
         if (event.sensor.type == Sensor.TYPE_MAGNETIC_FIELD) {
@@ -130,8 +126,7 @@ class QiblaHeadingHandler(private val activity: Activity) : EventChannel.StreamH
 
         val matrix = FloatArray(9)
         SensorManager.getRotationMatrixFromVector(matrix, event.values.copyOf(minOf(event.values.size, 4)))
-        @Suppress("DEPRECATION")
-        val (x, y) = when (activity.windowManager.defaultDisplay.rotation) {
+        val (x, y) = when (turned) {
             Surface.ROTATION_90 -> SensorManager.AXIS_Y to SensorManager.AXIS_MINUS_X
             Surface.ROTATION_180 -> SensorManager.AXIS_MINUS_X to SensorManager.AXIS_MINUS_Y
             Surface.ROTATION_270 -> SensorManager.AXIS_MINUS_Y to SensorManager.AXIS_X
@@ -142,7 +137,7 @@ class QiblaHeadingHandler(private val activity: Activity) : EventChannel.StreamH
         // Held upright, the top of the phone points at the sky, so the direction the
         // back of the phone faces is used. The one passes into the other: with the
         // phone a little on its side they differ, and the dial would jump.
-        val rising = ((screen[7] - .6f) / .3f).coerceIn(0f, 1f)
+        val rising = ((screen[7] - .9f) / .08f).coerceIn(0f, 1f)
         val upright = rising * rising * (3 - 2 * rising)
         val east = (1 - upright) * screen[1] - upright * screen[2]
         val north = (1 - upright) * screen[4] - upright * screen[5]
@@ -150,20 +145,14 @@ class QiblaHeadingHandler(private val activity: Activity) : EventChannel.StreamH
 
         // The page steadies the reading itself, so it gets more than whole degrees.
         val previous = lastHeading
-        val turned = turn
         // Beside its own turning every reading tells the page where north is.
-        if (turned == null && previous != null && accuracy == lastAccuracy) {
+        if (!feels && previous != null && accuracy == lastAccuracy) {
             val change = abs(heading - previous)
             if (minOf(change, 360 - change) < .2) return
         }
         lastHeading = heading
         lastAccuracy = accuracy
-        val told = mutableMapOf<String, Any>("ready" to true, "heading" to heading, "accuracy" to accuracy)
-        if (turned != null) {
-            told["turn"] = turned
-            told["time"] = SystemClock.elapsedRealtimeNanos() / 1e9
-            told["steep"] = false
-        }
-        sink?.success(told)
+        val time = SystemClock.elapsedRealtimeNanos() / 1e9
+        sink?.success(mapOf("ready" to true, "heading" to heading, "accuracy" to accuracy, "time" to time))
     }
 }
