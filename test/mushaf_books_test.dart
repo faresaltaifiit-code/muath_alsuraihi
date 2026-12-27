@@ -11,6 +11,7 @@ import 'package:muath_alsuraihi/features/mushaf/data/mushaf_books.dart';
 import 'package:muath_alsuraihi/features/mushaf/data/mushaf_full_catalog.dart';
 import 'package:muath_alsuraihi/features/mushaf/data/mushaf_marker_geometry.dart';
 import 'package:muath_alsuraihi/features/mushaf/data/mushaf_safe_fit_bounds.dart';
+import 'package:muath_alsuraihi/features/mushaf/data/mushaf_tajweed.dart';
 import 'package:muath_alsuraihi/features/mushaf/presentation/mushaf_ayah_bar.dart';
 import 'package:muath_alsuraihi/features/mushaf/presentation/mushaf_meaning_overlay.dart';
 import 'package:muath_alsuraihi/features/mushaf/presentation/mushaf_review_overlay.dart';
@@ -142,6 +143,43 @@ void main() {
       await tester.pumpAndSettle();
       expect(preferences.getBool('mushaf_tajweed_colours'), isTrue);
     });
+
+    for (final (size, dark) in [
+      (phone, false), (phone, true), (const Size(320, 568), false), (const Size(844, 390), false),
+      (const Size(667, 375), false),
+    ]) {
+      testWidgets('says what the colours of tajweed mean, $size dark: $dark', (tester) async {
+        await open(tester, size: size, dark: dark);
+        final colours = find.byKey(const ValueKey('mushaf-tajweed-card'));
+        final button = find.text('التجويد');
+        expect(colours, findsNothing);
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        for (final rule in MushafTajweedRule.values) {
+          expect(find.descendant(of: colours, matching: find.text(rule.label)), findsOneWidget);
+        }
+        expect((Offset.zero & size).contains(tester.getRect(colours).topLeft), isTrue);
+        expect(tester.getRect(colours).overlaps(tester.getRect(button)), isFalse);
+
+        // A tap on the page puts it away, and the tools stay.
+        await tester.tapAt(Offset(size.width / 2, tester.getRect(colours).top - 12));
+        await tester.pumpAndSettle();
+        expect(colours, findsNothing);
+        expect(button, findsOneWidget);
+
+        // It comes back with the colours, and goes with them.
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        expect(colours, findsNothing);
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        await tester.tap(find.descendant(of: colours, matching: find.byTooltip('إغلاق')));
+        await tester.pumpAndSettle();
+        expect(colours, findsNothing);
+        expect((await SharedPreferences.getInstance()).getBool(mushafTajweedKey), isTrue);
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     for (final (size, dark) in [
       (phone, false), (phone, true), (const Size(320, 568), false), (const Size(844, 390), false),

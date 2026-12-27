@@ -206,6 +206,9 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   /// its place in the body, so that its meaning never covers it.
   bool _meanings = false;
   (MushafWordMeaning, Rect)? _openedWord;
+
+  /// The card that tells what the colours of tajweed mean.
+  bool _colourKey = false;
   final GlobalKey _bodyKey = GlobalKey();
 
   MushafBooks? _books;
@@ -1119,6 +1122,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
           _reviewPen = !_reviewPen;
           _reviewEraser = false;
           _openedWord = null;
+          _colourKey = false;
           if (_reviewPen) {
             _reviewStore ??= MushafReviewMarkStore(_preferences!);
             _reviewCurrent ??= {for (final mark in _reviewStore!.read()) mark.id: mark};
@@ -1144,8 +1148,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       tooltip: 'لون المصحف',
       style: button,
       onPressed: () async {
-        final selected = await showMushafAppearancePicker(context, _appearance,
-            tajweed: _tajweed, onTajweed: _setTajweed);
+        final selected = await showMushafAppearancePicker(context, _appearance);
         if (selected == null || !mounted) return;
         setState(() { _appearanceChanged = true; _appearance = selected; });
         _prefetchReadingPage(_page);
@@ -1331,20 +1334,24 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       return;
     }
     // What is open over the page is put away first.
-    if (_openedWord != null) return _closeWord();
+    if (_openedWord != null || _colourKey) return _closeWord();
     if (_ayahBar case final bar?) return bar.close();
     setState(() => _showControls = !_showControls);
   }
 
   void _setTajweed(bool value) {
     if (!mounted || _tajweed == value) return;
-    setState(() => _tajweed = value);
+    if (value) _ayahBar?.close();
+    setState(() {
+      _tajweed = _colourKey = value;
+      if (value) _openedWord = null;
+    });
     unawaited(_preferences?.setBool(mushafTajweedKey, value));
   }
 
   void _setMeanings(bool value) {
     if (!mounted || _meanings == value) return;
-    setState(() { _meanings = value; _openedWord = null; });
+    setState(() { _meanings = value; _openedWord = null; _colourKey = false; });
     unawaited(_preferences?.setBool(mushafMeaningsKey, value));
     if (value) {
       unawaited(_loadBooks().then((books) {
@@ -1371,6 +1378,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     if (page != _page && _orientation != Orientation.landscape || body is! RenderBox) return;
     _ayahBar?.close();
     setState(() {
+      _colourKey = false;
       _openedWord = _openedWord?.$1 == word ? null
           : (word, body.globalToLocal(place.topLeft) & place.size);
       // The tools would lie over the word or over its meaning.
@@ -1379,8 +1387,31 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
   }
 
   void _closeWord() {
-    if (_openedWord != null && mounted) setState(() => _openedWord = null);
+    if ((_openedWord != null || _colourKey) && mounted) {
+      setState(() { _openedWord = null; _colourKey = false; });
+    }
   }
+
+  /// What the colours mean, above the button that puts them on.
+  Widget _colourCard(BuildContext outside, bool dark, EdgeInsets safe) => Padding(
+    padding: EdgeInsets.fromLTRB(9 + safe.left, 0, 9 + safe.right, 8),
+    child: ConstrainedBox(
+      constraints: BoxConstraints(
+          maxWidth: 560, maxHeight: math.max(120, MediaQuery.sizeOf(outside).height - safe.vertical - 125)),
+      // Words to read, so they follow the size chosen for the app.
+      child: MediaQuery(
+        data: MediaQuery.of(outside),
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOut,
+          builder: (context, shown, card) => Opacity(opacity: shown,
+              child: Transform.translate(offset: Offset(0, (1 - shown) * 10), child: card)),
+          child: MushafTajweedCard(darkPage: dark, onClose: _closeWord),
+        ),
+      ),
+    ),
+  );
 
   /// Its meaning, at the foot of the page or at its head, never over the word.
   Widget _wordCard(BuildContext outside, Size body, bool landscape) {
@@ -1672,6 +1703,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
     setState(() {
       _selectedVerseTarget = target;
       _openedWord = null;
+      _colourKey = false;
       // Its own actions come to the foot, in the place of the tools.
       if (_orientation != Orientation.landscape) _showControls = false;
     });
@@ -2016,7 +2048,10 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
           // In landscape the line of the repetition stays below it.
           bottom: landscape && _hifzTarget != null ? 56 + safe.bottom : -1,
           child: _QuietFade(
-            shown: tools, slide: 1, child: _foot(bar.tools, landscape, paper, dark))),
+            shown: tools, slide: 1, child: Column(mainAxisSize: MainAxisSize.min, children: [
+              if (_colourKey) _colourCard(context, dark, safe),
+              _foot(bar.tools, landscape, paper, dark),
+            ]))),
       ])),
       ))));
   }
