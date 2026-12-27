@@ -4,6 +4,7 @@ import UIKit
 import UserNotifications
 import WidgetKit
 import CoreLocation
+import CoreMotion
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -398,7 +399,15 @@ import CoreLocation
 /// correct it. Dart then adds the known difference for the place.
 private final class QiblaHeadingHandler: NSObject, FlutterStreamHandler, CLLocationManagerDelegate {
   private let manager = CLLocationManager()
+  private let motion = CMMotionManager()
   private var sink: FlutterEventSink?
+  /// How many degrees the phone has turned to the right, felt by the phone
+  /// itself. Metal bends the compass, but not this.
+  private var turn: Double?
+  private var turnSent = 0.0
+  private var feltAt: TimeInterval?
+  /// Held upright, where the compass may point the other way round.
+  private var steep = false
 
   func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
     guard CLLocationManager.headingAvailable() else {
@@ -416,14 +425,48 @@ private final class QiblaHeadingHandler: NSObject, FlutterStreamHandler, CLLocat
     // The compass works without the location; Dart then corrects the north.
     manager.startUpdatingLocation()
     manager.startUpdatingHeading()
+    turn = nil
+    feltAt = nil
+    steep = false
+    if motion.isDeviceMotionAvailable {
+      motion.deviceMotionUpdateInterval = 1.0 / 50.0
+      motion.startDeviceMotionUpdates(using: .xArbitraryZVertical, to: .main) { [weak self] reading, _ in
+        if let reading = reading { self?.feel(reading) }
+      }
+    }
     return nil
   }
 
   func onCancel(withArguments arguments: Any?) -> FlutterError? {
     manager.stopUpdatingHeading()
     manager.stopUpdatingLocation()
+    motion.stopDeviceMotionUpdates()
     sink = nil
     return nil
+  }
+
+  /// Adds up the turning about the vertical, however the phone is tilted.
+  private func feel(_ reading: CMDeviceMotion) {
+    let up = (x: -reading.gravity.x, y: -reading.gravity.y, z: -reading.gravity.z)
+    let top: Double
+    switch manager.headingOrientation {
+    case .landscapeLeft: top = up.x
+    case .landscapeRight: top = -up.x
+    case .portraitUpsideDown: top = -up.y
+    default: top = up.y
+    }
+    steep = top > 0.8 || up.z < 0.1
+    let passed = reading.timestamp - (feltAt ?? reading.timestamp)
+    feltAt = reading.timestamp
+    // Seen from above, a positive rate turns to the left.
+    let rate = reading.rotationRate
+    let left = rate.x * up.x + rate.y * up.y + rate.z * up.z
+    let now = (turn ?? 0) - (passed < 0.5 ? left * passed * 180 / .pi : 0)
+    let first = turn == nil
+    turn = now
+    guard first || abs(now - turnSent) >= 0.05 else { return }
+    turnSent = now
+    sink?(["turn": now] as [String: Any])
   }
 
   /// The side of the phone that is the top of the screen. The names for left and
@@ -451,12 +494,18 @@ private final class QiblaHeadingHandler: NSObject, FlutterStreamHandler, CLLocat
       return
     }
     let hasTrueNorth = heading.trueHeading >= 0
-    sink?([
+    var event: [String: Any] = [
       "ready": true,
       "heading": hasTrueNorth ? heading.trueHeading : heading.magneticHeading,
       "magnetic": !hasTrueNorth,
       "accuracy": heading.headingAccuracy
-    ] as [String: Any])
+    ]
+    if let turn = turn, let feltAt = feltAt {
+      event["turn"] = turn
+      event["time"] = feltAt
+      event["steep"] = steep
+    }
+    sink?(event)
   }
 
   func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {

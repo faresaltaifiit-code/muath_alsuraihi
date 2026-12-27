@@ -65,6 +65,41 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('beside metal the direction stays, and is not confirmed', (tester) async {
+    SharedPreferences.setMockInitialValues({'prayer_latitude': 24.7136, 'prayer_longitude': 46.6753, 'prayer_location_label': 'الرياض'});
+    closedLocation(tester);
+    late MockStreamHandlerEventSink compass;
+    tester.binding.defaultBinaryMessenger.setMockStreamHandler(
+      const EventChannel('com.faresaltaifi.muath_alsuraihi/qibla_heading'),
+      MockStreamHandler.inline(onListen: (_, sink) { compass = sink; }),
+    );
+    await tester.pumpWidget(const MaterialApp(home: QiblaScreen()));
+    await tester.pump(); await tester.pump(const Duration(milliseconds: 50));
+    final north = qiblaBearing(24.7136, 46.6753);
+    var time = 0.0;
+    Future<void> read(double seconds, double heading, double turn) async {
+      for (final end = time + seconds; time < end; time += .1) {
+        compass.success({'turn': turn});
+        compass.success({'ready': true, 'heading': heading % 360, 'accuracy': 8.0, 'turn': turn, 'time': time, 'steep': false});
+        await tester.pump(); await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+    // A turn that comes before the first reading says nothing yet.
+    compass.success({'turn': 0.0});
+    await tester.pump();
+    expect(find.byType(QiblaCompass), findsNothing);
+    await read(5, north - 40, 0);
+    expect(find.text('اتجه يمينًا 40°'), findsOneWidget);
+    await read(2.7, north + 60, 0);
+    expect(find.text('تقريبًا يمينًا 40°'), findsOneWidget);
+    // He turns to the qibla with the compass still wrong: it is not confirmed.
+    await read(2, north - 60, 40);
+    expect(find.text('اتجاه القبلة تقريبًا'), findsOneWidget);
+    await read(2, north, 40);
+    expect(find.text('أنت باتجاه القبلة'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a trembling compass keeps the page steady and confirms the direction', (tester) async {
     SharedPreferences.setMockInitialValues({'prayer_latitude': 24.7136, 'prayer_longitude': 46.6753, 'prayer_location_label': 'الرياض'});
     closedLocation(tester);
