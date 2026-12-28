@@ -357,6 +357,80 @@ void main() {
     });
   });
 
+  group('a word with another letter in it', () {
+    late List<JudgedWord> told;
+    setUp(() {
+      reader = _Reader(_long, true);
+      told = [];
+    });
+    void say(List<String> words) {
+      for (final word in words) {
+        told.addAll(judge.hear(reader.say([word])));
+      }
+    }
+
+    // The fourth word of the second ayah: its first letter is another one.
+    final right = _some(11, 12).single;
+    String withLetter(String letter) => letter + right.substring(1);
+
+    test('is a wrong word', () {
+      say([..._some(0, 11), withLetter('ل'), ..._some(12, 24)]);
+      expect(told, hasLength(1));
+      expect(
+        (told.single.ayah, told.single.word, told.single.kind),
+        (2, 4, 'wrong_word'),
+      );
+      expect(judge.heard, isNot(contains((ayah: 2, word: 4))));
+      expect(judge.heard, contains((ayah: 2, word: 5)));
+    });
+
+    test('is told after a pause too, before the next word', () {
+      say([..._some(0, 11), withLetter('ل')]);
+      told.addAll(judge.hear(reader.say(const [], rest: 30)));
+      expect(told.single.kind, 'wrong_word');
+    });
+
+    test('is put right only by the word itself', () {
+      say([..._some(0, 11), withLetter('ل'), ..._some(12, 14)]);
+      expect(told, hasLength(1));
+      say(_some(9, 11));
+      say([withLetter('ل'), ..._some(12, 14)]);
+      expect(told, hasLength(1));
+      say(_some(9, 24));
+      expect(told, hasLength(2));
+      expect((told.last.id, told.last.missed), (told.first.id, false));
+    });
+
+    test('is let go where the second ear hears the word', () {
+      say(_some(0, 11));
+      told.addAll(judge.hear(reader.say([withLetter('ل')], clearly: [right])));
+      say(_some(12, 24));
+      expect(told, isEmpty);
+    });
+
+    test('is let go where the letters are said alike by many', () {
+      final own = right[0];
+      const alike = {'ج': 'ش', 'د': 'ض', 'ذ': 'ز', 'ت': 'ط', 'ث': 'س'};
+      final at = [
+        for (var i = 8; i < 24; i++)
+          if (alike.containsKey(_long[i].$3[0])) i,
+      ].first;
+      expect(own, isNotEmpty);
+      final word = _long[at].$3;
+      say([
+        ..._some(0, at),
+        alike[word[0]]! + word.substring(1),
+        ..._some(at + 1, 30),
+      ]);
+      expect(told, isEmpty);
+    });
+
+    test('and right words raise nothing', () {
+      say(_some(0, 96));
+      expect(told, isEmpty);
+    });
+  });
+
   test('a word he went back before is to be read yet', () {
     expect(judge.hear(reader.say([..._read(0, 7), ..._read(8, 9)])), isEmpty);
     expect(judge.hear(reader.say(_read(4, 6))), isEmpty);
@@ -584,6 +658,36 @@ void main() {
       expect(told.single.missed, isTrue);
     });
 
+    test('and at once, though he does not come back', () {
+      reader = _Reader(_long);
+      say(_some(0, 11));
+      say([for (final (_, _, text) in _longer.sublist(150, 164)) text]);
+      expect(
+        [for (final w in told) (w.ayah, w.word, w.kind, w.missed)],
+        [(2, 4, 'added_word', true)],
+      );
+      // It stays told, once, when he does.
+      say(_some(11, 24));
+      expect(told, hasLength(1));
+    });
+
+    test('but not at the end, where another surah may follow', () {
+      reader = _Reader(_long);
+      say(_some(0, 96));
+      say([for (final (_, _, text) in _longer.sublist(150, 164)) text]);
+      expect(told, isEmpty);
+    });
+
+    test('nor when that surah was found, whatever he left', () {
+      reader = _Reader(_long);
+      say(_some(0, 11));
+      final left = reader.at * 40;
+      say([for (final (_, _, text) in _longer.sublist(150, 164)) text]);
+      expect(told, hasLength(1));
+      final after = judge.leave(left, after: false);
+      expect(after.where((w) => w.id == told.single.id).single.undone, isTrue);
+    });
+
     test('but not when he says his own words again', () {
       reader = _Reader(_long);
       say(_some(0, 13));
@@ -648,6 +752,16 @@ void main() {
       );
       expect(left.single.resumed, (ayah: 4, word: 1));
       expect(judge.follow(4, 4, followed: followed), isEmpty);
+    });
+
+    test('words of another place said there are one mistake with it', () {
+      say(_some(0, 16));
+      say([for (final (_, _, text) in _longer.sublist(150, 175)) text]);
+      expect(standing(), [(3, 1, 'added_word')]);
+      told.addAll(judge.follow(4, 1, followed: followed));
+      told.addAll(judge.follow(4, 3, followed: followed));
+      expect(standing(), [(3, 1, 'skipped_passage')]);
+      expect(told.where((word) => !word.missed).single.undone, isTrue);
     });
 
     test('but it is told only where he was followed around it alone', () {
