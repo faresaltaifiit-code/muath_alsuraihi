@@ -237,8 +237,12 @@ class TasmeeJudge {
     _since[from] = _rows.length;
     _path.seat(math.max(0, _rows.length - _recent), to, jumped: true);
     return [
-      for (var i = from; i < to; i++)
+      for (var i = from; i < to; i++) ...[
         if (_open.containsKey(i)) _corrected(i, undone: true),
+        // Told already of what he said in its place: that is one mistake.
+        if (_strayed.contains(i) && _added.containsKey(i))
+          _corrected(i, from: _added, undone: true),
+      ],
       _open[from] = _missed(
         _words![from],
         'skipped_passage',
@@ -405,6 +409,10 @@ class TasmeeJudge {
     final out = [
       for (final at in _open.keys.toList())
         if (at >= top && (_since[at] ?? 0) > row) _corrected(at, undone: true),
+      // What was no word of this one was already of the other.
+      for (final at in _strayed)
+        if (_added.containsKey(at) && _since[at]! > row)
+          _corrected(at, from: _added, undone: true),
     ];
     for (final at in later) {
       if (at >= top) heard.remove(_ref(at));
@@ -605,14 +613,26 @@ class TasmeeJudge {
       _fit(rows, gap, read: false) - _fit(rows, gap, read: true);
 
   /// How well the sounds go with the words around a gap, its own words [read]
-  /// or not. What comes before and after is free. The costs are the path's.
-  double _fit(List<Float32List> rows, _Gap gap, {required bool read}) {
+  /// or not, or another word [instead]. What comes before and after is free, and
+  /// [alone] the word after is not asked for. The costs are the path's.
+  double _fit(
+    List<Float32List> rows,
+    _Gap gap, {
+    required bool read,
+    _Word? instead,
+    bool alone = false,
+  }) {
     const none = _Path._none;
     final words = _words!;
     final parts = [
       if (gap.from > 0) words[gap.from - 1],
-      if (read) ...words.getRange(gap.from, gap.to) else null,
-      if (gap.to < words.length) words[gap.to],
+      if (instead != null)
+        instead
+      else if (read)
+        ...words.getRange(gap.from, gap.to)
+      else
+        null,
+      if (gap.to < words.length && !alone) words[gap.to],
     ];
     // Each form of a word: its sounds, with the silence that may follow each.
     final sounds = <int>[], chains = <List<(int, int)>>[];
@@ -703,10 +723,142 @@ class TasmeeJudge {
     );
   }
 
+  /// Words said to their end: when each began, and the gap it is in where it
+  /// had another letter in it.
+  final _spelled = <int, ({int from, _Gap? wrong})>{};
+
+  /// Words told of for a letter.
+  final _misspelled = <int>{};
+
+  /// The letters that make one word another. The short vowels are asked about
+  /// elsewhere.
+  static const _letters = 'ءبتثجحخدذرزسشصضطظعغفقكلمنهوي', _drawn = 'AIU';
+
+  /// Letters many readers say alike: no other word is meant by them.
+  static const _alike = ['ثستصط', 'ذزدظض', 'قغك', 'جش', 'صسز'];
+
+  /// How much better both ears must hear the other word, the more so the
+  /// quicker he reads.
+  static const _clear = 3.5, _clearer = 1.2, _clearest = 7.5;
+
+  /// Whether the word last said there has not been heard to its end yet, so
+  /// that nothing is known of its letters.
+  bool _unspelled(int at) {
+    final me = _path.spans[at], known = _spelled[at];
+    if (me == null || known != null && (known.from - me.from).abs() < 8) {
+      return false;
+    }
+    final on = _path.place - at;
+    return on < 0 || on < 2 && !(_quiet >= _settled && _path.ended);
+  }
+
+  /// The gap of a word that passed for read though another letter was in it.
+  /// The way through the passage lets one go, or a mistake would be told
+  /// wherever the sounds blur. Here the word is laid over its own sounds
+  /// alone, as it is and with each letter heard there in place of its own.
+  ///
+  /// With one letter of the text changed over 279 right recitations, 68 in 100
+  /// such words are told instead of 5, for some four unclear marks in 14000.
+  _Gap? _misspoken(int at) {
+    final me = _path.spans[at];
+    if (me == null || _unspelled(at)) return null;
+    final known = _spelled[at];
+    if (known != null && (known.from - me.from).abs() < 8) return known.wrong;
+    final before = _path.spans[at - 1], next = _path.spans[at + 1];
+    final alone =
+        _path.place == at || next == null || next.from < me.from;
+    final gap = (
+      from: at,
+      to: at + 1,
+      heard: _path.said(me.from, me.to),
+      opening: false,
+      start: math.max(
+        before != null && before.from < me.from ? before.to : 0,
+        me.from - _settled,
+      ),
+      // The costs take in a few moments more.
+      end: alone ? me.to : next.to,
+    );
+    final kept =
+        _again.length == _rows.length &&
+        (_gone == 0 || gap.start - _around >= _gone);
+    final wrong = kept && _otherWord(gap, me, alone: alone) ? gap : null;
+    _spelled[at] = (from: me.from, wrong: wrong);
+    return wrong;
+  }
+
+  bool _otherWord(
+    _Gap gap,
+    ({int from, int to}) said, {
+    required bool alone,
+  }) {
+    final word = _words![gap.from], form = word.forms.first;
+    Set<int> likeliest(List<Float32List> rows, int beside) => {
+      for (
+        var t = math.max(_gone, said.from - beside);
+        t < math.min(rows.length, said.to + beside);
+        t++
+      )
+        _likeliest(rows[t]),
+    };
+    final heard = likeliest(_rows, 4).union(likeliest(_again, 4))..remove(0);
+    final both = likeliest(_rows, 0).intersection(likeliest(_again, 0));
+    final enough = _path.hurry >= _Path._mercy
+        ? _clearest
+        : _clear + _clearer * _path.hurry;
+    String letter(int sound) => _tokens[sound - 1];
+    bool isLetter(int sound) =>
+        _letters.contains(letter(sound)) || _drawn.contains(letter(sound));
+    double? first, second;
+    for (var k = 0; k < form.length; k++) {
+      final own = letter(form[k]);
+      // A hamza to begin with is joined to what came before.
+      if (!isLetter(form[k]) || k == 0 && own == 'ء') continue;
+      // Both ears heard it: nothing need be laid over the sounds.
+      if (both.contains(form[k]) &&
+          form.where((sound) => sound == form[k]).length == 1) {
+        continue;
+      }
+      final others = _drawn.contains(own) ? _drawn : _letters;
+      // The end of a word changes where he stops, or with the one after it.
+      final last = !form.skip(k + 1).any(isLetter);
+      if (last && own == 'ن') continue;
+      for (final sound in heard) {
+        final other = letter(sound);
+        if (sound == form[k] || !others.contains(other)) continue;
+        if (last && 'هت'.contains(own) && 'هت'.contains(other)) continue;
+        if (_alike.any((set) => set.contains(own) && set.contains(other))) {
+          continue;
+        }
+        final changed = _Word(word.ayah, word.word, [
+          for (final form in word.forms)
+            if (k < form.length && form[k] == word.forms.first[k])
+              [...form]..[k] = sound,
+        ]);
+        double fit(List<Float32List> rows, [_Word? instead]) =>
+            _fit(rows, gap, read: true, instead: instead, alone: alone);
+        first ??= fit(_rows);
+        if (fit(_rows, changed) - first <= enough) continue;
+        second ??= fit(_again);
+        if (fit(_again, changed) - second > enough) return true;
+      }
+    }
+    return false;
+  }
+
+  static int _likeliest(Float32List row) {
+    var best = 0;
+    for (var j = 2; j < _symbols; j++) {
+      if (row[j] > row[best]) best = j;
+    }
+    return best;
+  }
+
   /// He went on after saying several words that are neither here nor anywhere
   /// near: words of another ayah, most often.
   Iterable<JudgedWord> _strange() sync* {
     for (final MapEntry(key: at, value: text) in _path.beside.entries) {
+      if (_strayed.contains(at)) continue;
       final old = _added[at];
       if ((old != null) == _isStrange(at, text)) continue;
       yield old == null
@@ -714,6 +866,80 @@ class TasmeeJudge {
           : _corrected(at, from: _added);
     }
   }
+
+  /// He says words of another place in the middle of the passage and has not
+  /// come back: he is told at once. At its end he may be going on to the next.
+  Iterable<JudgedWord> _elsewhere() sync* {
+    if (_rows.length - _wondered < _settled) return;
+    _wondered = _rows.length;
+    final next = _path.place + 1, last = _path.last[_path.place];
+    if (last == null ||
+        heard.length < _inRow ||
+        next >= _words!.length - 3 ||
+        _rows.length - last < _long ~/ 2 ||
+        _added.containsKey(next) ||
+        _open.containsKey(next)) {
+      return;
+    }
+    // Where the sounds blur the second ear may still know his own words.
+    final from = math.max(last, _gone);
+    final said = _path.said(from, _rows.length);
+    if (!_isFar(next, said) || _knownAgain(next, from)) return;
+    _strayed.add(next);
+    _since[next] = _rows.length;
+    yield _added[next] = _missed(
+      _words![next],
+      'added_word',
+      heard: said,
+      resumed: _ref(next),
+    );
+  }
+
+  int _wondered = 0;
+
+  /// The words he was to say when he was told so. That stays told.
+  final _strayed = <int>{};
+
+  /// Whether no part of it is like the words around, nor like what is said
+  /// before a recitation. He may say his own words more than once.
+  bool _isFar(int next, String text) {
+    final said = _bones(text);
+    // A noise is not words.
+    if (said.length < _far || said.split('').toSet().length < 7) return false;
+    return _isStrange(next, text) &&
+        _parts(next, said).every((like) => like < .62);
+  }
+
+  /// How like each part of it is to one of these.
+  List<double> _parts(int next, String said) {
+    final texts = [
+      _around40(next),
+      _openings,
+      // Who has ended an ayah may go on to Al-Fatihah.
+      if (_words![next].word == 1) _praise,
+    ];
+    return [
+      for (var from = 0; from + _far <= said.length; from += _far ~/ 2)
+        [
+          for (final text in texts)
+            _likeness(said.substring(from, from + _far), text),
+        ].reduce(math.max),
+    ];
+  }
+
+  /// The second ear knows his own words by nine letters in ten, and those of
+  /// another place by some half of them.
+  bool _knownAgain(int next, int from) {
+    if (_again.length < _rows.length) return false;
+    final parts = _parts(
+      next,
+      _bones(_Path.saidIn(_again, from, _again.length)),
+    );
+    return parts.isNotEmpty &&
+        parts.reduce((a, b) => a + b) > parts.length * .68;
+  }
+
+  static const _far = 16, _praise = 'ءلحمدلAهربلعAلمIنرحمAنرحIم';
 
   static const _several = 12;
 
@@ -772,9 +998,20 @@ class TasmeeJudge {
             )
             .entries) {
       final old = _open[at];
+      // Said again after a wrong letter, it is asked for its letters anew.
+      if (old == null) {
+        _misspelled.remove(at);
+      } else if (found == null && _misspelled.contains(at) && _unspelled(at)) {
+        continue;
+      }
+      final misspoken = found == null ? _misspoken(at) : null;
       final gap = found != null && found.start < (_cleared[at] ?? -1)
           ? null
-          : found;
+          : misspoken ?? found;
+      // It was said to its end: no sounds to come change it.
+      if (misspoken != null && old == null) {
+        _seen[at] ??= _rows.length - _sure;
+      }
       // Before the first word heard, the microphone may have opened late.
       final missed = gap != null && !gap.opening;
       final ref = _ref(at);
@@ -832,7 +1069,7 @@ class TasmeeJudge {
         continue;
       }
       if (missed && gap.to - gap.from >= 4 && _blurred(gap)) continue;
-      if (missed && _misheard(gap)) {
+      if (missed && misspoken == null && _misheard(gap)) {
         for (var i = gap.from; i < gap.to; i++) {
           _cleared[i] = _rows.length;
         }
@@ -862,11 +1099,13 @@ class TasmeeJudge {
         heard.remove(_ref(i));
       }
       _open[at] = judged;
+      if (misspoken != null) _misspelled.add(at);
       out.add(judged);
       if (long) _passages.add(_Passage(at, gap.from, gap.to));
     }
     out.addAll(_saidAgain().toList());
     out.addAll(_strange());
+    out.addAll(_elsewhere());
     for (final at in _aside.difference(_path.aside)) {
       if (!_open.containsKey(at)) heard.add(_ref(at));
     }
@@ -1084,6 +1323,9 @@ class _Path {
   /// Where the reader is, and when each word was last heard.
   int place = 0;
   final last = <int, int>{};
+
+  /// The moments each word was last said in.
+  final spans = <int, ({int from, int to})>{};
 
   /// Words of a later ayah that he did not come to in order, with too few read
   /// there one after the other to say that he went on to it.
@@ -1460,6 +1702,7 @@ class _Path {
     place = _first + heard.last.word;
     for (final h in heard) {
       last[_first + h.word] = _row + h.to;
+      spans[_first + h.word] = (from: _row + h.from, to: _row + h.to);
     }
     beside.clear();
     for (var k = 1; k < heard.length; k++) {
@@ -1479,7 +1722,9 @@ class _Path {
   }
 
   /// The likeliest sounds from one row until another.
-  String said(int start, int end) {
+  String said(int start, int end) => saidIn(rows, start, end);
+
+  static String saidIn(List<Float32List> rows, int start, int end) {
     final out = StringBuffer();
     var last = 0;
     for (var t = start; t < end; t++) {
