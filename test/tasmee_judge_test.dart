@@ -967,6 +967,63 @@ void main() {
         expect(p.reachedEnd, isTrue);
       });
 
+      test('words of the ayah after next are not written', () {
+        final p = start();
+        p.apply(TilawaEvent.parse(reader.say(_read(0, 4))));
+        p.apply(at(1, 4));
+        // The engine takes the first sound after an ayah for the next one.
+        p.apply(at(2, 1));
+        p.apply(TilawaEvent.parse(reader.say(_read(6, 9))));
+        p.apply(at(3, 2));
+        p.apply(at(3, 3));
+        silences(p);
+        expect(p.revealed.where((w) => w.ayah > 2), isEmpty);
+        expect(p.currentAyah, lessThan(3));
+        p.apply(TilawaEvent.parse(reader.say(_read(4, 6))));
+        p.apply(at(2, 2));
+        p.apply(TilawaEvent.parse(reader.say(_read(6, 10))));
+        p.apply(at(3, 4));
+        silences(p);
+        expect(p.currentAyah, 3);
+        expect(p.revealed, contains((ayah: 3, token: 3)));
+      });
+
+      test('the next ayah waits for one left in its middle', () {
+        final p = start();
+        p.apply(TilawaEvent.parse(reader.say(_read(0, 8))));
+        p.apply(at(1, 4));
+        p.apply(at(2, 2));
+        p.apply(at(3, 2));
+        p.apply(TilawaEvent.parse(reader.say(_read(11, 15))));
+        p.apply(at(4, 4));
+        p.apply(at(4, 5));
+        silences(p);
+        expect(p.currentAyah, 3);
+        expect(p.revealed.where((w) => w.ayah > 3), isEmpty);
+        expect(p.strayed, (ayah: 3, to: 4));
+        p.apply(TilawaEvent.parse(reader.say(_read(6, 15))));
+        p.apply(at(3, 4));
+        p.apply(at(4, 5));
+        silences(p);
+        expect(p.currentAyah, 4);
+        expect(p.strayed, isNull);
+        expect(p.errors, isEmpty);
+      });
+
+      test('one word left out at the end is marked, and he goes on', () {
+        final p = start();
+        p.apply(TilawaEvent.parse(reader.say(_read(0, 5))));
+        p.apply(at(1, 4));
+        // Of an ayah of two words, the second.
+        p.apply(TilawaEvent.parse(reader.say(_read(6, 10))));
+        p.apply(at(3, 4));
+        silences(p);
+        expect(p.errors.values.single.kind, 'omitted_word');
+        expect(p.errors.values.single.ayah, 2);
+        expect(p.currentAyah, 3);
+        expect(p.strayed, isNull);
+      });
+
       test('a later ayah said with a word missing is not gone to either', () {
         final p = start();
         p.apply(TilawaEvent.parse(reader.say(_read(0, 4))));
@@ -1064,7 +1121,7 @@ void main() {
         expect(p.shows(next), isTrue);
       });
 
-      test('the engine shows it where our judge hears nothing of it', () {
+      test('the engine alone does not go past an ayah nothing is heard of', () {
         final p = rested();
         p.apply(at(2, 2));
         p.apply(at(3, 1));
@@ -1073,6 +1130,10 @@ void main() {
         expect(p.coming, next);
         expect(p.place, (ayah: 1, token: 7));
         p.apply(at(3, 2));
+        expect(p.currentAyah, 2);
+        expect(p.revealed.where((w) => w.ayah > 2), isEmpty);
+        p.apply(TilawaEvent.parse(reader.say(_read(4, 6))));
+        p.apply(at(2, 2));
         expect(p.shows(next), isTrue);
       });
     });

@@ -385,7 +385,7 @@ class TasmeeProgress {
     _word = null;
     _coming = _comingWord = null;
     _unheard.clear();
-    _front = math.max(_front ?? 0, ayah);
+    _front = _listened = math.max(_front ?? 0, ayah);
     _beyond = null;
     _away = null;
     _later.clear();
@@ -779,7 +779,7 @@ class TasmeeProgress {
       ?_beyond,
       for (final word in _wandered) word.ayah,
     ].fold(0, math.max);
-    if (front == null || beyond <= front + 1) return null;
+    if (front == null || _inTurn(beyond)) return null;
     final left = _omittedBetween(front, beyond);
     return left == null ? null : (ayah: left, to: beyond);
   }
@@ -812,10 +812,55 @@ class TasmeeProgress {
 
   /// The words the engine followed him through there.
   final _wandered = <({int ayah, int word})>{};
-  static const _unheardFor = 5000;
 
-  bool _inTurn(int ayah) =>
-      !_judged.isReady || _front == null || ayah <= _front! + 1;
+  /// One ayah after the other: the next one is in turn once this one was read.
+  bool _inTurn(int ayah) {
+    final front = _front;
+    return !_judged.isReady ||
+        front == null ||
+        ayah <= front ||
+        ayah == front + 1 && _wasRead(front);
+  }
+
+  /// The ayah he began in, maybe in its middle, and the last one he has
+  /// listened to, which he may go on from.
+  int? _began, _listened;
+
+  /// Whether [ayah] was read to its end, and not only touched: the engine takes
+  /// any sound after an ayah for the first word of the next one. Words told as
+  /// said wrong were read, and one left out is a mistake, no leaving of it.
+  bool _wasRead(int ayah) {
+    if (ayah <= (_listened ?? 0)) return true;
+    final words = quran.wordCount(passage.surah, ayah);
+    final heard = {
+      for (final word in _judged.heard)
+        if (word.ayah == ayah) word.word,
+    };
+    final told = {
+      for (final m in errors.values)
+        if (m.ayah == ayah) m.token: m.kind,
+    };
+    var read = 0, end = 0, leftOut = false;
+    for (var word = 1; word <= words; word++) {
+      final kind = heard.contains(word)
+          ? null
+          : told[quran.tokenFor((
+                  surah: passage.surah,
+                  ayah: ayah,
+                  word: word,
+                ), passage)] ??
+                '';
+      final said = kind == null || kind == 'wrong_word';
+      if (!said) {
+        if (leftOut || kind != 'omitted_word') continue;
+        leftOut = true;
+      }
+      read++;
+      // The last word but one is enough: the last is not always heard.
+      end = said && words > 3 ? word + 1 : word;
+    }
+    return end >= words && (ayah == _began || read * 2 >= words);
+  }
 
   /// Those of the words heard that he came to in order.
   Set<({int ayah, int token})> _inOrder(Set<({int ayah, int token})> read) {
@@ -841,14 +886,16 @@ class TasmeeProgress {
           if (omissionKinds.contains(m.kind))
             math.max(passage.fromAyah, m.ayah - (m.token == 0 ? 1 : 0)),
       ].reduce(math.min);
+      _began ??= _front;
     }
     for (final ayah in ayahs) {
       final front = _front!;
       if (ayah <= front) continue;
-      if (ayah > front + 1) {
+      if (!_inTurn(ayah)) {
         final on = words((other) => other >= ayah);
         // A word or two were taken for a beginning that was elsewhere.
         final began =
+            ayah > front + 1 &&
             on >= 12 &&
             words((other) => other <= front) < 4 &&
             !ayahs.any((other) => other <= front && whole(other));
@@ -860,6 +907,7 @@ class TasmeeProgress {
           break;
         }
       }
+      if (ayah > front + 1) _began = ayah;
       _front = ayah;
     }
     final front = _front!;
@@ -941,12 +989,11 @@ class TasmeeProgress {
       if (_inTurn(word.ayah)) {
         _away = null;
         _wandered.clear();
-      } else if (event.timeMs - (_away ??= event.timeMs) >= _unheardFor &&
-          _omittedBetween(_front!, word.ayah) == null) {
-        // So quick that nothing of it was heard, nor missed.
-        _front = word.ayah;
-        _away = null;
-      } else if (start.surah == word.surah && start.ayah >= passage.fromAyah) {
+      } else {
+        _away ??= event.timeMs;
+      }
+      if (_away != null &&
+          start.surah == word.surah && start.ayah >= passage.fromAyah) {
         for (var ayah = start.ayah; ayah <= word.ayah; ayah++) {
           final last = ayah == word.ayah
               ? word.word
@@ -991,6 +1038,7 @@ class TasmeeProgress {
       if (_front == null
           ? start.ayah == passage.fromAyah && start.word == 1 && word != start
           : word.ayah > _front!) {
+        _began ??= start.ayah;
         _front = word.ayah;
       }
       final at = (ayah: word.ayah, token: quran.tokenFor(word, passage)!);
