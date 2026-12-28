@@ -99,6 +99,7 @@ void main() {
     int last = 5,
     RecitalInMushaf? recital,
     Size size = const Size(375, 812),
+    bool bell = false,
   }) async {
     tester = t;
     tester.view
@@ -106,7 +107,7 @@ void main() {
       ..physicalSize = size;
     addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues({
-      'tasmee_bell': false,
+      'tasmee_bell': bell,
       'tasmee_last_page': 598,
     });
     passages = [];
@@ -551,6 +552,82 @@ void main() {
       expect(find.text('الفاتحة · القدر'), findsOneWidget);
       expect(await saved(), [1, 97]);
     });
+  }
+
+  for (final size in const [Size(375, 812), Size(320, 568)]) {
+    for (final inMushaf in [false, true]) {
+      testWidgets('one who goes to another ayah is told so, and the page waits: '
+          '${size.width} ${inMushaf ? 'in the Mushaf' : 'in the session'}', (tester) async {
+        final alerts = <String>[];
+        const screen = MethodChannel('com.faresaltaifi.muath_alsuraihi/screen');
+        final messenger = tester.binding.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(screen, (call) async {
+          alerts.add(call.method);
+          return null;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(screen, null));
+        await open(
+          tester,
+          bell: true,
+          size: size,
+          recital: inMushaf
+              ? RecitalInMushaf(598, MushafAppearance.emerald)
+              : null,
+        );
+        if (inMushaf) {
+          await send(place(97, 1, 5));
+          await settle();
+          await tester.tap(find.text('أخفِ الآيات'));
+          await settle();
+        }
+        // Letters of our own: the engine names what each word sounds like.
+        const letters = 'بتجحدرسصطعفقكلمنهوي';
+        final words = <(int, int, String)>[];
+        for (final (ayah, count) in [(1, 5), (2, 5), (3, 6), (4, 9), (5, 5)]) {
+          for (var word = 1; word <= count; word++) {
+            final n = words.length;
+            words.add((
+              ayah,
+              word,
+              '${letters[n % 19]}a${letters[(n * 7 + 3) % 19]}u${letters[(n * 11 + 5) % 19]}i',
+            ));
+          }
+        }
+        final reader = TasmeeReader(words);
+        Future<void> say(int ayah) async {
+          final said = [for (final w in words) if (w.$1 == ayah) w.$3];
+          await send(jsonDecode(reader.say(said)) as Map<String, Object?>);
+          await recite(97, ayah, said.length);
+          for (var i = 0; i < 4; i++) {
+            await send(jsonDecode(reader.silence()) as Map<String, Object?>);
+          }
+        }
+
+        const note = 'ذهبت إلى آية أخرى، ارجع إلى الآية ٢';
+        await say(1);
+        expect(find.text(note), findsNothing);
+        expect(alerts, isNot(contains('bell')));
+        await say(4);
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.text(note), findsOneWidget);
+        expect(alerts.where((m) => m == 'bell'), hasLength(2));
+        expect(shows(598, 97, 4, 1), isFalse);
+        expect(shows(598, 97, 1, 5), isTrue);
+        expect(tester.takeException(), isNull);
+        await say(2);
+        expect(find.text(note), findsNothing);
+        expect(shows(598, 97, 2, 5), isTrue);
+        expect(shows(598, 97, 4, 1), isFalse);
+        await say(3);
+        await say(4);
+        expect(shows(598, 97, 4, 9), isTrue);
+        expect(alerts.where((m) => m == 'bell'), hasLength(2));
+        await tester.pump(const Duration(seconds: 5));
+        await tester.tap(ending);
+        await settle();
+        expect(tester.takeException(), isNull);
+      });
+    }
   }
 
   testWidgets('ended before a place is found, the reader is in the Mushaf', (

@@ -851,6 +851,136 @@ void main() {
       );
     }
 
+    group('in the order of the ayahs', () {
+      void silences(TasmeeProgress p) {
+        for (var i = 0; i < 4; i++) {
+          p.apply(TilawaEvent.parse(reader.silence()));
+        }
+      }
+
+      test('a later ayah is not gone to, and he is told where he left', () {
+        final p = start();
+        p.apply(TilawaEvent.parse(reader.say(_read(0, 4))));
+        p.apply(at(1, 4));
+        expect(p.strayed, isNull);
+        p.apply(TilawaEvent.parse(reader.say(_read(10, 15))));
+        p.apply(at(4, 4));
+        p.apply(at(4, 5));
+        silences(p);
+        expect(p.strayed, (ayah: 2, to: 4));
+        expect(p.currentAyah, 1);
+        expect(p.revealed.where((w) => w.ayah > 1), isEmpty);
+        expect(p.errors.values.single.ayah, 2);
+
+        // Back at the one he left, it goes on, and nothing shows before it is
+        // said.
+        p.apply(TilawaEvent.parse(reader.say(_read(4, 6))));
+        p.apply(at(2, 2));
+        expect(p.strayed, isNull);
+        silences(p);
+        expect(p.revealed.where((w) => w.ayah > 2), isEmpty);
+        p.apply(TilawaEvent.parse(reader.say(_read(6, 10))));
+        p.apply(at(3, 4));
+        p.apply(TilawaEvent.parse(reader.say(_read(10, 15))));
+        p.apply(at(4, 5));
+        silences(p);
+        expect(p.currentAyah, 4);
+        expect(p.isComplete, isTrue);
+        expect(p.errors, isEmpty);
+      });
+
+      test('he may begin at any ayah, and go back to any', () {
+        final p = start();
+        p.apply(TilawaEvent.parse(reader.say(_read(6, 10))));
+        p.apply(at(3, 4));
+        silences(p);
+        expect(p.currentAyah, 3);
+        expect(p.strayed, isNull);
+        p.apply(TilawaEvent.parse(reader.say(_read(0, 4))));
+        p.apply(at(1, 4));
+        silences(p);
+        expect(p.currentAyah, 1);
+        expect(p.strayed, isNull);
+      });
+
+      test('who reads of another surah is told so until he comes back', () {
+        TilawaEvent far(int word) {
+          final ref = {'surah': 2, 'ayah': 255, 'word': word};
+          return TilawaEvent.parse(
+            jsonEncode({
+              'type': 'position',
+              'timeMs': 1,
+              'referenceVersion': TasmeeQuran.reference,
+              'state': 'locked',
+              'observed': [
+                {
+                  'word': ref,
+                  'span': {'start': ref, 'end': ref},
+                  'confidence': 1,
+                  'cost': 0,
+                  'per': 0,
+                },
+              ],
+            }),
+          );
+        }
+
+        final p = start();
+        // Nothing of the passage was heard yet: it is no leaving of it.
+        for (var word = 1; word < 6; word++) {
+          p.apply(far(word));
+        }
+        expect(p.strayed, isNull);
+        p.apply(TilawaEvent.parse(reader.say(_read(0, 4))));
+        p.apply(at(1, 4));
+        p.apply(far(40));
+        p.apply(far(41));
+        expect(p.strayed, isNull);
+        final revision = p.revision;
+        p.apply(far(42));
+        expect(p.strayed, (ayah: 2, to: null));
+        expect(p.revision, greaterThan(revision));
+        expect(p.currentAyah, 1);
+        p.apply(TilawaEvent.parse(reader.say(_read(4, 6))));
+        p.apply(at(2, 2));
+        expect(p.strayed, isNull);
+        expect(p.currentAyah, 2);
+        // Alike words are heard elsewhere too, while he reads on here.
+        p.apply(far(40));
+        p.apply(far(41));
+        p.apply(TilawaEvent.parse(reader.say(_read(6, 10))));
+        p.apply(far(42));
+        expect(p.strayed, isNull);
+      });
+
+      test('a word left out on the way is no leaving of the order', () {
+        final p = start();
+        p.apply(TilawaEvent.parse(reader.say([..._read(0, 7), ..._read(8, 10)])));
+        p.apply(at(3, 4));
+        silences(p);
+        expect(p.errors.values.single.kind, 'omitted_word');
+        p.apply(TilawaEvent.parse(reader.say(_read(10, 15))));
+        p.apply(at(4, 5));
+        silences(p);
+        expect(p.strayed, isNull);
+        expect(p.currentAyah, 4);
+        expect(p.reachedEnd, isTrue);
+      });
+
+      test('a later ayah said with a word missing is not gone to either', () {
+        final p = start();
+        p.apply(TilawaEvent.parse(reader.say(_read(0, 4))));
+        p.apply(at(1, 4));
+        p.apply(TilawaEvent.parse(reader.say([..._read(10, 12), ..._read(13, 15)])));
+        p.apply(at(4, 5));
+        silences(p);
+        expect(p.currentAyah, 1);
+        expect(p.revealed.where((w) => w.ayah > 1), isEmpty);
+        // The word he left out there is no mistake of his place.
+        expect(p.errors.values.where((m) => m.ayah > 2), isEmpty);
+      });
+    });
+
     test('the word being said shows once it has been said', () {
       final p = start();
       const next = (ayah: 2, token: 0), before = (ayah: 1, token: 7);

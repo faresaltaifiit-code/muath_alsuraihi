@@ -1188,6 +1188,43 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     if (_vibrate) unawaited(vibrateTwice());
   }
 
+  /// The furthest ayah he was told of that he is reading out of order, and
+  /// when. He recites and does not look at the phone.
+  int _strayedTo = 0;
+  DateTime? _strayedAt;
+
+  /// Rings twice, where a mistake rings once, and again with each ayah he goes
+  /// on to. Returns whether he is reading out of order.
+  bool _tellStrayed(TasmeeProgress progress) {
+    final strayed = progress.strayed;
+    if (strayed == null) {
+      _strayedTo = 0;
+      return false;
+    }
+    if (_left || _stopping != null || _hearing != null) return true;
+    final now = DateTime.now();
+    final told = _strayedAt;
+    // Another surah is further than any ayah of this one.
+    final to = strayed.to ?? 1000;
+    if (to <= _strayedTo ||
+        told != null && now.difference(told) < const Duration(seconds: 4)) {
+      return true;
+    }
+    _strayedTo = to;
+    _strayedAt = now;
+    if (_bell) {
+      _lastBell = now;
+      unawaited(ringMistakeBell());
+      Timer(const Duration(milliseconds: 800), () {
+        if (_left || _stopping != null || _hearing != null) return;
+        _lastBell = DateTime.now();
+        unawaited(ringMistakeBell());
+      });
+    }
+    if (_vibrate) unawaited(vibrateTwice());
+    return true;
+  }
+
   void _apply(TilawaEvent event) {
     if (_passed) return;
     final place = event.type == 'place'
@@ -1228,7 +1265,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     final before = progress.revision;
     final at = (progress.currentAyah, progress.currentToken);
     final confirmed = progress.apply(event);
-    if (confirmed) _tellMistake();
+    if (!_tellStrayed(progress) && confirmed) _tellMistake();
     // The word being recited is coloured, so going back to one counts too.
     final changed =
         before != progress.revision ||
@@ -2813,6 +2850,9 @@ class _TasmeeScreenState extends State<TasmeeScreen>
     if (_following case final next?) tasmeePageOf(next.surah.number, 1),
   };
 
+  static String _strayedNote(int ayah) =>
+      'ذهبت إلى آية أخرى، ارجع إلى الآية ${arabicDigits(ayah)}';
+
   /// What the session has to say, beside the page's number.
   Widget _note(TasmeeQuran quran, TasmeeProgress progress) {
     // Those of the whole session, as its result will count them.
@@ -2838,6 +2878,9 @@ class _TasmeeScreenState extends State<TasmeeScreen>
         action: 'تخطَّ',
         onAction: _busy ? null : () => _skipMistake(progress),
       );
+    }
+    if (progress.strayed case final strayed?) {
+      return TasmeeNote(_strayedNote(strayed.ayah), color: colors.red);
     }
     final places = _placePages(quran, progress);
     if (_turning == 0 &&
@@ -3112,21 +3155,24 @@ class _TasmeeScreenState extends State<TasmeeScreen>
   Widget _recitalStrip(TasmeeQuran quran, TasmeeProgress progress) {
     final note = _note(quran, progress);
     final asks = note is TasmeeNote && note.action != null ? note : null;
-    final next = asks == null ? _following : null;
+    final strayed = asks == null ? progress.strayed : null;
+    final next = asks == null && strayed == null ? _following : null;
     final alerted = _alerted;
     final alert = alerted?.progress.lastAlert;
     final mistakes = _mistakeCount;
     return _strip(
       text:
           asks?.text ??
-          (next != null
+          (strayed != null
+              ? _strayedNote(strayed.ayah)
+              : next != null
               ? 'أكمل سورة ${next.surah.name}'
               : progress.followed == 0 && alert == null && !_leg!.found
               ? 'اقرأ من الآية ${arabicDigits(_leg!.part.first)}'
               : _assist
               ? 'يتابع قراءتك'
               : 'تظهر كلما قرأت'),
-      textColor: asks?.color,
+      textColor: strayed != null ? _reviewColors.red : asks?.color,
       onText: next == null
           ? null
           : () => _openPage(tasmeePageOf(next.surah.number, 1)),
