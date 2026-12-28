@@ -360,7 +360,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
   final _search = TextEditingController();
   bool _searching = false;
   bool _reading = false, _moving = false;
-  static const _textSize = 24.0;
+  static const _textSize = AppText.page;
   static const _hintKey = 'azkar_touch_hint_seen';
   bool _hinting = false;
   int _index = 0;
@@ -893,12 +893,12 @@ class _AzkarScreenState extends State<AzkarScreen> {
                   color: favorite ? AppColors.favoriteRed : dark ? AppColors.softGold : AppColors.forestGreen)))),
             ])),
             Expanded(child: LayoutBuilder(builder: (context, room) {
-              final style = theme.textTheme.headlineSmall!.copyWith(height: item.id.startsWith('quran:') ? 1.85 : 1.7, fontFamily: 'Amiri');
-              final (size, width) = _fit(item, style, Size(room.maxWidth, room.maxHeight - 34), MediaQuery.textScalerOf(context));
+              final style = theme.textTheme.headlineSmall!.copyWith(fontSize: _textSize, height: item.id.startsWith('quran:') ? 1.85 : 1.7, fontFamily: 'Amiri');
+              final width = _widthOf(item, style, room.maxWidth, MediaQuery.textScalerOf(context));
               return Center(child: SingleChildScrollView(child: Column(children: [
                 ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: width),
-                  child: Text.rich(dhikrDisplaySpan(item, size), textAlign: TextAlign.center, style: style.copyWith(fontSize: size))),
+                  child: Text.rich(dhikrDisplaySpan(item, _textSize), textAlign: TextAlign.center, style: style)),
                 const SizedBox(height: 8),
                 if (_category == 'بعد الصلاة' && _thriceAdhkar.contains(item.id)) ...[
                   Text(target == 3 ? 'ثلاث مرات بعد الفجر والمغرب' : 'مرة واحدة، وثلاث بعد الفجر والمغرب',
@@ -906,7 +906,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
                     style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700, color: dark ? AppColors.softGold : AppColors.goldAccent)),
                   const SizedBox(height: 4),
                 ],
-                Text(dhikrSourceName(item), textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
+                Text(dhikrSourceName(item), textAlign: TextAlign.center, style: theme.textTheme.bodySmall?.copyWith(fontSize: AppText.small)),
               ])));
             })),
           ])),
@@ -930,43 +930,30 @@ class _AzkarScreenState extends State<AzkarScreen> {
       ])));
   }
 
-  final _fits = <(String, Size, double), (double, double)>{};
+  final _widths = <(String, double, double), double>{};
 
-  /// The size of the letters and the width of the lines: a short dhikr is
-  /// written larger, as far as its card has room, and no word is left alone on
-  /// the last line.
-  (double, double) _fit(Dhikr item, TextStyle style, Size room, TextScaler scaler) => _fits[(item.id, room, scaler.scale(_textSize))] ??= () {
-    final words = TextPainter(textAlign: TextAlign.center, textDirection: TextDirection.rtl, textScaler: scaler);
-    double lay(double size, double width) {
-      words
-        ..text = TextSpan(style: style.copyWith(fontSize: size), children: [dhikrDisplaySpan(item, size)])
-        ..layout(maxWidth: width);
-      return words.height;
-    }
+  /// The width of the lines: narrower than the card where a word would be left
+  /// alone on the last line. Every dhikr is written in one size.
+  double _widthOf(Dhikr item, TextStyle style, double room, TextScaler scaler) => _widths[(item.id, room, scaler.scale(_textSize))] ??= () {
+    final words = TextPainter(
+      textAlign: TextAlign.center, textDirection: TextDirection.rtl, textScaler: scaler,
+      text: TextSpan(style: style, children: [dhikrDisplaySpan(item, _textSize)]));
+    double lay(double width) => (words..layout(maxWidth: width)).height;
     bool lonely() {
       final text = words.text!.toPlainText();
       final line = words.getLineBoundary(TextPosition(offset: text.length - 1));
       return line.start > 0 && !text.substring(line.start, line.end).trim().contains(' ');
     }
-    var size = _textSize;
-    final height = lay(size, room.width);
-    if (height > 0 && height < room.height) {
-      size = math.min(_textSize * 1.17, _textSize * math.sqrt(room.height / height));
-      while (size > _textSize && lay(size, room.width) > room.height) {
-        size -= 1;
-      }
-      size = math.max(size, _textSize);
-    }
-    var width = room.width;
-    final whole = lay(size, width);
+    var width = room;
+    final whole = lay(width);
     // Narrower lines hand the last one a second word.
-    for (var less = width; lonely() && less > room.width * .7; ) {
+    for (var less = width; lonely() && less > room * .7; ) {
       less -= 10;
-      if (lay(size, less) > whole) break;
+      if (lay(less) > whole) break;
       if (!lonely()) width = less;
     }
     words.dispose();
-    return (size, width);
+    return width;
   }();
 
   @override Widget build(BuildContext context) {

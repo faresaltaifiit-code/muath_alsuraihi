@@ -99,6 +99,23 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+  testWidgets('every dhikr is written in the size of the page title', (tester) async {
+    SharedPreferences.setMockInitialValues({'azkar_touch_hint_seen': true});
+    await tester.binding.setSurfaceSize(const Size(393, 852));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    // Two lines, the whole card, and more than the card holds.
+    for (final id in ['evening_salawat', 'evening_wellbeing', 'evening_kingdom']) {
+      await tester.pumpWidget(MaterialApp(key: ValueKey(id), theme: AppTheme.light, home: Directionality(
+        textDirection: TextDirection.rtl, child: AzkarScreen(initialCategory: 'المساء', initialDhikr: id))));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
+      await tester.pumpAndSettle();
+      final words = dhikrItems.firstWhere((item) => item.id == id).text;
+      final text = tester.widget<Text>(find.byWidgetPredicate((widget) =>
+        widget is Text && widget.textSpan?.toPlainText().replaceAll('\u00A0', ' ') == words));
+      expect(text.style!.fontSize, AppText.page, reason: id);
+      expect(tester.takeException(), isNull);
+    }
+  });
   test('all Quran references exist once in the unmodified licensed asset', () async {
     final lines = await File('assets/data/quran-uthmani.txt').readAsLines();
     final occurrences = <String, int>{};

@@ -73,7 +73,7 @@ class _DhikrBarState extends State<DhikrBar> {
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
                       Icon(icon, size: 21, color: ink),
                       const SizedBox(width: 6),
-                      Text(label, style: TextStyle(fontSize: AppText.body, color: ink)),
+                      Text(label, style: TextStyle(fontSize: AppText.row, color: ink)),
                     ]),
                   ),
                 ),
@@ -194,7 +194,7 @@ class _DhikrBarState extends State<DhikrBar> {
                       child: Text(speedLabel(player.speed),
                           textDirection: TextDirection.ltr,
                           style: const TextStyle(
-                              fontSize: AppText.body,
+                              fontSize: AppText.row,
                               color: AppColors.softGold,
                               fontWeight: FontWeight.w700)),
                     ),
@@ -234,7 +234,7 @@ class _DhikrBarState extends State<DhikrBar> {
                     child: Text(error ?? audio.reciterName,
                         maxLines: 1,
                         style: tiny.copyWith(
-                            fontSize: AppText.small,
+                            fontSize: AppText.row,
                             color: error == null ? Colors.white : AppColors.softGold)),
                   ),
                 ),
