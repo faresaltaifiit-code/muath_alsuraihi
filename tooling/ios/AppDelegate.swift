@@ -428,6 +428,19 @@ private final class QiblaHeadingHandler: NSObject, FlutterStreamHandler, CLLocat
         if let reading = reading { self?.feel(reading) }
       }
     }
+    // The bare magnet sensor, from which the page takes away what the phone and
+    // its case carry.
+    if motion.isDeviceMotionAvailable, motion.isMagnetometerAvailable {
+      motion.magnetometerUpdateInterval = 1.0 / 20.0
+      motion.startMagnetometerUpdates(to: .main) { [weak self] reading, _ in
+        guard let self = self, let reading = reading else { return }
+        let field = reading.magneticField
+        self.sink?([
+          "field": self.onScreen(field.x, field.y, field.z),
+          "time": reading.timestamp
+        ] as [String: Any])
+      }
+    }
     return nil
   }
 
@@ -435,6 +448,7 @@ private final class QiblaHeadingHandler: NSObject, FlutterStreamHandler, CLLocat
     manager.stopUpdatingHeading()
     manager.stopUpdatingLocation()
     motion.stopDeviceMotionUpdates()
+    motion.stopMagnetometerUpdates()
     sink = nil
     return nil
   }

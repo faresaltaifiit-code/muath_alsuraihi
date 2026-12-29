@@ -9,6 +9,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/utils/strong_vibration.dart';
 import 'magnetic_declination.dart';
+import 'qibla_sense.dart';
 import 'qibla_steady.dart';
 import '../../providers/prayer_times_provider.dart';
 import '../prayer_times/presentation/place_needed.dart';
@@ -103,11 +104,8 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver, 
   StreamSubscription<dynamic>? _subscription;
   double? _bearing, _distance;
   /// The steady reading is what the page shows; the dial follows it by itself.
-  final _steady = SteadyHeading();
-  /// How the phone itself feels it turns, and how often the compass has spoken
-  /// since it last did.
-  final _felt = FeltHeading();
-  int _unfelt = 0;
+  final _sense = QiblaSense();
+  SteadyHeading get _steady => _sense.steady;
   final _heading = ValueNotifier<double?>(null);
   late final SteadyLevel _level = SteadyLevel(() { if (mounted) setState(_settle); });
   late final Ticker _ticker = createTicker(_advance);
@@ -115,6 +113,11 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver, 
   /// The whole degrees on the page, and whether they count as facing it.
   int _degrees = 0;
   bool _near = false;
+  /// Whether turning the phone has shown the direction to be right, and whether
+  /// metal near it bends the compass.
+  bool _proven = false, _metal = false;
+  /// The compass of the system has fallen silent. It says so only once.
+  bool _silent = false;
   double _declination = 0;
   /// The saved prayer place, when the phone's own position is not available.
   String? _savedPlace;
@@ -147,7 +150,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver, 
   @override void dispose() { _helpTimer?.cancel(); _lostTimer?.cancel(); _level.reset(); _ticker.dispose(); _heading.dispose(); _alignment.dispose(); WidgetsBinding.instance.removeObserver(this); unawaited(_subscription?.cancel()); super.dispose(); }
 
   void _forget() {
-    _ticker.stop(); _level.reset(); _steady.reset(); _felt.reset(); _unfelt = 0; _heading.value = null; _near = false;
+    _ticker.stop(); _level.reset(); _sense.reset(); _heading.value = null; _near = _proven = _metal = _silent = false;
   }
 
   void _move() {
@@ -163,9 +166,42 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver, 
     final moving = _steady.advance(seconds.clamp(0, .1).toDouble());
     if (!moving) _ticker.stop();
     _heading.value = _steady.value;
-    final degrees = _degrees, near = _near, aligned = _aligned;
+    final degrees = _degrees, near = _near, aligned = _aligned, proven = _proven;
     _settle();
-    if (degrees != _degrees || near != _near || aligned != _aligned) setState(() {});
+    if (degrees != _degrees || near != _near || aligned != _aligned || proven != _proven) setState(() {});
+  }
+
+  static Direction? _direction(List<dynamic> of) => switch (of) {
+    [final num x, final num y, final num z] => (x.toDouble(), y.toDouble(), z.toDouble()),
+    _ => null,
+  };
+
+  /// No compass gives a direction any more.
+  void _lose() {
+    _alignment.update(null, null);
+    if (_aligned) setState(() => _aligned = false);
+    // A short interruption must not take the dial away.
+    if (_heading.value != null) {
+      _lostTimer ??= Timer(const Duration(seconds: 3), () {
+        _lostTimer = null;
+        if (mounted && !_sense.stands) setState(() { _forget(); _needsHelp = true; });
+      });
+    }
+  }
+
+  /// There is a direction: the dial shows it, or goes there.
+  void _show() {
+    final heading = _steady.value, level = _sense.level;
+    if (heading == null || level == null) return;
+    _lostTimer?.cancel(); _lostTimer = null;
+    final metal = _sense.metal;
+    _level.read(level);
+    if (_heading.value == null) {
+      setState(() { _metal = metal; _heading.value = heading; _settle(); });
+      return;
+    }
+    if (_metal != metal) setState(() => _metal = metal);
+    _move();
   }
 
   /// What the steady reading says. A number on the edge of the next one stays.
@@ -175,7 +211,8 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver, 
     final angle = qiblaRelativeAngle(_bearing!, heading);
     if (qiblaRelativeAngle(angle, _degrees.toDouble()).abs() > .75) _degrees = angle.round();
     _near = angle.abs() <= (_near ? qiblaLeft : qiblaFacing);
-    _alignment.update(angle.abs(), level <= 1 && _steady.settled ? qiblaReliableAccuracy : null);
+    _proven = _sense.proven;
+    _alignment.update(angle.abs(), level <= 1 && _steady.settled && _proven ? qiblaReliableAccuracy : null);
     _aligned = _near && level <= 1 && _alignment.confirmed;
   }
 
@@ -255,7 +292,9 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver, 
   }
 
   void _use(double latitude, double longitude, {String? saved}) {
-    _declination = magneticDeclination(latitude, longitude, DateTime.now());
+    final earth = earthField(latitude, longitude, DateTime.now());
+    _declination = earth.declination;
+    _sense.place(earth);
     setState(() {
       _bearing = qiblaBearing(latitude, longitude);
       _distance = qiblaDistance(latitude, longitude);
@@ -275,47 +314,34 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver, 
       if (!mounted || event is! Map) return;
       final at = (event['time'] as num?)?.toDouble();
       // Where the phone can feel its own turning, that comes on its own.
-      if (event case {'rate': [final num x, final num y, final num z], 'up': [final num right, final num top, final num out]}) {
-        _unfelt = 0;
-        final felt = _felt.read((x.toDouble(), y.toDouble(), z.toDouble()), (right.toDouble(), top.toDouble(), out.toDouble()), at ?? double.nan);
-        if (felt == null || _steady.value == null) return;
-        _steady.moved(felt);
-        if (_steady.waiting) _move();
+      if (event case {'rate': final List<dynamic> rate, 'up': final List<dynamic> up}) {
+        if ((_direction(rate), _direction(up)) case (final rate?, final up?)) _sense.turned(rate, up, at ?? double.nan);
+        if (_steady.waiting && _heading.value != null) _move();
+        if (_silent && !_sense.stands) _lose();
+        return;
+      }
+      if (event case {'field': final List<dynamic> field}) {
+        if (_direction(field) case final field?) _sense.magnet(field);
+        if (_steady.known) _show();
         return;
       }
       final heading = qiblaTrueHeading(event, _declination);
       if (heading == null) {
-        _alignment.update(null, null);
-        if (_aligned) setState(() => _aligned = false);
-        // A short interruption must not take the dial away.
-        if (_heading.value != null) {
-          _lostTimer ??= Timer(const Duration(seconds: 3), () {
-            _lostTimer = null;
-            if (mounted) setState(() { _forget(); _needsHelp = true; });
-          });
-        }
+        // The own compass goes on without that of the system.
+        _silent = true;
+        if (!_sense.stands) _lose();
         return;
       }
-      _lostTimer?.cancel(); _lostTimer = null;
-      // A feeling that has fallen silent would hold the dial still.
-      if (_felt.value != null && ++_unfelt > 20) { _felt.reset(); _steady.reset(); }
-      final first = _steady.value == null;
-      final turn = _felt.value;
-      // An iPhone in a car may give the direction of the road as its own.
-      final carried = event['carried'] == true;
-      final accuracy = (event['accuracy'] as num).toDouble();
-      if (turn != null && at != null) {
-        _steady.follow(heading, turn: turn, at: at, accuracy: accuracy, unsure: carried || event['top'] == true && _felt.steep);
-      } else {
-        _steady.read(heading);
-      }
-      // A compass that contradicts itself is not to be relied on just then.
-      final level = qiblaLevel(accuracy);
-      _level.read(_steady.doubted || carried ? math.max(level, 2) : level);
-      if (first) {
-        setState(() { _heading.value = heading; _settle(); });
-      } else {
-        _move();
+      _silent = false;
+      final accuracy = (event['accuracy'] as num).toDouble(), upright = _sense.upright;
+      final there = _sense.compass(heading, accuracy: accuracy, level: qiblaLevel(accuracy), at: at,
+        fromTop: event['top'] == true,
+        // An iPhone in a car may give the direction of the road as its own.
+        carried: event['carried'] == true);
+      if (there) {
+        _show();
+      } else if (upright != _sense.upright) {
+        setState(() {});
       }
     }, onError: (Object _) { unawaited(_subscription?.cancel()); _subscription = null; _lostTimer?.cancel(); _lostTimer = null; if (mounted) setState(() { _forget(); _noCompass = true; }); });
   }
@@ -327,7 +353,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver, 
     final ready = _bearing != null && _heading.value != null && level != null && level <= 2;
     final approximate = ready && level == 2;
     final turn = '${_degrees > 0 ? 'يمينًا' : 'يسارًا'} ${_degrees.abs()}°';
-    final status = _noCompass ? 'لا توجد بوصلة في هذا الجهاز' : !ready ? 'حرّك الهاتف لمعايرة البوصلة' : _aligned ? 'أنت باتجاه القبلة' : approximate ? (_near ? 'اتجاه القبلة تقريبًا' : 'تقريبًا $turn') : _near ? 'ثبّت الهاتف للتأكد من الاتجاه' : 'اتجه $turn';
+    final status = _noCompass ? 'لا توجد بوصلة في هذا الجهاز' : !ready ? (_sense.upright ? 'اخفض الهاتف ليكون أفقيًا' : 'حرّك الهاتف لمعايرة البوصلة') : _aligned ? 'أنت باتجاه القبلة' : approximate ? (_near ? 'اتجاه القبلة تقريبًا' : 'تقريبًا $turn') : _near ? (_proven ? 'ثبّت الهاتف للتأكد من الاتجاه' : 'لُفّ الهاتف يمينًا ويسارًا للتأكد') : 'اتجه $turn';
     return Scaffold(appBar: AppBar(title: const Text('اتجاه القبلة')), body: SafeArea(child:
       _loading ? const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [CircularProgressIndicator(), SizedBox(height: 18), Text('جارٍ تحديد موقعك…')])) :
       _error != null && _trouble != null ? _PlaceOff(trouble: _trouble!, onTurnOn: () => unawaited(_turnOnPlace())) :
@@ -345,6 +371,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver, 
             _noCompass ? 'اتجاه القبلة من موقعك ${_bearing?.round() ?? 0}° من الشمال باتجاه عقارب الساعة'
               : ready && !approximate ? 'حرّك الهاتف حتى تتطابق علامة القبلة مع المؤشر العلوي'
               : !ready && _needsHelp ? 'لا تصل قراءة من البوصلة. أبعد الهاتف عن المعادن وانزع الغطاء إن كان فيه مغناطيس، ثم حرّكه على شكل 8'
+              : _metal ? 'يوجد حديد أو مغناطيس قريب يؤثر على البوصلة، أبعد الهاتف عنه'
               : 'حرّك الهاتف على شكل 8 حتى تتحسن الدقة', textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
         ]))),
         const SizedBox(height: 12), IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

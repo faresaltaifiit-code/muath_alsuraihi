@@ -22,15 +22,32 @@ Direction? _unit(Direction a) {
   return length.isFinite && length > 1e-6 ? _sum((0, 0, 0), 1 / length, a) : null;
 }
 
+/// The level direction that [FeltHeading] counts from, and the sky.
+class FeltFrame {
+  const FeltFrame(this.north, this.sky);
+  final Direction north, sky;
+  Direction get east => _across(north, sky);
+}
+
 /// Where the phone points by its own feeling alone, in degrees from a north of
 /// its own. It keeps hold of one level direction while the phone turns, tilts
 /// and rolls around it, so a movement of the wrist is not taken for a turn.
 class FeltHeading {
   Direction? _north, _rate;
-  double? _at, _value;
+  double? _at, _value, _top;
+  FeltFrame? _frame;
   bool _steep = false;
 
   double? get value => _value;
+
+  /// Where the top of the phone alone points, whatever its back faces, and
+  /// nothing while it points at the sky or at the ground.
+  double? get top => _top;
+
+  FeltFrame? get frame => _frame;
+
+  /// When it last felt.
+  double? get at => _at;
 
   /// Held upright or face down, where a compass that measures from the top of
   /// the phone cannot tell, or points the other way round.
@@ -38,7 +55,8 @@ class FeltHeading {
 
   void reset() {
     _north = _rate = null;
-    _at = _value = null;
+    _at = _value = _top = null;
+    _frame = null;
     _steep = false;
   }
 
@@ -74,6 +92,8 @@ class FeltHeading {
     final upright = rising * rising * (3 - 2 * rising);
     final Direction pointing = (0, 1 - upright, -upright);
     final east = _across(level, sky);
+    _frame = FeltFrame(level, sky);
+    _top = sky.$2.abs() > .97 ? null : (math.atan2(east.$2, level.$2) * 180 / math.pi + 360) % 360;
     return _value =
         (math.atan2(_along(pointing, east), _along(pointing, level)) * 180 / math.pi + 360) % 360;
   }
@@ -108,6 +128,12 @@ class SteadyHeading {
   /// Since when no compass that could be sure was heard.
   double? _heardAt;
 
+  /// When north was last known without a doubt, see [know], and the time now.
+  double? _knownAt, _now;
+
+  /// How far the phone has turned to either side while the compass agreed.
+  double _swept = 0, _leftmost = 0, _rightmost = 0;
+
   /// What is left of a correction, so that the dial glides and never jumps.
   double _glide = 0;
 
@@ -116,7 +142,7 @@ class SteadyHeading {
   /// Whether the compass has been saying something else for a while, or could
   /// not be asked for so long that the feeling may have strayed.
   bool get doubted {
-    final now = _readAt;
+    final now = _now ?? _readAt;
     if (now == null) return false;
     return _other != null && now - _doubtSince >= .5 ||
         now - (_heardAt ?? now) >= 120;
@@ -124,31 +150,71 @@ class SteadyHeading {
 
   /// Whether the compass agrees, and has for a while: only then is the
   /// direction to be confirmed.
-  bool get settled => _north == null || _agreed >= _settling && _other == null;
+  bool get settled =>
+      _north == null ||
+      _agreed >= _settling && _other == null && _glide.abs() < 2;
+
+  /// Whether north is more than what a compass said once. What a magnet or a
+  /// first moment bends turns with the phone, or stands still while it turns:
+  /// a compass that agrees all along a turn is not bent in this way.
+  bool get proven => _north == null || known || _rightmost - _leftmost >= _enough;
+
+  /// Whether north was known without a doubt a short while ago: the phone's own
+  /// turning keeps it, and no other compass is asked.
+  bool get known {
+    final at = _knownAt, now = _now ?? _readAt;
+    return at != null && now != null && now - at < 60;
+  }
+
+  void _unsweep() => _swept = _leftmost = _rightmost = 0;
 
   void reset() {
     _value = _target = _doubtful = _north = _other = null;
-    _readAt = _readTurn = _heardAt = null;
+    _readAt = _readTurn = _heardAt = _knownAt = _now = null;
     _doubtAge = _drift = _agreed = _glide = 0;
+    _unsweep();
     _trusted = 180;
     _fromUnsure = false;
   }
 
+  /// North is [north] as the phone's own turning counts it, without a doubt:
+  /// what the compass said before counts for nothing. It is the case where a
+  /// turn has told the field of the earth from that of a magnet.
+  void know(double north, {required double turn, required double at}) {
+    final before = _north, past = math.max(0.0, at - (_knownAt ?? at));
+    _readAt = _heardAt = _knownAt = at;
+    _readTurn = turn;
+    _other = null;
+    _fromUnsure = false;
+    _trusted = 5;
+    _agreed = math.max(_agreed + math.min(past, .5), _settling);
+    if (before == null) {
+      _north = north % 360;
+      _target = _value = (north + turn) % 360;
+      return;
+    }
+    final off = _turn(north, before);
+    _correct(off.abs() > 5 ? off : off * (1 - math.exp(-math.min(past, .5))), turn);
+  }
+
   /// The compass reads [heading], right to within [accuracy], [at] so many
   /// seconds, when the phone points to [turn] by its own feeling.
+  /// [measured]: where that side of the phone points which the compass measures
+  /// from, if it is another one.
   /// [unsure]: the compass is not to be asked as the phone is held or carried.
   void follow(
     double heading, {
     required double turn,
     required double at,
     required double accuracy,
+    double? measured,
     bool unsure = false,
   }) {
-    final said = (heading - turn) % 360;
+    final said = (heading - (measured ?? turn)) % 360;
     final north = _north;
     final past = math.max(0.0, at - (_readAt ?? at));
-    final quick =
-        past > 0 && _turn(turn, _readTurn ?? turn).abs() / past > _tooQuick;
+    final went = _turn(turn, _readTurn ?? turn);
+    final quick = past > 0 && went.abs() / past > _tooQuick;
     _readAt = at;
     _readTurn = turn;
     if (north == null) {
@@ -156,10 +222,12 @@ class SteadyHeading {
       _trusted = accuracy;
       _fromUnsure = unsure;
       _heardAt = at;
-      _target = _value = heading % 360;
+      _target = _value = (said + turn) % 360;
       return;
     }
     moved(turn);
+    if (known) return;
+    _swept += went;
     // The compass comes late in a quick turn.
     if (quick) return;
     if (unsure && !_fromUnsure) {
@@ -172,10 +240,13 @@ class SteadyHeading {
       _fromUnsure = false;
       _agreed = 0;
       _trusted = accuracy;
+      _unsweep();
     }
     final off = _turn(said, north);
     if (off.abs() <= _near) {
       _other = null;
+      _leftmost = math.min(_leftmost, _swept);
+      _rightmost = math.max(_rightmost, _swept);
       final step = math.min(past, .5);
       // The longer they agree, the less one reading moves it.
       final slowness = _agreed < _settling ? .3 : (_agreed / 2).clamp(1.0, 6.0);
@@ -194,19 +265,22 @@ class SteadyHeading {
     _other = (other + _turn(said, other) * .1) % 360;
     // What held for long is not given up in a moment, and still less for a
     // reading that is itself less sure; for one clearly more sure it is.
+    // What no turn has proved yet is given up sooner.
     final wait = _agreed < _settling
         ? .5
         : accuracy < _trusted - 5
         ? 1.5
-        : _agreed.clamp(3.0, 10.0) * (accuracy <= _trusted + 5 ? 1 : 2.5);
+        : _agreed.clamp(proven ? 3.0 : 2.2, proven ? 10.0 : 4.0) *
+              (accuracy <= _trusted + 5 ? 1 : 2.5);
     if (at - _otherSince < wait) return;
     _correct(_turn(_other!, north), turn);
     _other = null;
     _agreed = _settling;
     _trusted = accuracy;
+    _unsweep();
   }
 
-  static const _near = 12.0, _settling = 1.5, _tooQuick = 40.0;
+  static const _near = 12.0, _settling = 1.5, _tooQuick = 40.0, _enough = 30.0;
 
   void _correct(double by, double turn) {
     _north = (_north! + by) % 360;
@@ -214,8 +288,9 @@ class SteadyHeading {
     moved(turn);
   }
 
-  /// The phone points to [turn] by its own feeling.
-  void moved(double turn) {
+  /// The phone points to [turn] by its own feeling, [at] so many seconds.
+  void moved(double turn, [double? at]) {
+    if (at != null) _now = at;
     if (_north case final north?) _target = (north + turn) % 360;
   }
 
