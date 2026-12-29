@@ -137,9 +137,31 @@ void main() {
     });
 
     test('what held for long is not given up in a moment', () {
-      hold(20, turn: (_) => 100);
+      hold(20, turn: (t) => 100 + 20 * math.sin(t * math.pi / 10));
+      expect(steady.proven, isTrue);
       expect(farthest(hold(9, turn: (_) => 100, compass: (_) => 160), 100), lessThan(1));
       expect(_apart(hold(4, turn: (_) => 100, compass: (_) => 160).last, 160), lessThan(2));
+    });
+
+    test('what no turn has shown to be right is given up sooner', () {
+      hold(20, turn: (_) => 100);
+      expect(steady.proven, isFalse);
+      expect(_apart(hold(6, turn: (_) => 100, compass: (_) => 160).last, 160), lessThan(2));
+    });
+
+    test('north that is known is taken at once, and no compass changes it', () {
+      hold(5, turn: (_) => 100, compass: (_) => 250);
+      steady.know(77, turn: 23, at: time);
+      final shown = hold(30, turn: (_) => 100, compass: (_) => 250);
+      expect(_apart(shown.last, 100), lessThan(1));
+      expect(farthest(shown.skip(180).toList(), 100), lessThan(1));
+      var step = 0.0;
+      for (var i = 1; i < shown.length; i++) {
+        step = math.max(step, _apart(shown[i], shown[i - 1]));
+      }
+      expect(step, lessThan(6));
+      expect(steady.proven, isTrue);
+      expect(steady.doubted, isFalse);
     });
 
     test('a worse compass has to insist for longer', () {

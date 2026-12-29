@@ -45,6 +45,28 @@ const _joinedWords = [
   (4, 5, 'عaبaتuم'),
 ];
 
+/// The last ayahs of Az-Zalzalah: two that differ in two words only.
+const _alikeWords = [
+  (6, 1, 'يaومaءiذ'),
+  (6, 2, 'يaصدuرu'),
+  (6, 3, 'نAسu'),
+  (6, 4, 'ءaشتAتa'),
+  (6, 5, 'لiيuرaو'),
+  (6, 6, 'ءaعمAلaهuم'),
+  (7, 1, 'فaمaن'),
+  (7, 2, 'يaعمaل'),
+  (7, 3, 'مiثقAلa'),
+  (7, 4, 'ذaرaتiن'),
+  (7, 5, 'خaيرa'),
+  (7, 6, 'يaرaه'),
+  (8, 1, 'وaمaن'),
+  (8, 2, 'يaعمaل'),
+  (8, 3, 'مiثقAلa'),
+  (8, 4, 'ذaرaتiں'),
+  (8, 5, 'شaرa'),
+  (8, 6, 'يaرaه'),
+];
+
 List<String> _read(int from, int to) => [
   for (final (_, _, text) in _words.sublist(from, to)) text,
 ];
@@ -570,6 +592,129 @@ void main() {
     final found = judge.hear(reader.silence());
     expect(found.single.ayah, 4);
     expect(found.single.word, 2);
+  });
+
+  group('two ayahs alike', () {
+    late List<String> told;
+    late Set<String> stay;
+    setUp(() {
+      reader = _Reader(_alikeWords, true);
+      told = [];
+      stay = {};
+    });
+    void hear(String event) {
+      for (final word in judge.hear(event)) {
+        final at = '${word.ayah}:${word.word}';
+        if (word.missed) told.add(at);
+        word.missed ? stay.add(at) : stay.remove(at);
+      }
+    }
+
+    /// Says an ayah with [first] for its first word and [fifth] for its fifth.
+    void say(int ayah, {String? first, String? fifth}) {
+      for (final (a, word, text) in _alikeWords) {
+        if (a != ayah) continue;
+        hear(reader.say([word == 1 ? first ?? text : word == 5 ? fifth ?? text : text]));
+      }
+      for (var i = 0; i < 6; i++) {
+        hear(reader.silence());
+      }
+    }
+
+    test('the word of one said in the other is told', () {
+      say(6);
+      say(7);
+      say(8, fifth: 'خaيرa');
+      expect(told, ['8:5']);
+      expect(stay, {'8:5'});
+    });
+
+    test('so are both when he changes them about', () {
+      say(6);
+      say(7, fifth: 'شaرa');
+      say(8, fifth: 'خaيرa');
+      expect(stay, {'7:5', '8:5'});
+      say(7);
+      say(8);
+      expect(stay, isEmpty);
+    });
+
+    test('the first may be said again, and nothing of the second is told', () {
+      say(6);
+      say(7);
+      say(7);
+      say(8);
+      expect(told, isEmpty);
+    });
+
+    test('and once it is put right nothing stays', () {
+      say(6);
+      say(7, fifth: 'شaرa');
+      say(7);
+      expect(told, ['7:5']);
+      expect(stay, isEmpty);
+    });
+
+    test('but the second begun like the first is told once he goes on', () {
+      say(6);
+      say(7);
+      say(8, first: 'فaمaن');
+      expect(told, ['8:1']);
+      expect(stay, {'8:1'});
+    });
+
+    test('who breaks off and takes up the first again is followed there', () {
+      say(6);
+      say(7);
+      hear(reader.say(['وaمaن', 'يaعمaل', 'مiثقAلa', 'ذaرaتiں']));
+      hear(reader.silence());
+      say(7);
+      say(8);
+      expect(told, isEmpty);
+    });
+  });
+
+  group('two words run together in quick reading', () {
+    // Yunus 9 and 10, as a real reader said them.
+    const words = [
+      (9, 1, 'ءiننa'),
+      (9, 2, 'لaذIنa'),
+      (9, 3, 'ءAمaنU'),
+      (9, 4, 'وaعaمiلU'),
+      (9, 5, 'صصAلiحAتi'),
+      (9, 6, 'يaهدIهiم'),
+      (9, 7, 'رaببuهuم'),
+      (9, 8, 'بiءIمAنiهiم'),
+      (10, 1, 'دaعوAهuم'),
+      (10, 2, 'فIهA'),
+      (10, 3, 'سuبحAنaكa'),
+      (10, 4, 'لAهuمa'),
+      (10, 5, 'وaتaحiيaتuهuم'),
+      (10, 6, 'فIهA'),
+      (10, 7, 'سaلAم'),
+      (10, 8, 'وaءAخiرu'),
+      (10, 9, 'دaعوAهuم'),
+    ];
+    List<String> told(List<String> said) {
+      reader = _Reader(words, true);
+      final right = [for (final (_, _, text) in words) text];
+      return [
+        for (final event in [
+          reader.say([...right.take(9), ...said, ...right.skip(11)]),
+          for (var i = 0; i < 6; i++) reader.silence(),
+        ])
+          for (final word in judge.hear(event))
+            if (word.missed) '${word.ayah}:${word.word}',
+      ];
+    }
+
+    test('are no mistake while their letters come in order', () {
+      expect(told(['فءa', 'صحAكa']), isEmpty);
+    });
+
+    test('but are one where another letter is among them', () {
+      expect(told(['مaقAل', 'لحAكUت']), ['10:2', '10:3']);
+    });
   });
 
   test('a word is said whole only after its last sound', () {

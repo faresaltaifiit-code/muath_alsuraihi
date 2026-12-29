@@ -1,10 +1,15 @@
 import 'dart:math' as math;
 
 /// Degrees from true north to magnetic north (positive towards the east).
+double magneticDeclination(double latitude, double longitude, DateTime when) =>
+    earthField(latitude, longitude, when).declination;
+
+/// The magnetic field of the earth: where its north is from the true one, in
+/// degrees, and how strong it is along the ground and downwards, in microtesla.
 ///
 /// Uses the public World Magnetic Model 2025 of NOAA/BGS at sea level, valid
 /// from 2025 to 2030. It drifts slowly after that.
-double magneticDeclination(double latitude, double longitude, DateTime when) {
+({double declination, double level, double down}) earthField(double latitude, double longitude, DateTime when) {
   const radians = math.pi / 180;
   final start = DateTime.utc(when.year), end = DateTime.utc(when.year + 1);
   final years = when.year - 2025 +
@@ -55,7 +60,11 @@ double magneticDeclination(double latitude, double longitude, DateTime when) {
   }
   final tilt = math.atan2(z, p) - phi;
   final x = north * math.cos(tilt) - down * math.sin(tilt);
-  return math.atan2(east, x) / radians;
+  return (
+    declination: math.atan2(east, x) / radians,
+    level: math.sqrt(x * x + east * east) / 1000,
+    down: (north * math.sin(tilt) + down * math.cos(tilt)) / 1000,
+  );
 }
 
 // g, h, yearly change of g, yearly change of h. The comment is degree,order.

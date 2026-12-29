@@ -1087,6 +1087,8 @@ class TasmeeProgress {
           event.confidence < minMistakeConfidence ||
           !(tajweed && pronunciationLabels.containsKey(event.errorClass)) &&
               !memorizationKinds.contains(event.errorClass) ||
+          event.errorClass == 'madd_natural' &&
+              _judged.vowels.heldLong(event.expected ?? '') ||
           _isOpening(event) ||
           _isOptional(event) ||
           _isJoined(event))

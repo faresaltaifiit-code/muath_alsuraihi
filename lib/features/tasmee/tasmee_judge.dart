@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'tasmee_vowels.dart';
+
 typedef JudgedWord = ({
   String id,
   int ayah,
@@ -36,6 +38,9 @@ typedef Breath = ({int from, int to});
 /// alerts the engine raises and missed fewer mistakes. In 26 minutes of one
 /// quick reader the second ear took its unfair marks from about 53 to 16.
 class TasmeeJudge {
+  /// How long the reader holds his long vowels.
+  final vowels = HeldVowels();
+
   static const _symbols = 38;
   static const _tokens = '|ءبتثجحخدذرزسشصضطظعغفقكلمنهويںaiuAIU~';
 
@@ -119,6 +124,15 @@ class TasmeeJudge {
         list.add(_Word(ayah, word, _forms(forms.cast<String>())));
       }
       if (list.isEmpty) return const [];
+      final written = <String, int>{};
+      for (final (at, word) in list.indexed) {
+        // Its end may be read otherwise before another word.
+        final forms = word.forms.map((form) => _text(form).replaceAll('ں', 'ن'));
+        word.like = forms.map((form) => written[form]).nonNulls.firstOrNull ?? at;
+        for (final form in forms) {
+          written[form] ??= word.like;
+        }
+      }
       _words = list;
       _path = _Path(list, _rows);
     }
@@ -531,9 +545,12 @@ class TasmeeJudge {
     if (text == null) {
       row.fillRange(1, _symbols, -9);
     } else {
+      var likeliest = 0;
       for (var j = 0; j < _symbols; j++) {
         row[j] = (256 - text.codeUnitAt(k * _symbols + j)) / 100;
+        if (row[j] > row[likeliest]) likeliest = j;
       }
+      vowels.hear(likeliest == 0 ? null : _tokens[likeliest - 1]);
       _close(row);
       _quiet = row[_symbols] > row[0] ? 0 : _quiet + 1;
     }
@@ -748,8 +765,24 @@ class TasmeeJudge {
     if (me == null || known != null && (known.from - me.from).abs() < 8) {
       return false;
     }
-    final on = _path.place - at;
-    return on < 0 || on < 2 && !(_quiet >= _settled && _path.ended);
+    final on = _path.place - at, like = _likeBefore(at);
+    return on < 0 ||
+        on < 2 && !(_quiet >= _settled && _path.ended) ||
+        like > 0 && on <= like;
+  }
+
+  /// How many words after the first one of an ayah are those of the ayah before
+  /// it. Until he is past them he may be saying that one again.
+  int _likeBefore(int at) {
+    final words = _words!, before = _index[(words[at].ayah - 1, 1)];
+    if (words[at].word > 1 || before == null) return 0;
+    var like = 0;
+    while (before + like + 1 < at &&
+        at + like + 1 < words.length &&
+        words[at + like + 1].isLike(words[before + like + 1])) {
+      like++;
+    }
+    return like;
   }
 
   /// The gap of a word that passed for read though another letter was in it.
@@ -1069,7 +1102,7 @@ class TasmeeJudge {
         continue;
       }
       if (missed && gap.to - gap.from >= 4 && _blurred(gap)) continue;
-      if (missed && misspoken == null && _misheard(gap)) {
+      if (missed && misspoken == null && (_misheard(gap) || _slurred(gap))) {
         for (var i = gap.from; i < gap.to; i++) {
           _cleared[i] = _rows.length;
         }
@@ -1102,6 +1135,11 @@ class TasmeeJudge {
       if (misspoken != null) _misspelled.add(at);
       out.add(judged);
       if (long) _passages.add(_Passage(at, gap.from, gap.to));
+    }
+    for (final at in _path.untrue) {
+      if (_misspelled.remove(at) && _open.containsKey(at)) {
+        out.add(_corrected(at, undone: true));
+      }
     }
     out.addAll(_saidAgain().toList());
     out.addAll(_strange());
@@ -1192,6 +1230,38 @@ class TasmeeJudge {
     return row.last >= said.length * .72 && row.last >= want.length * .6;
   }
 
+  /// Whether two or three words were run together in quick reading: nothing was
+  /// heard there but letters of theirs in their order, and most of them.
+  bool _slurred(_Gap gap) {
+    if (gap.to - gap.from < 2 ||
+        gap.to - gap.from > 3 ||
+        _path.hurry < _Path._mercy / 2) {
+      return false;
+    }
+    final want = [
+      for (var i = gap.from; i < gap.to; i++)
+        ..._text(_words![i].forms.first).split('').where(_letters.contains),
+    ];
+    var at = 0, found = 0;
+    for (final letter in gap.heard.split('').where(_letters.contains)) {
+      final next = want.indexWhere(
+        (own) =>
+            own == letter ||
+            // A soft h is hardly heard, and any vowel may seem to have a hamza.
+            letter == 'ء' && own == 'ه' ||
+            _alike.any((set) => set.contains(own) && set.contains(letter)),
+        at,
+      );
+      if (next < 0) {
+        if (letter == 'ء') continue;
+        return false;
+      }
+      at = next + 1;
+      found++;
+    }
+    return found >= 4 && found >= want.length * .6;
+  }
+
   /// Whether something else was said where the words are missing.
   bool _replaced(_Gap gap) {
     var letters = 0;
@@ -1235,6 +1305,10 @@ class _Word {
 
   /// Every accepted way of saying it, as the engine's sounds.
   final List<List<int>> forms;
+
+  /// The first word of the passage that is written like this one.
+  int like = -1;
+  bool isLike(_Word other) => like == other.like;
 }
 
 /// Words `from` until `to` were not read; `heard` is what was said there.
@@ -1283,6 +1357,10 @@ class _Path {
 
   /// The same over about the last minute, that he keeps up between his rests.
   double _habit = 0;
+
+  // From one ayah into the middle of one before it, where both have the same
+  // word: a reader who mixes them up says a wrong word, and did not go back.
+  static const _glide = 8.0;
   static const _reach = 90,
       _ahead = 64,
       _more = 4.0,
@@ -1338,6 +1416,9 @@ class _Path {
   /// has not come to them yet, unless he goes on after them.
   final aside = <int>{};
   final _aside = <int>{};
+
+  /// Words that seemed read, until what came after showed that he said others.
+  final untrue = <int>{};
 
   /// What else was said before a word, when he went on with it and the next.
   final beside = <int, String>{};
@@ -1499,15 +1580,24 @@ class _Path {
         skipAt = _exitAt[j];
       }
     }
-    var back = _none, backAt = -1;
+    var back = _none, backFrom = -1;
     for (var j = _count - 1; j >= 0; j--) {
       if (_exit[j + 1] - _back > back) {
         back = _exit[j + 1] - _back;
-        backAt = _exitAt[j + 1];
+        backFrom = j + 1;
       }
-      if (back > _enter[j]) {
+      if (back <= _enter[j]) continue;
+      if (!_glides(backFrom, j)) {
         _enter[j] = back;
-        _enterAt[j] = backAt;
+        _enterAt[j] = _exitAt[backFrom];
+        continue;
+      }
+      for (var i = j + 1; i <= _count; i++) {
+        final on = _exit[i] - _back - (_glides(i, j) ? _glide + 2 * _ease : 0);
+        if (on > _enter[j]) {
+          _enter[j] = on;
+          _enterAt[j] = _exitAt[i];
+        }
       }
     }
     for (var c = 0; c < _chainWord.length; c++) {
@@ -1566,6 +1656,17 @@ class _Path {
     _now = then;
     _then = now;
     _from.add(from);
+  }
+
+  /// Whether going back to [to] after the word before [next] is no more than
+  /// taking the words of one ayah for those of another.
+  bool _glides(int next, int to) {
+    next += _first;
+    to += _first;
+    return words[to].word > 1 &&
+        words[next - 1].ayah > words[to].ayah &&
+        (words[next - 1].isLike(words[to - 1]) ||
+            next < words.length && words[next].isLike(words[to]));
   }
 
   static final _shortVowels = {
@@ -1696,9 +1797,11 @@ class _Path {
       out[_first + to] = null;
     }
     // What came after shows that these were not read here after all.
+    untrue.clear();
     for (var i = _first + top + 1; i < until; i++) {
-      if ((last[i] ?? -1) > _row) aside.add(i);
+      if ((last[i] ?? -1) > _row) untrue.add(i);
     }
+    aside.addAll(untrue);
     place = _first + heard.last.word;
     for (final h in heard) {
       last[_first + h.word] = _row + h.to;

@@ -64,6 +64,29 @@ class SimulatedHand {
                     (1 - upright) * now[1][1] - upright * now[1][2]) * 180 / math.pi + 360) % 360;
   }
 
+  /// What the bare magnet sensor reads, in microtesla: the field of the earth
+  /// about Riyadh, with metal in the [room] (east, north, up) that bends it, and
+  /// a magnet the phone [carries] (at its right, top and front).
+  Map<String, Object> field({
+    List<double> carries = const [0, 0, 0],
+    List<double> room = const [0, 0, 0],
+  }) {
+    final now = pose, there = [room[0], 32 + room[1], -28 + room[2]];
+    return {
+      'field': [
+        for (var i = 0; i < 3; i++)
+          now[0][i] * there[0] + now[1][i] * there[1] + now[2][i] * there[2] + carries[i],
+      ],
+      'time': time,
+    };
+  }
+
+  /// Where the top of the phone alone points, as an iPhone measures it.
+  double get top {
+    final now = pose;
+    return (math.atan2(now[0][1], now[1][1]) * 180 / math.pi + 360) % 360;
+  }
+
   Map<String, Object> compass({double wrong = 0, double accuracy = 8}) => {
         'ready': true,
         'heading': (pointing + wrong) % 360,

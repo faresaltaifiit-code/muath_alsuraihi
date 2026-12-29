@@ -28,13 +28,17 @@ class QiblaHeadingHandler(private val activity: Activity) : EventChannel.StreamH
     /** Whether the phone feels its own turning. Metal bends the compass, but not this. */
     private var feels = false
     private var up: FloatArray? = null
+    /** The bare magnet sensor, from which the page takes away what the phone and its case carry. */
+    private var bare = 0
     private var magnetic = SensorManager.SENSOR_STATUS_UNRELIABLE
     private var lastHeading: Double? = null
     private var lastAccuracy = -2.0
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
         manager.unregisterListener(this)
+        // A phone that does not feel its turning still has a compass.
         val rotation = manager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+            ?: manager.getDefaultSensor(Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR)
         val field = manager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
         val position = arguments as? Map<*, *>
         val latitude = (position?.get("latitude") as? Number)?.toFloat()
@@ -61,6 +65,9 @@ class QiblaHeadingHandler(private val activity: Activity) : EventChannel.StreamH
         if (feels) {
             manager.registerListener(this, gravity, SensorManager.SENSOR_DELAY_GAME)
             manager.registerListener(this, gyroscope, SensorManager.SENSOR_DELAY_GAME)
+            val uncalibrated = manager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD_UNCALIBRATED)
+            bare = if (uncalibrated == null) Sensor.TYPE_MAGNETIC_FIELD else Sensor.TYPE_MAGNETIC_FIELD_UNCALIBRATED
+            if (uncalibrated != null) manager.registerListener(this, uncalibrated, SensorManager.SENSOR_DELAY_UI)
         }
     }
 
@@ -99,6 +106,10 @@ class QiblaHeadingHandler(private val activity: Activity) : EventChannel.StreamH
             sink?.success(mapOf("rate" to onScreen(event.values), "up" to onScreen(up), "time" to event.timestamp / 1e9))
             return
         }
+        if (feels && event.sensor.type == bare) {
+            sink?.success(mapOf("field" to onScreen(event.values), "time" to event.timestamp / 1e9))
+        }
+        if (event.sensor.type == Sensor.TYPE_MAGNETIC_FIELD_UNCALIBRATED) return
         if (event.sensor.type == Sensor.TYPE_MAGNETIC_FIELD) {
             magnetic = event.accuracy
             val (x, y, z) = event.values

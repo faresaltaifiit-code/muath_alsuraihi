@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -116,21 +118,62 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: QiblaScreen()));
     await tester.pump(); await tester.pump(const Duration(milliseconds: 50));
     final hand = SimulatedHand()..heading = qiblaBearing(24.7136, 46.6753);
-    Future<void> read(double seconds, double wrong, {required bool carried}) async {
+    Future<void> read(double seconds, double wrong, {required bool carried, double turn = 0}) async {
       for (var i = 0; i < (seconds * 50).round(); i++) {
-        hand.move();
+        hand.move(heading: turn / seconds * .02);
         compass.success(hand.felt);
         if (i % 5 == 0) compass.success({...hand.compass(wrong: wrong), 'top': true, 'carried': carried});
         await tester.pump(const Duration(milliseconds: 20));
       }
     }
+    // A phone that was never turned has shown nothing yet.
     await read(4, 0, carried: false);
+    expect(find.text('لُفّ الهاتف يمينًا ويسارًا للتأكد'), findsOneWidget);
+    await read(1.5, 0, carried: false, turn: 40);
+    await read(1.5, 0, carried: false, turn: -40);
+    await read(2, 0, carried: false);
     expect(find.text('أنت باتجاه القبلة'), findsOneWidget);
     // iOS now gives the direction of the road: the dial stays, but is not sure.
     await read(20, 90, carried: true);
     expect(find.text('اتجاه القبلة تقريبًا'), findsOneWidget);
     await read(3, 0, carried: false);
     expect(find.text('أنت باتجاه القبلة'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a compass lost for good is told of, though the own one stood then', (tester) async {
+    SharedPreferences.setMockInitialValues({'prayer_latitude': 24.7136, 'prayer_longitude': 46.6753, 'prayer_location_label': 'الرياض'});
+    closedLocation(tester);
+    late MockStreamHandlerEventSink compass;
+    tester.binding.defaultBinaryMessenger.setMockStreamHandler(
+      const EventChannel('com.faresaltaifi.muath_alsuraihi/qibla_heading'),
+      MockStreamHandler.inline(onListen: (_, events) { compass = events; }),
+    );
+    await tester.pumpWidget(const MaterialApp(home: QiblaScreen()));
+    await tester.pump(); await tester.pump(const Duration(milliseconds: 50));
+    final hand = SimulatedHand();
+    var step = 0;
+    Future<void> hold(double seconds, {bool compassToo = false, bool metal = false}) async {
+      for (var i = 0; i < seconds * 50; i++, step++) {
+        final t = step * .02;
+        hand..heading = 200 + 50 * math.sin(.8 * t)..tilt = 35 + 6 * math.sin(1.1 * t);
+        hand.move();
+        compass.success(hand.felt);
+        // Metal that never stands still, so that no field can be learnt.
+        if (i % 3 == 1) compass.success(hand.field(room: metal ? [90 * math.sin(3 * t), 90 * math.cos(2 * t), 60] : [0, 0, 0]));
+        if (compassToo && i % 5 == 0) compass.success(hand.compass());
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+    }
+    final lost = find.text('حرّك الهاتف لمعايرة البوصلة');
+    await hold(8, compassToo: true);
+    expect(lost, findsNothing);
+    // Android says so once.
+    compass.success({'ready': false, 'accuracy': -1.0});
+    await hold(20);
+    expect(lost, findsNothing);
+    await hold(66, metal: true);
+    expect(lost, findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
