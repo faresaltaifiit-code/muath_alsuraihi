@@ -674,6 +674,51 @@ void main() {
     });
   });
 
+  test('a mistake stays told of when he then takes the end of the ayah before', () {
+    // Al-A'raf 8 and 9: they share two words, but do not begin alike.
+    const words = [
+      (8, 1, 'وaلوaزنu'),
+      (8, 2, 'يaومaءiذiنi'),
+      (8, 3, 'لحaققu'),
+      (8, 4, 'فaمaں'),
+      (8, 5, 'ثaقuلaت'),
+      (8, 6, 'مaوAزIنuهU'),
+      (8, 7, 'فaءuلAءiكa'),
+      (8, 8, 'هuمu'),
+      (8, 9, 'لمuفلiحUن'),
+      (9, 1, 'وaمaن'),
+      (9, 2, 'خaففaت'),
+      (9, 3, 'مaوAزIنuهU'),
+      (9, 4, 'فaءuلAءiكa'),
+      (9, 5, 'للaذIنa'),
+      (9, 6, 'خaسiرU'),
+      (9, 7, 'ءaںفuسaهuم'),
+    ];
+    reader = _Reader(words, true);
+    final right = [for (final (_, _, text) in words) text], stay = <String>{};
+    void hear(String event) {
+      for (final word in judge.hear(event)) {
+        final at = '${word.ayah}:${word.word}';
+        word.missed ? stay.add(at) : stay.remove(at);
+      }
+    }
+    void say(Iterable<String> said, {int rest = 4}) {
+      for (final word in said) {
+        hear(reader.say([word]));
+      }
+      for (var i = 0; i < rest; i++) {
+        hear(reader.silence());
+      }
+    }
+
+    say([...right.take(11), 'مaوAرIنuهU', right[12]], rest: 2);
+    expect(stay, {'9:3'});
+    say(right.skip(7).take(2));
+    expect(stay, {'9:3'});
+    say(right.skip(9));
+    expect(stay, isEmpty);
+  });
+
   group('two words run together in quick reading', () {
     // Yunus 9 and 10, as a real reader said them.
     const words = [

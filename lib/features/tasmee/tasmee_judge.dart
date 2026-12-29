@@ -1137,6 +1137,8 @@ class TasmeeJudge {
       if (long) _passages.add(_Passage(at, gap.from, gap.to));
     }
     for (final at in _path.untrue) {
+      // Only the ayah before it, begun alike, can have been taken for this one.
+      if (_likeBefore(at) == 0) continue;
       if (_misspelled.remove(at) && _open.containsKey(at)) {
         out.add(_corrected(at, undone: true));
       }
