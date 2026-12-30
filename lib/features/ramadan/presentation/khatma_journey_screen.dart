@@ -7,7 +7,7 @@ import '../../../widgets/app_day_picker.dart' show hijriCalendarOf;
 import '../../../widgets/app_design_widgets.dart';
 import '../../khatma/data/khatma_reminder.dart';
 import '../../khatma/data/khatma_store.dart';
-import '../../khatma/presentation/khatma_plan_form.dart';
+import '../../khatma/presentation/khatma_options.dart';
 import '../../khatma/presentation/khatma_resume.dart';
 import '../../mushaf/data/mushaf_full_catalog.dart';
 import '../../navigation/presentation/root_navigation_screen.dart';
@@ -70,8 +70,7 @@ class _KhatmaJourneyScreenState extends State<KhatmaJourneyScreen> {
       }, 'تعذر فتح المصحف، حاول مرة أخرى.');
 
   Future<void> _choose(KhatmaStore store) => _do(() async {
-        final plan = await Navigator.of(context).push(MaterialPageRoute<KhatmaPlan>(
-            builder: (_) => KhatmaPlanScreen(store: store)));
+        final plan = await askKhatmaPlan(context, store);
         if (plan == null) return;
         await saveKhatmaWithReminder(store, plan.reminder, () => store.start(plan.days,
             reminder: plan.reminder, from: plan.from, split: plan.split));
@@ -153,6 +152,17 @@ class _KhatmaJourneyScreenState extends State<KhatmaJourneyScreen> {
     final choice = late > 0 && store.daysRemaining > 2;
     final finished = store.todayRead >= store.todayTarget;
     final heading = text.titleMedium?.copyWith(fontSize: 20);
+    void change() => showKhatmaOptions(context, store, _do);
+    final options = AppListRow(
+      key: const ValueKey('journey-options'),
+      icon: Icons.edit_calendar_rounded,
+      title: 'تعديل الختمة',
+      subtitle: 'عدّلها أو أعدها من البداية أو ألغها',
+      oneLine: true,
+      height: short ? 49 : AppListRow.usualHeight,
+      trailing: const AppChevron(),
+      onTap: _busy ? null : change,
+    );
     return RamadanPage(
       title: khatmaJourneyTitle,
       icon: Icons.menu_book_rounded,
@@ -174,23 +184,34 @@ class _KhatmaJourneyScreenState extends State<KhatmaJourneyScreen> {
       foot: choice
           ? Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: FilledButton(
-                key: const ValueKey('journey-accept'),
-                style: mainButtonStyle,
-                onPressed: _busy ? null : () => _do(() async {
-                  await store.makeUp(inTwoDays: _inTwoDays);
-                  if (context.mounted) showAppMessage(context, 'تم، وتغيّر ورد اليوم', done: true);
-                }, 'تعذر حفظ الخطة، حاول مرة أخرى.'),
-                child: const Text('اعتمد الخطة'),
-              ),
+              child: Row(children: [
+                Expanded(flex: 5, child: FilledButton(
+                  key: const ValueKey('journey-accept'),
+                  style: mainButtonStyle,
+                  onPressed: _busy ? null : () => _do(() async {
+                    await store.makeUp(inTwoDays: _inTwoDays);
+                    if (context.mounted) showAppMessage(context, 'تم، وتغيّر ورد اليوم', done: true);
+                  }, 'تعذر حفظ الخطة، حاول مرة أخرى.'),
+                  child: const FittedBox(fit: BoxFit.scaleDown, child: Text('اعتمد الخطة')),
+                )),
+                const SizedBox(width: 10),
+                Expanded(flex: 4, child: OutlinedButton(
+                  key: const ValueKey('journey-options'),
+                  style: secondButtonStyle(context),
+                  onPressed: _busy ? null : change,
+                  child: const FittedBox(fit: BoxFit.scaleDown, child: Text('تعديل أو إلغاء')),
+                )),
+              ]),
             )
           : AppListCard(children: [
+              options,
               AppListRow(
                 icon: Icons.tune_rounded,
                 color: AppColors.goldAccent,
                 title: 'تفاصيل الختمة',
                 subtitle: 'الخطة والتذكير والأجزاء',
                 oneLine: true,
+                height: short ? 49 : AppListRow.usualHeight,
                 trailing: const AppChevron(),
                 onTap: () => khatmaOpenRequest.value = true,
               ),
@@ -202,7 +223,7 @@ class _KhatmaJourneyScreenState extends State<KhatmaJourneyScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
           child: _Days(store.days, today: store.daysElapsed, finished: finished),
         ),
-        const SizedBox(height: 10),
+        SizedBox(height: short ? 6 : 10),
         RamadanCard(
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
           child: Row(children: [
@@ -261,7 +282,7 @@ class _KhatmaJourneyScreenState extends State<KhatmaJourneyScreen> {
               ),
           ]),
         ],
-        const SizedBox(height: 10),
+        SizedBox(height: short ? 3 : 10),
       ],
     );
   }

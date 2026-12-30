@@ -62,6 +62,26 @@ void main() {
       expect(_told(5, 1, left: [0]).map((item) => item.title), isNot(contains('ورد اليوم')));
     });
 
+    test('the times are those that were chosen', () {
+      const chosen = RamadanAlerts(beforeDawn: 90, beforeSunset: 20, portionAfter: PrayerName.isha);
+      expect(_told(5, 1, alerts: chosen, left: [7]).map((item) => (item.time, item.title)), [
+        (_day(5, 5).subtract(const Duration(minutes: 90)), 'السحور'),
+        (_day(5, 22), 'ورد اليوم'),
+        (_day(5, 18).subtract(const Duration(minutes: 20)), 'قبل الإفطار'),
+      ]);
+      // The zakat alone stays in the afternoon.
+      expect(_told(27, 1, alerts: chosen).firstWhere((item) => item.title == 'زكاة الفطر').time.hour,
+          lessThan(17));
+      for (final after in RamadanAlerts.portionChoices) {
+        final days = <(int, int), int>{};
+        for (final item in _told(1, _length, left: List.filled(40, 20), alerts: RamadanAlerts(portionAfter: after))) {
+          final day = (item.time.month, item.time.day);
+          days[day] = (days[day] ?? 0) + 1;
+        }
+        expect(days.values.every((count) => count <= 4), isTrue, reason: '$after $days');
+      }
+    });
+
     test('the ten nights begin on the evening of the twentieth, the odd ones marked', () {
       final titles = _told(20, 3).map((item) => item.title).toList();
       expect(titles, containsAllInOrder(['العشر الأواخر', 'ليلة 21، من ليالي الوتر', 'ليلة 22 من رمضان',
@@ -262,6 +282,62 @@ void main() {
     await tester.pumpAndSettle();
     final alerts = RamadanAlerts.read(await SharedPreferences.getInstance());
     expect((alerts.day, alerts.nights, alerts.eid), (true, false, true));
+  });
+
+  testWidgets('a time is chosen, kept and not lost with the zakat', (tester) async {
+    SharedPreferences.setMockInitialValues({'ramadan_before_sunset': 7});
+    await show(tester, const RamadanAlertsScreen());
+    expect(find.text('قبل المغرب بـ10 دقائق'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('ramadan-time-السحور')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('قبل الفجر بساعة'));
+    await tester.pumpAndSettle();
+    expect(find.text('قبل الفجر بساعة'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('ramadan-time-بقي من وردك')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('بعد المغرب'));
+    await tester.pumpAndSettle();
+    final prefs = await SharedPreferences.getInstance();
+    await RamadanAlerts.read(prefs).withZakat(1448).write(prefs);
+    final alerts = RamadanAlerts.read(prefs);
+    expect((alerts.beforeDawn, alerts.beforeSunset, alerts.portionAfter, alerts.zakatGiven),
+        (60, 10, PrayerName.maghrib, 1448));
+    // Closed with its switch.
+    await tester.tap(find.byKey(const ValueKey('ramadan-يومك في رمضان')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ramadan-time-السحور')), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.text('قبل الفجر بساعتين'), findsNothing);
+  });
+
+  testWidgets('a journey begun by mistake is begun anew or cancelled', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final plan = await KhatmaStore.load(now: () => _day(5, 9));
+    await plan.start(25);
+    await plan.markPagesRead([1, 2, 3]);
+    plan.dispose();
+    Future<void> choose(String option, String sure) async {
+      await tester.ensureVisible(find.byKey(const ValueKey('journey-options')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('journey-options')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(option));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, sure));
+      await tester.pumpAndSettle();
+    }
+    // A day was missed, so the page asks about it too.
+    await show(tester, KhatmaJourneyScreen(clock: () => _day(6, 9)));
+    expect(find.byKey(const ValueKey('journey-accept')), findsOneWidget);
+    await choose('ابدأ من الصفحة الأولى', 'ابدأ من جديد');
+    expect(find.textContaining('قرأت 0'), findsOneWidget);
+    expect(find.byKey(const ValueKey('journey-accept')), findsNothing);
+    await choose('إلغاء الختمة', 'إلغاء الختمة');
+    expect(find.byKey(const ValueKey('journey-start')), findsOneWidget);
+    final kept = KhatmaStore.read(await SharedPreferences.getInstance(), now: () => _day(6, 9));
+    addTearDown(kept.dispose);
+    expect(kept.isActive, isFalse);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a journey is begun with the month', (tester) async {

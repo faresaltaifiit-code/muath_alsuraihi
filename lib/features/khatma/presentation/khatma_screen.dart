@@ -9,8 +9,8 @@ import '../../../widgets/app_design_widgets.dart';
 
 import '../data/khatma_reminder.dart';
 import '../data/khatma_store.dart';
-import '../../../core/services/prayer_notifications_service.dart';
 import 'khatma_cards.dart';
+import 'khatma_options.dart';
 import 'khatma_plan_form.dart';
 import 'khatma_resume.dart';
 
@@ -112,7 +112,7 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
               final minutes =>
                 'تذكير ${arabicClock(minutes ~/ 60, minutes % 60)}',
             }}',
-            onTap: _busy ? null : () => _editPlan(store),
+            onTap: _busy ? null : () => editKhatmaPlan(context, store, _change),
           ),
         ]),
       ];
@@ -140,7 +140,7 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
           onPressed: _busy
               ? null
               : () async {
-                  final plan = await _askPlan(store);
+                  final plan = await askKhatmaPlan(context, store);
                   if (plan != null && mounted) await _start(store, plan);
                 },
           child: const Text('غيّر الخطة'),
@@ -171,78 +171,21 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
         icon: const Icon(Icons.more_vert_rounded),
         onPressed: _busy
             ? null
-            : () async {
-                final choice = await showAppMenu<String>(context, title: 'خيارات الختمة', items: const [
-                  (
-                    value: 'khatma_edit',
-                    icon: Icons.tune_rounded,
-                    color: AppColors.emerald,
-                    title: 'تعديل الخطة',
-                    subtitle: 'المدة والورد والتذكير',
-                  ),
-                  (
-                    value: 'khatma_reset',
-                    icon: Icons.restart_alt_rounded,
-                    color: AppColors.goldAccent,
-                    title: 'ابدأ من الصفحة الأولى',
-                    subtitle: 'نفس الخطة من جديد',
-                  ),
-                  (
-                    value: 'khatma_cancel',
-                    icon: Icons.delete_outline_rounded,
-                    color: AppColors.favoriteRed,
-                    title: 'إلغاء الختمة',
-                    subtitle: 'يوقف الختمة الحالية',
-                  ),
-                ]);
-                if (!mounted) return;
-                switch (choice) {
-                  case 'khatma_edit':
-                    await _editPlan(store);
-                  case 'khatma_reset':
-                    await _replacePlan(store, reset: true);
-                  case 'khatma_cancel':
-                    await _replacePlan(store, reset: false);
-                }
-              },
+            : () => showKhatmaOptions(context, store, _change),
       );
 
-  Future<KhatmaPlan?> _askPlan(KhatmaStore store) =>
-      Navigator.of(context).push(MaterialPageRoute<KhatmaPlan>(
-          builder: (_) => KhatmaPlanScreen(store: store)));
-
   Future<void> _start(KhatmaStore store, KhatmaPlan plan) =>
-      _savePlan(store, plan.reminder, () => store.start(plan.days,
-          reminder: plan.reminder, from: plan.from, split: plan.split));
+      _change(() => saveKhatmaWithReminder(store, plan.reminder, () => store.start(plan.days,
+          reminder: plan.reminder, from: plan.from, split: plan.split)),
+          'تعذر حفظ الخطة، تحقق من إذن الإشعارات وحاول مجددًا.');
 
-  Future<void> _editPlan(KhatmaStore store) async {
-    if (_busy || !store.isActive) return;
-    final plan = await _askPlan(store);
-    if (plan == null || !mounted) return;
-    // The plan keeps its first day, so the days already spent are part of it.
-    final days = plan.days == store.daysRemaining
-        ? store.duration
-        : (store.daysElapsed + plan.days).clamp(1, KhatmaStore.pageCount);
-    await _savePlan(store, plan.reminder, () => store.editPlan(days,
-        reminder: plan.reminder, split: plan.split),
-        done: 'تم تعديل الخطة مع حفظ تقدمك');
-  }
-
-  Future<void> _savePlan(
-    KhatmaStore store,
-    int? reminder,
-    Future<void> Function() save, {
-    String? done,
-  }) async {
+  Future<void> _change(Future<void> Function() change, String failed) async {
     if (_busy) return;
     setState(() => _editingPlan = true);
     try {
-      await saveKhatmaWithReminder(store, reminder, save);
-      if (mounted && done != null) _say(done, done: true);
+      await change();
     } catch (_) {
-      if (mounted) {
-        _say('تعذر حفظ الخطة، تحقق من إذن الإشعارات وحاول مجددًا.');
-      }
+      if (mounted) _say(failed);
     } finally {
       if (mounted) setState(() => _editingPlan = false);
     }
@@ -286,38 +229,6 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
       if (mounted) _say('تعذر حفظ تقدم القراءة، حاول مرة أخرى.');
     } finally {
       if (mounted) setState(() => _confirmingPage = false);
-    }
-  }
-
-  Future<void> _replacePlan(KhatmaStore store, {required bool reset}) async {
-    if (_editingPlan || _openingPage || _confirmingPage || !store.isActive) return;
-    final confirmed = await showDialog<bool>(context: context, builder: (context) => AppDialog(icon: reset ? Icons.restart_alt_rounded : Icons.auto_stories_outlined,
-      title: reset ? 'ابدأ من الصفحة الأولى؟' : 'إلغاء الختمة؟',
-      content: Text(reset ? 'ستبدأ الختمة من الصفحة الأولى بتاريخ اليوم مع الاحتفاظ بالمدة والتذكير.' : 'ستُحذف الخطة النشطة وتذكيرها، ويُحفظ سجل الختمات.'),
-      actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('رجوع')),
-        FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(reset ? 'ابدأ من جديد' : 'إلغاء الختمة'))],
-    ));
-    if (confirmed != true || !mounted) return;
-    setState(() => _editingPlan = true);
-    final oldReminder = store.reminderMinutes;
-    var reminderCancelled = false;
-    try {
-      if (reset) {
-        await store.resetActivePlan();
-      } else {
-        if (oldReminder != null) {
-          await prayerNotificationsService.cancelKhatmaReminder();
-          reminderCancelled = true;
-        }
-        await store.cancelActivePlan();
-      }
-    } catch (_) {
-      if (reminderCancelled && oldReminder != null) {
-        try { await prayerNotificationsService.scheduleKhatmaReminder(hour: oldReminder ~/ 60, minute: oldReminder % 60); } catch (_) {}
-      }
-      if (mounted) showAppMessage(context, 'تعذر تحديث الخطة، حاول مرة أخرى.');
-    } finally {
-      if (mounted) setState(() => _editingPlan = false);
     }
   }
 

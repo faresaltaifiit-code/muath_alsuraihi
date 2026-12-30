@@ -9,7 +9,8 @@ const ramadan = 9, _shawwal = 10;
 
 /// The three switches of «ذكّرني», and the year whose zakat was given.
 class RamadanAlerts {
-  const RamadanAlerts({this.day = true, this.nights = true, this.eid = true, this.zakatGiven});
+  const RamadanAlerts({this.day = true, this.nights = true, this.eid = true, this.zakatGiven,
+      this.beforeDawn = 45, this.beforeSunset = 10, this.portionAfter = PrayerName.asr});
 
   /// The meal before dawn, the supplication before sunset and the portion left.
   final bool day;
@@ -23,20 +24,40 @@ class RamadanAlerts {
   /// The Hijri year whose zakat al-fitr was given.
   final int? zakatGiven;
 
+  /// The minutes chosen before dawn for the meal, and before sunset for the supplication.
+  final int beforeDawn, beforeSunset;
+
+  /// The prayer after which the portion left is told of.
+  final PrayerName portionAfter;
+
+  static const dawnChoices = [15, 20, 30, 45, 60, 90, 120];
+  static const sunsetChoices = [5, 10, 15, 20, 30, 45, 60];
+  static const portionChoices = [PrayerName.dhuhr, PrayerName.asr, PrayerName.maghrib, PrayerName.isha];
+
   static const _day = 'ramadan_alert_day', _nights = 'ramadan_alert_nights',
-      _eid = 'ramadan_alert_eid', _zakat = 'zakat_fitr_given';
+      _eid = 'ramadan_alert_eid', _zakat = 'zakat_fitr_given',
+      _dawn = 'ramadan_before_dawn', _sunset = 'ramadan_before_sunset', _portion = 'ramadan_portion_after';
+
+  static T _known<T>(List<T> choices, T? value, T usual) =>
+      value != null && choices.contains(value) ? value : usual;
 
   static RamadanAlerts read(SharedPreferences prefs) => RamadanAlerts(
         day: prefs.getBool(_day) ?? true,
         nights: prefs.getBool(_nights) ?? true,
         eid: prefs.getBool(_eid) ?? true,
         zakatGiven: prefs.getInt(_zakat),
+        beforeDawn: _known(dawnChoices, prefs.getInt(_dawn), 45),
+        beforeSunset: _known(sunsetChoices, prefs.getInt(_sunset), 10),
+        portionAfter: _known(portionChoices, PrayerName.values.asNameMap()[prefs.getString(_portion)], PrayerName.asr),
       );
 
   Future<void> write(SharedPreferences prefs) async {
     await prefs.setBool(_day, day);
     await prefs.setBool(_nights, nights);
     await prefs.setBool(_eid, eid);
+    await prefs.setInt(_dawn, beforeDawn);
+    await prefs.setInt(_sunset, beforeSunset);
+    await prefs.setString(_portion, portionAfter.name);
     if (zakatGiven case final year?) {
       await prefs.setInt(_zakat, year);
     } else {
@@ -44,11 +65,14 @@ class RamadanAlerts {
     }
   }
 
-  RamadanAlerts copyWith({bool? day, bool? nights, bool? eid}) => RamadanAlerts(
-      day: day ?? this.day, nights: nights ?? this.nights, eid: eid ?? this.eid, zakatGiven: zakatGiven);
+  RamadanAlerts copyWith({bool? day, bool? nights, bool? eid,
+          int? beforeDawn, int? beforeSunset, PrayerName? portionAfter}) =>
+      RamadanAlerts(day: day ?? this.day, nights: nights ?? this.nights, eid: eid ?? this.eid,
+          zakatGiven: zakatGiven, beforeDawn: beforeDawn ?? this.beforeDawn,
+          beforeSunset: beforeSunset ?? this.beforeSunset, portionAfter: portionAfter ?? this.portionAfter);
 
-  RamadanAlerts withZakat(int? year) =>
-      RamadanAlerts(day: day, nights: nights, eid: eid, zakatGiven: year);
+  RamadanAlerts withZakat(int? year) => RamadanAlerts(day: day, nights: nights, eid: eid, zakatGiven: year,
+      beforeDawn: beforeDawn, beforeSunset: beforeSunset, portionAfter: portionAfter);
 }
 
 const _pardon = 'اللَّهُمَّ إِنَّكَ عَفُوٌّ تُحِبُّ الْعَفْوَ فَاعْفُ عَنِّي';
@@ -112,7 +136,7 @@ List<NotificationCandidate> ramadanCandidates({
     }
 
     if (alerts.day) {
-      add(id, prayers.timeFor(PrayerName.fajr).subtract(const Duration(minutes: 45)),
+      add(id, prayers.timeFor(PrayerName.fajr).subtract(Duration(minutes: alerts.beforeDawn)),
           'السحور', 'تسحّروا فإن في السحور بركة.');
     }
 
@@ -123,8 +147,12 @@ List<NotificationCandidate> ramadanCandidates({
       if (left > 0) 'بقي من وردك اليوم ${pagesCount(left)}.',
     ];
     if (words.isNotEmpty) {
-      add(id + 1, prayers.timeFor(PrayerName.asr).add(prayers.iqamaWait(PrayerName.asr, iqamaDelays))
-              .add(const Duration(minutes: 30)),
+      // The zakat alone keeps to the afternoon, whatever was chosen for the portion.
+      final after = left > 0 ? alerts.portionAfter : PrayerName.asr;
+      // The night prayer of Ramadan follows isha.
+      final wait = after == PrayerName.isha ? const Duration(hours: 2)
+          : prayers.iqamaWait(after, iqamaDelays) + const Duration(minutes: 30);
+      add(id + 1, prayers.timeFor(after).add(wait),
           zakat && (day == 27 || day == 28) ? 'زكاة الفطر' : 'ورد اليوم', words.join(' '),
           page: zakat && (day == 27 || day == 28) ? 'open_mishkat' : 'open_khatma');
     }
@@ -134,7 +162,7 @@ List<NotificationCandidate> ramadanCandidates({
       add(id + 2, sunset.subtract(const Duration(minutes: 30)), 'العشر الأواخر',
           'الليلة تبدأ العشر، ويدخل المعتكف معتكفه.');
     } else if (alerts.day) {
-      add(id + 2, sunset.subtract(const Duration(minutes: 10)), 'قبل الإفطار',
+      add(id + 2, sunset.subtract(Duration(minutes: alerts.beforeSunset)), 'قبل الإفطار',
           'دعوة قبل الإفطار، لا تنسَ والديك.');
     }
 
