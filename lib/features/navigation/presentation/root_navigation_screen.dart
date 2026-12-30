@@ -31,6 +31,21 @@ import '../../../widgets/app_layout.dart';
 /// exists, because the Khatma page needs its reader.
 final khatmaOpenRequest = ValueNotifier<bool>(false);
 
+_RootNavigationScreenState? _root;
+
+/// The reader of the Khatma over the page that asks for it, until it is closed.
+Future<void> openKhatmaReader(BuildContext source, int page) async =>
+    _root?._openKhatmaReader(source, page);
+
+/// Whether the person has the home page itself in front of them.
+bool homeIsInView() {
+  final root = _root;
+  return root != null &&
+      root._index == 0 &&
+      ModalRoute.of(root.context)?.isCurrent == true &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+}
+
 class RootNavigationScreen extends StatefulWidget {
   const RootNavigationScreen({
     super.key,
@@ -58,6 +73,7 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
   @override
   void initState() {
     super.initState();
+    _root ??= this;
     khatmaOpenRequest.addListener(_takeKhatmaRequest);
     surahReadRequest.addListener(_takeSurahRequest);
     _takeKhatmaRequest();
@@ -68,6 +84,7 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
   void dispose() {
     khatmaOpenRequest.removeListener(_takeKhatmaRequest);
     surahReadRequest.removeListener(_takeSurahRequest);
+    if (_root == this) _root = null;
     super.dispose();
   }
 

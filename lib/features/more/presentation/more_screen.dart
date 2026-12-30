@@ -16,8 +16,6 @@ import 'about_privacy_screen.dart';
 import 'quran_sources_screen.dart';
 import 'feedback_screen.dart';
 import 'notification_settings_screen.dart';
-import '../../mushaf/data/mushaf_appearance.dart';
-import '../../mushaf/presentation/mushaf_appearance_picker.dart';
 
 /// The app's page in the store of this phone.
 String storeUrl({bool review = false}) => defaultTargetPlatform == TargetPlatform.android
@@ -53,22 +51,6 @@ class MoreScreen extends StatelessWidget {
           ),
           const AppSectionTitle('حجم الخط', lined: true),
           const TextSizeChoice(),
-          const SizedBox(height: 12),
-          AppListCard(children: [
-            AppListRow(
-              sign: AppSign.colours,
-              color: AppColors.goldAccent,
-              title: 'لون المصحف',
-              subtitle: 'أصلي أو نهاري أو ليلي',
-              onTap: () async {
-                final store = MushafAppearancePreferences();
-                final current = await store.read();
-                if (!context.mounted) return;
-                final selected = await showMushafAppearancePicker(context, current);
-                if (selected != null) await store.write(selected);
-              },
-            ),
-          ]),
           const AppSectionTitle('الإعدادات', lined: true),
           AppListCard(children: [
             AppListRow(

@@ -15,20 +15,19 @@ import '../../../providers/prayer_times_provider.dart';
 import '../../../widgets/app_design_widgets.dart';
 
 String adhanVoiceLabel(AdhanVoice voice) => switch (voice) {
-      AdhanVoice.muath || AdhanVoice.muathTakbeer => 'معاذ السريحي',
-      AdhanVoice.nafis || AdhanVoice.nafisTakbeer => 'أحمد النفيس',
-      AdhanVoice.system => 'إشعار الجوال العادي',
+      AdhanVoice.muath => 'معاذ السريحي',
+      AdhanVoice.nafis => 'أحمد النفيس',
+      AdhanVoice.farouq => 'فاروق حضراوي',
+      AdhanVoice.system => 'نغمة الجوال',
     };
 
-String adhanChoiceLabel(AdhanVoice voice) => switch (voice) {
-      AdhanVoice.muath || AdhanVoice.nafis => '${adhanVoiceLabel(voice)} · أذان كامل',
-      AdhanVoice.muathTakbeer || AdhanVoice.nafisTakbeer => '${adhanVoiceLabel(voice)} · أول تكبيرتين',
-      AdhanVoice.system => adhanVoiceLabel(voice),
-    };
+String adhanVoicesLabel(AdhanVoices voices) => voices.fajr == voices.others
+    ? adhanVoiceLabel(voices.others)
+    : 'الفجر: ${adhanVoiceLabel(voices.fajr)} · الباقي: ${adhanVoiceLabel(voices.others)}';
 
 /// Separate, short-lived audio; never enqueue a preview in the recitation player.
 abstract class AdhanPreviewAudio {
-  Future<void> play(AdhanVoice voice);
+  Future<void> play(AdhanVoice voice, {required bool fajr});
   Future<void> stop();
   Future<void> dispose();
 }
@@ -41,7 +40,7 @@ class BundledAdhanPreviewAudio implements AdhanPreviewAudio {
   bool _disposed = false;
 
   @override
-  Future<void> play(AdhanVoice voice) => playSound(voice.notificationSound!);
+  Future<void> play(AdhanVoice voice, {required bool fajr}) => playSound(voice.sound(fajr: fajr)!);
 
   /// Plays a sound that a notification uses.
   Future<void> playSound(String file) async {
@@ -113,7 +112,7 @@ class AdhanVoiceTile extends StatefulWidget {
 }
 
 class _AdhanVoiceTileState extends State<AdhanVoiceTile> {
-  AdhanVoice _voice = AdhanVoice.muath;
+  AdhanVoices _voices = const AdhanVoices();
   bool _loaded = false;
   bool _busy = false;
 
@@ -125,10 +124,10 @@ class _AdhanVoiceTileState extends State<AdhanVoiceTile> {
 
   Future<void> _load() async {
     try {
-      final voice = await prayerNotificationsService.readAdhanVoice();
+      final voices = await prayerNotificationsService.readAdhanVoices();
       if (!mounted) return;
       setState(() {
-        _voice = voice;
+        _voices = voices;
         _loaded = true;
       });
     } catch (_) {
@@ -144,16 +143,17 @@ class _AdhanVoiceTileState extends State<AdhanVoiceTile> {
     }
     setState(() => _busy = true);
     try {
-      final selected = await showModalBottomSheet<AdhanVoice>(
+      var chosen = _voices;
+      await showModalBottomSheet<void>(
         context: context,
-        showDragHandle: true,
         isScrollControlled: true,
         useSafeArea: true,
-        builder: (_) => AdhanVoicePicker(selected: _voice),
+        builder: (_) => AdhanVoicePicker(selected: _voices, onChanged: (voices) => chosen = voices),
       );
-      if (!mounted || selected == null || selected == _voice) return;
-      await context.read<PrayerTimesProvider>().setAdhanVoice(selected);
-      if (mounted) setState(() => _voice = selected);
+      // Both voices are saved once, when the sheet is closed.
+      if (!mounted || chosen == _voices) return;
+      await context.read<PrayerTimesProvider>().setAdhanVoices(chosen);
+      if (mounted) setState(() => _voices = chosen);
     } catch (_) {
       if (mounted) {
         showAppMessage(context, 'تعذر تغيير صوت الأذان. حاول مرة أخرى.');
@@ -168,7 +168,7 @@ class _AdhanVoiceTileState extends State<AdhanVoiceTile> {
         sign: AppSign.adhan,
         color: AppColors.goldAccent,
         title: 'صوت الأذان',
-        subtitle: _loaded ? adhanChoiceLabel(_voice) : 'جارٍ تحميل الإعداد',
+        subtitle: _loaded ? adhanVoicesLabel(_voices) : 'جارٍ تحميل الإعداد',
         oneLine: true,
         enabled: widget.enabled,
         trailing: const AppChevron(),
@@ -179,9 +179,10 @@ class _AdhanVoiceTileState extends State<AdhanVoiceTile> {
 /// The existing bottom-sheet / ListTile / gold radio treatment. Playback is
 /// an action inside each choice, not an extra settings row or a global player.
 class AdhanVoicePicker extends StatefulWidget {
-  const AdhanVoicePicker({super.key, required this.selected, this.preview});
+  const AdhanVoicePicker({super.key, required this.selected, required this.onChanged, this.preview});
 
-  final AdhanVoice selected;
+  final AdhanVoices selected;
+  final ValueChanged<AdhanVoices> onChanged;
   final AdhanPreviewAudio? preview;
 
   @override
@@ -192,7 +193,8 @@ class _AdhanVoicePickerState extends State<AdhanVoicePicker>
     with WidgetsBindingObserver {
   late final AdhanPreviewAudio _audio;
   PlayerProvider? _mainPlayer;
-  AdhanVoice? _playing;
+  late AdhanVoices _voices = widget.selected;
+  ({AdhanVoice voice, bool fajr})? _playing;
   int _generation = 0;
   bool _closing = false;
 
@@ -226,9 +228,10 @@ class _AdhanVoicePickerState extends State<AdhanVoicePicker>
     }
   }
 
-  Future<void> _toggle(AdhanVoice voice) async {
+  Future<void> _toggle(AdhanVoice voice, {required bool fajr}) async {
     if (_closing) return;
-    if (_playing == voice) {
+    final sound = (voice: voice, fajr: fajr);
+    if (_playing == sound) {
       await _stop();
       return;
     }
@@ -237,9 +240,9 @@ class _AdhanVoicePickerState extends State<AdhanVoicePicker>
       return;
     }
     final generation = ++_generation;
-    setState(() => _playing = voice);
+    setState(() => _playing = sound);
     try {
-      await _audio.play(voice);
+      await _audio.play(voice, fajr: fajr);
     } catch (_) {
       if (mounted && generation == _generation && !_closing) {
         showAppMessage(context, 'تعذر تشغيل صوت الأذان. حاول مرة أخرى.');
@@ -251,11 +254,9 @@ class _AdhanVoicePickerState extends State<AdhanVoicePicker>
     }
   }
 
-  Future<void> _select(AdhanVoice voice) async {
-    if (_closing) return;
-    _closing = true;
-    await _stop();
-    if (mounted) Navigator.of(context).pop(voice);
+  void _select(AdhanVoice voice, {required bool fajr}) {
+    setState(() => _voices = fajr ? _voices.copyWith(fajr: voice) : _voices.copyWith(others: voice));
+    widget.onChanged(_voices);
   }
 
   @override
@@ -276,45 +277,60 @@ class _AdhanVoicePickerState extends State<AdhanVoicePicker>
     }
   }
 
+  Widget _heading(String title) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+        child: Row(children: [
+          Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              color: AppColors.goldAccent, fontWeight: FontWeight.w700)),
+          const SizedBox(width: 12),
+          Expanded(child: Divider(color: AppColors.goldAccent.withValues(alpha: .4))),
+        ]),
+      );
+
+  Widget _choice(AdhanVoice voice, {required bool fajr}) {
+    final chosen = (fajr ? _voices.fajr : _voices.others) == voice;
+    final playing = _playing == (voice: voice, fajr: fajr);
+    final group = fajr ? 'fajr' : 'others';
+    return ListTile(
+      key: ValueKey('adhan-$group-${voice.name}'),
+      visualDensity: const VisualDensity(vertical: -2.5),
+      selected: chosen,
+      selectedColor: Theme.of(context).textTheme.bodyLarge?.color,
+      leading: Icon(
+        chosen ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
+        color: chosen ? AppColors.goldAccent : null,
+      ),
+      title: Text(adhanVoiceLabel(voice)),
+      subtitle: fajr && voice == AdhanVoice.farouq ? const Text('«الصلاة خير من النوم»') : null,
+      onTap: () => _select(voice, fajr: fajr),
+      trailing: voice == AdhanVoice.system ? null : IconButton(
+        key: ValueKey('adhan-preview-$group-${voice.name}'),
+        tooltip: '${playing ? 'إيقاف' : 'استماع إلى'} ${adhanVoiceLabel(voice)}',
+        icon: Icon(playing ? Icons.stop_circle_outlined : Icons.play_circle_outline_rounded),
+        onPressed: () => _toggle(voice, fajr: fajr),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Center(child: Container(width: 36, height: 4, decoration: BoxDecoration(
+                  color: AppColors.trackOf(context), borderRadius: BorderRadius.circular(9)))),
+              const SizedBox(height: 10),
               Text('صوت الأذان',
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 10),
-              for (final voice in AdhanVoice.values)
-                ListTile(
-                  key: ValueKey('adhan-choice-${voice.name}'),
-                  leading: Icon(
-                    widget.selected == voice
-                        ? Icons.radio_button_checked_rounded
-                        : Icons.radio_button_off_rounded,
-                    color: widget.selected == voice ? AppColors.goldAccent : null,
-                  ),
-                  title: Text(adhanVoiceLabel(voice)),
-                  subtitle: Text(switch (voice) {
-                    AdhanVoice.muath || AdhanVoice.nafis =>
-                      'أذان كامل · افتح التنبيه ليكتمل',
-                    AdhanVoice.muathTakbeer || AdhanVoice.nafisTakbeer =>
-                      'أول تكبيرتين فقط',
-                    AdhanVoice.system => 'بنغمة الإشعارات في جوالك، دون صوت الأذان',
-                  }),
-                  onTap: () => _select(voice),
-                  trailing: voice == AdhanVoice.system ? null : IconButton(
-                    key: ValueKey('adhan-preview-${voice.name}'),
-                    tooltip: '${_playing == voice ? 'إيقاف' : 'استماع إلى'} ${adhanChoiceLabel(voice)}',
-                    icon: Icon(_playing == voice
-                        ? Icons.stop_circle_outlined
-                        : Icons.play_circle_outline_rounded),
-                    onPressed: () => _toggle(voice),
-                  ),
-                ),
+              _heading('أذان الفجر'),
+              for (final voice in const [AdhanVoice.farouq, AdhanVoice.muath, AdhanVoice.nafis, AdhanVoice.system])
+                _choice(voice, fajr: true),
+              _heading('باقي الصلوات'),
+              for (final voice in AdhanVoice.values) _choice(voice, fajr: false),
             ],
           ),
         ),

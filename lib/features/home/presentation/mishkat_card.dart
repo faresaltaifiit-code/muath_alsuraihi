@@ -46,7 +46,6 @@ class MishkatCard extends StatelessWidget {
                     Text('مِشكاة رمضان', softWrap: false,
                         style: Theme.of(context).textTheme.titleMedium
                             ?.copyWith(fontSize: small ? 21 : 24, height: small ? 1.35 : null, color: const Color(0xFFFFF0C9))),
-                    ShiningWord('قريبًا', size: small ? 16 : 18),
                   ],
                 ),
               )),

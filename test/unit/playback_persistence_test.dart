@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:muath_alsuraihi/core/constants/adhan_content.dart';
+import 'package:muath_alsuraihi/core/constants/adhkar_audio.dart';
 import 'package:muath_alsuraihi/data/models/surah_model.dart';
 import 'package:muath_alsuraihi/providers/player_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -92,9 +92,9 @@ void main() {
     provider.dispose();
   });
 
-  testWidgets('the adhan never replaces the recitation to resume', (tester) async {
+  testWidgets('the adhkar never replace the recitation to resume', (tester) async {
     final handler = _Handler();
-    final provider = player(handler, surah: kAdhanAudio);
+    final provider = player(handler, surah: kAdhkarAudio.first);
     handler.at(20);
     await tester.pump();
     await provider.savePosition();

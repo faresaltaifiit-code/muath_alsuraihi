@@ -11,7 +11,6 @@ import '../core/services/clip_repeat.dart';
 import '../core/services/hifz_repeat.dart';
 export '../core/services/clip_repeat.dart' show ClipRepeat;
 import '../core/services/muath_audio_handler.dart';
-import '../core/constants/adhan_content.dart';
 import '../core/constants/adhkar_audio.dart';
 import '../core/constants/retired_audio.dart';
 import '../core/utils/ready_preferences.dart';
@@ -26,7 +25,7 @@ class PlayerProvider extends ChangeNotifier {
   static const _recentLimit = 10;
   /// At most this much listening is lost if iOS closes the app suddenly.
   static const _savePeriod = Duration(seconds: 10);
-  static final _prayerAudioIds = {kAdhanAudio.id, kNafisAdhanAudio.id, for (final item in kAdhkarAudio) item.id, kSakinahAudio.id};
+  static final _prayerAudioIds = {for (final item in kAdhkarAudio) item.id, kSakinahAudio.id};
   PlayerProvider() {
     // Home shows it in its first frame, long before the audio is ready.
     if (readyPreferences case final preferences?) _readLastPlayback(preferences);
@@ -142,33 +141,6 @@ class PlayerProvider extends ChangeNotifier {
 
   Future<void> playFromQueue(SurahModel surah) =>
       prepareSurah(surah, autoplay: true, keepCurrentPlaylist: true);
-
-  /// Plays the complete adhan after a person opens a prayer notification.
-  Future<void> playAdhan() async {
-    final prefs = await SharedPreferences.getInstance();
-    final voice = AdhanVoice.fromStored(prefs.getString(adhanVoicePreferenceKey));
-    await prepareSurah(voice.audio, autoplay: true);
-  }
-
-  /// Explicit notification taps start the exact bundled audio from the payload.
-  /// Opening the existing player is not a new playback request.
-  Future<void> playPrayerNotification(SurahModel audio, {
-    required bool Function() stillCurrent,
-  }) async {
-    try {
-      await initialize();
-      if (!stillCurrent()) return;
-      final session = await AudioSession.instance;
-      final active = await session.setActive(true);
-      if (!stillCurrent()) return;
-      if (!active) throw StateError('Audio session not available');
-      await prepareSurah(audio, autoplay: true);
-    } catch (_) {
-      if (!stillCurrent()) return;
-      _error = 'تعذر تشغيل صوت الصلاة الآن. حاول مرة أخرى.';
-      notifyListeners();
-    }
-  }
 
   Future<void> initialize() => _initialization ??= _initializeOrForget();
 
@@ -669,7 +641,7 @@ class PlayerProvider extends ChangeNotifier {
   Future<void> _savePlayback() async {
     final surah = _currentSurah;
     if (surah == null || !_sourceReady) return;
-    // The adhan and adhkar must not replace the recitation to resume.
+    // The adhkar must not replace the recitation to resume.
     if (_prayerAudioIds.contains(surah.id)) return;
     _lastSurah = surah;
     _lastPosition = _position;

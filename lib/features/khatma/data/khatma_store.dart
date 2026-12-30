@@ -75,6 +75,9 @@ class KhatmaReadingSession {
   }
 }
 
+/// How a day of the plan went.
+enum KhatmaDay { done, missed, today, ahead }
+
 /// A single local plan. Pages are tracked individually to avoid double-counting.
 class KhatmaStore extends ChangeNotifier {
   KhatmaStore._(this._prefs, this._now, this._writePlan);
@@ -99,7 +102,23 @@ class KhatmaStore extends ChangeNotifier {
   final Set<int> _read = {};
   String? _day;
   final List<int> _dailyPages = [];
+
+  /// For each day of reading: all that was read by its end, and whether its
+  /// portion was finished.
+  final Map<String, (int, bool)> _log = {};
+
+  /// Where the plan counts evenly from: its first day, or the day the reader
+  /// spread what was missed over the days left.
+  int _evenDay = 0;
+  int? _evenRead;
+
+  /// What was missed and is made up within two days, from the day [_rushDay].
+  int? _rushDay;
+  int _rushPages = 0;
   int? reminderMinutes;
+
+  /// Told when the pages read or the plan changed, not at every turned page.
+  static void Function()? onProgress;
   final List<KhatmaCompletion> _history = [];
   List<KhatmaCompletion> get history => List.unmodifiable(_history.reversed);
 
@@ -147,6 +166,19 @@ class KhatmaStore extends ChangeNotifier {
 
         store._day = data['day'] as String?;
         store._dailyPages.addAll((data['dailyPages'] as List? ?? const []).whereType<num>().map((v) => v.toInt()).where((v) => v >= 1 && v <= pageCount));
+        if (data['log'] case final Map log) {
+          for (final MapEntry(:key, :value) in log.entries) {
+            if (value case [final int read, final bool met]) store._log['$key'] = (read, met);
+          }
+        }
+        if (data['even'] case [final int day, final int read]) {
+          store._evenDay = day;
+          store._evenRead = read;
+        }
+        if (data['rush'] case [final int day, final int pages]) {
+          store._rushDay = day;
+          store._rushPages = pages;
+        }
       } catch (_) {
         store._start = null;
         store._read.clear();
@@ -181,12 +213,101 @@ class KhatmaStore extends ChangeNotifier {
     return DateTime(now.year, now.month, now.day + daysRemaining - 1);
   }
 
+  /// All that is due before day [day] of the plan begins, page by page evenly.
+  int _dueBy(int day, {bool first = false}) {
+    final from = first || _evenRead == null ? 0 : _evenDay;
+    final read = first ? _from - 1 : _evenRead ?? _from - 1;
+    final days = math.max(1, _duration - from);
+    return read + (pageCount - read) * (day - from).clamp(0, days) ~/ days;
+  }
+
+  /// What is still allowed of the missed pages before day [day] begins.
+  int _allowedBy(int day) => switch (_rushDay == null ? 2 : day - _rushDay!) {
+        <= 0 => _rushPages,
+        1 => _rushPages ~/ 2,
+        _ => 0,
+      };
+
   /// The pages that the days before today left unread.
-  int get pagesLate {
-    if (!isActive) return 0;
-    final whole = pageCount - _from + 1;
-    final due = whole * math.min(daysElapsed, _duration) ~/ _duration;
-    return math.max(0, due - (pagesRead - (_from - 1)));
+  int get pagesLate => !isActive ? 0 : math.max(0,
+      _dueBy(daysElapsed) - _allowedBy(daysElapsed) - pagesRead);
+
+  /// The days those pages are, or none where they are less than a day.
+  int get daysLate => (pagesLate * _duration / (pageCount - _from + 1)).round();
+
+  /// Whether the plan makes up for missed days today.
+  bool get isRushing => isActive && _rushDay != null && daysElapsed - _rushDay! < 2;
+
+  String _dateOf(int day) =>
+      DateTime.utc(_start!.year, _start!.month, _start!.day + day).toIso8601String().substring(0, 10);
+
+  /// How each day of the plan went.
+  List<KhatmaDay> get days {
+    if (_start == null) return const [];
+    final now = daysElapsed;
+    // What was read before the days were written down belongs to them all.
+    var read = _log.isEmpty ? pagesRead : _from - 1;
+    return [
+      for (var day = 0; day < _duration; day++)
+        if (day > now) KhatmaDay.ahead
+        else if (day == now) KhatmaDay.today
+        else () {
+          final entry = _log[_dateOf(day)];
+          read = entry?.$1 ?? read;
+          return (entry?.$2 ?? false) || read >= _dueBy(day + 1, first: true)
+              ? KhatmaDay.done : KhatmaDay.missed;
+        }(),
+    ];
+  }
+
+  /// Gives the missed pages to all the days left, or to today and tomorrow.
+  Future<void> makeUp({required bool inTwoDays}) async {
+    if (!isActive || pagesLate == 0) return;
+    final before = (_evenDay, _evenRead, _rushDay, _rushPages, _day, List.of(_dailyPages));
+    final readToday = _todayPages.where(_read.contains).toList();
+    final late = pagesLate;
+    if (inTwoDays) {
+      _rushDay = daysElapsed;
+      _rushPages = late;
+    } else {
+      _rushDay = null;
+      _rushPages = 0;
+      _evenDay = math.min(daysElapsed, _duration - 1);
+      _evenRead = pagesRead - readToday.length;
+    }
+    final due = math.max(0, _targetOf(daysElapsed, pagesRead - readToday.length) - readToday.length);
+    _day = _today;
+    _dailyPages
+      ..clear()
+      ..addAll(readToday)
+      ..addAll(_remaining.take(due))
+      ..sort();
+    try {
+      await _save();
+    } catch (_) {
+      final (evenDay, evenRead, rushDay, rushPages, day, daily) = before;
+      _evenDay = evenDay; _evenRead = evenRead; _rushDay = rushDay; _rushPages = rushPages; _day = day;
+      _dailyPages..clear()..addAll(daily);
+      rethrow;
+    }
+    onProgress?.call();
+  }
+
+  /// The portion of day [day] for who has read [read] pages before it.
+  int _targetOf(int day, int read) {
+    final left = pageCount - read;
+    if (_rushDay case final rush? when day >= rush && day < rush + 2 && day < _duration) {
+      return (_dueBy(day + 1) - _allowedBy(day + 1) - read).clamp(1, left);
+    }
+    return (left / math.max(1, _duration - day)).ceil();
+  }
+
+  void _clearCourse() {
+    _log.clear();
+    _evenDay = 0;
+    _evenRead = null;
+    _rushDay = null;
+    _rushPages = 0;
   }
 
   List<int> unreadUntil(int page) =>
@@ -198,7 +319,7 @@ class KhatmaStore extends ChangeNotifier {
     if (_start == null) return const [];
     if (_day == _today) return _dailyPages;
     final remaining = _remaining;
-    return remaining.take((remaining.length / daysRemaining).ceil()).toList();
+    return remaining.take(_targetOf(daysElapsed, pagesRead)).toList();
   }
   int get todayTarget => _start == null ? 0 : _todayPages.length;
   int get todayStart => _todayPages.isEmpty ? pageCount : _todayPages.first;
@@ -212,7 +333,6 @@ class KhatmaStore extends ChangeNotifier {
     if (!isActive) return const [];
     final now = _now();
     final first = DateTime.utc(_start!.year, _start!.month, _start!.day);
-    final remaining = pageCount - pagesRead;
     return [
       for (var offset = 0; offset < count; offset++)
         {
@@ -220,8 +340,8 @@ class KhatmaStore extends ChangeNotifier {
           'read': offset == 0 ? todayRead : 0,
           'target': offset == 0
               ? todayTarget
-              : (remaining / math.max(1, _duration - math.max(0,
-                  DateTime.utc(now.year, now.month, now.day + offset).difference(first).inDays))).ceil(),
+              : _targetOf(math.max(0, DateTime.utc(now.year, now.month, now.day + offset)
+                  .difference(first).inDays), pagesRead),
         },
     ];
   }
@@ -241,8 +361,10 @@ class KhatmaStore extends ChangeNotifier {
     _readingSession = null;
     _day = null;
     _dailyPages.clear();
+    _clearCourse();
     reminderMinutes = reminder;
     await _save();
+    onProgress?.call();
   }
 
   /// Restarts the current plan without touching completed history or settings.
@@ -260,6 +382,9 @@ class KhatmaStore extends ChangeNotifier {
     final oldDaily = List<int>.of(_dailyPages);
     final oldSession = _readingSession;
     final oldReminder = reminderMinutes;
+    final oldLog = Map.of(_log);
+    final oldCourse = (_evenDay, _evenRead, _rushDay, _rushPages);
+    _clearCourse();
     _start = reset ? _now() : null;
     _from = 1;
     _read.clear();
@@ -274,8 +399,14 @@ class KhatmaStore extends ChangeNotifier {
       _read..clear()..addAll(oldRead);
       _dailyPages..clear()..addAll(oldDaily);
       _readingSession = oldSession;
+      _log.addAll(oldLog);
+      _evenDay = oldCourse.$1;
+      _evenRead = oldCourse.$2;
+      _rushDay = oldCourse.$3;
+      _rushPages = oldCourse.$4;
       rethrow;
     }
+    onProgress?.call();
   }
 
   /// Change total duration from the original start, retaining every read page.
@@ -290,6 +421,11 @@ class KhatmaStore extends ChangeNotifier {
     if (days != _duration) {
       final readToday = _todayPages.where(_read.contains).toList();
       _duration = days;
+      // Another length is another course, even from its first day.
+      _evenDay = 0;
+      _evenRead = null;
+      _rushDay = null;
+      _rushPages = 0;
       final remaining = _remaining;
       final due = (remaining.length / daysRemaining).ceil();
       // Credit today's completed pages without double-counting them in the
@@ -304,6 +440,7 @@ class KhatmaStore extends ChangeNotifier {
     reminderMinutes = reminder;
     splitByPrayers = split ?? splitByPrayers;
     await _save();
+    onProgress?.call();
   }
 
   /// Saves position without recording any page as read.
@@ -374,6 +511,12 @@ class KhatmaStore extends ChangeNotifier {
     final previousDaily = List<int>.of(_dailyPages);
     final previousHistory = List<KhatmaCompletion>.of(_history);
     final previousSession = _readingSession;
+    final previousLog = Map.of(_log);
+
+    // The days before the first one written down keep what they had.
+    if (confirmed.isNotEmpty && _log.isEmpty && daysElapsed > 0) {
+      _log[_dateOf(daysElapsed - 1)] = (pagesRead, pagesRead >= _dueBy(daysElapsed));
+    }
 
     if (confirmed.isNotEmpty && _day != _today) {
       final dailyPages = _todayPages;
@@ -385,6 +528,7 @@ class KhatmaStore extends ChangeNotifier {
     }
 
     _read.addAll(confirmed);
+    if (confirmed.isNotEmpty) _log[_dateOf(daysElapsed)] = (pagesRead, todayRead >= todayTarget);
 
     final completed = _read.length == pageCount;
 
@@ -421,6 +565,10 @@ class KhatmaStore extends ChangeNotifier {
 
       _readingSession = previousSession;
 
+      _log
+        ..clear()
+        ..addAll(previousLog);
+
       rethrow;
     }
 
@@ -432,6 +580,7 @@ class KhatmaStore extends ChangeNotifier {
       }
     }
 
+    if (confirmed.isNotEmpty) onProgress?.call();
     return confirmed.length;
   }
 
@@ -444,6 +593,9 @@ class KhatmaStore extends ChangeNotifier {
       'read': _read.toList()..sort(),
       'day': _day,
       'dailyPages': _dailyPages,
+      'log': {for (final MapEntry(:key, :value) in _log.entries) key: [value.$1, value.$2]},
+      if (_evenRead case final read?) 'even': [_evenDay, read],
+      if (_rushDay case final day?) 'rush': [day, _rushPages],
       'reminderMinutes': reminderMinutes,
       'history': _history.map((e) => e.toJson()).toList(),
       'readingSession': _readingSession?.toJson(),

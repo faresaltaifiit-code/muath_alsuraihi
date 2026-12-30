@@ -169,14 +169,16 @@ void main() {
     final adhanIds = before.entries.where((e) => e.value['payload'] == 'open_adhan')
         .map((e) => e.key).toSet();
     expect(adhanIds.length, greaterThan(2));
+    // Fajr has a voice of its own, which another voice for the rest leaves as it is.
+    expect(before.values.where((e) => e['payload'] == 'open_adhan_fajr_farouq'), isNotEmpty);
     expect(before.keys, containsAll([42000, 45000, 45100, 45200]));
     device.failAt = device.attempts + 2;
-    await expectLater(service.setAdhanVoice(AdhanVoice.nafis), throwsA(isA<PlatformException>()));
+    await expectLater(service.setAdhanVoices(const AdhanVoices(others: AdhanVoice.nafis)), throwsA(isA<PlatformException>()));
     expect(device.pending, equals(before));
     expect(prefs.getString(_catalogKey), oldCatalog);
-    expect(await service.readAdhanVoice(), AdhanVoice.muath);
-    await service.setAdhanVoice(AdhanVoice.nafis);
-    expect(await service.readAdhanVoice(), AdhanVoice.nafis);
+    expect(await service.readAdhanVoices(), const AdhanVoices());
+    await service.setAdhanVoices(const AdhanVoices(others: AdhanVoice.nafis));
+    expect(await service.readAdhanVoices(), const AdhanVoices(others: AdhanVoice.nafis));
     expect(device.pending.keys.toSet(), before.keys.toSet());
     for (final entry in before.entries) {
       if (adhanIds.contains(entry.key)) {
@@ -187,8 +189,8 @@ void main() {
         expect(device.pending[entry.key], equals(entry.value));
       }
     }
-    await service.setAdhanVoice(AdhanVoice.muath);
-    expect(await service.readAdhanVoice(), AdhanVoice.muath);
+    await service.setAdhanVoices(const AdhanVoices());
+    expect(await service.readAdhanVoices(), const AdhanVoices());
     expect(device.pending.keys.toSet(), before.keys.toSet());
     for (final id in adhanIds) {
       expect(device.row(id, device.pending[id]!), equals(device.row(id, before[id]!)));

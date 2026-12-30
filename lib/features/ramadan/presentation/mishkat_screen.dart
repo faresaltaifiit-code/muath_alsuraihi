@@ -4,27 +4,31 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/constants/app_colors.dart';
-import '../../../widgets/app_design_widgets.dart';
 import '../../../widgets/ramadan_night.dart';
+import 'duas_screen.dart';
+import 'fasting_screen.dart';
+import 'khatma_journey_screen.dart';
+import 'ramadan_alerts_screen.dart';
+import 'umrah_screen.dart';
+import 'zakat_screen.dart';
 
-const _soon = 'قريبًا';
 const _cream = Color(0xFFFFF0C9);
 
 /// A section of the page and where its lantern hangs: across the page, down the
-/// room under the ceiling, and how large it is.
-typedef _Lamp = ({IconData icon, String title, double x, double y, double size});
+/// room under the ceiling, how large it is, and its page.
+typedef _Lamp = ({IconData icon, String title, double x, double y, double size, Widget Function() page});
 
 const _lamps = <_Lamp>[
-  (icon: Icons.menu_book_rounded, title: 'ختمة رمضان', x: .50, y: .335, size: 1.22),
-  (icon: Icons.volunteer_activism_rounded, title: 'القنوت والأدعية', x: .172, y: .175, size: .95),
-  (icon: Icons.mosque_rounded, title: 'صفة العمرة', x: .828, y: .175, size: .95),
-  (icon: Icons.question_mark_rounded, title: 'نوازل الصيام', x: .338, y: .640, size: .95),
-  (icon: Icons.grain_rounded, title: 'زكاة الفطر', x: .662, y: .640, size: .95),
-  (icon: Icons.notifications_rounded, title: 'تنبيهات رمضان', x: .50, y: .835, size: .95),
+  (icon: Icons.menu_book_rounded, title: khatmaJourneyTitle, x: .50, y: .335, size: 1.22, page: KhatmaJourneyScreen.new),
+  (icon: Icons.volunteer_activism_rounded, title: duasTitle, x: .172, y: .175, size: .95, page: DuasScreen.new),
+  (icon: Icons.mosque_rounded, title: umrahTitle, x: .828, y: .175, size: .95, page: UmrahScreen.new),
+  (icon: Icons.question_mark_rounded, title: fastingTitle, x: .338, y: .640, size: .95, page: FastingScreen.new),
+  (icon: Icons.grain_rounded, title: zakatTitle, x: .662, y: .640, size: .95, page: ZakatScreen.new),
+  (icon: Icons.notifications_rounded, title: ramadanAlertsTitle, x: .50, y: .835, size: .95, page: RamadanAlertsScreen.new),
 ];
 
 /// «مِشكاة رمضان»: lanterns that come down from a carved ceiling, one for each
-/// section. It is night here whatever the look of the app. Nothing opens yet.
+/// section. It is night here whatever the look of the app.
 class MishkatScreen extends StatefulWidget {
   const MishkatScreen({super.key});
 
@@ -131,7 +135,7 @@ class _MishkatScreenState extends State<MishkatScreen> with SingleTickerProvider
       button: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => showAppMessage(context, _soon),
+        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => lamp.page())),
         child: Padding(
           padding: EdgeInsets.only(top: size * .99 + 2),
           child: FadeTransition(
@@ -147,7 +151,6 @@ class _MishkatScreenState extends State<MishkatScreen> with SingleTickerProvider
                       fontFamily: 'Amiri', height: 1.35, fontWeight: FontWeight.w700,
                       fontSize: small ? (main ? 18 : 16) : (main ? 21 : 18.5), color: _cream)),
                 ),
-                const ShiningWord(_soon, size: 14),
               ]),
             ),
           ),

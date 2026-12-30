@@ -66,37 +66,6 @@ class RamadanNight extends StatelessWidget {
       ]);
 }
 
-/// A word in gold with a light that passes over it.
-class ShiningWord extends StatelessWidget {
-  const ShiningWord(this.word, {super.key, this.size = 18});
-  final String word;
-  final double size;
-
-  static const _gold = Color(0xFFEBCB7C);
-
-  @override
-  Widget build(BuildContext context) => QuietLoop(
-        period: const Duration(seconds: 2),
-        builder: (context, turn) => AnimatedBuilder(
-          animation: turn,
-          builder: (context, child) {
-            final at = 1.6 - 3.2 * turn.value;
-            return ShaderMask(
-              blendMode: BlendMode.srcIn,
-              shaderCallback: (box) => LinearGradient(
-                begin: Alignment(at - .55, 0),
-                end: Alignment(at + .55, .25),
-                colors: const [_gold, Color(0xFFFFFBEA), _gold],
-              ).createShader(box),
-              child: child,
-            );
-          },
-          child: Text(word, softWrap: false, style: TextStyle(
-              fontSize: size, height: 1.35, fontWeight: FontWeight.w700, color: Colors.white)),
-        ),
-      );
-}
-
 class _NightPainter extends CustomPainter {
   const _NightPainter();
 

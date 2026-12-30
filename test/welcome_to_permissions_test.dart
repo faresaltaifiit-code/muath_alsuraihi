@@ -2,7 +2,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:muath_alsuraihi/core/constants/adhan_content.dart';
+import 'package:muath_alsuraihi/core/constants/adhkar_audio.dart';
 import 'package:muath_alsuraihi/core/theme/app_theme.dart';
 import 'package:muath_alsuraihi/features/welcome/presentation/first_permissions.dart';
 import 'package:muath_alsuraihi/features/welcome/presentation/welcome_screen.dart';
@@ -51,7 +51,7 @@ void main() {
         ChangeNotifierProvider<SettingsProvider>.value(value: settings),
         ChangeNotifierProvider.value(value: prayers),
         ChangeNotifierProvider<PlayerProvider>(create: (_) => PlayerProvider.forTesting(
-            handler: BaseAudioHandler(), surah: kAdhanAudio, position: Duration.zero)),
+            handler: BaseAudioHandler(), surah: kAdhkarAudio.first, position: Duration.zero)),
       ],
       // The app itself puts Home in the place of the welcome pages, as here.
       child: Consumer<SettingsProvider>(builder: (_, settings, __) => MaterialApp(

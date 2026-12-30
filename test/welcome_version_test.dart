@@ -150,7 +150,7 @@ void main() {
     await tester.tap(find.text('صوت الأذان'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.byKey(const ValueKey('adhan-choice-nafis')), findsOneWidget);
-    expect(find.byKey(const ValueKey('adhan-preview-nafis')), findsOneWidget);
+    expect(find.byKey(const ValueKey('adhan-fajr-farouq')), findsOneWidget);
+    expect(find.byKey(const ValueKey('adhan-preview-others-nafis')), findsOneWidget);
   });
 }
