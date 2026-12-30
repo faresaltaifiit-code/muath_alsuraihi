@@ -8,6 +8,9 @@ import 'ramadan_page.dart';
 
 const fastingTitle = 'صومك على بيّنة';
 
+const _qaimi = 'الشيخ أحمد القعيمي', _khathlan = 'الدكتور سعد الخثلان',
+    _sakakir = 'الدكتور عبد الله السكاكر';
+
 /// The questions of today about fasting, by section or by a word of the question.
 class FastingScreen extends StatefulWidget {
   const FastingScreen({super.key});
@@ -80,7 +83,8 @@ class _FastingScreenState extends State<FastingScreen> {
         AppListRow(
           icon: Icons.menu_book_rounded,
           title: 'المصادر',
-          subtitle: 'القعيمي، ثم الخثلان، ثم السكاكر',
+          // On a narrow phone one line would be too small to read.
+          subtitle: '$_qaimi، د. سعد الخثلان،${MediaQuery.sizeOf(context).width < 350 ? '\n' : ' '}د. عبد الله السكاكر',
           oneLine: true,
           height: short ? 58 : AppListRow.usualHeight,
           trailing: const AppChevron(),
@@ -190,9 +194,9 @@ class _RulingRowState extends State<_RulingRow> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context), ruling = widget.ruling;
     final words = [
-      ('الشيخ أحمد القعيمي', ruling.qaimi),
-      ('الدكتور سعد الخثلان', ruling.khathlan),
-      ('الدكتور عبد الله السكاكر', ruling.sakakir),
+      (_qaimi, ruling.qaimi),
+      (_khathlan, ruling.khathlan),
+      (_sakakir, ruling.sakakir),
     ].where((said) => said.$2 != null).toList();
     final said = !_open ? const SizedBox(width: double.infinity) : Container(
       margin: const EdgeInsets.fromLTRB(10, 0, 10, 11),
@@ -305,11 +309,11 @@ class FastingSourcesScreen extends StatelessWidget {
       foot: Text('الأحكام مختصرة، وليست بنصّ المصدر.\nوإذا كانت حالتك خاصة فاسأل أهل العلم.',
           textAlign: TextAlign.center, style: text.bodyLarge?.copyWith(fontSize: AppText.body)),
       children: [
-        _source(context, 'الشيخ أحمد القعيمي', '«تخريج المفطرات المعاصرة على مذهب الحنابلة»',
+        _source(context, _qaimi, '«تخريج المفطرات المعاصرة على مذهب الحنابلة»',
             'وهو المصدر الأساس، 22-8-1437هـ', _count((r) => r.qaimi)),
-        _source(context, 'الدكتور سعد الخثلان', '«النوازل في الصيام»',
+        _source(context, _khathlan, '«النوازل في الصيام»',
             'أستاذ الفقه بجامعة الإمام محمد بن سعود', _count((r) => r.khathlan)),
-        _source(context, 'الدكتور عبد الله السكاكر', '«فقه نوازل الصيام»',
+        _source(context, _sakakir, '«فقه نوازل الصيام»',
             'منشور في موقع الدرر السنية', _count((r) => r.sakakir)),
         AppListCard(children: [
           Padding(

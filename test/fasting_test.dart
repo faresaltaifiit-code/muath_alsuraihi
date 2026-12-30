@@ -70,7 +70,10 @@ void main() {
       }
       // As tall as its words, at the foot of the page.
       expect(tester.getSize(find.ancestor(of: find.text('المصادر'), matching: find.byType(Card))).height,
-          lessThan(76));
+          lessThan(size.width < 350 ? 90 : 76));
+      for (final name in const ['الشيخ أحمد القعيمي', 'د. سعد الخثلان', 'د. عبد الله السكاكر']) {
+        expect(find.textContaining(name), findsOneWidget);
+      }
       await tester.tap(find.text('المصادر'));
       await tester.pumpAndSettle();
       expect(find.text('15 نازلة'), findsWidgets);
