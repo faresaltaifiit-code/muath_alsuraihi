@@ -20,10 +20,12 @@ import 'notification_catalog.dart';
 import 'phone_time_zone.dart';
 import 'pending_notification_snapshot.dart';
 import '../../features/calendar/data/occasions.dart';
+import '../../features/khatma/data/khatma_store.dart';
+import '../../features/ramadan/data/ramadan_alerts.dart';
 import '../../features/prayer_times/data/nafila_times.dart';
 import 'hijri_announcements.dart';
 
-enum PrayerNotificationAction { openAdhan, openNafisAdhan, openMorningAzkar, openEveningAzkar, openSleepAzkar, openKahf, openPrayerTimes, openKhatma, openReading, openCalendar }
+enum PrayerNotificationAction { openMorningAzkar, openEveningAzkar, openSleepAzkar, openKahf, openPrayerTimes, openKhatma, openReading, openCalendar, openMishkat }
 
 /// Off until the listener asks to hear it.
 const qiyamVerseKey = 'qiyam_verse';
@@ -36,14 +38,14 @@ const iqamaPayload = 'open_iqama_system';
 const plainAdhanPayload = 'open_prayer_alert';
 
 /// Changes only audible adhan requests; keeps IDs, timing and recurrence.
-NotificationCandidate applyAdhanVoice(NotificationCandidate candidate, AdhanVoice voice) {
-  if (AdhanVoice.fromPayload(candidate.payload) == null) {
-    return candidate;
-  }
+NotificationCandidate applyAdhanVoices(NotificationCandidate candidate, AdhanVoices voices) {
+  final adhan = adhanOfPayload(candidate.payload);
+  if (adhan == null) return candidate;
+  final voice = adhan.fajr ? voices.fajr : voices.others;
   return NotificationCandidate(
     id: candidate.id, time: candidate.time, family: candidate.family,
     title: candidate.title, body: candidate.body,
-    payload: voice.payload, sound: voice.notificationSound,
+    payload: voice.payload(fajr: adhan.fajr), sound: voice.sound(fajr: adhan.fajr),
     repeats: candidate.repeats, recurrence: candidate.recurrence,
     prayerKind: candidate.prayerKind,
   );
@@ -145,14 +147,13 @@ class PrayerNotificationEvents {
       return;
     }
     final action = switch (payload) {
-      'open_adhan' => PrayerNotificationAction.openAdhan,
-      'open_adhan_nafis' => PrayerNotificationAction.openNafisAdhan,
       'open_kahf' => PrayerNotificationAction.openKahf,
       // Taps on the phone's own widgets arrive the same way.
       'open_prayer_times' => PrayerNotificationAction.openPrayerTimes,
       'open_khatma' => PrayerNotificationAction.openKhatma,
       'open_reading' => PrayerNotificationAction.openReading,
       'open_calendar' => PrayerNotificationAction.openCalendar,
+      'open_mishkat' => PrayerNotificationAction.openMishkat,
       _ when payload?.startsWith('open_azkar_morning|') == true => PrayerNotificationAction.openMorningAzkar,
       'open_azkar_sleep' => PrayerNotificationAction.openSleepAzkar,
       _ when payload?.startsWith('open_azkar_evening|') == true => PrayerNotificationAction.openEveningAzkar,
@@ -213,12 +214,13 @@ List<NotificationCandidate> buildPrayerCandidates({
       }
       if (adhan.isAfter(now) && id < limit) {
         final text = friday ? fridayPrayerNotificationText(reminder: false) : null;
+        final voice = const AdhanVoices().of(prayer), fajr = prayer == PrayerName.fajr;
         result.add(NotificationCandidate(id: candidateId(day, prayer, 1), time: adhan, family: NotificationFamily.prayer,
           prayerKind: PrayerNotificationKind.adhan,
           title: text?.title ?? 'حان وقت صلاة ${prayer.arabicName}',
           body: text?.body ?? adhanMessageFor(prayer, adhan),
-          sound: alert == PrayerAlert.adhan ? 'adhan_notification.caf' : null,
-          payload: alert == PrayerAlert.adhan ? 'open_adhan' : plainAdhanPayload));
+          sound: alert == PrayerAlert.adhan ? voice.sound(fajr: fajr) : null,
+          payload: alert == PrayerAlert.adhan ? voice.payload(fajr: fajr) : plainAdhanPayload));
       }
       if (iqama.isAfter(now) && id < limit) {
         final text = friday ? fridayPrayerNotificationText(reminder: false, iqama: true) : null;
@@ -280,7 +282,8 @@ Map<String, List<NotificationCandidate>> buildFridayCandidates({
         result['firstAdhan']!.add(NotificationCandidate(id: 45100, time: first,
           family: NotificationFamily.firstAdhan, title: 'الأذان الأول للجمعة · وقت تقديري',
           body: fridayMessage(FridayMessageKind.firstAdhan, date),
-          sound: plainFirst ? null : 'adhan_notification.caf', payload: plainFirst ? plainAdhanPayload : 'open_adhan'));
+          sound: plainFirst ? null : const AdhanVoices().others.sound(fajr: false),
+          payload: plainFirst ? plainAdhanPayload : const AdhanVoices().others.payload(fajr: false)));
       }
       if (lastHourEnabled && last.isAfter(now) && result['fridayLast']!.isEmpty) {
         result['fridayLast']!.add(NotificationCandidate(id: 45102, time: last, family: NotificationFamily.friday,
@@ -356,6 +359,9 @@ class PrayerNotificationsService {
 
   /// How many requests of the occasions are with the phone at a time.
   static const _nearOccasions = 6;
+
+  /// Two whole days of those of Ramadan, four a day at most.
+  static const _nearRamadan = 8;
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
   Future<void>? _initialization;
@@ -449,28 +455,37 @@ class PrayerNotificationsService {
   }
 
   static const _catalogKey = 'notification_desired_catalog_v1';
+
+  static String? _soundOf(String? payload) => switch (adhanOfPayload(payload)) {
+        null => null,
+        final adhan => adhan.voice.sound(fajr: adhan.fajr),
+      };
   final _pendingBridge = const PendingNotificationBridge();
 
-  Future<AdhanVoice> readAdhanVoice() async {
-    final prefs = await SharedPreferences.getInstance();
-    return AdhanVoice.fromStored(prefs.getString(adhanVoicePreferenceKey));
-  }
+  Future<AdhanVoices> readAdhanVoices() async =>
+      AdhanVoices.read(await SharedPreferences.getInstance());
 
-  Future<void> setAdhanVoice(AdhanVoice voice) => _serialize(() async {
+  Future<void> setAdhanVoices(AdhanVoices voices) => _serialize(() async {
     await initialize();
     final prefs = await SharedPreferences.getInstance();
-    final previous = prefs.getString(adhanVoicePreferenceKey);
-    if (AdhanVoice.fromStored(previous) == voice) return;
+    final previous = {
+      for (final key in [adhanVoicePreferenceKey, fajrAdhanVoicePreferenceKey]) key: prefs.getString(key),
+    };
+    if (AdhanVoices.read(prefs) == voices) return;
     final oldRaw = prefs.getString(_catalogKey);
     final catalog = NotificationCatalog.decode(oldRaw);
     final now = DateTime.now();
     final oldById = {for (final c in catalog.future(now)) c.id: c};
     final changed = <NotificationCandidate>[];
-    bool isAdhan(String? payload) => AdhanVoice.fromPayload(payload) != null;
+    // An adhan whose voice is another one now.
+    bool changes(String? payload) => switch (adhanOfPayload(payload)) {
+      null => false,
+      final adhan => (adhan.fajr ? voices.fajr : voices.others).payload(fajr: adhan.fajr) != payload,
+    };
     if (_useNativeTransactions) {
       // Use actual pending times, not fresh calculations or a new allocation.
       for (final row in await _pendingBridge.read()) {
-        if (!isAdhan(row.payload) || row.payload == voice.payload) continue;
+        if (!changes(row.payload)) continue;
         final id = int.tryParse(row.identifier);
         final next = row.next;
         if (id == null || next == null || row.triggerType != 'calendar') {
@@ -483,28 +498,28 @@ class PrayerNotificationsService {
           family: old?.family ?? (notificationScope(id) == 'firstAdhan'
               ? NotificationFamily.firstAdhan : NotificationFamily.prayer),
           title: row.title, body: row.body, payload: row.payload,
-          sound: AdhanVoice.fromPayload(row.payload)?.notificationSound,
+          sound: _soundOf(row.payload),
           repeats: row.repeats,
           recurrence: row.repeats
               ? (row.components.containsKey('weekday') ? 'weekly' : 'daily')
               : null,
           prayerKind: old?.prayerKind,
         );
-        changed.add(applyAdhanVoice(candidate, voice));
+        changed.add(applyAdhanVoices(candidate, voices));
       }
     } else {
       // This application targets iOS. Keep the non-native test path explicit:
       // unknown legacy times cannot be safely reconstructed by the plugin.
       for (final row in await _plugin.pendingNotificationRequests()) {
-        if (!isAdhan(row.payload) || row.payload == voice.payload) continue;
+        if (!changes(row.payload)) continue;
         final candidate = oldById[row.id];
         if (candidate == null) throw StateError('Unknown pending adhan time');
-        changed.add(applyAdhanVoice(candidate, voice));
+        changed.add(applyAdhanVoices(candidate, voices));
       }
     }
     catalog.replace({
       for (final entry in catalog.scopes.entries)
-        entry.key: entry.value.map((c) => applyAdhanVoice(c, voice)).toList(),
+        entry.key: entry.value.map((c) => applyAdhanVoices(c, voices)).toList(),
     });
     Future<void> update() async {
       for (final candidate in changed) {
@@ -523,7 +538,8 @@ class PrayerNotificationsService {
         }
       }
       if (!await prefs.setString(_catalogKey, catalog.encode()) ||
-          !await prefs.setString(adhanVoicePreferenceKey, voice.name)) {
+          !await prefs.setString(adhanVoicePreferenceKey, voices.others.name) ||
+          !await prefs.setString(fajrAdhanVoicePreferenceKey, voices.fajr.name)) {
         throw StateError('Could not save adhan voice');
       }
     }
@@ -539,10 +555,12 @@ class PrayerNotificationsService {
       } else {
         await prefs.setString(_catalogKey, oldRaw);
       }
-      if (previous == null) {
-        await prefs.remove(adhanVoicePreferenceKey);
-      } else {
-        await prefs.setString(adhanVoicePreferenceKey, previous);
+      for (final MapEntry(:key, :value) in previous.entries) {
+        if (value == null) {
+          await prefs.remove(key);
+        } else {
+          await prefs.setString(key, value);
+        }
       }
       rethrow;
     }
@@ -580,10 +598,10 @@ class PrayerNotificationsService {
     };
     final previousRenewal = catalog.scopes['renewal']?.firstOrNull;
     catalog.replace(changes);
-    final voice = AdhanVoice.fromStored(prefs.getString(adhanVoicePreferenceKey));
+    final voices = AdhanVoices.read(prefs);
     catalog.replace({
       for (final entry in catalog.scopes.entries)
-        entry.key: entry.value.map((c) => applyAdhanVoice(c, voice)).toList(),
+        entry.key: entry.value.map((c) => applyAdhanVoices(c, voices)).toList(),
     });
     final unifiedOn = prefs.getBool('unified_notifications_v255') == true;
     if (unifiedOn) catalog.replace({'renewal': []});
@@ -605,8 +623,11 @@ class PrayerNotificationsService {
     // others take its place as their time comes near.
     final occasions = (wanted.where((c) => c.family == NotificationFamily.occasion).toList()
       ..sort((a, b) => a.time.compareTo(b.time))).take(math.min(_nearOccasions, _capacity - external)).toList();
-    final desired = wanted.where((c) => c.family != NotificationFamily.occasion).toList();
-    final khatma = [...occasions, if (unifiedOn) ...desired.where((c) => c.family == NotificationFamily.khatma).take(_capacity - external - occasions.length)];
+    final ramadan = (wanted.where((c) => c.family == NotificationFamily.ramadan).toList()
+      ..sort((a, b) => a.time.compareTo(b.time))).take(math.min(_nearRamadan, _capacity - external - occasions.length)).toList();
+    final near = [...occasions, ...ramadan];
+    final desired = wanted.where((c) => c.family != NotificationFamily.occasion && c.family != NotificationFamily.ramadan).toList();
+    final khatma = [...near, if (unifiedOn) ...desired.where((c) => c.family == NotificationFamily.khatma).take(_capacity - external - near.length)];
     final reserved = external + khatma.length;
     final reserveRenewal = unifiedOn && reserved < _capacity - 1 &&
         desired.any((c) => c.family == NotificationFamily.prayer);
@@ -883,6 +904,17 @@ class PrayerNotificationsService {
     if (occasions.isNotEmpty || catalog.scopes.containsKey('occasions')) {
       changes['occasions'] = occasionCandidates(occasions, await HijriAnnouncements().saved(), now);
     }
+    final khatma = KhatmaStore.read(prefs);
+    final wird = khatma.widgetDays(8);
+    khatma.dispose();
+    changes['ramadan'] = enabled ? ramadanCandidates(
+      days: days,
+      calendar: await HijriAnnouncements().saved(),
+      alerts: RamadanAlerts.read(prefs),
+      now: now,
+      iqamaDelays: iqamaDelays,
+      pagesLeft: [for (final day in wird) (day['target']! as int) - (day['read']! as int)],
+    ) : [];
     for (final row in native) {
       final id = int.tryParse(row.identifier);
       final scope = id == null ? null : notificationScope(id);
@@ -898,7 +930,7 @@ class PrayerNotificationsService {
       final recurrence = row.repeats ? (row.components.containsKey('weekday') ? 'weekly' : 'daily') : null;
       (changes[scope] ??= []).add(NotificationCandidate(id: id, time: time, family: family,
         title: row.title, body: row.body, payload: row.payload,
-        sound: AdhanVoice.fromPayload(row.payload)?.notificationSound,
+        sound: _soundOf(row.payload),
         repeats: row.repeats, recurrence: recurrence));
     }
     final pending = await _plugin.pendingNotificationRequests();
@@ -1118,7 +1150,7 @@ class PrayerNotificationsService {
     await _disableScopes({'prayer', 'firstAdhan',
       if (prefs.containsKey('unified_notifications_v255')) ...{
         'fridayEvening','fridayLast','kahf','dhikrMorning','dhikrEvening','bedtime',
-        'nafila0','nafila1','nafila2','renewal','reading',for(var i=45201;i<=45205;i++) 'salawat$i',
+        'nafila0','nafila1','nafila2','renewal','reading','ramadan',for(var i=45201;i<=45205;i++) 'salawat$i',
       },
     });
   });
@@ -1135,7 +1167,7 @@ class PrayerNotificationsService {
     }
     final scheduledAt =
         tz.TZDateTime.now(tz.local).add(const Duration(seconds: 10));
-    final voice = await readAdhanVoice();
+    final voice = (await readAdhanVoices()).others;
     final details = NotificationDetails(
       iOS: DarwinNotificationDetails(
         presentAlert: true,
@@ -1143,7 +1175,7 @@ class PrayerNotificationsService {
         presentBanner: true,
         presentList: true,
         threadIdentifier: 'prayer-times',
-        sound: voice.notificationSound,
+        sound: voice.sound(fajr: false),
       ),
     );
     await _plugin.zonedSchedule(
@@ -1152,7 +1184,7 @@ class PrayerNotificationsService {
       body: 'التنبيهات مفعّلة وستصلك عند الأذان والإقامة.',
       scheduledDate: scheduledAt,
       notificationDetails: details,
-      payload: voice.payload,
+      payload: voice.payload(fajr: false),
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
     );
     return scheduledAt;

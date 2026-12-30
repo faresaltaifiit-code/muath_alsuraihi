@@ -106,7 +106,7 @@ Future<void> showPrayerAlertSheet(BuildContext context, PrayerTimesProvider pray
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (_) => _PrayerAlertSheet(prayer: prayer, week: week, voice: prayers.adhanVoice),
+    builder: (_) => _PrayerAlertSheet(prayer: prayer, week: week, voice: prayers.adhanVoices.of(prayer)),
   );
   if (all != true && Iterable<int>.generate(7).every((day) => week[day] == before[day])) return;
   try {
@@ -174,10 +174,11 @@ class _PrayerAlertSheetState extends State<_PrayerAlertSheet> {
   Widget _everyDay(TextTheme text) {
     // Nothing is marked while the days differ.
     final chosen = widget.week.toSet().length == 1 ? widget.week.first : null;
-    final voice = widget.voice == AdhanVoice.system ? AdhanVoice.muath : widget.voice;
+    // Choosing the adhan brings back a voice.
+    final voice = widget.voice == AdhanVoice.system ? const AdhanVoices().of(widget.prayer) : widget.voice;
     return AppListCard(children: [
       for (final (alert, title, note) in [
-        (PrayerAlert.adhan, 'بصوت الأذان', adhanChoiceLabel(voice)),
+        (PrayerAlert.adhan, 'بصوت الأذان', adhanVoiceLabel(voice)),
         (PrayerAlert.alert, 'تنبيه بدون أذان', 'بنغمة جوالك العادية'),
         (PrayerAlert.none, 'بدون تنبيه', 'لا يصلك شيء لهذه الصلاة'),
       ])

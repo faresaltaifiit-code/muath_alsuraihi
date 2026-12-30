@@ -18,9 +18,9 @@ final _days = [for (var day = 27; day < 27 + _week; day++) DateTime(2026, 12, da
 
 /// Keeps the voice without a phone.
 class _Voice extends PrayerNotificationsService {
-  AdhanVoice? chosen;
+  AdhanVoices? chosen;
   @override
-  Future<void> setAdhanVoice(AdhanVoice voice) async => chosen = voice;
+  Future<void> setAdhanVoices(AdhanVoices voices) async => chosen = voices;
 }
 
 List<NotificationCandidate> _plan(PrayerAlert Function(PrayerName, DateTime)? alertFor) => buildPrayerCandidates(
@@ -39,15 +39,17 @@ void main() {
     return prayers;
   }
 
-  test('every prayer has the full adhan of Muath every day until it is changed', () async {
+  test('every prayer has its adhan every day until it is changed', () async {
     final prayers = await load();
-    expect(prayers.adhanVoice, AdhanVoice.muath);
+    expect(prayers.adhanVoices, const AdhanVoices(fajr: AdhanVoice.farouq, others: AdhanVoice.muath));
     for (final prayer in PrayerName.values) {
       expect(prayers.weekOf(prayer), List.filled(7, PrayerAlert.adhan));
     }
     final plan = _plan(prayers.alertFor);
     expect([for (final c in plan) c.toJson()], [for (final c in _plan(null)) c.toJson()]);
-    expect(plan.where((c) => c.payload == 'open_adhan'), hasLength(35));
+    expect(plan.where((c) => c.payload == 'open_adhan'), hasLength(28));
+    expect(plan.where((c) => c.payload == 'open_adhan_fajr_farouq').map((c) => c.sound),
+        List.filled(7, 'adhan_fajr_farouq_notification.caf'));
   });
 
   test('each day of a prayer is announced as it was chosen, and nothing else changes', () async {
@@ -74,10 +76,11 @@ void main() {
         }
         for (final id in ids) { expect(after[id]!.time, before[id]!.time); }
         final plain = prayer == PrayerName.dhuhr && day.weekday != DateTime.friday;
-        expect(after[ids[1]]!.sound, plain ? isNull : 'adhan_notification.caf');
-        expect(after[ids[1]]!.payload, plain ? plainAdhanPayload : 'open_adhan');
+        final fajr = prayer == PrayerName.fajr;
+        expect(after[ids[1]]!.sound, plain ? isNull : fajr ? 'adhan_fajr_farouq_notification.caf' : 'adhan_notification.caf');
+        expect(after[ids[1]]!.payload, plain ? plainAdhanPayload : fajr ? 'open_adhan_fajr_farouq' : 'open_adhan');
         // Another voice does not bring the adhan back.
-        expect(applyAdhanVoice(after[ids[1]]!, AdhanVoice.nafis).sound,
+        expect(applyAdhanVoices(after[ids[1]]!, const AdhanVoices(fajr: AdhanVoice.nafis, others: AdhanVoice.nafis)).sound,
             plain ? isNull : 'adhan_nafis_notification.caf');
       }
     }
@@ -88,8 +91,13 @@ void main() {
     final prayers = await load({adhanVoicePreferenceKey: 'system'}, voice);
     expect(prayers.weekOf(PrayerName.fajr), List.filled(7, PrayerAlert.alert));
     await prayers.chooseAlerts([PrayerName.fajr], List.filled(7, PrayerAlert.adhan));
-    expect(voice.chosen, AdhanVoice.muath);
+    // Fajr has a voice of its own: the others keep the phone's tone.
+    expect(voice.chosen, const AdhanVoices(fajr: AdhanVoice.farouq, others: AdhanVoice.system));
     expect(prayers.weekOf(PrayerName.fajr), List.filled(7, PrayerAlert.adhan));
+    expect(prayers.weekOf(PrayerName.isha), List.filled(7, PrayerAlert.alert));
+    await prayers.chooseAlerts([PrayerName.asr], List.filled(7, PrayerAlert.adhan));
+    expect(voice.chosen, const AdhanVoices());
+    expect(prayers.weekOf(PrayerName.asr), List.filled(7, PrayerAlert.adhan));
     expect(prayers.weekOf(PrayerName.isha), List.filled(7, PrayerAlert.alert));
   });
 
@@ -119,7 +127,7 @@ void main() {
         expect(find.text('أذان'), findsOneWidget);
         await tester.tap(find.byType(PrayerBell));
         await tester.pumpAndSettle();
-        expect(find.text('معاذ السريحي · أذان كامل'), findsOneWidget);
+        expect(find.text('معاذ السريحي'), findsOneWidget);
         await tester.tap(find.text('حسب اليوم'));
         await tester.pumpAndSettle();
         final scroll = tester.state<ScrollableState>(find.descendant(

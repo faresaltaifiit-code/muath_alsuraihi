@@ -3,16 +3,16 @@ import 'package:muath_alsuraihi/core/services/prayer_notifications_service.dart'
 
 void main() {
   test('one native delivery is consumed once, even when delivered twice', () {
-    final event = {'eventId': 'unique-a', 'payload': 'open_adhan_nafis'};
+    final event = {'eventId': 'unique-a', 'payload': 'open_khatma'};
     PrayerNotificationEvents.handleNativeEvent(event);
-    expect(PrayerNotificationEvents.takePendingAction(), PrayerNotificationAction.openNafisAdhan);
+    expect(PrayerNotificationEvents.takePendingAction(), PrayerNotificationAction.openKhatma);
     PrayerNotificationEvents.handleNativeEvent(event);
     expect(PrayerNotificationEvents.takePendingAction(), isNull);
   });
   test('separate deliveries sharing a payload are not suppressed', () {
     for (final id in ['unique-b', 'unique-c']) {
-      PrayerNotificationEvents.handleNativeEvent({'eventId': id, 'payload': 'open_adhan'});
-      expect(PrayerNotificationEvents.takePendingAction(), PrayerNotificationAction.openAdhan);
+      PrayerNotificationEvents.handleNativeEvent({'eventId': id, 'payload': 'open_reading'});
+      expect(PrayerNotificationEvents.takePendingAction(), PrayerNotificationAction.openReading);
     }
   });
   test('live events are not retained for replay by a later listener', () async {
@@ -29,10 +29,11 @@ void main() {
       await sub.cancel();
     }
   });
-  test('old Muath and new Nafis payloads keep their own voices', () {
+  test('every payload opens its own page, and an adhan only the app', () {
     for (final entry in {
-      'open_adhan': PrayerNotificationAction.openAdhan,
-      'open_adhan_nafis': PrayerNotificationAction.openNafisAdhan,
+      'open_adhan': null,
+      'open_adhan_nafis': null,
+      'open_adhan_fajr_farouq': null,
       'open_kahf': PrayerNotificationAction.openKahf,
       'open_azkar_sleep': PrayerNotificationAction.openSleepAzkar,
       'open_azkar_morning|2027-01-01': PrayerNotificationAction.openMorningAzkar,
@@ -45,8 +46,8 @@ void main() {
     }
   });
   test('legacy persisted strings and malformed events are ignored', () {
-    for (final raw in [null, 'open_adhan', {'payload': 'open_adhan'},
-      {'eventId': '', 'payload': 'open_adhan'}]) {
+    for (final raw in [null, 'open_kahf', {'payload': 'open_kahf'},
+      {'eventId': '', 'payload': 'open_kahf'}]) {
       PrayerNotificationEvents.handleNativeEvent(raw);
       expect(PrayerNotificationEvents.takePendingAction(), isNull);
     }

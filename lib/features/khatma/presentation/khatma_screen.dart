@@ -12,6 +12,7 @@ import '../data/khatma_store.dart';
 import '../../../core/services/prayer_notifications_service.dart';
 import 'khatma_cards.dart';
 import 'khatma_plan_form.dart';
+import 'khatma_resume.dart';
 
 class KhatmaScreen extends StatefulWidget {
   const KhatmaScreen({
@@ -325,60 +326,8 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
     setState(() => _openingPage = true);
 
     try {
-      var page = store.nextPage;
-      final session = store.readingSession;
-
-      if (session != null) {
-        final resume = await showDialog<bool>(
-          context: context,
-          builder: (dialogContext) => AppDialog(icon: Icons.auto_stories_outlined, stacked: true,
-            title: 'متابعة القراءة',
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'توقفت في جلسة القراءة السابقة عند صفحة '
-                  '${session.currentPage}، ولم تؤكد تقدمك بعد.',
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'أول صفحة غير مؤكدة: ${store.nextPage}',
-                  textAlign: TextAlign.center,
-                ),
-              ],
-            ),
-            actions: [
-              FilledButton(
-                key: const ValueKey('khatma_resume_session'),
-                onPressed: () => Navigator.pop(dialogContext, true),
-                child: Text('متابعة من صفحة ${session.currentPage}'),
-              ),
-              TextButton(
-                key: const ValueKey('khatma_restart_unconfirmed'),
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: Text('العودة إلى صفحة ${store.nextPage}'),
-              ),
-              TextButton(
-                key: const ValueKey('khatma_cancel_resume'),
-                onPressed: () => Navigator.pop(dialogContext),
-                child: const Text('إلغاء'),
-              ),
-            ],
-          ),
-        );
-
-        if (!mounted || resume == null) return;
-
-        if (resume) {
-          page = session.currentPage;
-        } else {
-          await store.saveReadingSession(null);
-        }
-      }
-
-      if (!mounted) return;
+      final page = await khatmaPageToRead(context, store);
+      if (page == null || !mounted) return;
 
       await widget.onOpenPage(page);
       if (!mounted) return;

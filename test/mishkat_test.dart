@@ -5,7 +5,13 @@ import 'package:muath_alsuraihi/core/services/umm_al_qura.dart';
 import 'package:muath_alsuraihi/core/theme/app_theme.dart';
 import 'package:muath_alsuraihi/features/home/presentation/mishkat_card.dart';
 import 'package:muath_alsuraihi/features/ramadan/data/ramadan_count.dart';
+import 'package:muath_alsuraihi/features/ramadan/presentation/duas_screen.dart';
+import 'package:muath_alsuraihi/features/ramadan/presentation/fasting_screen.dart';
+import 'package:muath_alsuraihi/features/ramadan/presentation/khatma_journey_screen.dart';
 import 'package:muath_alsuraihi/features/ramadan/presentation/mishkat_screen.dart';
+import 'package:muath_alsuraihi/features/ramadan/presentation/ramadan_alerts_screen.dart';
+import 'package:muath_alsuraihi/features/ramadan/presentation/umrah_screen.dart';
+import 'package:muath_alsuraihi/features/ramadan/presentation/zakat_screen.dart';
 import 'package:muath_alsuraihi/providers/prayer_times_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -87,27 +93,26 @@ void main() {
   for (final (size, scale) in const [(Size(390, 844), 1.0), (Size(320, 568), 1.0), (Size(375, 812), 2.0)]) {
     testWidgets('the card opens the section at $size and text $scale', (tester) async {
       await show(tester, size: size, still: true, scale: scale);
-      expect(find.text('قريبًا'), findsOneWidget);
+      expect(find.text('قريبًا'), findsNothing);
       expect(find.text('بقي على رمضان'), findsOneWidget);
       expect(find.text('45 يومًا', findRichText: true), findsOneWidget);
       // In the middle of a card taller than the words.
       final card = tester.getRect(find.byType(MishkatCard));
-      final words = tester.getRect(find.text('مِشكاة رمضان'))
-          .expandToInclude(tester.getRect(find.text('قريبًا')));
+      final words = tester.getRect(find.text('مِشكاة رمضان'));
       expect((words.center.dy - card.center.dy).abs(), lessThan(3));
       await tester.tap(find.text('مِشكاة رمضان'));
       await tester.pumpAndSettle();
       expect(find.byType(MishkatScreen), findsOneWidget);
       expect(find.text('بقي على رمضان'), findsNothing);
-      for (final title in ['ختمة رمضان', 'القنوت والأدعية', 'صفة العمرة', 'نوازل الصيام',
-        'زكاة الفطر', 'تنبيهات رمضان']) {
+      for (final title in ['رحلة الختمة', 'مناجاة', 'خُطى المعتمر', 'صومك على بيّنة',
+        'طُهرة الصائم', 'ذكّرني']) {
         // The whole page is seen at once.
         expect(find.text(title), findsOneWidget);
         final name = tester.getRect(find.text(title));
         expect(name.left >= 0 && name.right <= size.width && name.bottom + 14 < size.height, isTrue,
             reason: '$title $name');
       }
-      expect(find.text('قريبًا', skipOffstage: false), findsAtLeastNWidgets(2));
+      expect(find.text('قريبًا', skipOffstage: false), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     });
@@ -133,7 +138,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
           const Color(0xFF08150F));
-      expect(tester.widget<Text>(find.text('ختمة رمضان')).style!.color!.computeLuminance(),
+      expect(tester.widget<Text>(find.text('رحلة الختمة')).style!.color!.computeLuminance(),
           greaterThan(.8));
     }
   });
@@ -143,28 +148,29 @@ void main() {
         of: find.text(title), matching: find.byType(FadeTransition)).first).opacity.value;
     await open(tester);
     await tester.pump(const Duration(milliseconds: 300));
-    expect(seen('تنبيهات رمضان'), 0);
+    expect(seen('ذكّرني'), 0);
     await tester.pump(const Duration(seconds: 3));
-    expect(seen('تنبيهات رمضان'), 1);
+    expect(seen('ذكّرني'), 1);
     await tester.pumpWidget(const SizedBox());
     await open(tester, still: true);
     await tester.pump();
-    expect(seen('تنبيهات رمضان'), 1);
+    expect(seen('ذكّرني'), 1);
     expect(SchedulerBinding.instance.transientCallbackCount, 0);
   });
 
-  testWidgets('each lantern says that it comes soon', (tester) async {
+  testWidgets('every lantern opens its page', (tester) async {
+    SharedPreferences.setMockInitialValues({});
     await open(tester, still: true);
     await tester.pump();
-    for (final title in ['ختمة رمضان', 'القنوت والأدعية', 'صفة العمرة', 'نوازل الصيام',
-      'زكاة الفطر', 'تنبيهات رمضان']) {
+    for (final (title, page) in const [
+      (fastingTitle, FastingScreen), (khatmaJourneyTitle, KhatmaJourneyScreen), (duasTitle, DuasScreen),
+      (umrahTitle, UmrahScreen), (zakatTitle, ZakatScreen), (ramadanAlertsTitle, RamadanAlertsScreen),
+    ]) {
       // On the lantern itself, above its name.
       await tester.tapAt(tester.getCenter(find.text(title)) - const Offset(0, 45));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(find.descendant(of: find.byType(SnackBar), matching: find.text('قريبًا')), findsOneWidget,
-          reason: title);
-      ScaffoldMessenger.of(tester.element(find.text(title))).removeCurrentSnackBar();
+      await tester.pumpAndSettle();
+      expect(find.byType(page), findsOneWidget, reason: title);
+      await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
     }
     expect(tester.takeException(), isNull);

@@ -21,6 +21,7 @@ String? notificationScope(int id) {
   if (id == 45100) return 'firstAdhan';
   if (id == 45102) return 'fridayLast';
   if (id >= 46000 && id < 47000) return 'occasions';
+  if (id >= 47000 && id < 47300) return 'ramadan';
   return null;
 }
 

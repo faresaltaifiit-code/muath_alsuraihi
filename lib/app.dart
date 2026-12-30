@@ -6,14 +6,14 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 
 import 'core/constants/app_strings.dart';
-import 'core/constants/adhan_content.dart';
 import 'core/services/prayer_notifications_service.dart';
 import 'core/services/carplay_bridge.dart';
 import 'core/theme/app_theme.dart';
-import 'features/player/presentation/player_screen.dart';
 import 'features/calendar/presentation/calendar_screen.dart';
+import 'features/ramadan/presentation/mishkat_screen.dart';
 import 'features/prayer_times/presentation/prayer_times_screen.dart';
 import 'features/azkar/azkar_screen.dart';
+import 'features/more/presentation/update_notice.dart';
 import 'features/navigation/presentation/root_navigation_screen.dart';
 import 'features/welcome/presentation/welcome_screen.dart';
 import 'features/welcome/presentation/opening_splash.dart';
@@ -97,7 +97,8 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
     }
   }
 
-  /// The questions of the first opening, if they were never reached.
+  /// The questions of the first opening, if they were never reached, and then
+  /// the word of a new version.
   Future<void> _askMissedPermissions() async {
     final context = _navigatorKey.currentContext;
     if (!mounted || context == null) return;
@@ -110,7 +111,11 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
     // notification leads somewhere else.
     if (!mounted || !settings.hasSeenWelcome || _skipOpeningSplash) return;
     final navigator = _navigatorKey.currentState;
-    if (navigator != null) await askMissedPermissions(navigator, prayers);
+    if (navigator == null) return;
+    await askMissedPermissions(navigator, prayers);
+    // The opening splash is over by then.
+    await Future<void>.delayed(const Duration(seconds: 5));
+    if (mounted && navigator.mounted) await tellOfUpdate(navigator, free: homeIsInView);
   }
 
   Future<void> _refreshPrayersOnOpen() async {
@@ -201,6 +206,10 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
       unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => const CalendarScreen())).then<void>((_) {}));
       return;
     }
+    if (action == PrayerNotificationAction.openMishkat) {
+      unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => const MishkatScreen())).then<void>((_) {}));
+      return;
+    }
     if (action == PrayerNotificationAction.openReading) {
       if (_readingRoute?.isActive == true) return;
       final route = MaterialPageRoute<void>(builder: (_) => const RootNavigationScreen(resumeReading: true));
@@ -212,21 +221,6 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
       khatmaOpenRequest.value = true;
       return;
     }
-    final audio = switch (action) {
-      PrayerNotificationAction.openAdhan => kAdhanAudio,
-      PrayerNotificationAction.openNafisAdhan => kNafisAdhanAudio,
-      PrayerNotificationAction.openMorningAzkar || PrayerNotificationAction.openEveningAzkar || PrayerNotificationAction.openSleepAzkar => throw StateError('Handled above'),
-      PrayerNotificationAction.openKahf || PrayerNotificationAction.openPrayerTimes || PrayerNotificationAction.openKhatma || PrayerNotificationAction.openReading || PrayerNotificationAction.openCalendar => throw StateError('Handled above'),
-    };
-    // PlayerScreen owns the playback request.
-    // Do not issue a second request from the notification route.
-    unawaited(
-      navigator.push(
-        MaterialPageRoute<void>(
-          builder: (_) => PlayerScreen(surah: audio, fromPrayerNotification: true),
-        ),
-      ).then<void>((_) {}),
-    );
   }
 
   @override
