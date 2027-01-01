@@ -1016,7 +1016,7 @@ class MushafFoundVerse extends StatelessWidget {
       ),
       textDirection: TextDirection.rtl,
       style: TextStyle(
-        fontFamily: 'Amiri',
+        fontFamily: AppFonts.sacred,
         fontSize: fontSize,
         // Room for the stop signs, which stand high above their word.
         height: 2.1,

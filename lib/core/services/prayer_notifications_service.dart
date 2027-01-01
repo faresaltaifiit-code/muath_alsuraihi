@@ -22,10 +22,12 @@ import 'pending_notification_snapshot.dart';
 import '../../features/calendar/data/occasions.dart';
 import '../../features/khatma/data/khatma_store.dart';
 import '../../features/ramadan/data/ramadan_alerts.dart';
+import '../../features/siraj/data/dear.dart';
+import '../../features/siraj/data/siraj_reminders.dart';
 import '../../features/prayer_times/data/nafila_times.dart';
 import 'hijri_announcements.dart';
 
-enum PrayerNotificationAction { openMorningAzkar, openEveningAzkar, openSleepAzkar, openKahf, openPrayerTimes, openKhatma, openReading, openCalendar, openMishkat }
+enum PrayerNotificationAction { openMorningAzkar, openEveningAzkar, openSleepAzkar, openKahf, openPrayerTimes, openKhatma, openReading, openCalendar, openMishkat, openKinTree, openUnseen, openDeparted }
 
 /// Off until the listener asks to hear it.
 const qiyamVerseKey = 'qiyam_verse';
@@ -154,6 +156,9 @@ class PrayerNotificationEvents {
       'open_reading' => PrayerNotificationAction.openReading,
       'open_calendar' => PrayerNotificationAction.openCalendar,
       'open_mishkat' => PrayerNotificationAction.openMishkat,
+      'open_rahm' => PrayerNotificationAction.openKinTree,
+      'open_ghayb' => PrayerNotificationAction.openUnseen,
+      'open_qandil' => PrayerNotificationAction.openDeparted,
       _ when payload?.startsWith('open_azkar_morning|') == true => PrayerNotificationAction.openMorningAzkar,
       'open_azkar_sleep' => PrayerNotificationAction.openSleepAzkar,
       _ when payload?.startsWith('open_azkar_evening|') == true => PrayerNotificationAction.openEveningAzkar,
@@ -362,6 +367,9 @@ class PrayerNotificationsService {
 
   /// Two whole days of those of Ramadan, four a day at most.
   static const _nearRamadan = 8;
+
+  /// Those of «سِراج الودّ». The prayers furthest away make room for them.
+  static const _nearSiraj = 12;
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
   Future<void>? _initialization;
@@ -625,15 +633,17 @@ class PrayerNotificationsService {
       ..sort((a, b) => a.time.compareTo(b.time))).take(math.min(_nearOccasions, _capacity - external)).toList();
     final ramadan = (wanted.where((c) => c.family == NotificationFamily.ramadan).toList()
       ..sort((a, b) => a.time.compareTo(b.time))).take(math.min(_nearRamadan, _capacity - external - occasions.length)).toList();
-    final near = [...occasions, ...ramadan];
-    final desired = wanted.where((c) => c.family != NotificationFamily.occasion && c.family != NotificationFamily.ramadan).toList();
+    final siraj = nearestOfSiraj(wanted.where((c) => c.family == NotificationFamily.siraj),
+        math.min(_nearSiraj, _capacity - external - occasions.length - ramadan.length));
+    final near = [...occasions, ...ramadan, ...siraj];
+    final desired = wanted.where((c) => !const {NotificationFamily.occasion, NotificationFamily.ramadan, NotificationFamily.siraj}.contains(c.family)).toList();
     final khatma = [...near, if (unifiedOn) ...desired.where((c) => c.family == NotificationFamily.khatma).take(_capacity - external - near.length)];
     final reserved = external + khatma.length;
     final reserveRenewal = unifiedOn && reserved < _capacity - 1 &&
         desired.any((c) => c.family == NotificationFamily.prayer);
     final plan = [...khatma, ...allocateNotificationPlan(
       candidates: desired.where((c) => !khatma.contains(c)), externalPending: reserved + (reserveRenewal ? 1 : 0), now: now,
-      protectedPrayerCount: 40, capacity: _capacity,
+      protectedPrayerCount: 40 - siraj.length, capacity: _capacity,
     )];
     if (reserveRenewal) {
       final last = plan.where((c) => c.family == NotificationFamily.prayer).last.time;
@@ -769,6 +779,9 @@ class PrayerNotificationsService {
   Future<void> setOccasions(List<NotificationCandidate> candidates) =>
       _serialize(() => _reconcile({'occasions': candidates}));
 
+  Future<void> setSiraj(List<NotificationCandidate> candidates) =>
+      _serialize(() => _reconcile({'siraj': candidates}));
+
   Future<void> cancelKhatmaReminder() => _serialize(() => _disableScopes({'khatma'}));
 
   Future<bool> pendingKhatmaReminder() async {
@@ -903,6 +916,10 @@ class PrayerNotificationsService {
     final occasions = readOccasions(prefs);
     if (occasions.isNotEmpty || catalog.scopes.containsKey('occasions')) {
       changes['occasions'] = occasionCandidates(occasions, await HijriAnnouncements().saved(), now);
+    }
+    final siraj = Siraj.read(prefs);
+    if (siraj.people.isNotEmpty || catalog.scopes.containsKey('siraj')) {
+      changes['siraj'] = sirajCandidates(siraj, await HijriAnnouncements().saved(), now);
     }
     final khatma = KhatmaStore.read(prefs);
     final wird = khatma.widgetDays(8);

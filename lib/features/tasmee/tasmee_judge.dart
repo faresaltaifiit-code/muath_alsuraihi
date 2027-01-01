@@ -611,7 +611,22 @@ class TasmeeJudge {
 
   /// Whether a passage that seems left out was read after all: from the word
   /// before it on, all is laid over the text anew as the second ear heard it.
+  ///
+  /// It is asked for each word of the gap, and is long work where many were left
+  /// out, so the answer stands until the next sound.
   bool _readThrough(_Gap gap) {
+    final at = (_rows.length, _again.length);
+    if (_throughAt != at) {
+      _throughAt = at;
+      _through.clear();
+    }
+    return _through[gap] ??= _laidThrough(gap);
+  }
+
+  final _through = <_Gap, bool>{};
+  (int, int)? _throughAt;
+
+  bool _laidThrough(_Gap gap) {
     final path = _Path(
       _words!,
       _again,

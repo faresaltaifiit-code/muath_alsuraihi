@@ -86,6 +86,10 @@ class PrayerTimesProvider extends ChangeNotifier {
     };
   }
   bool get hasLocation => _latitude != null && _longitude != null;
+  ({double latitude, double longitude})? get place => switch ((_latitude, _longitude)) {
+        (final latitude?, final longitude?) => (latitude: latitude, longitude: longitude),
+        _ => null,
+      };
   bool get usesManualCity => _manualLocation;
   bool get isLoaded => _isLoaded;
   bool get isRefreshing => _isRefreshing;

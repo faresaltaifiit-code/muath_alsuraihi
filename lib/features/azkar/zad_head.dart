@@ -61,12 +61,12 @@ class _ZadHeadState extends State<ZadHead> {
 
   static const _shade = [Shadow(color: Color(0x80000000), blurRadius: 6)];
   static const _name = TextStyle(
-      fontFamily: 'Amiri', fontSize: 23, height: 1.4, fontWeight: FontWeight.w700,
+      fontFamily: AppFonts.title, fontSize: 23, height: 1.4, fontWeight: FontWeight.w700,
       color: Colors.white, shadows: _shade);
 
   @override
   Widget build(BuildContext context) {
-    final today = context.watch<PrayerTimesProvider?>()?.today;
+    final prayers = context.watch<PrayerTimesProvider?>(), today = prayers?.today;
     final now = widget.clock(), times = PrayerSky.timesOf(today);
     final top = MediaQuery.paddingOf(context).top;
     final ground = top + ZadHead._bar + widget.sky;
@@ -83,6 +83,8 @@ class _ZadHeadState extends State<ZadHead> {
           child: Stack(children: [
             Positioned.fill(child: PrayerSkyView(
               sky: PrayerSky.at(now, times),
+              place: prayers?.place,
+              now: now,
               night: PrayerSky.nightAt(now, times, today?.twilightEnd),
               day: PrayerSky.dayAt(now, times),
               ground: ground,

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../providers/player_provider.dart';
 import '../../player/presentation/player_screen.dart';
@@ -52,7 +53,7 @@ class MushafAudioControls extends StatelessWidget {
                 const SizedBox(width: 6),
                 Expanded(child: Text(surah.number > 0 ? 'سورة ${surah.displayName}' : surah.displayName,
                   maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontFamily: 'Amiri', fontSize: 18, height: 1.3, color: Colors.white))),
+                  style: const TextStyle(fontFamily: AppFonts.title, fontSize: 18, height: 1.3, color: Colors.white))),
                 if (player.duration > Duration.zero)
                   Text('${_clock(player.position)} / ${_clock(player.duration)}',
                     textDirection: TextDirection.ltr,

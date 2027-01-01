@@ -167,7 +167,7 @@ class _ResumeCard extends StatelessWidget {
             entry == null
                 ? 'القرآن الكريم'
                 : place!.name,
-            style: const TextStyle(fontFamily: 'Amiri', fontSize: 28,
+            style: const TextStyle(fontFamily: AppFonts.title, fontSize: 28,
                 height: 1.5, fontWeight: FontWeight.w700, color: Colors.white),
           ),
           if (entry != null)

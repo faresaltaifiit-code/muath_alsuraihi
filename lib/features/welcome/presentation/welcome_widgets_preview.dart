@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../core/constants/app_colors.dart';
 
 /// Where the widgets of the app are placed: small phones that show the lock
@@ -8,7 +9,7 @@ class WelcomeWidgetsPreview extends StatelessWidget {
   const WelcomeWidgetsPreview({super.key});
 
   static const _style = TextStyle(
-      fontFamily: 'Tajawal', color: Colors.white, fontSize: 10, height: 1.3);
+      fontFamily: AppFonts.text, color: Colors.white, fontSize: 10, height: 1.3);
 
   @override
   Widget build(BuildContext context) {
@@ -79,7 +80,7 @@ class _LockScreen extends StatelessWidget {
   const _LockScreen();
 
   static const _amiri = TextStyle(
-      fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 14, height: 1.6);
+      fontFamily: AppFonts.sacred, fontWeight: FontWeight.w700, fontSize: 14, height: 1.6);
 
   Widget _box(List<Widget> children) => Container(
         width: double.infinity,

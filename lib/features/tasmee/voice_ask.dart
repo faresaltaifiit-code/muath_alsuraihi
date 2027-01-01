@@ -60,7 +60,7 @@ class _VoiceAsk extends StatelessWidget {
       ),
     );
     const label = TextStyle(
-      fontFamily: 'Tajawal',
+      fontFamily: AppFonts.text,
       fontSize: AppText.row,
       fontWeight: FontWeight.w700,
     );
@@ -94,7 +94,7 @@ class _VoiceAsk extends StatelessWidget {
               'ساهم في تحسين التسميع',
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontFamily: 'Amiri',
+                fontFamily: AppFonts.title,
                 fontSize: AppText.page,
                 height: 1.5,
                 fontWeight: FontWeight.w700,

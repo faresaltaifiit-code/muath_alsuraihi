@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/arabic_count.dart';
 import '../../tasmee/tasmee_quran.dart';
@@ -67,7 +68,7 @@ class ClipArt {
 
   static void _say(Canvas canvas, String text, double middle, double font,
       {Color color = Colors.white, FontWeight weight = FontWeight.w400}) {
-    final line = _line(text, TextStyle(fontFamily: 'Tajawal', fontSize: font, height: 1.5, color: color, fontWeight: weight))
+    final line = _line(text, TextStyle(fontFamily: AppFonts.text, fontSize: font, height: 1.5, color: color, fontWeight: weight))
       ..layout(maxWidth: size.width - 80);
     line.paint(canvas, Offset((size.width - line.width) / 2, middle - line.height / 2));
     line.dispose();
@@ -124,7 +125,7 @@ class ClipArt {
       final button = Rect.fromLTWH(right - wide, 534, wide, 48);
       canvas.drawRRect(RRect.fromRectAndRadius(button, const Radius.circular(16)), Paint()..color = AppColors.softGold);
       final name = _line(store, const TextStyle(
-        fontFamily: 'Tajawal', fontSize: 19, height: 1.4, color: AppColors.forestGreen, fontWeight: FontWeight.w700,
+        fontFamily: AppFonts.text, fontSize: 19, height: 1.4, color: AppColors.forestGreen, fontWeight: FontWeight.w700,
       ))..layout();
       name.paint(canvas, button.center - Offset(name.width / 2, name.height / 2 - 1));
       name.dispose();
@@ -139,7 +140,7 @@ class ClipArt {
     const widest = 196.0;
     TextPainter lay(double font) => _line(
       title,
-      TextStyle(fontFamily: 'Amiri', fontSize: font, height: 1.4, fontWeight: FontWeight.w700, color: AppColors.softGold),
+      TextStyle(fontFamily: AppFonts.title, fontSize: font, height: 1.4, fontWeight: FontWeight.w700, color: AppColors.softGold),
     )..layout();
     var line = lay(37);
     if (line.width > widest) {
@@ -155,7 +156,7 @@ class ClipArt {
 
   static TextPainter _word(String text, double em, FontWeight weight) => _line(
     text,
-    TextStyle(fontFamily: 'Amiri', fontSize: em, height: 1.5, color: AppColors.softGold, fontWeight: weight),
+    TextStyle(fontFamily: AppFonts.title, fontSize: em, height: 1.5, color: AppColors.softGold, fontWeight: weight),
   )..layout();
 
   static double nameWidth(double em) {
@@ -164,21 +165,11 @@ class ClipArt {
     return width;
   }
 
-  /// The name of the app with its damma low, as [AppNameText] shows it: the
-  /// mark alone is taken from the vowelled word and drawn just above the meem.
+  /// The name of the app, its middle at [middle].
   static void paintName(Canvas canvas, Offset middle, double em, {FontWeight weight = FontWeight.w400}) {
-    final plain = _word(_name.replaceAll('\u064F', ''), em, weight), full = _word(_name, em, weight);
-    final at = Offset(middle.dx - plain.width / 2, middle.dy - plain.height / 2);
-    plain.paint(canvas, at);
-    final right = at.dx + plain.width;
-    final baseline = full.computeDistanceToActualBaseline(TextBaseline.alphabetic);
-    canvas.save();
-    canvas.translate(0, em * .34);
-    canvas.clipRect(Rect.fromLTRB(right - em * .6, at.dy - em, right + em, at.dy + baseline - em * .645));
-    full.paint(canvas, Offset(right - full.width, at.dy));
-    canvas.restore();
-    plain.dispose();
-    full.dispose();
+    final word = _word(_name, em, weight);
+    word.paint(canvas, Offset(middle.dx - word.width / 2, middle.dy - word.height / 2));
+    word.dispose();
   }
 
   /// Amiri draws a stop sign far above its word. As in the adhkar it is drawn
@@ -209,7 +200,7 @@ class ClipArt {
     const width = 304.0, height = _bottom - _top;
     TextPainter lay(double font, double width) => TextPainter(
       text: TextSpan(
-        style: TextStyle(fontFamily: 'Amiri', fontSize: font, height: 2.05, color: Colors.white),
+        style: TextStyle(fontFamily: AppFonts.sacred, fontSize: font, height: 2.05, color: Colors.white),
         children: [
           const TextSpan(text: '﴿\u00a0', style: _gold),
           for (final (at, verse) in verses[index].indexed) ...[

@@ -63,6 +63,20 @@ flutter:
         - asset: assets/fonts/Amiri-Regular.ttf
         - asset: assets/fonts/Amiri-Bold.ttf
           weight: 700
+    # Thmanyah may be used inside the app but its files may not be given away:
+    # they are kept out of this public repository (see .gitignore).
+    - family: Thmanyah
+      fonts:
+        - asset: assets/fonts/ThmanyahSans-Regular.otf
+        - asset: assets/fonts/ThmanyahSans-Medium.otf
+          weight: 500
+        - asset: assets/fonts/ThmanyahSans-Bold.otf
+          weight: 700
+    - family: ThmanyahDisplay
+      fonts:
+        - asset: assets/fonts/ThmanyahSerifDisplay-Regular.otf
+        - asset: assets/fonts/ThmanyahSerifDisplay-Bold.otf
+          weight: 700
     - family: Tajawal
       fonts:
         - asset: assets/fonts/Tajawal-Regular.ttf

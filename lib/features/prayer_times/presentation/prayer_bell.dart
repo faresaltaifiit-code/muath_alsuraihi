@@ -76,7 +76,7 @@ class PrayerBell extends StatelessWidget {
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   _sign(alert, size: 19, color: color),
                   Text(_name(alert),
-                      style: TextStyle(fontFamily: 'Tajawal', fontSize: 12, height: 1.2,
+                      style: TextStyle(fontFamily: AppFonts.text, fontSize: 12, height: 1.2,
                           color: color, fontWeight: FontWeight.w700)),
                 ]),
               ),

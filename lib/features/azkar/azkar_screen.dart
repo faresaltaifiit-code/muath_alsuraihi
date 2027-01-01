@@ -893,7 +893,7 @@ class _AzkarScreenState extends State<AzkarScreen> {
                   color: favorite ? AppColors.favoriteRed : dark ? AppColors.softGold : AppColors.forestGreen)))),
             ])),
             Expanded(child: LayoutBuilder(builder: (context, room) {
-              final style = theme.textTheme.headlineSmall!.copyWith(fontSize: _textSize, height: item.id.startsWith('quran:') ? 1.85 : 1.7, fontFamily: 'Amiri');
+              final style = theme.textTheme.headlineSmall!.copyWith(fontSize: _textSize, height: item.id.startsWith('quran:') ? 1.85 : 1.7, fontFamily: AppFonts.sacred);
               final width = _widthOf(item, style, room.maxWidth, MediaQuery.textScalerOf(context));
               return Center(child: SingleChildScrollView(child: Column(children: [
                 ConstrainedBox(
@@ -1060,12 +1060,12 @@ class _TouchHint extends StatelessWidget {
       const DecoratedBox(decoration: BoxDecoration(color: AppColors.forestGreen, shape: BoxShape.circle),
         child: SizedBox.square(dimension: 92, child: Icon(Icons.touch_app_outlined, color: AppColors.softGold, size: 48))),
       const SizedBox(height: 18),
-      const Text('المس أي مكان للعد', textAlign: TextAlign.center, style: TextStyle(fontFamily: 'Amiri', fontSize: 27, height: 1.5, fontWeight: FontWeight.w700, color: Colors.white)),
+      const Text('المس أي مكان للعد', textAlign: TextAlign.center, style: TextStyle(fontFamily: AppFonts.title, fontSize: 27, height: 1.5, fontWeight: FontWeight.w700, color: Colors.white)),
       const Text('كل لمسة تُحسب مرة\nواسحب للذكر التالي', textAlign: TextAlign.center, style: TextStyle(fontSize: AppText.row, height: 1.7, color: AppColors.softGold)),
       const SizedBox(height: 22),
       FilledButton(
         style: FilledButton.styleFrom(backgroundColor: AppColors.forestGreen, foregroundColor: Colors.white, minimumSize: const Size(150, 52), shape: const StadiumBorder(),
-          textStyle: const TextStyle(fontFamily: 'Tajawal', fontSize: AppText.row, fontWeight: FontWeight.w700)),
+          textStyle: const TextStyle(fontFamily: AppFonts.text, fontSize: AppText.row, fontWeight: FontWeight.w700)),
         onPressed: () => Navigator.of(context).pop(),
         child: const Text('فهمت')),
     ])),

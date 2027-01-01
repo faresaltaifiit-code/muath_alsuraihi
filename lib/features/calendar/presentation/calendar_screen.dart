@@ -149,7 +149,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Text(calendar.monthOf(first)!, softWrap: false, style: const TextStyle(
-                        fontFamily: 'Amiri', fontSize: 27, height: 1.45,
+                        fontFamily: AppFonts.title, fontSize: 27, height: 1.45,
                         fontWeight: FontWeight.w700, color: Colors.white)),
                   ),
                   FittedBox(

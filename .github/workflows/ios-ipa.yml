@@ -65,6 +65,21 @@ jobs:
         with:
           lfs: true
 
+      # Their licence forbids sharing them, so they are kept apart from this public repository.
+      - name: Bring the font files
+        uses: actions/checkout@v4
+        with:
+          repository: faresaltaifiit-code/moeen-fonts
+          ssh-key: ${{ secrets.FONTS_READ_KEY }}
+          persist-credentials: false
+          path: .moeen-fonts
+
+      - name: Put the font files in place
+        run: |
+          (cd .moeen-fonts && shasum -a 256 -c SHA256SUMS)
+          cp .moeen-fonts/Thmanyah*.otf assets/fonts/
+          rm -rf .moeen-fonts
+
       - name: Verify all 604 Mushaf pages
         run: python3 tooling/verify_bundled_mushaf.py
 

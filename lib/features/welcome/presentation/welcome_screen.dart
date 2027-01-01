@@ -352,7 +352,7 @@ class _WelcomePage extends StatelessWidget {
       children: [
         const SizedBox(height: 12),
         if (data.line != null)
-          Text(data.line!, style: const TextStyle(color: AppColors.goldAccent, fontSize: AppText.card, fontFamily: 'Amiri')),
+          Text(data.line!, style: const TextStyle(color: AppColors.goldAccent, fontSize: AppText.card, fontFamily: AppFonts.title)),
         FittedBox(
           fit: BoxFit.scaleDown,
           child: icon == null

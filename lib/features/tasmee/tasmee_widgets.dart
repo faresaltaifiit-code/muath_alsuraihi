@@ -14,7 +14,7 @@ final tasmeePrimaryStyle = FilledButton.styleFrom(
   backgroundColor: AppColors.forestGreen,
   foregroundColor: Colors.white,
   textStyle: const TextStyle(
-    fontFamily: 'Tajawal',
+    fontFamily: AppFonts.text,
     fontSize: AppText.row,
     fontWeight: FontWeight.w700,
   ),
@@ -26,7 +26,7 @@ final tasmeeSecondaryStyle = OutlinedButton.styleFrom(
   padding: const EdgeInsets.symmetric(horizontal: 18),
   side: const BorderSide(color: AppColors.emerald),
   textStyle: const TextStyle(
-    fontFamily: 'Tajawal',
+    fontFamily: AppFonts.text,
     fontSize: AppText.body,
     fontWeight: FontWeight.w700,
   ),
@@ -558,7 +558,7 @@ class TasmeeMistakeCard extends StatelessWidget {
                           ),
                           label: const Text('تكرار الآية'),
                           labelStyle: TextStyle(
-                            fontFamily: 'Tajawal',
+                            fontFamily: AppFonts.text,
                             fontSize: AppText.small,
                             fontWeight: FontWeight.w700,
                             color: repeat ? AppColors.forestGreen : strong,

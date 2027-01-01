@@ -267,7 +267,7 @@ Future<void> showIqamaDelaysSheet(
                               textDirection: TextDirection.ltr,
                               style: text.titleMedium?.copyWith(
                                   color: AppColors.goldAccent,
-                                  fontFamily: 'Tajawal'),
+                                  fontFamily: AppFonts.text),
                             ),
                           ),
                           step(prayer, 1),

@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tilawa_sdk/tilawa_sdk.dart';
 
+import '../../core/theme/app_theme.dart';
 import '../../core/constants/app_colors.dart';
 import '../../providers/player_provider.dart';
 import '../../widgets/app_design_widgets.dart';
@@ -480,7 +481,7 @@ class _TasmeeQuizScreenState extends State<TasmeeQuizScreen> {
   }
 
   TextStyle get _ayahStyle => TextStyle(
-    fontFamily: 'Amiri',
+    fontFamily: AppFonts.sacred,
     fontSize: 24,
     height: 2.05,
     color: Theme.of(context).colorScheme.onSurface,

@@ -5,12 +5,12 @@ import 'package:muath_alsuraihi/core/theme/app_theme.dart';
 import 'package:muath_alsuraihi/features/azkar/azkar_screen.dart';
 import 'package:muath_alsuraihi/features/calendar/presentation/calendar_leaf.dart';
 import 'package:muath_alsuraihi/features/calendar/presentation/calendar_screen.dart';
-import 'package:muath_alsuraihi/features/home/presentation/dhikr_ribbon.dart';
 import 'package:muath_alsuraihi/features/home/presentation/home_screen.dart';
 import 'package:muath_alsuraihi/features/home/presentation/kahf_button.dart';
 import 'package:muath_alsuraihi/features/home/presentation/living_brand.dart';
 import 'package:muath_alsuraihi/features/prayer_times/presentation/prayer_times_screen.dart';
 import 'package:muath_alsuraihi/features/tasmee/tasmee_screen.dart';
+import 'package:muath_alsuraihi/features/siraj/presentation/siraj_card.dart';
 import 'package:muath_alsuraihi/providers/player_provider.dart';
 import 'package:muath_alsuraihi/providers/prayer_times_provider.dart';
 import 'package:muath_alsuraihi/providers/recitations_provider.dart';
@@ -166,7 +166,7 @@ void main() {
       double top(Finder finder) => tester.getTopLeft(finder).dy;
       final order = [
         for (final part in [find.byType(LivingBrand), find.text('تسميع'),
-          find.text('مِشكاة رمضان'), find.byKey(const ValueKey('dhikr-ribbon'))]) top(part),
+          find.text('مِشكاة رمضان'), find.text('سِراج الودّ')]) top(part),
       ];
       expect(order, [...order]..sort());
 
@@ -244,7 +244,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
         expect(tester.takeException(), isNull);
         expect(tester.state<ScrollableState>(find.byType(Scrollable).first).position.maxScrollExtent, 0);
-        final last = day == 25 ? find.byType(KahfButton) : find.byType(DhikrRibbon);
+        final last = day == 25 ? find.byType(KahfButton) : find.byType(SirajCard);
         expect(tester.getBottomLeft(last).dy, lessThanOrEqualTo(size.height));
         expect(find.byType(KahfButton), day == 25 ? findsOneWidget : findsNothing);
         // The name and the leaf stand under the clock and above the words of the sky,
@@ -298,23 +298,4 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('the ribbon says the whole dhikr, and rests with less motion', (tester) async {
-    Future<void> show({required bool still}) => tester.pumpWidget(MaterialApp(
-          theme: AppTheme.light,
-          home: MediaQuery(
-            data: MediaQueryData(disableAnimations: still),
-            child: const Scaffold(body: Center(child: DhikrRibbon(height: 62))),
-          ),
-        ));
-    await show(still: false);
-    expect(find.bySemanticsLabel(RegExp('سُبْحَانَ اللهِ، وَالْحَمْدُ لِلهِ، وَلَا إِلَهَ إِلَّا اللهُ، '
-        'وَاللهُ أَكْبَرُ، وَلَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللهِ')), findsOneWidget);
-    expect(tester.hasRunningAnimations, isTrue);
-    await tester.pump(const Duration(seconds: 20));
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox());
-    await show(still: true);
-    expect(tester.hasRunningAnimations, isFalse);
-    expect(tester.takeException(), isNull);
-  });
 }

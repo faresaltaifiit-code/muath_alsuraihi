@@ -3,6 +3,7 @@ import 'dart:ui' show ClipOp;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../widgets/app_design_widgets.dart';
 import '../../../widgets/app_signs.dart';
@@ -16,13 +17,21 @@ const ivory = Color(0xfff4efe3);
 const night = Color(0xff08150f);
 const logoPath = 'assets/images/app-icon.png';
 
+/// The picture of what the app has, at the very first opening alone. Every
+/// other opening goes from the launch screen straight into the app.
 class OpeningSplash extends StatefulWidget {
   const OpeningSplash({
     super.key,
     required this.child,
+    required this.first,
     this.skip = false,
   });
   final Widget child;
+
+  /// Whether the app is opened for the first time; null until that is known.
+  final bool? first;
+
+  /// A tapped notification leads to its own place at once.
   final bool skip;
   @override
   State<OpeningSplash> createState() => _OpeningSplashState();
@@ -32,7 +41,9 @@ class _OpeningSplashState extends State<OpeningSplash>
     with SingleTickerProviderStateMixin {
   late final AnimationController controller;
   bool visible = true;
-  bool skipping = false;
+
+  /// What the first known answer was; the welcome pages change it later.
+  bool? first;
 
   @override
   void initState() {
@@ -40,7 +51,22 @@ class _OpeningSplashState extends State<OpeningSplash>
     controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 4500))
       ..addStatusListener((status) {
         if (status == AnimationStatus.completed && mounted) setState(() => visible = false);
-      })..forward();
+      });
+    _begin();
+  }
+
+  @override
+  void didUpdateWidget(OpeningSplash oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _begin();
+  }
+
+  void _begin() {
+    if (first != null || widget.first == null) return;
+    first = widget.first;
+    // Later openings only fade out of the green of the launch screen.
+    if (first == false) controller.duration = const Duration(milliseconds: 220);
+    controller.forward();
   }
 
   @override
@@ -57,15 +83,17 @@ class _OpeningSplashState extends State<OpeningSplash>
       value: SystemUiOverlayStyle.light, child: Material(
       type: MaterialType.transparency,
       child: Stack(fit: StackFit.expand, children: [
-        _SplashArt(animation: controller),
-        if (!skipping) SafeArea(child: Align(alignment: Alignment.topLeft,
-          child: TextButton(onPressed: () {
-            setState(() => skipping = true);
-            controller.forward(from: .9);
-          }, child: const Text('تخطي', style: TextStyle(color: softGold))))),
+        if (first == true)
+          _SplashArt(animation: controller)
+        else
+          FadeTransition(opacity: ReverseAnimation(controller),
+              child: const ColoredBox(color: deep)),
       ])))),
   ]);
 }
+
+const _ground = BoxDecoration(gradient: RadialGradient(center: Alignment(0, -.16), radius: .85,
+    colors: [emerald, deep, deepest], stops: [0, .66, 1]));
 
 class _SplashArt extends StatelessWidget {
   const _SplashArt({required this.animation});
@@ -86,8 +114,7 @@ class _SplashArt extends StatelessWidget {
     final line = ease(t, 1.35, 1.8);
     if (fade <= 0) return const SizedBox.shrink();
     return Opacity(opacity: fade, child: DecoratedBox(
-      decoration: const BoxDecoration(gradient: RadialGradient(center: Alignment(0, -.16), radius: .85,
-        colors: [emerald, deep, deepest], stops: [0, .66, 1])),
+      decoration: _ground,
       child: Stack(fit: StackFit.expand, clipBehavior: Clip.hardEdge, children: [
         Positioned(top: -70, right: -70, child: _Corner(angle: t*2*math.pi/60)),
         Positioned(bottom: -80, left: -80, child: _Corner(angle: -t*2*math.pi/60)),
@@ -102,11 +129,11 @@ class _SplashArt extends StatelessWidget {
               _service(ease(t, .45 + .16 * i, .85 + .16 * i), i, icon, label),
           ])),
           Positioned(top: 535, left: 24, right: 24, child: Column(children: [
-            reveal(ease(t, .75, 1.4), const AppNameText(style: TextStyle(fontFamily: 'Amiri',
+            reveal(ease(t, .75, 1.4), const AppNameText(style: TextStyle(fontFamily: AppFonts.title,
                 fontWeight: FontWeight.w700, fontSize: 52, height: 1.5, color: ivory))),
             const SizedBox(height: 10), SizedBox(width: 84*line, height: 1, child: const ColoredBox(color: gold)),
             const SizedBox(height: 16), reveal(ease(t, 1.5, 2.0), const Text('رفيقك في الطاعة',
-              textDirection: TextDirection.rtl, style: TextStyle(fontFamily: 'Tajawal',
+              textDirection: TextDirection.rtl, style: TextStyle(fontFamily: AppFonts.text,
                 fontWeight: FontWeight.w500, color: softGold, fontSize: 22))),
           ])),
         ])))),
@@ -142,7 +169,7 @@ class _SplashArt extends StatelessWidget {
             child: Center(child: Theme(data: ThemeData.dark(), child: AppSignView(icon, color: AppColors.goldAccent, size: 32))))),
           const SizedBox(height: 4),
           SizedBox(height: 24, child: Text(label, textDirection: TextDirection.rtl, style: const TextStyle(
-            fontFamily: 'Tajawal', fontWeight: FontWeight.w500, color: ivory, fontSize: 17, height: 1.4))),
+            fontFamily: AppFonts.text, fontWeight: FontWeight.w500, color: ivory, fontSize: 17, height: 1.4))),
         ]))),
     );
   }

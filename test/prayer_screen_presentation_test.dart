@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:muath_alsuraihi/core/theme/app_theme.dart';
 import 'package:muath_alsuraihi/core/services/prayer_times_service.dart';
 import 'package:muath_alsuraihi/features/prayer_times/presentation/prayer_times_screen.dart';
 import 'package:muath_alsuraihi/providers/prayer_times_provider.dart';
@@ -79,7 +80,7 @@ void main() {
       // These times have no adhan, so the column is not named after it.
       expect(find.text('الوقت'), findsOneWidget);
       final name = tester.widget<Text>(find.text('الفجر'));
-      expect(name.style?.fontFamily, 'Tajawal');
+      expect(name.style?.fontFamily, AppFonts.text);
       final maghrib = find.text('2:12');
       await tester.scrollUntilVisible(maghrib, 150);
       final maghribRow = find.ancestor(of: maghrib, matching: find.byType(Row)).first;

@@ -16,7 +16,7 @@ Path eightStar(Offset center, double radius, {double inner = .8}) => Path()
 void paintMark(Canvas canvas, Offset at, String word, double size, Color color) {
   final text = TextPainter(
     textDirection: TextDirection.ltr,
-    text: TextSpan(text: word, style: TextStyle(fontFamily: 'Tajawal', height: 1,
+    text: TextSpan(text: word, style: TextStyle(fontFamily: AppFonts.text, height: 1,
         fontSize: size, fontWeight: FontWeight.w700, color: color)),
   )..layout();
   text.paint(canvas, at - Offset(text.width / 2, text.height / 2 - 1));
@@ -109,7 +109,7 @@ class RamadanWords extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(title, textAlign: TextAlign.center, style: text.bodyLarge?.copyWith(
             fontWeight: FontWeight.w700, height: 1.4, color: ramadanBrown(context))),
-        Text(words, textAlign: TextAlign.center, style: text.titleMedium?.copyWith(
+        Text(words, textAlign: TextAlign.center, style: text.titleMedium?.copyWith(fontFamily: AppFonts.sacred, 
             fontSize: size, height: 1.75, fontWeight: FontWeight.w400)),
         if (source case final source?)
           Text(source, textAlign: TextAlign.center, style: text.bodyMedium?.copyWith(fontSize: AppText.body)),

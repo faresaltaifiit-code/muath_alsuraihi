@@ -18,3 +18,6 @@ tools/github_auth.cmd
 /ios/Flutter/Flutter.podspec
 /ios/Runner/GeneratedPluginRegistrant.h
 /ios/Runner/GeneratedPluginRegistrant.m
+
+# The licence of Thmanyah forbids sharing the files of the font.
+assets/fonts/Thmanyah*

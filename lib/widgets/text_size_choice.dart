@@ -78,7 +78,7 @@ class TextSizeSign extends StatelessWidget {
 }
 
 TextStyle _letter(double size, Color color) => TextStyle(
-    fontFamily: 'Amiri',
+    fontFamily: AppFonts.title,
     fontSize: size,
     height: 1.1,
     fontWeight: FontWeight.w700,

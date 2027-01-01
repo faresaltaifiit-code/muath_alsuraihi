@@ -150,7 +150,7 @@ class _SakinahCardState extends State<SakinahCard> {
                 alignment: AlignmentDirectional.centerStart,
                 child: Text(_audio.name,
                     style: const TextStyle(
-                        fontFamily: 'Amiri',
+                        fontFamily: AppFonts.title,
                         fontSize: AppText.section,
                         height: 1.45,
                         fontWeight: FontWeight.w700,
@@ -195,7 +195,7 @@ class _SakinahCardState extends State<SakinahCard> {
                     child: Text(status ?? _audio.name,
                         style: status == null
                             ? const TextStyle(
-                                fontFamily: 'Amiri',
+                                fontFamily: AppFonts.title,
                                 fontSize: AppText.row,
                                 height: 1.4,
                                 fontWeight: FontWeight.w700,

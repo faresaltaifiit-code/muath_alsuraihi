@@ -145,7 +145,7 @@ class _HifzSetupState extends State<_HifzSetup> {
             backgroundColor: theme.colorScheme.surface,
             side: BorderSide(color: value == selected ? AppColors.forestGreen : theme.dividerColor),
             shape: const StadiumBorder(),
-            labelStyle: TextStyle(fontFamily: 'Tajawal', fontSize: AppText.body, fontWeight: FontWeight.w700,
+            labelStyle: TextStyle(fontFamily: AppFonts.text, fontSize: AppText.body, fontWeight: FontWeight.w700,
                 color: value == selected ? AppColors.softGold : theme.colorScheme.onSurface.withValues(alpha: .7)),
           ),
         ]);
@@ -179,7 +179,7 @@ class _HifzSetupState extends State<_HifzSetup> {
               child: Row(children: [
                 Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart,
                     child: Text(_surahs[surah]!.$1, style: theme.textTheme.titleMedium?.copyWith(
-                        fontFamily: 'Amiri', fontSize: AppText.card, fontWeight: FontWeight.w700)))),
+                        fontFamily: AppFonts.title, fontSize: AppText.card, fontWeight: FontWeight.w700)))),
                 const Icon(Icons.expand_more),
               ]))))),
           const SizedBox(width: 10),
@@ -190,7 +190,7 @@ class _HifzSetupState extends State<_HifzSetup> {
         padding: const EdgeInsets.symmetric(horizontal: 20),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text(widget.listen ? 'استمع لنطاق' : 'كرّر للحفظ', textAlign: TextAlign.center,
-              style: theme.textTheme.titleLarge?.copyWith(fontFamily: 'Amiri', fontSize: AppText.page)),
+              style: theme.textTheme.titleLarge?.copyWith(fontFamily: AppFonts.title, fontSize: AppText.page)),
           const SizedBox(height: 10),
           if (widget.listen) ...[
             Text('يبدأ من أي آية وينتهي عند أي آية، ولو في سورة أخرى', textAlign: TextAlign.center,

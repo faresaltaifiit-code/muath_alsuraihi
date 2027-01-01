@@ -11,6 +11,9 @@ import 'core/services/carplay_bridge.dart';
 import 'core/theme/app_theme.dart';
 import 'features/calendar/presentation/calendar_screen.dart';
 import 'features/ramadan/presentation/mishkat_screen.dart';
+import 'features/siraj/presentation/departed_screen.dart';
+import 'features/siraj/presentation/tree_screen.dart';
+import 'features/siraj/presentation/unseen_screen.dart';
 import 'features/prayer_times/presentation/prayer_times_screen.dart';
 import 'features/azkar/azkar_screen.dart';
 import 'features/more/presentation/update_notice.dart';
@@ -113,8 +116,8 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
     final navigator = _navigatorKey.currentState;
     if (navigator == null) return;
     await askMissedPermissions(navigator, prayers);
-    // The opening splash is over by then.
-    await Future<void>.delayed(const Duration(seconds: 5));
+    // Home is seen first.
+    await Future<void>.delayed(const Duration(seconds: 2));
     if (mounted && navigator.mounted) await tellOfUpdate(navigator, free: homeIsInView);
   }
 
@@ -206,6 +209,16 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
       unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => const CalendarScreen())).then<void>((_) {}));
       return;
     }
+    final siraj = switch (action) {
+      PrayerNotificationAction.openKinTree => const TreeScreen(),
+      PrayerNotificationAction.openUnseen => const UnseenScreen(),
+      PrayerNotificationAction.openDeparted => const DepartedScreen(),
+      _ => null,
+    };
+    if (siraj != null) {
+      unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => siraj)).then<void>((_) {}));
+      return;
+    }
     if (action == PrayerNotificationAction.openMishkat) {
       unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => const MishkatScreen())).then<void>((_) {}));
       return;
@@ -260,6 +273,7 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
           builder: (context, child) => Directionality(
             textDirection: TextDirection.rtl,
             child: OpeningSplash(
+              first: settings.isLoaded ? !settings.hasSeenWelcome : null,
               skip: _skipOpeningSplash,
               child: AppTextSize(
                 size: settings.textSize,

@@ -82,7 +82,7 @@ class _MarksSheetState extends State<_MarksSheet> {
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text('فواصل المصحف', textAlign: TextAlign.center,
-            style: theme.textTheme.titleLarge?.copyWith(fontFamily: 'Amiri', fontSize: AppText.page)),
+            style: theme.textTheme.titleLarge?.copyWith(fontFamily: AppFonts.title, fontSize: AppText.page)),
         Text('اضغط الفاصل لتنتقل إلى موضعه', textAlign: TextAlign.center,
             style: theme.textTheme.bodyMedium?.copyWith(color: theme.hintColor)),
         for (final mark in MushafMark.values) _row(theme, mark),
@@ -170,7 +170,7 @@ class _AyahPickerState extends State<_AyahPicker> {
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .72),
       child: SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text('اختر الآية', style: theme.textTheme.titleLarge?.copyWith(fontFamily: 'Amiri', fontSize: AppText.page)),
+        Text('اختر الآية', style: theme.textTheme.titleLarge?.copyWith(fontFamily: AppFonts.title, fontSize: AppText.page)),
         Text('${single ? 'سورة ${widget.ranges.single.name} · ' : ''}صفحة ${widget.page}',
             style: theme.textTheme.bodyMedium?.copyWith(color: theme.hintColor)),
         const SizedBox(height: 8),
@@ -181,7 +181,7 @@ class _AyahPickerState extends State<_AyahPicker> {
               if (!single) Padding(
                 padding: const EdgeInsets.fromLTRB(4, 12, 4, 2),
                 child: Text('سورة ${range.name}',
-                    style: theme.textTheme.titleMedium?.copyWith(fontFamily: 'Amiri', fontSize: AppText.card))),
+                    style: theme.textTheme.titleMedium?.copyWith(fontFamily: AppFonts.title, fontSize: AppText.card))),
               for (var n = range.firstVerse; n <= range.lastVerse; n++) _card(theme, range.surah, n),
             ],
           ]),
@@ -231,7 +231,7 @@ class _AyahPickerState extends State<_AyahPicker> {
                             child: SizedBox(height: 39)),
                         TextSpan(text: text),
                       ]), maxLines: 2, overflow: TextOverflow.ellipsis, textDirection: TextDirection.rtl,
-                        style: TextStyle(fontFamily: 'Amiri', fontSize: 20, height: 1.95,
+                        style: TextStyle(fontFamily: AppFonts.sacred, fontSize: 20, height: 1.95,
                             color: theme.colorScheme.onSurface))),
               ]),
             ),

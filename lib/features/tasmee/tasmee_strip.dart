@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/theme/app_theme.dart';
 import '../../core/constants/app_colors.dart';
 import '../../widgets/app_layout.dart';
 import '../mushaf/data/mushaf_appearance.dart';
@@ -145,7 +146,7 @@ class TasmeeOnMushaf extends StatelessWidget {
                             ? Text(
                                 heading,
                                 style: TextStyle(
-                                  fontFamily: 'Amiri',
+                                  fontFamily: AppFonts.title,
                                   fontSize: 17,
                                   height: 1.3,
                                   color: colors.ink,
@@ -267,7 +268,7 @@ class _Choices extends StatelessWidget {
                           Text(
                             choice.label,
                             style: TextStyle(
-                              fontFamily: 'Tajawal',
+                              fontFamily: AppFonts.text,
                               fontSize: 13,
                               height: 1.3,
                               fontWeight: FontWeight.w700,
@@ -297,7 +298,7 @@ class TasmeeStart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     TextStyle style(double size, Color color, FontWeight weight) => TextStyle(
-      fontFamily: 'Tajawal',
+      fontFamily: AppFonts.text,
       fontSize: size,
       height: 1.3,
       fontWeight: weight,
@@ -406,7 +407,7 @@ class _Arrived extends StatelessWidget {
           Text(
             place,
             style: const TextStyle(
-              fontFamily: 'Tajawal',
+              fontFamily: AppFonts.text,
               fontWeight: FontWeight.w700,
               fontSize: 15,
               height: 1.3,
@@ -457,7 +458,7 @@ class TasmeeStrip extends StatelessWidget {
     final urgent = actionIcon == null;
     TextStyle style(double size, Color color, [FontWeight? weight]) =>
         TextStyle(
-          fontFamily: 'Tajawal',
+          fontFamily: AppFonts.text,
           fontSize: size,
           height: 1.3,
           fontWeight: weight ?? FontWeight.w700,

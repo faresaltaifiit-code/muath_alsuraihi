@@ -108,7 +108,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                     surah.number > 0 ? 'سورة ${surah.displayName}' : surah.displayName,
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                          fontFamily: 'Amiri',
+                          fontFamily: AppFonts.title,
                           fontSize: 38,
                         ),
                   ),
@@ -311,7 +311,7 @@ class _ShareCard extends StatelessWidget {
           Text(surah.number > 0 ? 'سورة ${surah.displayName}' : surah.displayName,
               textAlign: TextAlign.center,
               style: const TextStyle(
-                  fontFamily: 'Amiri',
+                  fontFamily: AppFonts.title,
                   fontSize: 38,
                   fontWeight: FontWeight.w700,
                   color: AppColors.softGold)),
@@ -509,7 +509,7 @@ class _Artwork extends StatelessWidget {
                     number: number,
                     size: math.min(132, size * .53),
                     inverted: true,
-                    numberFontFamily: 'Amiri',
+                    numberFontFamily: AppFonts.title,
                     numberFontSize: math.min(54, size * .22),
                   ),
                 ],

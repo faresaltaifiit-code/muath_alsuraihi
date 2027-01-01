@@ -169,7 +169,7 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
           final roomy = sky > 112 * grow;
           return Stack(children: [
             Positioned.fill(
-              child: PrayerSkyView(sky: PrayerSky.at(now, times),
+              child: PrayerSkyView(sky: PrayerSky.at(now, times), place: prayers.place, now: now,
                   night: PrayerSky.nightAt(now, times, today?.twilightEnd),
                   day: PrayerSky.dayAt(now, times), ground: head + sky,
                   clear: home ? head : 0),
@@ -208,9 +208,13 @@ class _NextPrayerCardState extends State<_NextPrayerCard> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         if (city != null && roomy) Flexible(child: city),
-                        Flexible(child: _CardLine(waiting, TextStyle(
-                            color: Colors.white, fontFamily: 'Amiri', fontSize: sky > 100 ? 25 : 21,
-                            height: 1.45, fontWeight: FontWeight.w700, shadows: _shade))),
+                        // The longest of them stays off the moon at the end of its way.
+                        Flexible(child: Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 14),
+                          child: _CardLine(waiting, TextStyle(
+                              color: Colors.white, fontFamily: AppFonts.title, fontSize: sky > 100 ? 25 : 21,
+                              height: 1.45, fontWeight: FontWeight.w700, shadows: _shade)),
+                        )),
                         if (lost && home)
                           Flexible(child: _TurnOnPlace(() => unawaited(turnOnPrayerPlace(prayers))))
                         else if (!lost)
@@ -586,7 +590,7 @@ class _PrayerRow extends StatelessWidget {
             _PrayerIcon(prayer),
             const SizedBox(width: 8),
             Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: Text(prayer == PrayerName.dhuhr && time.weekday == DateTime.friday ? 'الجمعة' : prayer.arabicName, textDirection: TextDirection.rtl,
-              style: theme.textTheme.titleMedium?.copyWith(fontFamily: 'Tajawal', fontSize: AppText.row, fontWeight: FontWeight.w700), maxLines: 1))),
+              style: theme.textTheme.titleMedium?.copyWith(fontFamily: AppFonts.text, fontSize: AppText.row, fontWeight: FontWeight.w700), maxLines: 1))),
           ])),
           Expanded(flex: 3, child: _TimeCell(time, strong: true)),
           Expanded(flex: 3, child: _TimeCell(time.add(iqamaDelay))),

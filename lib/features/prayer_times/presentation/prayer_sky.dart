@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/services/prayer_times_service.dart';
+import '../../../core/services/sky_weather.dart';
 import '../../../widgets/ramadan_night.dart' show QuietLoop;
 import 'sky_clock.dart';
 
@@ -136,7 +137,8 @@ double _late(double night) => Curves.easeInOut.transform(((night - .3) / .7).cla
 
 /// The sky, which gives way slowly to the next one when its time comes.
 class PrayerSkyView extends StatelessWidget {
-  const PrayerSkyView({super.key, required this.sky, required this.ground, this.clear = 0, double? night, double? day})
+  const PrayerSkyView({super.key, required this.sky, required this.ground, this.clear = 0, this.place, this.now,
+      double? night, double? day})
       : night = night ?? (sky == PrayerSky.isha ? 1 : 0),
         day = day ?? (sky == PrayerSky.dhuhr ? 1 : 0);
   final PrayerSky sky;
@@ -147,21 +149,33 @@ class PrayerSkyView extends StatelessWidget {
   /// How far the day has come since the sunrise, from [PrayerSky.dayAt].
   final double day;
 
+  /// The city whose weather is in the sky at [now]. Without it the sky is clear.
+  final ({double latitude, double longitude})? place;
+  final DateTime? now;
+
   /// How far the ground is from the top.
   final double ground;
+
+  /// How much of the night is in the sky: clouds are white by day only.
+  double get _darkness => sky == PrayerSky.fajr ? 1 : sky.evening ? math.min(1, .35 + night) : 0;
 
   /// Where the sky is free of the words of Home, from the top. Without them the
   /// whole of it is.
   final double clear;
 
   @override
-  Widget build(BuildContext context) => RepaintBoundary(
+  Widget build(BuildContext context) => place == null ? _view(context, SkyWeather.clear) : ValueListenableBuilder(
+      valueListenable: skyWeather,
+      builder: (context, report, _) =>
+          _view(context, report?.over(place, now ?? DateTime.now()) ?? SkyWeather.clear));
+
+  Widget _view(BuildContext context, SkyWeather weather) => RepaintBoundary(
         child: AnimatedSwitcher(
           duration: MediaQuery.disableAnimationsOf(context)
               ? Duration.zero : const Duration(milliseconds: 1200),
           layoutBuilder: (current, previous) =>
               Stack(fit: StackFit.expand, children: [...previous, ?current]),
-          child: Stack(key: ValueKey(sky.evening ? PrayerSky.maghrib : sky), fit: StackFit.expand, children: [
+          child: Stack(key: ValueKey((sky.evening ? PrayerSky.maghrib : sky, weather)), fit: StackFit.expand, children: [
             CustomPaint(painter: PrayerSkyPainter(sky: sky, night: night, day: day, base: ground, clear: clear)),
             // What moves lies between the sky and the mosque, and is drawn alone.
             RepaintBoundary(
@@ -169,7 +183,9 @@ class PrayerSkyView extends StatelessWidget {
                 period: const Duration(seconds: 24),
                 builder: (context, turn) => CustomPaint(
                     key: const ValueKey('sky-life'),
-                    painter: _LifePainter(turn, sky: sky, night: night, base: ground, clear: clear)),
+                    painter: weather == SkyWeather.clear
+                        ? _LifePainter(turn, sky: sky, night: night, base: ground, clear: clear)
+                        : _WeatherPainter(turn, weather: weather, dark: _darkness, base: ground)),
               ),
             ),
             RepaintBoundary(child: CustomPaint(painter: _MosquePainter(sky: sky, night: night, base: ground, clear: clear))),
@@ -506,6 +522,153 @@ class _LifePainter extends CustomPainter {
   @override
   bool shouldRepaint(_LifePainter old) =>
       old.turn != turn || old.sky != sky || old.night != night || old.base != base || old.clear != clear;
+}
+
+/// The weather of the city over the sky of the hour: clouds, rain, thunder and
+/// dust. All of it is slow, and a round ends where it began.
+class _WeatherPainter extends CustomPainter {
+  _WeatherPainter(this.turn, {required this.weather, required this.dark, required this.base}) : super(repaint: turn);
+  final Animation<double> turn;
+  final SkyWeather weather;
+  final double dark, base;
+
+  static const _far = <(double, double, double)>[(.02, .30, 126), (.34, .38, 110), (.60, .25, 130), (.84, .40, 110)];
+  static const _near = <(double, double, double)>[(.17, .46, 96), (.44, .21, 104), (.70, .47, 88), (.94, .24, 100)];
+  static const _heavyFar = <(double, double, double)>[(.02, .28, 136), (.30, .36, 122), (.55, .24, 146), (.82, .37, 128)];
+  static const _heavyNear = <(double, double, double)>[(.15, .22, 116), (.43, .36, 104), (.68, .34, 110), (.93, .21, 116)];
+
+  Color _of(int day, int night) => Color.lerp(Color(day), Color(night), dark)!;
+
+  /// Fainter behind the words, which stand on the right.
+  double _soft(double part) => part < .48 ? 1 : part > .62 ? .42 : 1 - .58 * (part - .48) / .14;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, all = Rect.fromLTRB(0, 0, w, base);
+    canvas.clipRect(all);
+    void tint(Color top, Color foot) => canvas.drawRect(all, Paint()
+      ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [top, foot])
+          .createShader(all));
+    switch (weather) {
+      case SkyWeather.clear:
+        break;
+      case SkyWeather.cloud:
+        tint(_of(0x662B4B44, 0x6617332C), _of(0x667FA096, 0x553A5C52));
+        _stars(canvas, w, 26);
+        _clouds(canvas, w, _far, _of(0xB3E4EEE8, 0x997C9A90));
+        _clouds(canvas, w, _near, _of(0xE6FFFFFF, 0xB3A9C2B8));
+      case SkyWeather.rain || SkyWeather.storm:
+        tint(_of(0xAA203A3A, 0x99060E14), _of(0x99507570, 0x88223C40));
+        if (weather == SkyWeather.storm) _lightning(canvas, w);
+        _clouds(canvas, w, _heavyFar, _of(0xCC8FAAA1, 0xB354706C));
+        _clouds(canvas, w, _heavyNear, _of(0xD9BACDC5, 0xCC7E9A95));
+        _rain(canvas, w, weather == SkyWeather.storm ? 130 : 100);
+      case SkyWeather.dust:
+        tint(_of(0xB3857546, 0xAA3A2F18), _of(0xC9CFB072, 0xB3796335));
+        _stars(canvas, w, 10);
+        _dust(canvas, w);
+        // Darker behind the words: dust by day is as light as they are.
+        canvas.drawRect(all, Paint()
+          ..shader = LinearGradient(begin: Alignment.centerRight, end: Alignment.centerLeft, stops: const [0, .46, .72],
+              colors: [_of(0x8A3A2C10, 0x403A2C10), _of(0x6E3A2C10, 0x303A2C10), const Color(0x003A2C10)]).createShader(all));
+    }
+  }
+
+  void _clouds(Canvas canvas, double w, List<(double, double, double)> clouds, Color color) {
+    for (final (from, y, wide) in clouds) {
+      final x = ((from + turn.value) % 1) * (w + 200) - 100, foot = base * y, high = wide * .20;
+      final alpha = color.a * _soft(x / w);
+      canvas.drawPath(
+          Path()
+            ..addRRect(RRect.fromLTRBR(x - wide / 2, foot - high, x + wide / 2, foot, Radius.circular(high / 2)))
+            ..addOval(Rect.fromCircle(center: Offset(x - wide * .14, foot - high * .95), radius: wide * .17))
+            ..addOval(Rect.fromCircle(center: Offset(x + wide * .12, foot - high * 1.25), radius: wide * .21))
+            ..addOval(Rect.fromCircle(center: Offset(x + wide * .31, foot - high * .6), radius: wide * .11)),
+          Paint()
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.6)
+            ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                colors: [color.withValues(alpha: alpha), color.withValues(alpha: alpha * .35)])
+                .createShader(Rect.fromLTRB(x - wide / 2, foot - wide * .5, x + wide / 2, foot)));
+    }
+  }
+
+  void _stars(Canvas canvas, double w, int count) {
+    if (dark == 0) return;
+    final random = math.Random(9);
+    for (var i = 0; i < count; i++) {
+      canvas.drawCircle(
+          Offset(random.nextDouble() * w, random.nextDouble() * base * .8), .5 + random.nextDouble() * .9,
+          Paint()..color = const Color(0xFFFFF0C9).withValues(alpha: (.25 + random.nextDouble() * .4) * dark));
+    }
+  }
+
+  void _rain(Canvas canvas, double w, int drops) {
+    final random = math.Random(4);
+    final pen = Paint()
+      ..strokeWidth = 1.25
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < drops; i++) {
+      final x = random.nextDouble() * (w + 40);
+      final go = (turn.value * (20 + random.nextInt(9)) + random.nextDouble()) % 1;
+      final long = 10 + random.nextDouble() * 10, top = Offset(x - go * 26, base * (.24 + go * .78));
+      canvas.drawLine(top, top + Offset(-long * .22, long),
+          pen..color = const Color(0xFFDDF0EA).withValues(alpha: .66 * _soft(x / w)));
+    }
+  }
+
+  /// A bolt that comes and goes slowly, twice in a round: it never flashes.
+  void _lightning(Canvas canvas, double w) {
+    final away = (turn.value * 2 + .5) % 1 - .5;
+    final seen = math.pow(math.cos((away / .11).clamp(-1.0, 1.0) * math.pi / 2), 2).toDouble();
+    if (seen < .01) return;
+    // On a narrow phone the name of the app reaches further in.
+    final aside = w < 360 ? w * .115 : 0.0;
+    final heart = Offset(w * .55 - aside, base * .36);
+    canvas.drawCircle(heart, 190, Paint()
+      ..shader = RadialGradient(colors: [
+        const Color(0xFFE9F4FF).withValues(alpha: .5 * seen), const Color(0x00E9F4FF),
+      ]).createShader(Rect.fromCircle(center: heart, radius: 190)));
+    final bolt = Path()..addPolygon([
+      for (final (x, y) in const [(.530, .34), (.487, .50), (.520, .50), (.470, .70), (.560, .47), (.525, .47), (.565, .34)])
+        Offset(w * x - aside, base * y),
+    ], true);
+    canvas
+      ..drawPath(bolt, Paint()
+        ..color = const Color(0xFFFFE9A8).withValues(alpha: .66 * seen)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9))
+      ..drawPath(bolt, Paint()..color = const Color(0xFFFFF4CF).withValues(alpha: seen));
+  }
+
+  void _dust(Canvas canvas, double w) {
+    for (var i = 0; i < 5; i++) {
+      final y = base * (.30 + i * .15), wide = 46 + i * 5.0;
+      final top = Path(), foot = <Offset>[];
+      for (var x = -12.0; x <= w + 12; x += 12) {
+        final at = y + 9 * math.sin(x / 58 + i * 1.7 + turn.value * 2 * math.pi * (i.isEven ? 1 : 2));
+        x < 0 ? top.moveTo(x, at - wide / 2) : top.lineTo(x, at - wide / 2);
+        foot.add(Offset(x, at + wide / 2));
+      }
+      for (final point in foot.reversed) {
+        top.lineTo(point.dx, point.dy);
+      }
+      // Soft at both sides without a blur, which would be worked out every frame.
+      final color = const Color(0xFFF0D9A4).withValues(alpha: .2 - .07 * dark);
+      canvas.drawPath(top..close(), Paint()
+        ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
+            colors: [color.withValues(alpha: 0), color, color.withValues(alpha: 0)])
+            .createShader(Rect.fromLTRB(0, y - wide / 2 - 5, w, y + wide / 2 + 5)));
+    }
+    final random = math.Random(8);
+    for (var i = 0; i < 80; i++) {
+      final part = (random.nextDouble() + turn.value * (2 + random.nextInt(3))) % 1;
+      canvas.drawCircle(Offset(part * w, base * (.2 + random.nextDouble() * .8)), .6 + random.nextDouble(),
+          Paint()..color = const Color(0xFFFFEFC6).withValues(alpha: .55 * _soft(part)));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_WeatherPainter old) =>
+      old.turn != turn || old.weather != weather || old.dark != dark || old.base != base;
 }
 
 /// The mosque and the roofs, in front of all that moves.
