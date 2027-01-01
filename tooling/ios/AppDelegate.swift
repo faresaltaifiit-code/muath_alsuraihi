@@ -1,4 +1,6 @@
 import AVFoundation
+import Contacts
+import ContactsUI
 import Flutter
 import UIKit
 import UserNotifications
@@ -12,6 +14,7 @@ import CoreLocation
   private var carPlayChannel: FlutterMethodChannel?
   private var channelsConfigured = false
   private var bellPlayer: AVAudioPlayer?
+  private var contactPicker: ContactPicker?
   private(set) var sharedFlutterEngine: FlutterEngine?
   private var notificationSnapshot: [UNNotificationRequest]?
   private var notificationTransactionIDs = Set<String>()
@@ -77,6 +80,27 @@ import CoreLocation
     bellPlayer?.play()
   }
 
+  /// The phone's own list: only the contact that is touched is given to the app,
+  /// so there is no permission to ask for.
+  private func pickContact(_ result: @escaping FlutterResult) {
+    let windows = UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
+    guard contactPicker == nil,
+          var top = (windows.first { $0.isKeyWindow } ?? windows.first)?.rootViewController else {
+      result(FlutterError(code: "no_contacts", message: nil, details: nil))
+      return
+    }
+    while let shown = top.presentedViewController { top = shown }
+    let picker = ContactPicker { [weak self] picked in
+      self?.contactPicker = nil
+      result(picked)
+    }
+    contactPicker = picker
+    let list = CNContactPickerViewController()
+    list.delegate = picker
+    top.present(list, animated: true)
+  }
+
   private func configureChannels(messenger: FlutterBinaryMessenger) {
     guard !channelsConfigured else { return }
     channelsConfigured = true
@@ -88,6 +112,10 @@ import CoreLocation
       if call.method == "bell", let asset = call.arguments as? String {
         self?.ringBell(asset)
         result(nil)
+        return
+      }
+      if call.method == "pickContact" {
+        self?.pickContact(result)
         return
       }
       guard call.method == "keepAwake", let awake = call.arguments as? Bool else {
@@ -463,4 +491,31 @@ private final class QiblaHeadingHandler: NSObject, FlutterStreamHandler, CLLocat
   }
 
   func locationManagerShouldDisplayHeadingCalibration(_ manager: CLLocationManager) -> Bool { true }
+}
+
+/// Hands over the one contact that was touched, or nothing.
+private final class ContactPicker: NSObject, CNContactPickerDelegate {
+  private var done: (([String: String]?) -> Void)?
+
+  init(_ done: @escaping ([String: String]?) -> Void) {
+    self.done = done
+  }
+
+  private func finish(_ picked: [String: String]?) {
+    done?(picked)
+    done = nil
+  }
+
+  func contactPickerDidCancel(_ picker: CNContactPickerViewController) {
+    finish(nil)
+  }
+
+  func contactPicker(_ picker: CNContactPickerViewController, didSelect contact: CNContact) {
+    var picked = ["name": CNContactFormatter.string(from: contact, style: .fullName) ?? ""]
+    let mobile = contact.phoneNumbers.first {
+      $0.label == CNLabelPhoneNumberMobile || $0.label == CNLabelPhoneNumberiPhone
+    } ?? contact.phoneNumbers.first
+    if let mobile { picked["phone"] = mobile.value.stringValue }
+    finish(picked)
+  }
 }

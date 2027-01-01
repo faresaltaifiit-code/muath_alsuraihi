@@ -6,6 +6,7 @@ import 'package:muath_alsuraihi/core/utils/ready_preferences.dart';
 
 import 'app.dart';
 import 'core/services/prayer_notifications_service.dart';
+import 'core/services/sky_weather.dart';
 
 const _prayerNotificationsChannel = MethodChannel(
   'com.faresaltaifi.muath_alsuraihi/prayer_notifications',
@@ -25,6 +26,7 @@ Future<void> main() async {
     const Duration(milliseconds: 600), onTimeout: () {},
   );
   await preferences;
+  skyWeather.start();
   final runtime = AppRuntime()..start();
   // A CarPlay-only launch has no FlutterView until the phone scene connects.
   // Keep the audio and channel running headlessly, then attach the UI once.

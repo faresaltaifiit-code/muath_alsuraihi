@@ -66,7 +66,7 @@ class StarNumberBadge extends StatelessWidget {
                             ? AppColors.softGold
                             : AppColors.goldAccent,
                         fontWeight: FontWeight.w700,
-                        fontFamily: numberFontFamily ?? 'Amiri',
+                        fontFamily: numberFontFamily ?? AppFonts.title,
                         fontSize: numberFontSize ?? 15,
                       ),
                 ),
@@ -205,11 +205,7 @@ class _EightPointStarPainter extends CustomPainter {
       oldDelegate.color != color;
 }
 
-/// The name of the app in Amiri with its damma resting just above the meem.
-///
-/// The font keeps every mark above the tallest letter, which leaves this one
-/// far from its own. The word is drawn plain, and the mark alone is taken from
-/// the vowelled word and drawn lower.
+/// The name of the app. It shrinks rather than being cut.
 class AppNameText extends StatelessWidget {
   const AppNameText({super.key, required this.style, this.name = 'مُعين المسلم'});
 
@@ -218,44 +214,12 @@ class AppNameText extends StatelessWidget {
   final TextStyle? style;
 
   @override
-  Widget build(BuildContext context) {
-    final resolved = DefaultTextStyle.of(context).style.merge(style);
-    final em = MediaQuery.textScalerOf(context).scale(resolved.fontSize ?? 25);
-    Widget word(String text) => Text(text,
-        style: style, maxLines: 1, softWrap: false,
-        textDirection: TextDirection.rtl);
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      alignment: AlignmentDirectional.centerStart,
-      child: Stack(
-        alignment: Alignment.topRight,
-        clipBehavior: Clip.none,
-        children: [
-          ExcludeSemantics(child: word(name.replaceAll('\u064F', ''))),
-          Transform.translate(
-            offset: Offset(0, em * .34),
-            child: ClipRect(clipper: _DammaClipper(em), child: word(name)),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DammaClipper extends CustomClipper<Rect> {
-  const _DammaClipper(this.em);
-  final double em;
-
-  @override
-  Rect getClip(Size size) {
-    // Amiri reaches 1.124 em above the baseline and .634 em below it.
-    final baseline = size.height * 1.124 / (1.124 + .634);
-    return Rect.fromLTRB(
-        size.width - em * .6, -em, size.width + em, baseline - em * .645);
-  }
-
-  @override
-  bool shouldReclip(_DammaClipper oldClipper) => oldClipper.em != em;
+  Widget build(BuildContext context) => FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: Text(name, style: style, maxLines: 1, softWrap: false,
+            textDirection: TextDirection.rtl),
+      );
 }
 
 /// A title that shrinks rather than being cut on a narrow phone.

@@ -1,5 +1,5 @@
 /// Candidate requests retain their stable identifiers and user preferences.
-enum NotificationFamily { prayer, firstAdhan, preAdhan, dhikr, nafila, friday, khatma, reading, occasion, ramadan }
+enum NotificationFamily { prayer, firstAdhan, preAdhan, dhikr, nafila, friday, khatma, reading, occasion, ramadan, siraj }
 
 enum PrayerNotificationKind { adhan, iqama, preAdhan }
 

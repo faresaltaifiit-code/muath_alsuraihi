@@ -2,6 +2,19 @@ import 'package:flutter/material.dart';
 
 import '../constants/app_colors.dart';
 
+/// The fonts of the app, named here alone.
+abstract final class AppFonts {
+  /// Words, numbers and buttons.
+  static const text = 'Thmanyah';
+
+  /// Titles and names.
+  static const title = 'ThmanyahDisplay';
+
+  /// The Quran, the adhkar and the supplications: the only one of the three
+  /// with every sign they need.
+  static const sacred = 'Amiri';
+}
+
 /// The sizes of the words of the whole app, one for each use. Apart from them
 /// are only the Mushaf, the texts that are read, large numbers and the name of
 /// the app.
@@ -63,29 +76,29 @@ abstract final class AppTheme {
     );
 
     final baseTextTheme =
-        ThemeData(brightness: brightness, fontFamily: 'Tajawal').textTheme;
+        ThemeData(brightness: brightness, fontFamily: AppFonts.text, fontFamilyFallback: const [AppFonts.sacred]).textTheme;
     final textTheme = baseTextTheme.copyWith(
       displaySmall: baseTextTheme.displaySmall?.copyWith(
         color: text,
-        fontFamily: 'Amiri',
+        fontFamily: AppFonts.title,
         fontSize: 36,
         fontWeight: FontWeight.w700,
       ),
       headlineSmall: baseTextTheme.headlineSmall?.copyWith(
         color: text,
-        fontFamily: 'Amiri',
+        fontFamily: AppFonts.title,
         fontSize: 30,
         fontWeight: FontWeight.w700,
       ),
       titleLarge: baseTextTheme.titleLarge?.copyWith(
         color: text,
-        fontFamily: 'Amiri',
+        fontFamily: AppFonts.title,
         fontSize: AppText.page,
         fontWeight: FontWeight.w700,
       ),
       titleMedium: baseTextTheme.titleMedium?.copyWith(
         color: text,
-        fontFamily: 'Amiri',
+        fontFamily: AppFonts.title,
         fontSize: AppText.section,
         fontWeight: FontWeight.w700,
       ),
@@ -104,7 +117,9 @@ abstract final class AppTheme {
 
     return ThemeData(
       useMaterial3: true,
-      fontFamily: 'Tajawal',
+      fontFamily: AppFonts.text,
+      // For a sign the font lacks, such as the blessing on the Prophet.
+      fontFamilyFallback: const [AppFonts.sacred],
       brightness: brightness,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: scaffoldBackground,

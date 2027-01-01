@@ -2997,7 +2997,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
                   arabicDigits(number),
                   textScaler: TextScaler.noScaling,
                   style: TextStyle(
-                    fontFamily: 'Amiri',
+                    fontFamily: AppFonts.sacred,
                     fontSize: 19,
                     height: 1.4,
                     color: colors.ink,
@@ -3619,7 +3619,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
               textAlign: large ? TextAlign.center : TextAlign.start,
               style: TextStyle(
                 color: scheme.onSurface,
-                fontFamily: 'Amiri',
+                fontFamily: AppFonts.sacred,
                 fontSize: large ? 28 : 25,
                 height: large ? 1.9 : 1.7,
               ),
@@ -3641,7 +3641,7 @@ class _TasmeeScreenState extends State<TasmeeScreen>
               color: Theme.of(context).brightness == Brightness.dark
                   ? AppColors.softGold
                   : AppColors.forestGreen,
-              fontFamily: 'Amiri',
+              fontFamily: AppFonts.sacred,
               fontSize: 27,
               height: 1.8,
             ),
@@ -3805,7 +3805,7 @@ Future<WeakAyah?> showWeakAyahs(
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontFamily: 'Amiri',
+                      fontFamily: AppFonts.sacred,
                       fontSize: 18,
                       height: 1.9,
                     ),

@@ -41,7 +41,7 @@ class KhatmaProgressCard extends StatelessWidget {
                 '${percent > 0 && percent < 10 ? percent.toStringAsFixed(1) : percent.floor()}٪',
                 style: text.titleLarge?.copyWith(
                     color: Colors.white,
-                    fontFamily: 'Tajawal',
+                    fontFamily: AppFonts.text,
                     fontWeight: FontWeight.w700),
               ),
             ),

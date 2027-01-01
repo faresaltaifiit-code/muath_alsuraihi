@@ -1,3 +1,4 @@
+import '../../../core/theme/app_theme.dart';
 import '../data/mushaf_marker_geometry.dart';
 import '../data/mushaf_ayah_geometry.dart';
 import '../data/mushaf_review_marks.dart';
@@ -251,7 +252,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(mark, style: TextStyle(
-                  color: foreground, fontFamily: 'Amiri', fontSize: 14.5, height: 1.5,
+                  color: foreground, fontFamily: AppFonts.sacred, fontSize: 14.5, height: 1.5,
                 )),
               ),
             )),
@@ -263,7 +264,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
                   label: '\u0635\u0641\u062d\u0629 $page',
                   excludeSemantics: true,
                   child: Text(arabicDigits(page), style: TextStyle(
-                    color: foreground, fontFamily: 'Amiri',
+                    color: foreground, fontFamily: AppFonts.sacred,
                     fontSize: 17, height: 1.2,
                   )),
                 ),
@@ -1165,7 +1166,7 @@ class _ProfessionalMushafScreenState extends State<ProfessionalMushafScreen> wit
       alignment: AlignmentDirectional.centerStart,
       child: Row(children: [
         Text(_readingHeading.split(' · ').first,
-            style: TextStyle(fontFamily: 'Amiri', fontSize: 21, height: 1.3,
+            style: TextStyle(fontFamily: AppFonts.title, fontSize: 21, height: 1.3,
                 fontWeight: FontWeight.w700, color: foreground)),
         const SizedBox(width: 10),
         Container(

@@ -439,7 +439,7 @@ class _PageStepperState extends State<PageStepper> {
             textAlign: TextAlign.center,
             keyboardType: TextInputType.number,
             style: const TextStyle(
-                fontFamily: 'Tajawal',
+                fontFamily: AppFonts.text,
                 fontSize: 24,
                 fontWeight: FontWeight.w700,
                 color: AppColors.goldAccent),

@@ -4,9 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:muath_alsuraihi/features/welcome/presentation/opening_splash.dart';
 
 void main() {
-  testWidgets('shows on cold start only without rebuilding child', (tester) async {
+  testWidgets('shows at the first opening without rebuilding child', (tester) async {
     await tester.pumpWidget(MaterialApp(
-      builder: (context, child) => OpeningSplash(child: child!),
+      builder: (context, child) => OpeningSplash(first: true, child: child!),
       home: const Scaffold(body: Text('reader'))));
     expect(find.text('reader'), findsOneWidget);
     expect(find.text('مُعين المسلم'), findsOneWidget);
@@ -18,7 +18,7 @@ void main() {
       greaterThan(tester.widget<Text>(find.text('رفيقك في الطاعة')).style!.fontSize! * 2));
     expect(find.byWidgetPredicate((w) => w is AnnotatedRegion<SystemUiOverlayStyle> &&
       w.value == SystemUiOverlayStyle.light), findsOneWidget);
-    expect(find.text('تخطي'), findsOneWidget);
+    expect(find.text('تخطي'), findsNothing);
     final wordContext = tester.element(find.text('رفيقك في الطاعة'));
     final nameContext = tester.element(find.text('مُعين المسلم'));
     expect(DefaultTextStyle.of(wordContext).style.decoration, isNot(TextDecoration.underline));
@@ -33,14 +33,39 @@ void main() {
     expect(find.text('مُعين المسلم'), findsNothing);
     expect(find.text('reader'), findsOneWidget);
   });
-  testWidgets('skip dismisses splash without rebuilding its child', (tester) async {
-    await tester.pumpWidget(MaterialApp(builder: (context, child) => OpeningSplash(child: child!),
-      home: const Scaffold(body: Text('reader'))));
-    await tester.tap(find.text('تخطي'));
+  Widget opened({bool? first, bool skip = false}) => MaterialApp(
+      builder: (context, child) => OpeningSplash(first: first, skip: skip, child: child!),
+      home: const Scaffold(body: Text('reader')));
+
+  testWidgets('later openings go straight to the app', (tester) async {
+    await tester.pumpWidget(opened());
+    expect(find.text('مُعين المسلم'), findsNothing);
+    await tester.pumpWidget(opened(first: false));
+    await tester.pump(const Duration(milliseconds: 110));
+    expect(find.text('مُعين المسلم'), findsNothing);
+    await tester.pump(const Duration(milliseconds: 120));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('تخطي'), findsNothing);
+    expect(find.byType(AnnotatedRegion<SystemUiOverlayStyle>), findsNothing);
     expect(find.text('reader'), findsOneWidget);
+  });
+
+  testWidgets('the end of the welcome pages neither cuts nor repeats it', (tester) async {
+    await tester.pumpWidget(opened());
+    await tester.pumpWidget(opened(first: true));
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('مُعين المسلم'), findsOneWidget);
+    await tester.pumpWidget(opened(first: false));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('مُعين المسلم'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    expect(find.text('مُعين المسلم'), findsNothing);
+  });
+
+  testWidgets('a tapped notification is not kept waiting', (tester) async {
+    await tester.pumpWidget(opened(first: true, skip: true));
+    expect(find.text('مُعين المسلم'), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
   });
 
   for (final size in const [Size(320, 568), Size(390, 844), Size(430, 932), Size(844, 390)]) {
@@ -49,7 +74,7 @@ void main() {
       tester.platformDispatcher.textScaleFactorTestValue = 1.6;
       addTearDown(tester.view.reset);
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      await tester.pumpWidget(MaterialApp(builder: (context, child) => OpeningSplash(child: child!),
+      await tester.pumpWidget(MaterialApp(builder: (context, child) => OpeningSplash(first: true, child: child!),
         home: const SizedBox()));
       await tester.pump(const Duration(milliseconds: 2800));
       expect(tester.takeException(), isNull);

@@ -12,7 +12,7 @@ import '../../../widgets/app_design_widgets.dart';
 import '../../prayer_times/presentation/prayer_times_screen.dart';
 import '../../azkar/azkar_screen.dart';
 import '../../ramadan/data/ramadan_count.dart';
-import 'dhikr_ribbon.dart';
+import '../../siraj/presentation/siraj_card.dart';
 import 'home_head.dart';
 import 'kahf_button.dart';
 import 'mishkat_card.dart';
@@ -32,7 +32,7 @@ class HomeScreen extends StatelessWidget {
             final room = ((box.maxHeight - top - 500) / 150).clamp(0.0, 1.0);
             double between(double short, double tall) => short + (tall - short) * room;
             final openKahf = kahfTime ? onOpenKahf : null;
-            final tile = between(60, 82);
+            final tile = between(openKahf == null ? 60 : 58, 82);
             Widget part(Widget child) => Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 18), child: child);
             return SingleChildScrollView(
@@ -65,7 +65,7 @@ class HomeScreen extends StatelessWidget {
                     ),
                   )),
                   part(MishkatCard(count: count, height: tile)),
-                  part(DhikrRibbon(height: between(50, 62))),
+                  part(SirajCard(height: tile)),
                   if (openKahf != null)
                     part(KahfButton(height: between(42, 50), onTap: openKahf)),
                 ],

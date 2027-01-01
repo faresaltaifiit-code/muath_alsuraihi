@@ -72,7 +72,7 @@ class _DuaCard extends StatelessWidget {
             onPressed: () => shareFrom(button, text: whole),
           )),
         ]),
-        Text(dua.text, textAlign: TextAlign.center, style: text.titleMedium?.copyWith(
+        Text(dua.text, textAlign: TextAlign.center, style: text.titleMedium?.copyWith(fontFamily: AppFonts.sacred, 
             fontSize: 22, height: 1.85, fontWeight: FontWeight.w400)),
         const Divider(height: 14),
         Text(dua.source, textAlign: TextAlign.center,

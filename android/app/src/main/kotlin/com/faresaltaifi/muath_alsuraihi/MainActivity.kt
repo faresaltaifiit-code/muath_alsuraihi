@@ -1,5 +1,6 @@
 package com.faresaltaifi.muath_alsuraihi
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
@@ -11,6 +12,7 @@ import android.os.StatFs
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.Settings
 import android.view.WindowManager
 import com.ryanheise.audioservice.AudioServiceActivity
@@ -26,6 +28,40 @@ class MainActivity : AudioServiceActivity() {
     private var bellSound = 0
     private var tapChannel: MethodChannel? = null
     private var clipMaker: ClipMaker? = null
+    private var contactAsked: MethodChannel.Result? = null
+
+    /** The phone's own list: only the number that is touched is given to the app. */
+    private fun pickContact(result: MethodChannel.Result) {
+        contactAsked?.success(null)
+        contactAsked = result
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent(Intent.ACTION_PICK, Phone.CONTENT_URI), PICK_CONTACT)
+        } catch (error: ActivityNotFoundException) {
+            contactAsked = null
+            result.error("no_contacts", error.message, null)
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != PICK_CONTACT) return
+        val asked = contactAsked ?: return
+        contactAsked = null
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) return asked.success(null)
+        try {
+            val columns = arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER)
+            asked.success(contentResolver.query(uri, columns, null, null, null)?.use {
+                if (it.moveToFirst()) mapOf("name" to (it.getString(0) ?: ""), "phone" to (it.getString(1) ?: ""))
+                else null
+            })
+        } catch (error: SecurityException) {
+            asked.error("no_contacts", error.message, null)
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -42,6 +78,7 @@ class MainActivity : AudioServiceActivity() {
                     vibrateStrong()
                     result.success(null)
                 }
+                "pickContact" -> pickContact(result)
                 "bell" -> {
                     (call.arguments as? String)?.let(::ringBell)
                     result.success(null)
@@ -174,6 +211,7 @@ class MainActivity : AudioServiceActivity() {
 
     companion object {
         const val WIDGET_PAGE = "widget_page"
+        private const val PICK_CONTACT = 4217
         private const val PREFIX = "com.faresaltaifi.muath_alsuraihi"
         private var listeningEngine: WeakReference<FlutterEngine>? = null
         private var pendingTap: Map<String, String>? = null

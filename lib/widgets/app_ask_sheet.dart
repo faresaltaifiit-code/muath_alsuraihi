@@ -54,7 +54,7 @@ class _AppAskSheet extends StatelessWidget {
     final tall = MediaQuery.sizeOf(context).height >= 700;
     final ink = dark ? Colors.white : AppColors.forestGreen;
     const label = TextStyle(
-      fontFamily: 'Tajawal',
+      fontFamily: AppFonts.text,
       fontSize: AppText.row,
       fontWeight: FontWeight.w700,
     );
@@ -86,7 +86,7 @@ class _AppAskSheet extends StatelessWidget {
               title,
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontFamily: 'Amiri',
+                fontFamily: AppFonts.title,
                 fontSize: AppText.page,
                 height: 1.5,
                 fontWeight: FontWeight.w700,

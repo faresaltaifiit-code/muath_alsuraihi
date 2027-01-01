@@ -19,6 +19,18 @@ void _addSources() {
       const ['Amiri', 'Tajawal'],
       await rootBundle.loadString('assets/fonts/OFL.txt'),
     );
+    yield const LicenseEntryWithLineBreaks(['Thmanyah'], '''
+Thmanyah Sans and Thmanyah Serif Display, the fonts of Thmanyah (thmanyah.com), used inside this app with their permission.
+''');
+    yield const LicenseEntryWithLineBreaks(['Open-Meteo'], '''
+Weather data by Open-Meteo.com, made into one word for each city. Dust from the CAMS global forecast.
+
+Creative Commons Attribution 4.0
+
+https://creativecommons.org/licenses/by/4.0/
+
+https://open-meteo.com/
+''');
     yield const LicenseEntryWithLineBreaks(['Tanzil Quran Text'], '''
 Tanzil Quran Text, version 1.1, used without changes.
 

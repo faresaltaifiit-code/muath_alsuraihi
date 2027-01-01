@@ -1,0 +1,14 @@
+name = "moeen-weather"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+[triggers]
+crons = ["*/30 * * * *"]
+
+[observability]
+enabled = false
+
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "muath-audio"

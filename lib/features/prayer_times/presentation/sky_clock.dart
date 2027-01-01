@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../core/constants/app_colors.dart';
 
 const _gold = Color(0xFFD9B765), _pale = Color(0xFFF3DDA2), _cream = Color(0xFFFFF0C9);
@@ -190,7 +191,7 @@ class _FacePainter extends CustomPainter {
       if (hour % 3 != 0) continue;
       final number = TextPainter(
         textDirection: TextDirection.ltr,
-        text: TextSpan(text: '$hour', style: TextStyle(fontFamily: 'Amiri', height: 1,
+        text: TextSpan(text: '$hour', style: TextStyle(fontFamily: AppFonts.title, height: 1,
             fontSize: face * .31, fontWeight: FontWeight.w700, color: _cream)),
       )..layout();
       number.paint(canvas, middle + way * face * .64 - Offset(number.width / 2, number.height / 2));

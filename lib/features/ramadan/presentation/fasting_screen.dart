@@ -144,7 +144,7 @@ class _SectionTile extends StatelessWidget {
                     fit: BoxFit.scaleDown,
                     alignment: AlignmentDirectional.centerStart,
                     child: Text(section.title, style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontFamily: 'Amiri', fontSize: 18, fontWeight: FontWeight.w700)),
+                        fontFamily: AppFonts.title, fontSize: 18, fontWeight: FontWeight.w700)),
                   )),
                 ]),
               ),
@@ -231,7 +231,7 @@ class _RulingRowState extends State<_RulingRow> {
                   fit: BoxFit.scaleDown,
                   alignment: AlignmentDirectional.centerStart,
                   child: Text(ruling.title, style: theme.textTheme.titleMedium?.copyWith(
-                      fontFamily: 'Amiri', fontSize: AppText.card, height: 1.3, fontWeight: FontWeight.w700)),
+                      fontFamily: AppFonts.title, fontSize: AppText.card, height: 1.3, fontWeight: FontWeight.w700)),
                 )),
                 const SizedBox(width: 6),
                 _VerdictMark(ruling.verdict),
@@ -345,7 +345,7 @@ class FastingSourcesScreen extends StatelessWidget {
             const TintedIconTile(icon: Icons.menu_book_rounded, color: AppColors.goldAccent, size: 44),
             const SizedBox(width: 11),
             Expanded(child: Text(scholar, style: text.titleMedium?.copyWith(
-                fontFamily: 'Amiri', fontSize: 20, height: 1.3, fontWeight: FontWeight.w700))),
+                fontFamily: AppFonts.title, fontSize: 20, height: 1.3, fontWeight: FontWeight.w700))),
           ]),
         ),
         Padding(

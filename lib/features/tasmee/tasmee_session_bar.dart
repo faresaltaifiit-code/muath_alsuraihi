@@ -80,7 +80,7 @@ class TasmeeSessionBar extends StatelessWidget {
                               Text(
                                 title,
                                 style: TextStyle(
-                                  fontFamily: 'Amiri',
+                                  fontFamily: AppFonts.title,
                                   fontSize: narrow ? 16 : 18,
                                   height: 1.3,
                                   color: dark
@@ -222,7 +222,7 @@ class TasmeeSessionBar extends StatelessWidget {
             textScaler: TextScaler.noScaling,
             semanticsLabel: 'الدقة $score بالمئة',
             style: TextStyle(
-              fontFamily: 'Tajawal',
+              fontFamily: AppFonts.text,
               fontSize: AppText.small,
               height: 1.2,
               fontWeight: FontWeight.w700,
@@ -281,7 +281,7 @@ class TasmeeNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const style = TextStyle(
-      fontFamily: 'Tajawal',
+      fontFamily: AppFonts.text,
       fontSize: AppText.body,
       height: 1.3,
       fontWeight: FontWeight.w700,

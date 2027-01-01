@@ -68,7 +68,7 @@ class RamadanPage extends StatelessWidget {
                       Expanded(child: FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: AlignmentDirectional.centerStart,
-                        child: Text(title, style: const TextStyle(fontFamily: 'Amiri', height: 1.4,
+                        child: Text(title, style: const TextStyle(fontFamily: AppFonts.title, height: 1.4,
                             fontSize: AppText.page, fontWeight: FontWeight.w700, color: Colors.white)),
                       )),
                     ]),
@@ -138,7 +138,7 @@ class RamadanHeadTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Text(title, style: const TextStyle(
-      fontFamily: 'Amiri', fontSize: 25, height: 1.4, fontWeight: FontWeight.w700, color: Colors.white));
+      fontFamily: AppFonts.title, fontSize: 25, height: 1.4, fontWeight: FontWeight.w700, color: Colors.white));
 }
 
 /// The night with its stars, and two strings of small lights.

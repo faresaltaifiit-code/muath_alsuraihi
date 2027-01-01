@@ -67,7 +67,7 @@ class MiniPlayer extends StatelessWidget {
                           '${surah.number}',
                           style: const TextStyle(
                             color: AppColors.softGold,
-                            fontFamily: 'Amiri',
+                            fontFamily: AppFonts.title,
                             fontSize: 21,
                             fontWeight: FontWeight.w700,
                           ),
@@ -89,7 +89,7 @@ class MiniPlayer extends StatelessWidget {
                                 .textTheme
                                 .titleSmall
                                 ?.copyWith(
-                                  fontFamily: 'Amiri',
+                                  fontFamily: AppFonts.title,
                                   fontWeight: FontWeight.w700,
                                   fontSize: AppText.card,
                                 ),

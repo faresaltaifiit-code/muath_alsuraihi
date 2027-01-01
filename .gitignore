@@ -25,3 +25,6 @@ tools/github_auth.cmd
 /carplay-artwork.png
 /android/.kotlin/
 *.iml
+
+# The licence of Thmanyah forbids sharing the files of the font.
+assets/fonts/Thmanyah*

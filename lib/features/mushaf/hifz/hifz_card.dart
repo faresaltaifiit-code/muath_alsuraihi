@@ -80,7 +80,7 @@ class HifzCard extends StatelessWidget {
       Row(children: [
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(plan.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontFamily: 'Amiri', fontSize: AppText.card, height: 1.4, color: Colors.white)),
+              style: const TextStyle(fontFamily: AppFonts.title, fontSize: AppText.card, height: 1.4, color: Colors.white)),
           Text(status(plan, state), maxLines: 2, overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: AppText.small, color: AppColors.softGold)),
         ])),

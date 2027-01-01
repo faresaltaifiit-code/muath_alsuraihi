@@ -72,7 +72,7 @@ final goldButtonStyle = FilledButton.styleFrom(
   minimumSize: const Size(0, 44),
   padding: const EdgeInsets.symmetric(horizontal: 20),
   textStyle: const TextStyle(
-      fontFamily: 'Tajawal', fontSize: AppText.body, fontWeight: FontWeight.w700),
+      fontFamily: AppFonts.text, fontSize: AppText.body, fontWeight: FontWeight.w700),
 );
 
 /// The one main button of a page, and the second beside it or below it.
@@ -82,7 +82,7 @@ final mainButtonStyle = FilledButton.styleFrom(
   minimumSize: const Size(0, 52),
   padding: const EdgeInsets.symmetric(horizontal: 12),
   textStyle: const TextStyle(
-      fontFamily: 'Tajawal', fontSize: AppText.row, fontWeight: FontWeight.w700),
+      fontFamily: AppFonts.text, fontSize: AppText.row, fontWeight: FontWeight.w700),
 );
 
 ButtonStyle secondButtonStyle(BuildContext context) {
@@ -95,7 +95,7 @@ ButtonStyle secondButtonStyle(BuildContext context) {
     minimumSize: const Size(0, 52),
     padding: const EdgeInsets.symmetric(horizontal: 12),
     textStyle: const TextStyle(
-        fontFamily: 'Tajawal', fontSize: AppText.row, fontWeight: FontWeight.w700),
+        fontFamily: AppFonts.text, fontSize: AppText.row, fontWeight: FontWeight.w700),
   );
 }
 
@@ -488,7 +488,7 @@ void showAppMessage(
           child: Text(
             message,
             style: const TextStyle(
-              fontFamily: 'Tajawal',
+              fontFamily: AppFonts.text,
               color: Colors.white,
               fontSize: AppText.body,
               height: 1.5,
@@ -584,7 +584,7 @@ class AppDialog extends StatelessWidget {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     const label = TextStyle(
-        fontFamily: 'Tajawal', fontSize: AppText.body, fontWeight: FontWeight.w700);
+        fontFamily: AppFonts.text, fontSize: AppText.body, fontWeight: FontWeight.w700);
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
       clipBehavior: Clip.antiAlias,

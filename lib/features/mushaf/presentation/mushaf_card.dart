@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../core/constants/app_colors.dart';
 import '../data/mushaf_books.dart';
 import '../data/mushaf_side_marks.dart';
@@ -58,7 +59,7 @@ class MushafAyahHeader extends StatelessWidget {
           ),
           child: FittedBox(
             child: Text(arabicDigits(ayah), style: const TextStyle(
-                fontFamily: 'Amiri', fontSize: 20, height: 1.1,
+                fontFamily: AppFonts.title, fontSize: 20, height: 1.1,
                 fontWeight: FontWeight.w700, color: Colors.white)),
           ),
         ),
@@ -67,7 +68,7 @@ class MushafAyahHeader extends StatelessWidget {
       Expanded(
         child: Text('سورة $surah', maxLines: 1, overflow: TextOverflow.ellipsis,
             style: theme.textTheme.titleLarge?.copyWith(
-                fontFamily: 'Amiri', fontSize: 22, height: 1.4,
+                fontFamily: AppFonts.title, fontSize: 22, height: 1.4,
                 fontWeight: FontWeight.w700, color: theme.colorScheme.onSurface)),
       ),
       IconButton(
@@ -102,7 +103,7 @@ class MushafMeaningCard extends StatelessWidget {
               fit: BoxFit.scaleDown,
               alignment: AlignmentDirectional.centerStart,
               child: Text(word.word, style: TextStyle(
-                  fontFamily: 'Amiri', fontSize: 25, height: 1.6, fontWeight: FontWeight.w700,
+                  fontFamily: AppFonts.sacred, fontSize: 25, height: 1.6, fontWeight: FontWeight.w700,
                   color: dark ? AppColors.softGold : AppColors.forestGreen)),
             )),
             IconButton(
@@ -151,7 +152,7 @@ class MushafTajweedCard extends StatelessWidget {
           Row(children: [
             const SizedBox(width: 6),
             Expanded(child: Text('معاني الألوان', style: TextStyle(
-                fontFamily: 'Amiri', fontSize: 21, height: 1.4,
+                fontFamily: AppFonts.title, fontSize: 21, height: 1.4,
                 fontWeight: FontWeight.w700, color: title))),
             IconButton(
                 tooltip: 'إغلاق',

@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../data/models/surah_model.dart';
 import '../../../providers/player_provider.dart';
@@ -450,7 +451,7 @@ class _AyahList extends StatelessWidget {
                   verses[low + index].first.text,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontFamily: 'Amiri', fontSize: 19, height: 1.8),
+                  style: const TextStyle(fontFamily: AppFonts.sacred, fontSize: 19, height: 1.8),
                 ),
                 trailing: low + index == selected
                     ? const Icon(Icons.check_rounded, color: AppColors.emerald)

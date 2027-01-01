@@ -451,7 +451,7 @@ class _CompassPainter extends CustomPainter {
     for (final entry in [('شمال', 0.0), ('شرق', 90.0), ('جنوب', 180.0), ('غرب', 270.0)]) {
       // A letter under the Kaaba would hide the only thing that matters here.
       if (qiblaRelativeAngle(entry.$2 - heading, relative).abs() < 22) continue;
-      final text = TextPainter(text: TextSpan(text: entry.$1, style: TextStyle(color: entry.$2 == 0 ? AppColors.softGold : Colors.white.withValues(alpha: .85), fontSize: AppText.small, fontFamily: 'Tajawal')), textDirection: TextDirection.rtl)..layout();
+      final text = TextPainter(text: TextSpan(text: entry.$1, style: TextStyle(color: entry.$2 == 0 ? AppColors.softGold : Colors.white.withValues(alpha: .85), fontSize: AppText.small, fontFamily: AppFonts.text)), textDirection: TextDirection.rtl)..layout();
       text.paint(canvas, at(entry.$2 - heading, .70) - Offset(text.width / 2, text.height / 2));
     }
 

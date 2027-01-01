@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../widgets/ramadan_night.dart';
 import 'duas_screen.dart';
@@ -78,7 +79,7 @@ class _MishkatScreenState extends State<MishkatScreen> with SingleTickerProvider
         systemOverlayStyle: SystemUiOverlayStyle.light,
         centerTitle: true,
         title: const Text('مِشكاة رمضان', style: TextStyle(
-            fontFamily: 'Amiri', fontSize: 26, height: 1.6,
+            fontFamily: AppFonts.title, fontSize: 26, height: 1.6,
             fontWeight: FontWeight.w700, color: _cream)),
       ),
       body: LayoutBuilder(builder: (context, box) {
@@ -148,7 +149,7 @@ class _MishkatScreenState extends State<MishkatScreen> with SingleTickerProvider
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(lamp.title, softWrap: false, style: TextStyle(
-                      fontFamily: 'Amiri', height: 1.35, fontWeight: FontWeight.w700,
+                      fontFamily: AppFonts.title, height: 1.35, fontWeight: FontWeight.w700,
                       fontSize: small ? (main ? 18 : 16) : (main ? 21 : 18.5), color: _cream)),
                 ),
               ]),

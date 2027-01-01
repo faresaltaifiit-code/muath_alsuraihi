@@ -76,7 +76,7 @@ class _ZakatScreenState extends State<ZakatScreen> {
           icon: Icon(icon, size: 26),
         );
     Widget amount(int number, String noun) => Expanded(child: Column(children: [
-          Text('$number', style: text.titleLarge?.copyWith(fontFamily: 'Tajawal',
+          Text('$number', style: text.titleLarge?.copyWith(fontFamily: AppFonts.text,
               fontSize: short ? 30 : 46, height: 1.15)),
           Text(noun, style: text.bodyLarge?.copyWith(fontSize: AppText.row, color: ramadanBrown(context))),
         ]));
@@ -111,7 +111,7 @@ class _ZakatScreenState extends State<ZakatScreen> {
         fit: BoxFit.scaleDown,
         alignment: AlignmentDirectional.centerStart,
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('كم عدد أفراد أسرتك؟', style: TextStyle(fontFamily: 'Amiri', fontSize: 21,
+          const Text('كم عدد أفراد أسرتك؟', style: TextStyle(fontFamily: AppFonts.title, fontSize: 21,
               height: 1.4, fontWeight: FontWeight.w700, color: Colors.white)),
           const SizedBox(height: 7),
           Row(mainAxisSize: MainAxisSize.min, children: [
