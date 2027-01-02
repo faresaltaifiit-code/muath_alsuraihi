@@ -81,6 +81,7 @@ class Dear {
     this.wish = Wish.any,
     this.phone,
     this.weekday = DateTime.friday,
+    this.monthDay = 1,
     this.minutes = 17 * 60,
     this.words,
     this.last,
@@ -97,7 +98,9 @@ class Dear {
   final Wish wish;
   final String? phone;
   final Every every;
-  final int weekday, minutes;
+
+  /// The day of the week, the day of the month and the hour they are told of.
+  final int weekday, monthDay, minutes;
 
   /// The supplication the reader wrote for them.
   final String? words;
@@ -129,6 +132,20 @@ class Dear {
         _ => bond.yours,
       });
 
+  /// «خالك أحمد» as the one who is reached, as in «هل وصلت أباك؟».
+  String get reachedYours => _called(switch (bond) {
+        Bond.father => 'أباك',
+        Bond.brother => 'أخاك',
+        _ => bond.yours,
+      });
+
+  /// «لخالك أحمد», and «لـ خالد» where there is only a name.
+  String get forYours => switch (this) {
+        Dear(parents: true) => 'لوالديك',
+        Dear(section: SirajSection.unseen) => 'لـ $name',
+        _ => bond.yours.isEmpty ? 'لـ $name' : 'ل$ofYours',
+      };
+
   String _called(String bond) => name.isEmpty ? bond : bond.isEmpty ? name : '$bond $name';
 
   bool get parents => section == SirajSection.unseen && wish == Wish.parents;
@@ -139,6 +156,13 @@ class Dear {
         Dear(section: SirajSection.unseen) => 'دعوت',
         _ => bond.female ? 'دعوت لها' : 'دعوت له',
       };
+
+  /// The number as the telephone takes it, empty where none was written.
+  String get dialled => [
+        for (final rune in (phone ?? '').runes)
+          if ('٠١٢٣٤٥٦٧٨٩'.runes.toList().indexOf(rune) case final digit when digit >= 0) '$digit'
+          else if ('0123456789+'.runes.contains(rune)) String.fromCharCode(rune),
+      ].join();
 
   String get mercy => bond.female ? 'رحمها الله' : 'رحمه الله';
 
@@ -152,6 +176,7 @@ class Dear {
     String? Function()? phone,
     Every? every,
     int? weekday,
+    int? monthDay,
     int? minutes,
     String? Function()? words,
     DateTime? Function()? last,
@@ -169,6 +194,7 @@ class Dear {
         phone: phone == null ? this.phone : phone(),
         every: every ?? this.every,
         weekday: weekday ?? this.weekday,
+        monthDay: monthDay ?? this.monthDay,
         minutes: minutes ?? this.minutes,
         words: words == null ? this.words : words(),
         last: last == null ? this.last : last(),
@@ -186,6 +212,7 @@ class Dear {
         'phone': ?phone,
         'every': every.name,
         'weekday': weekday,
+        'monthDay': monthDay,
         'minutes': minutes,
         'words': ?words,
         'since': _day(since),
@@ -203,7 +230,7 @@ class Dear {
     final slot = row['slot'], section = named(SirajSection.values, 'section'), every = named(Every.values, 'every');
     final since = DateTime.tryParse(text('since') ?? '');
     if (slot is! int || section == null || every == null || since == null) return null;
-    final weekday = row['weekday'], minutes = row['minutes'];
+    final weekday = row['weekday'], monthDay = row['monthDay'], minutes = row['minutes'];
     return Dear(
       slot: slot,
       section: section,
@@ -213,6 +240,7 @@ class Dear {
       phone: text('phone'),
       every: every,
       weekday: weekday is int && weekday >= 1 && weekday <= 7 ? weekday : DateTime.friday,
+      monthDay: monthDay is int && monthDay >= 1 && monthDay <= 31 ? monthDay : 1,
       minutes: minutes is int && minutes >= 0 && minutes < 1440 ? minutes : 17 * 60,
       words: text('words'),
       since: since,
@@ -227,13 +255,15 @@ class Dear {
 String _day(DateTime date) => date.toIso8601String().substring(0, 10);
 String? _dayOrNull(DateTime? date) => date == null ? null : _day(date);
 
-const _dearKey = 'siraj_v1', _hourKey = 'siraj_tree_minutes', _askKey = 'siraj_tree_reminds';
+const _dearKey = 'siraj_v1', _hourKey = 'siraj_tree_minutes', _askKey = 'siraj_tree_reminds', _laterKey = 'siraj_later';
 
-/// Everyone in the three sections, and when the tree calls to one of its own.
+/// Everyone in the three sections, and whether the tree calls to its own.
 class Siraj {
-  const Siraj({this.people = const [], this.treeMinutes = 17 * 60, this.treeReminds = true});
+  const Siraj({this.people = const [], this.treeReminds = true, this.later = const {}});
   final List<Dear> people;
-  final int treeMinutes;
+
+  /// When to ask once more about someone, by their place.
+  final Map<int, DateTime> later;
   final bool treeReminds;
 
   List<Dear> of(SirajSection section) => [for (final dear in people) if (dear.section == section) dear];
@@ -253,18 +283,29 @@ class Siraj {
     return slot;
   }
 
-  Siraj copyWith({List<Dear>? people, int? treeMinutes, bool? treeReminds}) => Siraj(
+  Siraj copyWith({List<Dear>? people, bool? treeReminds, Map<int, DateTime>? later}) => Siraj(
+      later: later ?? this.later,
       people: people ?? this.people,
-      treeMinutes: treeMinutes ?? this.treeMinutes,
       treeReminds: treeReminds ?? this.treeReminds);
 
   /// Adds [dear], or puts it in the place of the one it was.
-  Siraj withDear(Dear dear) => copyWith(people: [
+  Siraj withDear(Dear dear) {
+    final before = people.where((other) => other.slot == dear.slot).firstOrNull;
+    return copyWith(
+      // Who was just reached or prayed for is not asked about again.
+      later: before?.last == dear.last ? null : _laterBut(dear.slot),
+      people: [
         for (final other in people) other.slot == dear.slot ? dear : other,
-        if (people.every((other) => other.slot != dear.slot)) dear,
-      ]);
+        if (before == null) dear,
+      ],
+    );
+  }
 
-  Siraj without(int slot) => copyWith(people: [for (final dear in people) if (dear.slot != slot) dear]);
+  Siraj without(int slot) => copyWith(
+      later: _laterBut(slot), people: [for (final dear in people) if (dear.slot != slot) dear]);
+
+  Map<int, DateTime> _laterBut(int slot) =>
+      {for (final MapEntry(:key, :value) in later.entries) if (key != slot) key: value};
 
   static Siraj read(SharedPreferences prefs) {
     var rows = const <Object?>[];
@@ -273,20 +314,59 @@ class Siraj {
     } on FormatException {
       // What cannot be read is left out.
     }
-    final minutes = prefs.getInt(_hourKey);
+    final later = <int, DateTime>{};
+    try {
+      if (jsonDecode(prefs.getString(_laterKey) ?? '{}') case final Map<String, Object?> saved) {
+        for (final MapEntry(:key, :value) in saved.entries) {
+          if ((int.tryParse(key), DateTime.tryParse('$value')) case (final slot?, final time?)) later[slot] = time;
+        }
+      }
+    } on FormatException {
+      // As above.
+    }
+    // The tree had one hour for all of them, until each had a time of its own.
+    final shared = prefs.getInt(_hourKey);
     final seen = <int>{};
     return Siraj(
-      people: [for (final row in rows) if (Dear.fromJson(row) case final dear? when seen.add(dear.slot)) dear],
-      treeMinutes: minutes != null && minutes >= 0 && minutes < 1440 ? minutes : 17 * 60,
+      people: [
+        for (final row in rows)
+          if (Dear.fromJson(row) case final dear? when seen.add(dear.slot))
+            shared == null || dear.section != SirajSection.tree ? dear : spread(dear, minutes: shared % 1440),
+      ],
       treeReminds: prefs.getBool(_askKey) ?? true,
+      later: later,
     );
   }
 
   Future<void> write(SharedPreferences prefs) async {
     await prefs.setString(_dearKey, jsonEncode([for (final dear in people) dear.toJson()]));
-    await prefs.setInt(_hourKey, treeMinutes);
+    await prefs.remove(_hourKey);
     await prefs.setBool(_askKey, treeReminds);
+    await prefs.setString(_laterKey, jsonEncode(
+        {for (final MapEntry(:key, :value) in later.entries) '$key': value.toIso8601String()}));
   }
+}
+
+/// [dear] on a day that few others of the tree have, so that they are not all
+/// told of at once.
+Dear spread(Dear dear, {int? minutes}) => dear.copyWith(
+    weekday: (DateTime.friday - 1 + dear.slot) % 7 + 1, monthDay: dear.slot * 5 % 28 + 1, minutes: minutes);
+
+/// Whether [day] is one that the reader chose for a relative.
+bool isDayOf(Dear dear, DateTime day) => switch (dear.every) {
+      Every.day => true,
+      Every.week => day.weekday == dear.weekday,
+      // The last day, where the month is shorter.
+      Every.month => day.day == dear.monthDay ||
+          (day.day < dear.monthDay && DateTime(day.year, day.month, day.day + 1).day == 1),
+      _ => false,
+    };
+
+/// When to ask once more: in an hour, and in the morning where that is late.
+DateTime laterThan(DateTime now) {
+  final hour = DateTime(now.year, now.month, now.day, now.hour + 1, now.minute);
+  if (hour.hour >= 6 && hour.hour < 23) return hour;
+  return DateTime(now.year, now.month, now.day + (now.hour < 6 ? 0 : 1), 10);
 }
 
 /// The whole days from [from] to [to], whatever the hour of either.
@@ -310,14 +390,17 @@ Leaves leavesOf(Dear dear, DateTime now) {
 bool lampIsLit(Dear dear, DateTime now) =>
     dear.last != null && daysBetween(dear.last!, now) < dear.every.days;
 
-/// The one relative of [day]: those whose time has come take turns, a day for
-/// each. Null where no time has come, or someone was already reached that day.
+/// The relative that the tree calls to on [day]: one of those who have waited
+/// for their time, first whoever that day was chosen for. The others take
+/// turns, and are left for another day once someone was reached.
 Dear? kinOfDay(List<Dear> tree, DateTime day) {
-  if (tree.any((dear) => dear.last != null && daysBetween(dear.last!, day) == 0)) return null;
-  final waiting = [
+  final all = [
     for (final dear in tree)
       if (dear.every != Every.feasts && leavesOf(dear, day) == Leaves.waiting) dear,
   ]..sort((a, b) => a.slot.compareTo(b.slot));
+  final chosen = [for (final dear in all) if (isDayOf(dear, day)) dear];
+  if (chosen.isEmpty && tree.any((dear) => dear.last != null && daysBetween(dear.last!, day) == 0)) return null;
+  final waiting = chosen.isEmpty ? all : chosen;
   return waiting.isEmpty ? null : waiting[daysBetween(DateTime(2027), day).abs() % waiting.length];
 }
 

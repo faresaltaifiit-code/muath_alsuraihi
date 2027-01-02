@@ -26,10 +26,14 @@ import '../../tasmee/tasmee_strip.dart';
 import '../../../providers/recitations_provider.dart';
 import '../../../widgets/mini_player.dart';
 import '../../../widgets/app_layout.dart';
+import '../../siraj/presentation/siraj_question.dart';
 
 /// Set when the Khatma widget is tapped. It waits here until the main screen
 /// exists, because the Khatma page needs its reader.
 final khatmaOpenRequest = ValueNotifier<bool>(false);
+
+/// Set when a reminder of «سِراج الودّ» is tapped: Home asks about that one.
+final sirajAskRequest = ValueNotifier<({int slot, bool again})?>(null);
 
 _RootNavigationScreenState? _root;
 
@@ -76,7 +80,9 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
     _root ??= this;
     khatmaOpenRequest.addListener(_takeKhatmaRequest);
     surahReadRequest.addListener(_takeSurahRequest);
+    sirajAskRequest.addListener(_takeSirajRequest);
     _takeKhatmaRequest();
+    _takeSirajRequest();
     if (widget.initialMushafPage != null || widget.resumeReading) WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _openReading(page: widget.initialMushafPage); });
   }
 
@@ -84,6 +90,7 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
   void dispose() {
     khatmaOpenRequest.removeListener(_takeKhatmaRequest);
     surahReadRequest.removeListener(_takeSurahRequest);
+    sirajAskRequest.removeListener(_takeSirajRequest);
     if (_root == this) _root = null;
     super.dispose();
   }
@@ -93,6 +100,22 @@ class _RootNavigationScreenState extends State<RootNavigationScreen> {
     khatmaOpenRequest.value = false;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && !_khatmaOpen) _openKhatma();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _takeSirajRequest() {
+    final asked = sirajAskRequest.value;
+    // A reader opened from a reminder is a second one of these.
+    if (asked == null || _root != this) return;
+    sirajAskRequest.value = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final own = ModalRoute.of(context);
+      Navigator.of(context).popUntil((route) => route == own || route.isFirst);
+      if (_readerOpen) _closeReader();
+      setState(() => _index = 0);
+      await askOfSiraj(context, asked.slot, again: asked.again);
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }

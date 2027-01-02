@@ -3,8 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muath_alsuraihi/core/theme/app_theme.dart';
 import 'package:muath_alsuraihi/features/siraj/data/dear.dart';
+import 'package:muath_alsuraihi/features/siraj/presentation/dear_form.dart';
 import 'package:muath_alsuraihi/features/siraj/presentation/departed_screen.dart';
 import 'package:muath_alsuraihi/features/siraj/presentation/siraj_keeper.dart';
+import 'package:muath_alsuraihi/features/siraj/presentation/siraj_question.dart';
 import 'package:muath_alsuraihi/features/siraj/presentation/siraj_screen.dart';
 import 'package:muath_alsuraihi/features/siraj/presentation/tree_screen.dart';
 import 'package:muath_alsuraihi/features/siraj/presentation/unseen_screen.dart';
@@ -55,7 +57,8 @@ void main() {
   for (final (name, page) in <(String, Widget)>[
     ('the three ways', const SirajScreen()), ('the tree', const TreeScreen()),
     ('the unseen', const UnseenScreen()), ('the lamps', const DepartedScreen()),
-    ('a relative', const KinScreen(slot: 3)), ('a wish', const WishScreen(slot: 20)),
+    ('a relative', const KinScreen(slot: 3)), for (final section in SirajSection.values)
+      ('the form of ${section.name}', DearForm(section: section)), ('a wish', const WishScreen(slot: 20)),
     ('one who died', const DepartedOneScreen(slot: 30)),
   ]) {
     testWidgets('$name fits small phones and large words, full and empty', (tester) async {
@@ -96,6 +99,99 @@ void main() {
     await tester.pumpAndSettle();
     expect(sirajKeeper.value.people.single.last, isNull);
     expect(find.text('صلة اليوم: خالي أحمد'), findsOneWidget);
+  });
+
+  Future<void> ask(WidgetTester tester, int slot, {bool again = false}) async {
+    askOfSiraj(tester.element(find.text('home')), slot, again: again);
+    await tester.pumpAndSettle();
+  }
+
+  const home = Scaffold(body: Text('home'));
+
+  testWidgets('the question fits small phones and large words', (tester) async {
+    for (final text in const [1.0, 1.6]) {
+      for (final dear in [full.people[0].copyWith(phone: () => '050'), full.people[13], full.people[20]]) {
+        await show(tester, home, siraj: Siraj(people: [dear]), size: const Size(320, 568), text: text);
+        await ask(tester, dear.slot);
+        expect(find.byType(Dialog), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.tapAt(const Offset(4, 4));
+        await tester.pumpAndSettle();
+      }
+    }
+  });
+
+  testWidgets('yes is kept in its section, which can be opened from there', (tester) async {
+    await show(tester, home, siraj: Siraj(later: {0: _now}, people: [
+      _dear(0, SirajSection.tree, 'أحمد', Bond.maternalUncle),
+      _dear(1, SirajSection.unseen, 'خالد', Bond.friend, wish: Wish.ill),
+    ]));
+    await ask(tester, 0);
+    expect(find.text('هل وصلت خالك أحمد؟'), findsOneWidget);
+    await tester.tap(find.text('نعم، وصلته'));
+    await tester.pumpAndSettle();
+    expect(find.text('اخضرّ غصن خالك أحمد'), findsOneWidget);
+    expect(sirajKeeper.value.later, isEmpty);
+    await tester.tap(find.text('الحمد لله'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+
+    await ask(tester, 1);
+    expect(find.text('هل دعوت لـ خالد؟'), findsOneWidget);
+    await tester.tap(find.textContaining('نعم، '));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('افتح '));
+    await tester.pumpAndSettle();
+    expect(find.byType(UnseenScreen), findsOneWidget);
+    expect(find.text('دعوت اليوم'), findsOneWidget);
+    final kept = Siraj.read(await SharedPreferences.getInstance());
+    expect([for (final dear in kept.people) daysBetween(dear.last!, _now)], [0, 0]);
+  });
+
+  testWidgets('later is once, and whoever was deleted is not asked about', (tester) async {
+    await show(tester, home, siraj: Siraj(people: [_dear(0, SirajSection.tree, 'سارة', Bond.sister)]));
+    await ask(tester, 0);
+    await tester.tap(find.text('ليس بعد، ذكّرني لاحقًا'));
+    await tester.pumpAndSettle();
+    expect(sirajKeeper.value.later, {0: laterThan(_now)});
+    expect(find.textContaining('نذكّرك الساعة'), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 6));
+
+    await sirajKeeper.value.copyWith(later: {}).write(await SharedPreferences.getInstance());
+    await ask(tester, 0, again: true);
+    expect(find.text('ليس بعد، ذكّرني لاحقًا'), findsNothing);
+    await tester.tap(find.text('ليس بعد'));
+    await tester.pumpAndSettle();
+    expect(sirajKeeper.value.later, isEmpty);
+    await ask(tester, 7);
+    expect(find.byType(Dialog), findsNothing);
+  });
+
+  testWidgets('the day of the month and the hour are chosen for a relative', (tester) async {
+    for (final text in const [1.6, 1.0]) {
+      await show(tester, const TreeScreen(), size: const Size(320, 568), text: text,
+          siraj: Siraj(people: [_dear(0, SirajSection.tree, 'أحمد', Bond.maternalUncle).copyWith(every: Every.month)]));
+      openDearForm(tester.element(find.byType(TreeScreen)), SirajSection.tree, dear: sirajKeeper.of(0));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(find.text('موعد التذكير'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('موعد التذكير'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('15'));
+      await tester.pumpAndSettle();
+      if (text > 1) {
+        await tester.pumpWidget(const SizedBox());
+        continue;
+      }
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('يوم 15 · '), findsOneWidget);
+      await tester.tap(find.text('حفظ'));
+      await tester.pumpAndSettle();
+      expect(sirajKeeper.of(0)!.monthDay, 15);
+    }
   });
 
   testWidgets('the phone gives one contact, or the name is written by hand', (tester) async {

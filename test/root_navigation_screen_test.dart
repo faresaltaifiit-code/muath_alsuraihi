@@ -12,6 +12,7 @@ import 'package:muath_alsuraihi/features/mushaf/presentation/mushaf_hub_screen.d
 import 'package:muath_alsuraihi/features/mushaf/presentation/professional_mushaf_screen.dart';
 import 'package:muath_alsuraihi/features/navigation/presentation/root_navigation_screen.dart';
 import 'package:muath_alsuraihi/features/qibla/qibla_screen.dart';
+import 'package:muath_alsuraihi/features/siraj/data/dear.dart';
 import 'package:muath_alsuraihi/providers/player_provider.dart';
 import 'package:muath_alsuraihi/providers/recitations_provider.dart';
 
@@ -74,6 +75,24 @@ void main() {
 
     await tester.pumpAndSettle();
   }
+
+  testWidgets('a tapped reminder of سِراج الودّ comes back to Home and asks there', (tester) async {
+    await mount(tester);
+    await Siraj(people: [Dear(slot: 0, section: SirajSection.tree, name: 'أحمد', bond: Bond.maternalUncle,
+        every: Every.week, since: DateTime(2026, 12))]).write(await SharedPreferences.getInstance());
+    Navigator.of(tester.element(find.text('home resume'))).push(
+        MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('another page'))));
+    await tester.pumpAndSettle();
+    sirajAskRequest.value = (slot: 0, again: false);
+    await tester.pumpAndSettle();
+    expect(find.text('another page'), findsNothing);
+    expect(find.text('هل وصلت خالك أحمد؟'), findsOneWidget);
+    expect(sirajAskRequest.value, isNull);
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    expect(find.text('home resume'), findsOneWidget);
+  });
 
   Future<void> tap(WidgetTester tester, Finder finder) async {
     expect(finder, findsOneWidget);

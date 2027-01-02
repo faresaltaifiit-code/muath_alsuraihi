@@ -2,10 +2,23 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../core/utils/arabic_clock.dart';
+import '../../../core/utils/arabic_date.dart';
+import '../data/dear.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../widgets/app_layout.dart';
 import '../../ramadan/presentation/ramadan_page.dart' show ramadanBrown;
+
+/// «كل الجمعة · 5:00 م», «كل شهر، يوم 15 · 5:00 م».
+String whenWords(Dear dear) => [
+      switch (dear.every) {
+        Every.week => 'كل ${arabicWeekdays[dear.weekday - 1]}',
+        Every.month when dear.section == SirajSection.tree => 'كل شهر، يوم ${dear.monthDay}',
+        final every => every.word,
+      },
+      if (dear.every != Every.feasts) arabicClock(dear.minutes ~/ 60, dear.minutes % 60),
+    ].join(' · ');
 
 bool sirajShort(BuildContext context) => MediaQuery.sizeOf(context).height < 640;
 
@@ -26,7 +39,7 @@ class SirajPage extends StatelessWidget {
       this.actions = const [], this.least});
   final String title;
 
-  /// May hold one [Spacer] or [Expanded].
+  /// May hold one [Spacer] or [Expanded] where there is a [least].
   final List<Widget> children;
   final Widget? button;
   final List<Widget> actions;
@@ -50,14 +63,10 @@ class SirajPage extends StatelessWidget {
                   height: math.max(box.maxHeight, MediaQuery.textScalerOf(context).scale(least!)),
                   child: Padding(padding: around, child: column),
                 ),
-              )) : CustomScrollView(
+              )) : SingleChildScrollView(
                 keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                slivers: [
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: Padding(padding: around, child: column),
-                  ),
-                ],
+                padding: around,
+                child: column,
               ),
             ),
             if (button case final button?)

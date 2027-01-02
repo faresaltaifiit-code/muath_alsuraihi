@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muath_alsuraihi/core/services/umm_al_qura.dart';
+import 'package:muath_alsuraihi/core/services/notification_plan.dart';
 import 'package:muath_alsuraihi/features/siraj/data/dear.dart';
 import 'package:muath_alsuraihi/features/siraj/data/dear_words.dart';
 import 'package:muath_alsuraihi/features/siraj/data/siraj_reminders.dart';
@@ -57,7 +58,7 @@ void main() {
   test('all is written and read back, and what is broken is left out', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
-    final siraj = Siraj(treeMinutes: 1000, treeReminds: false, people: [
+    final siraj = Siraj(treeReminds: false, people: [
       _dear(0, tree, last: 3).copyWith(phone: () => '0500000000', reach: () => Reach.gift),
       _dear(1, unseen, wish: Wish.ill, words: 'اللهم اشفه'),
       _dear(4, departed, charity: true).copyWith(friends: () => 'ناصر'),
@@ -65,7 +66,7 @@ void main() {
     await siraj.write(prefs);
     final read = Siraj.read(prefs);
     expect([for (final dear in read.people) dear.toJson()], [for (final dear in siraj.people) dear.toJson()]);
-    expect((read.treeMinutes, read.treeReminds, read.freeSlot), (1000, false, 2));
+    expect((read.treeReminds, read.freeSlot), (false, 2));
 
     await prefs.setString('siraj_v1', '[{"slot":1},7,{"slot":2,"section":"tree","every":"week","since":"2027-01-01","minutes":9999}]');
     expect(Siraj.read(prefs).people.single.minutes, 17 * 60);
@@ -94,13 +95,76 @@ void main() {
     expect(all.singleWhere((item) => item.id == 48020).body, 'اللهم وفقه');
     expect(all.singleWhere((item) => item.id == 48010).body, contains('كَمَا'));
     expect(all.where((item) => item.id == 48029), hasLength(1));
-    expect(all.where((item) => item.id >= 48900 && item.id < 48950), hasLength(7));
     expect(all.singleWhere((item) => item.id == 48950).body, 'أختك سارة. دقيقتان تكفيان');
-    expect({for (final item in all) item.payload}, {'open_rahm', 'open_ghayb', 'open_qandil'});
+    expect({for (final item in all) item.payload},
+        {'open_rahm', 'open_qandil', for (final slot in [0, 2, 3, 4, 5]) sirajPayload(slot)});
 
     expect(sirajCandidates(siraj.copyWith(treeReminds: false), calendar, _now)
-        .where((item) => item.id >= 48900), isEmpty);
+        .where((item) => item.id < 48010 || item.id >= 48950), isEmpty);
     expect(sirajCandidates(const Siraj(), calendar, _now), isEmpty);
+  });
+
+  test('a relative is told of on the day and hour chosen for them', () {
+    List<(DateTime, String?)> of(Dear dear, [DateTime? now]) => [
+          for (final item in sirajCandidates(Siraj(people: [dear]), calendar, now ?? _now)) (item.time, item.recurrence)];
+    final daily = _dear(0, tree, every: Every.day, minutes: 20 * 60);
+    final weekly = _dear(0, tree, every: Every.week, weekday: DateTime.saturday, minutes: 20 * 60);
+    final monthly = _dear(0, tree, every: Every.month, minutes: 9 * 60).copyWith(monthDay: 31);
+    expect(of(daily), [(DateTime(2027, 1, 2, 20), 'daily')]);
+    expect(of(weekly), [(DateTime(2027, 1, 2, 20), 'weekly')]);
+    // The last day of a shorter month.
+    expect(of(monthly), [for (final (month, day) in [(1, 31), (2, 28), (3, 31)]) (DateTime(2027, month, day, 9), null)]);
+    // Reached today: the evening stays quiet, and the next ones are kept.
+    expect(of(daily.copyWith(last: () => _now)), [for (final day in [3, 4, 5]) (DateTime(2027, 1, day, 20), null)]);
+    expect(of(weekly.copyWith(last: () => _now)), [for (final day in [9, 16, 23]) (DateTime(2027, 1, day, 20), null)]);
+    expect(of(daily.copyWith(last: () => _now), DateTime(2027, 1, 2, 21)), [(DateTime(2027, 1, 3, 20), 'daily')]);
+
+    // The page calls to whoever the day was chosen for, even after another.
+    expect(kinOfDay([_dear(1, tree, last: 90), weekly, _dear(2, tree, last: 0)], _now)!.slot, 0);
+  });
+
+  test('the one hour of the tree becomes the hour of each, on days apart', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await Siraj(people: [for (var slot = 0; slot < 7; slot++) _dear(slot, tree), _dear(7, unseen, minutes: 60)]).write(prefs);
+    await prefs.setInt('siraj_tree_minutes', 1000);
+    final read = Siraj.read(prefs);
+    expect({for (final dear in read.of(tree)) dear.minutes}, {1000});
+    expect({for (final dear in read.of(tree)) dear.weekday}, hasLength(7));
+    expect({for (final dear in read.of(tree)) dear.monthDay}, hasLength(7));
+    expect(read.of(unseen).single.minutes, 60);
+    // Once written, what is chosen for one stays.
+    await read.withDear(read.people.first.copyWith(minutes: 90, weekday: 1, monthDay: 31)).write(prefs);
+    final first = Siraj.read(prefs).people.first;
+    expect((first.minutes, first.weekday, first.monthDay), (90, 1, 31));
+  });
+
+  test('a question is put off once, kept, and dropped when it is answered', () async {
+    expect(laterThan(_now), DateTime(2027, 1, 2, 17, 30));
+    expect(laterThan(DateTime(2027, 1, 31, 22, 15)), DateTime(2027, 2, 1, 10));
+    expect(laterThan(DateTime(2027, 1, 2, 2)), DateTime(2027, 1, 2, 10));
+
+    for (final (slot, again) in [(3, false), (12, true)]) {
+      expect(sirajQuestionOf(sirajPayload(slot, again: again)), (slot: slot, again: again));
+    }
+    for (final other in [null, 'open_rahm', 'open_siraj|', 'open_siraj|x']) {
+      expect(sirajQuestionOf(other), isNull);
+    }
+
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance(), time = laterThan(_now);
+    final uncle = _dear(0, tree), siraj = Siraj(people: [uncle], later: {0: time});
+    await siraj.write(prefs);
+    expect(Siraj.read(prefs).later, {0: time});
+    List<NotificationCandidate> asked(Siraj siraj) =>
+        [for (final item in sirajCandidates(siraj, calendar, _now)) if (item.id == 48800) item];
+    expect((asked(siraj).single.time, asked(siraj).single.payload), (time, 'open_siraj|0|again'));
+    expect(asked(siraj.copyWith(treeReminds: false)), isEmpty);
+    expect(siraj.withDear(uncle.copyWith(phone: () => '050')).later, {0: time});
+    expect(siraj.withDear(uncle.copyWith(last: () => _now)).later, isEmpty);
+    expect(siraj.without(0).later, isEmpty);
+    await prefs.setString('siraj_later', 'broken');
+    expect(Siraj.read(prefs).later, isEmpty);
   });
 
   test('where the room is small, everyone is told of once before anyone twice', () {
@@ -109,7 +173,7 @@ void main() {
       _dear(9, tree),
     ]);
     final all = sirajCandidates(siraj, calendar, _now), near = nearestOfSiraj(all, 7);
-    expect({for (final item in near) item.id >= 48900 ? -1 : (item.id - 48000) ~/ 5}, {0, 1, 2, 3, 4, 5, -1});
+    expect({for (final item in near) (item.id - 48000) ~/ 5}, {0, 1, 2, 3, 4, 5, 9});
     expect(nearestOfSiraj(all, 500), hasLength(all.length));
   });
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/arabic_date.dart';
 import '../../../core/utils/arabic_clock.dart';
 import '../../../core/utils/contact_picker.dart';
@@ -39,7 +40,7 @@ class DearForm extends StatefulWidget {
 
 class _DearFormState extends State<DearForm> {
   late Dear _dear = widget.dear ??
-      Dear(
+      _fresh(Dear(
         slot: sirajKeeper.value.freeSlot,
         section: widget.section,
         name: '',
@@ -48,9 +49,11 @@ class _DearFormState extends State<DearForm> {
         wish: Wish.parents,
         every: widget.section == SirajSection.unseen ? Every.day : Every.week,
         minutes: widget.section == SirajSection.unseen ? 21 * 60 : 17 * 60,
-      );
+      ));
   late final _name = TextEditingController(text: _dear.name);
   late final _phone = TextEditingController(text: _dear.phone);
+
+  Dear _fresh(Dear dear) => dear.section == SirajSection.tree ? spread(dear) : dear;
 
   @override
   void dispose() {
@@ -86,11 +89,26 @@ class _DearFormState extends State<DearForm> {
     }
   }
 
-  Future<void> _day() async {
+  /// False where it was closed without a choice.
+  Future<bool> _day() async {
     final day = await showAppChoice<int>(context, title: 'في أي يوم؟', selected: _dear.weekday, options: {
       for (final day in const [6, 7, 1, 2, 3, 4, 5]) day: arabicWeekdays[day - 1],
     });
-    if (day != null && mounted) setState(() => _dear = _dear.copyWith(weekday: day));
+    if (day == null || !mounted) return false;
+    setState(() => _dear = _dear.copyWith(weekday: day));
+    return true;
+  }
+
+  /// The day, where there is one to choose, and then the hour.
+  Future<void> _when() async {
+    if (_dear.every == Every.week) {
+      if (!await _day()) return;
+    } else if (_dear.every == Every.month) {
+      final day = await showDialog<int>(context: context, builder: (_) => _MonthDays(_dear.monthDay));
+      if (day == null || !mounted) return;
+      setState(() => _dear = _dear.copyWith(monthDay: day));
+    }
+    if (mounted) await _time();
   }
 
   Future<void> _words() async {
@@ -194,6 +212,17 @@ class _DearFormState extends State<DearForm> {
           selected: _dear.every,
           onSelected: (every) => setState(() => _dear = _dear.copyWith(every: every)),
         ),
+        if (tree && _dear.every != Every.feasts) ...[
+          gap,
+          AppListCard(children: [
+            AppListRow(sign: AppSign.clock, title: 'موعد التذكير', height: low, onTap: _when,
+                trailing: _Value([
+                  if (_dear.every == Every.week) arabicWeekdays[_dear.weekday - 1],
+                  if (_dear.every == Every.month) 'يوم ${_dear.monthDay}',
+                  arabicClock(_dear.minutes ~/ 60, _dear.minutes % 60),
+                ].join(' · '))),
+          ]),
+        ],
         if (!tree) ...[
           gap,
           AppListCard(children: [
@@ -211,6 +240,42 @@ class _DearFormState extends State<DearForm> {
       ],
     );
   }
+}
+
+/// The days of the month, all in sight at once.
+class _MonthDays extends StatelessWidget {
+  const _MonthDays(this.selected);
+  final int selected;
+
+  @override
+  Widget build(BuildContext context) => AppDialog(
+        icon: Icons.event_rounded,
+        title: 'أي يوم من الشهر؟',
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('بالتاريخ الميلادي', style: TextStyle(fontSize: AppText.body)),
+          const SizedBox(height: 6),
+          for (var row = 0; row < 5; row++)
+            Row(children: [
+              for (var day = row * 7 + 1; day <= row * 7 + 7; day++)
+                Expanded(child: day > 31 ? const SizedBox() : Semantics(
+                  button: true,
+                  selected: day == selected,
+                  child: Material(
+                    color: day == selected ? AppColors.forestGreen : Colors.transparent,
+                    shape: const CircleBorder(),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => Navigator.pop(context, day),
+                      child: SizedBox(height: 44, child: Center(child: FittedBox(child: Text('$day', style: TextStyle(
+                          fontSize: AppText.row, height: 1.2, fontWeight: FontWeight.w700,
+                          color: day == selected ? AppColors.softGold : sirajInk(context)))))),
+                    ),
+                  ),
+                )),
+            ]),
+        ]),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء'))],
+      );
 }
 
 class _Value extends StatelessWidget {

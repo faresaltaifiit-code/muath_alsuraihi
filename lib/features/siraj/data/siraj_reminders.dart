@@ -3,13 +3,33 @@ import '../../../core/services/umm_al_qura.dart';
 import 'dear.dart';
 import 'dear_words.dart';
 
-const _first = 48000, _tree = 48900, _feast = 48950;
+const _first = 48000, _later = 48800, _feast = 48950;
 
-/// The days ahead that are told of, where a reminder cannot simply repeat.
-const _ahead = 7, _dated = 3;
+/// How many are set ahead, where a reminder cannot simply repeat.
+const _dated = 3;
 
-/// All that «سِراج الودّ» tells of: one relative a day, and a supplication for
-/// each of the others at its own time, with its words.
+const _question = 'open_siraj|', _again = '|again';
+
+/// The reminder that asks about the one at [slot] when it is tapped.
+String sirajPayload(int slot, {bool again = false}) => '$_question$slot${again ? _again : ''}';
+
+/// Who a tapped reminder asks about, and whether it is the second time.
+({int slot, bool again})? sirajQuestionOf(String? payload) {
+  if (payload == null || !payload.startsWith(_question)) return null;
+  final again = payload.endsWith(_again);
+  final slot = int.tryParse(payload.substring(_question.length, payload.length - (again ? _again.length : 0)));
+  return slot == null ? null : (slot: slot, again: again);
+}
+
+String _titleOf(Dear dear) => switch (dear) {
+      Dear(section: SirajSection.tree) => 'صلة اليوم: ${dear.yours}',
+      Dear(parents: true) => 'ادعُ لوالديك',
+      Dear(section: SirajSection.departed) => 'ادعُ لـ ${dear.title} ${dear.mercy}',
+      _ => 'ادعُ لـ ${dear.title}',
+    };
+
+/// All that «سِراج الودّ» tells of: each at the time
+/// that was chosen for them, and a supplication with its words.
 List<NotificationCandidate> sirajCandidates(Siraj siraj, HijriCalendar calendar, DateTime now) {
   final result = <NotificationCandidate>[];
   void add(int id, DateTime time, String title, String body, String page, {String? recurrence}) {
@@ -22,10 +42,26 @@ List<NotificationCandidate> sirajCandidates(Siraj siraj, HijriCalendar calendar,
 
   final tree = siraj.of(SirajSection.tree);
   if (siraj.treeReminds && tree.isNotEmpty) {
-    for (var day = 0; day < _ahead; day++) {
-      final time = at(day, siraj.treeMinutes);
-      if (kinOfDay(tree, time) case final dear?) {
-        add(_tree + day, time, 'صلة اليوم: ${dear.yours}', kinLine(dear, time), 'open_rahm');
+    for (final dear in tree) {
+      final id = _first + dear.slot * 5, page = sirajPayload(dear.slot);
+      const words = 'دقيقتان تكفيان، ابدأ بسلام';
+      final reached = dear.last != null && daysBetween(dear.last!, now) == 0;
+      final times = [
+        // Whoever was reached today is not called to again before tomorrow.
+        for (var day = reached ? 1 : 0; day < 160; day++)
+          if (at(day, dear.minutes) case final time when time.isAfter(now) && isDayOf(dear, time)) time,
+      ];
+      if (times.isEmpty) continue;
+      // One that repeats lasts however long the app stays closed. It cannot
+      // leave out today, so the next ones are set by their dates.
+      final skips = reached && at(0, dear.minutes).isAfter(now) && isDayOf(dear, now);
+      if (dear.every == Every.month || skips) {
+        for (final (turn, time) in times.take(_dated).indexed) {
+          add(id + turn, time, _titleOf(dear), words, page);
+        }
+      } else {
+        add(id, times.first, _titleOf(dear), words, page,
+            recurrence: dear.every == Every.day ? 'daily' : 'weekly');
       }
     }
     // The second day of each feast: it is one even if the month began a day late.
@@ -34,7 +70,7 @@ List<NotificationCandidate> sirajCandidates(Siraj siraj, HijriCalendar calendar,
       for (final (index, month, day) in const [(0, 10, 2), (1, 12, 11)]) {
         final left = calendar.daysTo(now, month, day);
         if (left == null) continue;
-        add(_feast + index, at(left, siraj.treeMinutes), 'العيد فرصة للصلة',
+        add(_feast + index, at(left, feast.first.minutes), 'العيد فرصة للصلة',
             '${[for (final dear in feast.take(3)) dear.yours].join('، ')}. دقيقتان تكفيان', 'open_rahm');
       }
     }
@@ -43,8 +79,7 @@ List<NotificationCandidate> sirajCandidates(Siraj siraj, HijriCalendar calendar,
   for (final dear in siraj.people) {
     if (dear.section == SirajSection.tree) continue;
     final gone = dear.section == SirajSection.departed, id = _first + dear.slot * 5;
-    final title = dear.parents ? 'ادعُ لوالديك' : gone ? 'ادعُ لـ ${dear.title} ${dear.mercy}' : 'ادعُ لـ ${dear.title}';
-    final body = reminderWords(dear), page = gone ? 'open_qandil' : 'open_ghayb';
+    final title = _titleOf(dear), body = reminderWords(dear), page = sirajPayload(dear.slot);
     void dated(int id, int step, int minutes, String title, String body) {
       // A day out of every [step], counted from the day they were added.
       final into = daysBetween(dear.since, now) % step;
@@ -69,7 +104,15 @@ List<NotificationCandidate> sirajCandidates(Siraj siraj, HijriCalendar calendar,
       // One is enough: it is counted again each time the app is opened.
       var day = (30 - daysBetween(dear.since, now) % 30) % 30;
       if (!at(day, dear.minutes).isAfter(now)) day += 30;
-      add(id + 4, at(day, dear.minutes), 'صدقة عن ${dear.title}', 'تذكير طلبته لنفسك، ولو بالقليل.', page);
+      add(id + 4, at(day, dear.minutes), 'صدقة عن ${dear.title}', 'تذكير طلبته لنفسك، ولو بالقليل.', 'open_qandil');
+    }
+  }
+  for (final dear in siraj.people) {
+    final stopped = dear.section == SirajSection.tree && !siraj.treeReminds;
+    if (siraj.later[dear.slot] case final time? when !stopped) {
+      add(_later + dear.slot, time, _titleOf(dear),
+          dear.section == SirajSection.tree ? kinLine(dear, time) : reminderWords(dear),
+          sirajPayload(dear.slot, again: true));
     }
   }
   return result;
@@ -80,7 +123,7 @@ List<NotificationCandidate> sirajCandidates(Siraj siraj, HijriCalendar calendar,
 List<NotificationCandidate> nearestOfSiraj(Iterable<NotificationCandidate> all, int room) {
   final streams = <int, List<NotificationCandidate>>{};
   for (final item in all.toList()..sort((a, b) => a.time.compareTo(b.time))) {
-    final stream = item.id >= _tree ? _tree : (item.id - _first) ~/ 5;
+    final stream = item.id >= _feast ? _feast : item.id >= _later ? item.id : (item.id - _first) ~/ 5;
     (streams[stream] ??= []).add(item);
   }
   final result = <NotificationCandidate>[];
