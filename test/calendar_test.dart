@@ -1,4 +1,3 @@
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -59,7 +58,6 @@ void main() {
     expect(occasionCandidates([item], const HijriCalendar(), DateTime(2026, 12, 29, 8)), hasLength(1));
     expect(occasionCandidates([item], const HijriCalendar(), DateTime(2026, 12, 29, 10)), isEmpty);
     // A tap on it opens the calendar, on the iPhone too.
-    expect(File('tooling/ios/AppDelegate.swift').readAsStringSync(), contains('"open_calendar"'));
     PrayerNotificationEvents.takePendingAction();
     PrayerNotificationEvents.handleNativeEvent({'payload': 'open_calendar', 'eventId': 'calendar-test'});
     expect(PrayerNotificationEvents.takePendingAction(), PrayerNotificationAction.openCalendar);

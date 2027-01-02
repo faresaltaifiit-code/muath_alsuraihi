@@ -1,3 +1,11 @@
+// The airports near them, whose people look at the sky and write what they see.
+export const airports = `
+  DAAG DTTA GMME GMMN HEAX HECA HLLM HLLT HSSK LTFM OBBI OEAB OEAH OEAO
+  OEBA OEBH OEDF OEDM OEDR OEGN OEGS OEGT OEHL OEJN OEKM OEMA OENG OEPA
+  OEPS OERF OERK OERR OESH OESK OETB OETF OETR OEWD OEWJ OEYN OJAI OJAQ
+  OKKK OLBA OMAA OMDB OOMS OOSA ORBI ORMM OSDI OTHH OYAA OYSN
+`.trim().split(/\s+/);
+
 // Where the weather is asked for: latitude, longitude, and the usual dust there
 // (the median of sixty days of the source, which is far too high in some places).
 export const places = [

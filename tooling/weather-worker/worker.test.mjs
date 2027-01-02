@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { places } from './places.js';
-import worker, { report, skyOf } from './worker.js';
+import worker, { report, skyFrom, skyOf } from './worker.js';
 
 const calm = { weather_code: 0, cloud_cover: 5, precipitation: 0, wind_speed_10m: 5 };
 const answer = (rows) => ({ ok: true, json: async () => rows.map((current) => ({ current })) });
-const source = (current, dust, asked = []) => async (url) => {
+const source = (current, dust, asked = [], airports = []) => async (url) => {
+  if (url.includes('aviationweather')) return { ok: true, json: async () => airports };
   asked.push(url);
   const count = new URL(url).searchParams.get('latitude').split(',').length;
   return answer(Array(count).fill(url.includes('air-quality') ? { dust } : current));
@@ -22,6 +23,43 @@ test('the sky of each weather', () => {
   assert.equal(skyOf(calm, 1400, 100), 0);
   assert.equal(skyOf({ ...calm, wind_speed_10m: 30 }, 1400, 2000), 0);
   assert.equal(skyOf(undefined, 0, 0), 0);
+});
+
+test('what an airport reports', () => {
+  const sky = (words, now = calm) => skyFrom(`METAR OEJN 020900Z ${words} 31/18 Q1013 NOSIG`, now);
+  assert.equal(sky('15008KT 9999 BKN040'), 1);
+  assert.equal(sky('15008KT 9999 SCT040'), 0);
+  assert.equal(sky('15008KT CAVOK'), 0);
+  assert.equal(sky('15008KT 9999 FEW030CB OVC100'), 1);
+  assert.equal(sky('15008KT 4000 -RA BKN030'), 2);
+  assert.equal(sky('15008KT 2000 +TSRA BKN030CB'), 3);
+  assert.equal(sky('15008KT 9999 VCTS SCT030CB'), 0);
+  assert.equal(sky('27030G45KT 2000 BLDU NSC'), 4);
+  assert.equal(sky('27030G45KT 0500 SS VV001'), 4);
+  assert.equal(sky('27020KT 8000 BLDU NSC'), 0);
+  assert.equal(sky('00000KT 0300 FG VV001'), 1);
+  assert.equal(sky('00000KT 5000 HZ NSC'), 0);
+  // It does not tell of high clouds, and the other source does.
+  assert.equal(sky('15008KT CAVOK', { ...calm, cloud_cover: 90, cloud_cover_high: 90 }), 1);
+  assert.equal(sky('15008KT CAVOK', { ...calm, cloud_cover: 90, cloud_cover_high: 10 }), 0);
+  // What is only expected is not there yet.
+  assert.equal(skyFrom('METAR OEJN 020900Z 15008KT 9999 FEW040 31/18 Q1013 TEMPO 3000 TSRA BKN030', calm), 0);
+  assert.equal(skyFrom('METAR OEJN 020900Z 15008KT 9999 31/18 Q1013', calm), null);
+});
+
+test('a city takes the sky of a near airport, if it is new', async () => {
+  const at = 100000, row = { lat: 21.68, lon: 39.16, obsTime: at - 600, rawOb: 'METAR OEJN 1 15008KT 9999 BKN040 31/18' };
+  const of = async (rows) => (await report(null, at, source(calm, 0, [], rows))).places
+    .filter((place) => place[2] === 1).map((place) => place.slice(0, 2));
+  assert.deepEqual(await of([row]), [[21.5, 39.17]]);
+  assert.deepEqual(await of([{ ...row, obsTime: at - 7200 }]), []);
+  assert.deepEqual(await of([]), []);
+  const good = source(calm, 0);
+  const broken = async (url) => {
+    if (url.includes('aviationweather')) throw new Error('down');
+    return good(url);
+  };
+  assert.equal((await report(null, at, broken)).places.length, places.length);
 });
 
 test('dust is asked for every three hours, the weather every time', async () => {
