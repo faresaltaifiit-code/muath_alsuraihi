@@ -43,6 +43,15 @@ export function skyFrom(text, now) {
   return Math.max(now?.cloud_cover_mid ?? 0, now?.cloud_cover_high ?? 0) >= 70 ? 1 : 0;
 }
 
+/** How strong the wind is, in km/h: 0 calm, 1 light, 2 such as carries leaves. */
+export const windOf = (speed) => speed >= 20 ? 2 : speed >= 12 ? 1 : 0;
+
+/** The wind that an airport reports in km/h, or null. */
+export function windFrom(text) {
+  const found = /\s(?:\d{3}|VRB)(\d{2,3})(?:G\d{2,3})?(KT|MPS)\b/.exec(text);
+  return found && Number(found[1]) * (found[2] === 'KT' ? 1.852 : 3.6);
+}
+
 const far = ([lat, lon], row) =>
   Math.hypot((lat - row.lat) * 111, (lon - row.lon) * 111 * Math.cos(lat * Math.PI / 180));
 
@@ -92,17 +101,22 @@ export async function report(old, seconds, get = fetch) {
       dustAt = 0;
     }
   }
+  const near = places.map((place) => seen.filter((row) => far(place, row) < NEAR)
+    .sort((a, b) => far(place, a) - far(place, b)));
+  // What the nearest airport that tells of it says, or else the other source.
+  const first = (rows, read, other) => {
+    for (const row of rows) {
+      const told = read(row.rawOb);
+      if (told !== null) return told;
+    }
+    return other;
+  };
   return {
     at: seconds,
-    places: places.map(([lat, lon, usual], i) => {
-      const near = seen.filter((row) => far([lat, lon], row) < NEAR)
-        .sort((a, b) => far([lat, lon], a) - far([lat, lon], b));
-      for (const row of near) {
-        const told = skyFrom(row.rawOb, sky[i]);
-        if (told !== null) return [lat, lon, told];
-      }
-      return [lat, lon, skyOf(sky[i], dust[i], usual)];
-    }),
+    places: places.map(([lat, lon, usual], i) =>
+      [lat, lon, first(near[i], (text) => skyFrom(text, sky[i]), skyOf(sky[i], dust[i], usual))]),
+    // Apart from the places: apps before it read three numbers of each.
+    wind: places.map((_, i) => windOf(first(near[i], windFrom, sky[i]?.wind_speed_10m ?? 0))),
     airports: seen.length,
     dust, dustAt,
   };

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { places } from './places.js';
-import worker, { report, skyFrom, skyOf } from './worker.js';
+import worker, { report, skyFrom, skyOf, windFrom, windOf } from './worker.js';
 
 const calm = { weather_code: 0, cloud_cover: 5, precipitation: 0, wind_speed_10m: 5 };
 const answer = (rows) => ({ ok: true, json: async () => rows.map((current) => ({ current })) });
@@ -45,6 +45,19 @@ test('what an airport reports', () => {
   // What is only expected is not there yet.
   assert.equal(skyFrom('METAR OEJN 020900Z 15008KT 9999 FEW040 31/18 Q1013 TEMPO 3000 TSRA BKN030', calm), 0);
   assert.equal(skyFrom('METAR OEJN 020900Z 15008KT 9999 31/18 Q1013', calm), null);
+});
+
+test('the wind of an airport, and of the other source where there is none', async () => {
+  assert.deepEqual([0, 11.9, 12, 19.9, 20, 90].map(windOf), [0, 0, 1, 1, 2, 2]);
+  assert.equal(Math.round(windFrom('METAR OEJN 021100Z 20012KT 9999 SCT040')), 22);
+  assert.equal(Math.round(windFrom('METAR OEJN 021100Z VRB03G15KT CAVOK')), 6);
+  assert.equal(windFrom('METAR X 021100Z 20010MPS CAVOK'), 36);
+  assert.equal(windFrom('METAR OEJN 021100Z /////KT CAVOK'), null);
+  const at = 100000, row = { lat: 21.68, lon: 39.16, obsTime: at, rawOb: 'METAR OEJN 1 20012KT CAVOK' };
+  const made = await report(null, at, source({ ...calm, wind_speed_10m: 13 }, 0, [], [row]));
+  assert.equal(made.wind.length, places.length);
+  made.places.forEach((place, i) => assert.equal(made.wind[i], place[0] === 21.5 ? 2 : 1));
+  assert.ok(made.places.every((place) => place.length === 3));
 });
 
 test('a city takes the sky of a near airport, if it is new', async () => {
