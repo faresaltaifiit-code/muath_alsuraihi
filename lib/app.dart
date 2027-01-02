@@ -209,6 +209,10 @@ class _MuathAlsuraihiAppState extends State<MuathAlsuraihiApp>
       unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => const CalendarScreen())).then<void>((_) {}));
       return;
     }
+    if (action == PrayerNotificationAction.askOfSiraj) {
+      sirajAskRequest.value = PrayerNotificationEvents.sirajQuestion;
+      return;
+    }
     final siraj = switch (action) {
       PrayerNotificationAction.openKinTree => const TreeScreen(),
       PrayerNotificationAction.openUnseen => const UnseenScreen(),

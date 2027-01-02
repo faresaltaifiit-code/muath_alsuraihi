@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/constants/app_colors.dart';
-import '../../../core/utils/arabic_clock.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../widgets/app_design_widgets.dart';
 import '../../ramadan/presentation/ramadan_page.dart' show ramadanBrown;
@@ -11,6 +9,7 @@ import 'dear_form.dart';
 import 'kin_tree.dart';
 import 'siraj_keeper.dart';
 import 'siraj_parts.dart';
+import 'siraj_question.dart' show reachByPhone;
 
 const treeTitle = 'شجرة الرحم';
 
@@ -48,24 +47,14 @@ class _TreeScreenState extends State<TreeScreen> {
   }
 
   Future<void> _reminder(Siraj siraj) async {
-    final choice = await showAppMenu<bool>(context, title: 'تذكير «صلة اليوم»', items: [
-      (value: true, icon: Icons.schedule_rounded, color: AppColors.emerald, title: 'غيّر الوقت',
-        subtitle: siraj.treeReminds
-            ? 'الآن ${arabicClock(siraj.treeMinutes ~/ 60, siraj.treeMinutes % 60)}' : 'التذكير موقوف'),
-      (value: false, icon: siraj.treeReminds ? Icons.notifications_off_outlined : Icons.notifications_active_outlined,
-        color: AppColors.goldAccent, title: siraj.treeReminds ? 'أوقف التذكير' : 'شغّل التذكير', subtitle: null),
+    final on = siraj.treeReminds;
+    final change = await showAppMenu<bool>(context, title: 'تذكير شجرة الرحم', items: [
+      (value: true, icon: on ? Icons.notifications_off_outlined : Icons.notifications_active_outlined,
+        color: AppColors.goldAccent, title: on ? 'أوقف التذكير' : 'شغّل التذكير',
+        subtitle: 'موعد كل قريب تختاره من صفحته'),
     ]);
-    if (choice == null || !mounted) return;
-    if (!choice) {
-      await sirajKeeper.save(context, siraj.copyWith(treeReminds: !siraj.treeReminds), ask: !siraj.treeReminds);
-      return;
-    }
-    final time = await showTimePicker(context: context,
-        initialTime: TimeOfDay(hour: siraj.treeMinutes ~/ 60, minute: siraj.treeMinutes % 60));
-    if (time != null && mounted) {
-      await sirajKeeper.save(context,
-          siraj.copyWith(treeMinutes: time.hour * 60 + time.minute, treeReminds: true), ask: true);
-    }
+    if (change != true || !mounted) return;
+    await sirajKeeper.save(context, siraj.copyWith(treeReminds: !on), ask: !on);
   }
 
   @override
@@ -80,7 +69,7 @@ class _TreeScreenState extends State<TreeScreen> {
             least: 400,
             actions: [
               if (kin.isNotEmpty) ...[
-                IconButton(tooltip: 'وقت التذكير', icon: const Icon(Icons.notifications_none_rounded),
+                IconButton(tooltip: 'التذكير', icon: const Icon(Icons.notifications_none_rounded),
                     onPressed: () => _reminder(siraj)),
                 IconButton(tooltip: 'اغرس غصنًا', icon: const Icon(Icons.add_rounded),
                     onPressed: () => openDearForm(context, SirajSection.tree)),
@@ -169,21 +158,11 @@ class _KinScreenState extends State<KinScreen> {
   Future<void> _reach(Dear dear, Reach by) async {
     setState(() => _by = by);
     if (by != Reach.call && by != Reach.message) return;
-    final phone = [
-      for (final sign in (dear.phone ?? '').characters)
-        if ('٠١٢٣٤٥٦٧٨٩'.indexOf(sign) case final digit when digit >= 0) '$digit' else if ('0123456789+'.contains(sign)) sign,
-    ].join();
-    if (phone.isEmpty) {
+    if (dear.dialled.isEmpty) {
       showAppMessage(context, 'لم تكتب رقمه بعد', action: 'أضف الرقم', onAction: () => _edit(dear), above: 70);
       return;
     }
-    var opened = false;
-    try {
-      opened = await launchUrl(Uri(scheme: by == Reach.call ? 'tel' : 'sms', path: phone));
-    } catch (_) {
-      // Told of below: a tablet may have no telephone.
-    }
-    if (!opened && mounted) showAppMessage(context, 'تعذر فتح ${by.word} من هذا الجهاز', above: 70);
+    await reachByPhone(context, dear, by);
   }
 
   Future<void> _edit(Dear dear) async {
@@ -251,7 +230,7 @@ class _KinScreenState extends State<KinScreen> {
               ]),
               const SirajLabel('موعده'),
               AppListCard(children: [
-                AppListRow(sign: AppSign.clock, title: dear.every.word, oneLine: true,
+                AppListRow(sign: AppSign.clock, title: whenWords(dear), oneLine: true,
                     subtitle: 'تختاره أنت، وليس حدًا شرعيًا', onTap: () => _edit(dear)),
                 if (last != null)
                   AppListRow(icon: Icons.history_rounded, color: AppColors.goldAccent, oneLine: true, title: 'آخر صلة',

@@ -36,6 +36,8 @@ void main() {
       'open_adhan_fajr_farouq': null,
       'open_kahf': PrayerNotificationAction.openKahf,
       'open_azkar_sleep': PrayerNotificationAction.openSleepAzkar,
+      'open_siraj|3': PrayerNotificationAction.askOfSiraj,
+      'open_siraj|': null,
       'open_azkar_morning|2027-01-01': PrayerNotificationAction.openMorningAzkar,
       'open_azkar_evening|2027-01-01': PrayerNotificationAction.openEveningAzkar,
     }.entries) {

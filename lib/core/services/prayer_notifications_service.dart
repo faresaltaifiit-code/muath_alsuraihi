@@ -27,7 +27,7 @@ import '../../features/siraj/data/siraj_reminders.dart';
 import '../../features/prayer_times/data/nafila_times.dart';
 import 'hijri_announcements.dart';
 
-enum PrayerNotificationAction { openMorningAzkar, openEveningAzkar, openSleepAzkar, openKahf, openPrayerTimes, openKhatma, openReading, openCalendar, openMishkat, openKinTree, openUnseen, openDeparted }
+enum PrayerNotificationAction { openMorningAzkar, openEveningAzkar, openSleepAzkar, openKahf, openPrayerTimes, openKhatma, openReading, openCalendar, openMishkat, openKinTree, openUnseen, openDeparted, askOfSiraj }
 
 /// Off until the listener asks to hear it.
 const qiyamVerseKey = 'qiyam_verse';
@@ -114,6 +114,9 @@ class PrayerNotificationEvents {
   static String? _lastPayload;
   static DateTime? _lastHandledAt;
 
+  /// Who the last reminder of «سِراج الودّ» that was tapped asks about.
+  static ({int slot, bool again})? sirajQuestion;
+
   static Stream<PrayerNotificationAction> get actions => _controller.stream;
 
   static PrayerNotificationAction? takePendingAction() {
@@ -156,6 +159,7 @@ class PrayerNotificationEvents {
       'open_reading' => PrayerNotificationAction.openReading,
       'open_calendar' => PrayerNotificationAction.openCalendar,
       'open_mishkat' => PrayerNotificationAction.openMishkat,
+      _ when sirajQuestionOf(payload) != null => PrayerNotificationAction.askOfSiraj,
       'open_rahm' => PrayerNotificationAction.openKinTree,
       'open_ghayb' => PrayerNotificationAction.openUnseen,
       'open_qandil' => PrayerNotificationAction.openDeparted,
@@ -165,6 +169,7 @@ class PrayerNotificationEvents {
       _ => null,
     };
     if (action != null) {
+      if (action == PrayerNotificationAction.askOfSiraj) sirajQuestion = sirajQuestionOf(payload);
       _lastPayload = payload;
       _lastHandledAt = now;
       if (_controller.hasListener) {

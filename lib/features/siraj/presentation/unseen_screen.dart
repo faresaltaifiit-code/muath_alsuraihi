@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/utils/arabic_date.dart';
-import '../../../core/utils/arabic_clock.dart';
 import '../../../widgets/app_design_widgets.dart';
 import '../../ramadan/presentation/ramadan_page.dart' show ramadanBrown;
 import '../data/dear.dart';
@@ -22,11 +20,6 @@ bool isDueToday(Dear dear, DateTime now) {
     final every => daysBetween(dear.since, now) % every.days == 0,
   };
 }
-
-String whenWords(Dear dear) => [
-      if (dear.every == Every.week) 'كل ${arabicWeekdays[dear.weekday - 1]}' else dear.every.word,
-      arabicClock(dear.minutes ~/ 60, dear.minutes % 60),
-    ].join(' · ');
 
 /// Those who are prayed for and do not know.
 class UnseenScreen extends StatefulWidget {
@@ -85,7 +78,8 @@ class _UnseenScreenState extends State<UnseenScreen> {
                       subtitle: whenWords(dear),
                       oneLine: true,
                       height: short || people.length > 4 ? 58 : AppListRow.usualHeight,
-                      trailing: isDueToday(dear, sirajNow) ? const _Today() : null,
+                      trailing: dear.last != null && daysBetween(dear.last!, sirajNow) == 0
+                          ? const _Today(done: true) : isDueToday(dear, sirajNow) ? const _Today() : null,
                       onTap: () => Navigator.of(context).push(
                           MaterialPageRoute<void>(builder: (_) => WishScreen(slot: dear.slot))),
                     ),
@@ -99,14 +93,17 @@ class _UnseenScreenState extends State<UnseenScreen> {
 }
 
 class _Today extends StatelessWidget {
-  const _Today();
+  const _Today({this.done = false});
+  final bool done;
 
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 4),
-        decoration: BoxDecoration(color: AppColors.softGold, borderRadius: BorderRadius.circular(99)),
-        child: const Text('اليوم', style: TextStyle(
-            fontSize: AppText.small, fontWeight: FontWeight.w700, color: AppColors.forestGreen)),
+        decoration: BoxDecoration(
+            color: done ? AppColors.forestGreen : AppColors.softGold, borderRadius: BorderRadius.circular(99)),
+        child: Text(done ? 'دعوت اليوم' : 'اليوم', style: TextStyle(
+            fontSize: AppText.small, fontWeight: FontWeight.w700,
+            color: done ? AppColors.softGold : AppColors.forestGreen)),
       );
 }
 
