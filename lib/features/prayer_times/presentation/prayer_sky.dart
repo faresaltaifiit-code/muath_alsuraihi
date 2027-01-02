@@ -164,18 +164,20 @@ class PrayerSkyView extends StatelessWidget {
   final double clear;
 
   @override
-  Widget build(BuildContext context) => place == null ? _view(context, SkyWeather.clear) : ValueListenableBuilder(
+  Widget build(BuildContext context) => place == null ? _view(context, SkyWeather.clear, 0) : ValueListenableBuilder(
       valueListenable: skyWeather,
-      builder: (context, report, _) =>
-          _view(context, report?.over(place, now ?? DateTime.now()) ?? SkyWeather.clear));
+      builder: (context, report, _) {
+        final at = now ?? DateTime.now();
+        return _view(context, report?.over(place, at) ?? SkyWeather.clear, report?.windOver(place, at) ?? 0);
+      });
 
-  Widget _view(BuildContext context, SkyWeather weather) => RepaintBoundary(
+  Widget _view(BuildContext context, SkyWeather weather, int wind) => RepaintBoundary(
         child: AnimatedSwitcher(
           duration: MediaQuery.disableAnimationsOf(context)
               ? Duration.zero : const Duration(milliseconds: 1200),
           layoutBuilder: (current, previous) =>
               Stack(fit: StackFit.expand, children: [...previous, ?current]),
-          child: Stack(key: ValueKey((sky.evening ? PrayerSky.maghrib : sky, weather)), fit: StackFit.expand, children: [
+          child: Stack(key: ValueKey((sky.evening ? PrayerSky.maghrib : sky, weather, wind)), fit: StackFit.expand, children: [
             CustomPaint(painter: PrayerSkyPainter(sky: sky, night: night, day: day, base: ground, clear: clear)),
             // What moves lies between the sky and the mosque, and is drawn alone.
             RepaintBoundary(
@@ -184,10 +186,21 @@ class PrayerSkyView extends StatelessWidget {
                 builder: (context, turn) => CustomPaint(
                     key: const ValueKey('sky-life'),
                     painter: weather == SkyWeather.clear
-                        ? _LifePainter(turn, sky: sky, night: night, base: ground, clear: clear)
-                        : _WeatherPainter(turn, weather: weather, dark: _darkness, base: ground)),
+                        ? _LifePainter(turn, sky: sky, night: night, base: ground, clear: clear, wind: wind)
+                        : _WeatherPainter(turn, weather: weather, dark: _darkness, base: ground, wind: wind)),
               ),
             ),
+            // Nothing hangs still in the air where nothing may move, and dust
+            // is a wind already.
+            if (wind == 2 && weather != SkyWeather.dust && !MediaQuery.disableAnimationsOf(context))
+              RepaintBoundary(
+                child: QuietLoop(
+                  period: const Duration(seconds: 24),
+                  builder: (context, turn) => CustomPaint(
+                      key: const ValueKey('sky-wind'),
+                      painter: _WindPainter(turn, dark: _darkness, base: ground, clear: clear)),
+                ),
+              ),
             RepaintBoundary(child: CustomPaint(painter: _MosquePainter(sky: sky, night: night, base: ground, clear: clear))),
           ]),
         ),
@@ -317,10 +330,12 @@ class PrayerSkyPainter extends CustomPainter {
 /// What lives in the sky: stars that glitter and one that falls, clouds, birds
 /// and the rays of the sun. A round of it ends where it began.
 class _LifePainter extends CustomPainter {
-  _LifePainter(this.turn, {required this.sky, required this.night, required this.base, required this.clear}) : super(repaint: turn);
+  _LifePainter(this.turn, {required this.sky, required this.night, required this.base, required this.clear,
+      required this.wind}) : super(repaint: turn);
   final Animation<double> turn;
   final PrayerSky sky;
   final double night, base, clear;
+  final int wind;
 
   /// A wave that goes [times] whole times through a round.
   double _wave(int times, [double from = 0]) =>
@@ -453,7 +468,7 @@ class _LifePainter extends CustomPainter {
 
   void _clouds(Canvas canvas, double w, double strong) {
     for (final (from, y, wide) in const [(.05, .30, 62.0), (.42, .18, 44.0), (.74, .44, 52.0)]) {
-      final x = ((from + turn.value) % 1) * (w + 160) - 80;
+      final x = ((from + turn.value * (1 + wind)) % 1) * (w + 160) - 80;
       final paint = Paint()
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5)
         ..color = Colors.white.withValues(alpha: strong * _clear(x, w));
@@ -470,7 +485,7 @@ class _LifePainter extends CustomPainter {
   /// White clouds, lit from above, for the light of the day.
   void _dayClouds(Canvas canvas, double w) {
     for (final (from, y, wide) in const [(.10, .38, 74.0), (.46, .30, 60.0), (.80, .20, 52.0)]) {
-      final x = ((from + turn.value) % 1) * (w + 200) - 100, foot = base * y, high = wide * .20;
+      final x = ((from + turn.value * (1 + wind)) % 1) * (w + 200) - 100, foot = base * y, high = wide * .20;
       final alpha = .85 * _clear(x, w, .78);
       canvas.drawPath(
           Path()
@@ -521,16 +536,18 @@ class _LifePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_LifePainter old) =>
-      old.turn != turn || old.sky != sky || old.night != night || old.base != base || old.clear != clear;
+      old.turn != turn || old.sky != sky || old.night != night || old.base != base || old.clear != clear ||
+      old.wind != wind;
 }
 
 /// The weather of the city over the sky of the hour: clouds, rain, thunder and
 /// dust. All of it is slow, and a round ends where it began.
 class _WeatherPainter extends CustomPainter {
-  _WeatherPainter(this.turn, {required this.weather, required this.dark, required this.base}) : super(repaint: turn);
+  _WeatherPainter(this.turn, {required this.weather, required this.dark, required this.base, required this.wind}) : super(repaint: turn);
   final Animation<double> turn;
   final SkyWeather weather;
   final double dark, base;
+  final int wind;
 
   static const _far = <(double, double, double)>[(.02, .30, 126), (.34, .38, 110), (.60, .25, 130), (.84, .40, 110)];
   static const _near = <(double, double, double)>[(.17, .46, 96), (.44, .21, 104), (.70, .47, 88), (.94, .24, 100)];
@@ -576,7 +593,7 @@ class _WeatherPainter extends CustomPainter {
 
   void _clouds(Canvas canvas, double w, List<(double, double, double)> clouds, Color color) {
     for (final (from, y, wide) in clouds) {
-      final x = ((from + turn.value) % 1) * (w + 200) - 100, foot = base * y, high = wide * .20;
+      final x = ((from + turn.value * (1 + wind)) % 1) * (w + 200) - 100, foot = base * y, high = wide * .20;
       final alpha = color.a * _soft(x / w);
       canvas.drawPath(
           Path()
@@ -603,15 +620,17 @@ class _WeatherPainter extends CustomPainter {
   }
 
   void _rain(Canvas canvas, double w, int drops) {
+    // A wind carries it the way the clouds go.
+    final (lean, aside) = wind == 2 ? (52.0, 46.0) : (-26.0, 0.0);
     final random = math.Random(4);
     final pen = Paint()
       ..strokeWidth = 1.25
       ..strokeCap = StrokeCap.round;
     for (var i = 0; i < drops; i++) {
-      final x = random.nextDouble() * (w + 40);
+      final x = random.nextDouble() * (w + 40) - aside;
       final go = (turn.value * (20 + random.nextInt(9)) + random.nextDouble()) % 1;
-      final long = 10 + random.nextDouble() * 10, top = Offset(x - go * 26, base * (.24 + go * .78));
-      canvas.drawLine(top, top + Offset(-long * .22, long),
+      final long = 10 + random.nextDouble() * 10, top = Offset(x + go * lean, base * (.24 + go * .78));
+      canvas.drawLine(top, top + Offset(long * lean / 118, long),
           pen..color = const Color(0xFFDDF0EA).withValues(alpha: .66 * _soft(x / w)));
     }
   }
@@ -668,7 +687,105 @@ class _WeatherPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_WeatherPainter old) =>
-      old.turn != turn || old.weather != weather || old.dark != dark || old.base != base;
+      old.turn != turn || old.weather != weather || old.dark != dark || old.base != base || old.wind != wind;
+}
+
+/// A wind over the city: breaths that run through the free part of the sky and
+/// curl, and leaves that it carries. They go before they reach the words.
+class _WindPainter extends CustomPainter {
+  _WindPainter(this.turn, {required this.dark, required this.base, required this.clear}) : super(repaint: turn);
+  final Animation<double> turn;
+  final double dark, base, clear;
+
+  /// When each begins in a round, how high it is, where it ends and its curl.
+  static const _breaths = <(double, double, double, double)>[
+    (.00, .455, .70, 18), (.10, .40, .52, 15), (.20, .16, .48, 15), (.30, .36, .46, 0), (.40, .11, .72, 0),
+    (.50, .39, .50, 17), (.60, .15, .55, 16), (.70, .41, .76, 0), (.80, .12, .66, 0), (.90, .37, .48, 14),
+  ];
+
+  static const _colors = [Color(0xFFE9C36A), Color(0xFFD9A441), Color(0xFFBFD9A0), Color(0xFFF0DDA6)];
+
+  /// Each leaf: how many times it crosses in a round, where it begins, how high
+  /// it is and its size.
+  static final _leaves = () {
+    final random = math.Random(21);
+    return [
+      for (var i = 0; i < 15; i++)
+        (3 + random.nextInt(3), random.nextDouble(), .24 + random.nextDouble() * .56, 4.8 + random.nextDouble() * 3.4),
+    ];
+  }();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    canvas.clipRect(Rect.fromLTRB(0, 0, w, base));
+    // Where there is no clock the words take most of the height.
+    final right = clear == 0 ? .42 : 1.0;
+    final ink = Color.lerp(Colors.white, const Color(0xFFCFE3DB), dark)!;
+    for (final (begins, high, end, curl) in _breaths) {
+      final go = ((turn.value - begins) % 1) / .20;
+      if (go >= 1) continue;
+      final y = base * high;
+      // One beside the name ends before it, however small the phone is.
+      final beside = y - curl * 1.8 < clear && y + 8 > clear - 53;
+      _breath(canvas, w, go, y, w * math.min(end, beside ? .42 : right), curl, ink);
+    }
+    for (final (index, (times, begins, high, big)) in _leaves.indexed) {
+      final part = (begins + turn.value * times) % 1, x = part * (w + 60) - 30, round = part * 2 * math.pi;
+      final y = base * high + 15 * math.sin(round * 1.5 + index) + 5 * math.sin(round * 4 + index * 2);
+      final edge = math.min(right, y > base * .40 ? .50 : .56);
+      final seen = .95 * (1 - ((x / w - edge + .08) / .08).clamp(0.0, 1.0)) * (1 - .15 * dark);
+      if (seen > 0) _leaf(canvas, Offset(x, y), round * (index.isEven ? 2 : -2) + index, big, _colors[index % 4], seen);
+    }
+  }
+
+  void _breath(Canvas canvas, double w, double go, double y, double stop, double curl, Color ink) {
+    final path = Path()
+      ..moveTo(-60, y + 6)
+      ..cubicTo(stop * .25, y - 12, stop * .55, y + 13, stop, y);
+    if (curl > 0) {
+      path
+        ..arcToPoint(Offset(stop + curl * .55, y - curl * 1.25), radius: Radius.circular(curl * .78), clockwise: false)
+        ..arcToPoint(Offset(stop - curl * .35, y - curl * .75), radius: Radius.circular(curl * .56), clockwise: false);
+    }
+    final way = path.computeMetrics().first, long = way.length * .46;
+    final tail = Curves.easeInOutSine.transform(go) * (way.length + long) - long;
+    const parts = 18;
+    for (var i = 0; i < parts; i++) {
+      final from = tail + long * i / parts, to = tail + long * (i + 1) / parts;
+      if (to <= 0 || from >= way.length) continue;
+      // Thin and faint at both of its ends.
+      final body = math.sin((i + .5) / parts * math.pi);
+      final at = way.getTangentForOffset(from.clamp(0, way.length))!.position.dx / w;
+      canvas.drawPath(way.extractPath(math.max(0, from), math.min(way.length, to + .15)), Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = .8 + 1.9 * body
+        ..color = ink.withValues(alpha: .6 * body * (1 - .55 * ((at - .6) / .4).clamp(0.0, 1.0))));
+    }
+  }
+
+  void _leaf(Canvas canvas, Offset at, double spin, double big, Color color, double seen) {
+    canvas
+      ..save()
+      ..translate(at.dx, at.dy)
+      ..rotate(spin)
+      // It turns over as it flies.
+      ..scale(1, .45 + .55 * math.cos(spin * 1.5).abs())
+      ..drawPath(
+          Path()
+            ..moveTo(-big, 0)
+            ..quadraticBezierTo(-big * .1, -big * .95, big, 0)
+            ..quadraticBezierTo(-big * .1, big * .95, -big, 0),
+          Paint()..color = color.withValues(alpha: seen))
+      ..drawLine(Offset(-big * 1.35, 0), Offset(big * .6, 0), Paint()
+        ..strokeWidth = .6
+        ..color = const Color(0xFF5E4717).withValues(alpha: .6 * seen))
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(_WindPainter old) =>
+      old.turn != turn || old.dark != dark || old.base != base || old.clear != clear;
 }
 
 /// The mosque and the roofs, in front of all that moves.
