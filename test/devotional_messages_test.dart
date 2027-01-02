@@ -56,7 +56,6 @@ void main() {
       expect(c.payload, 'open_reading');
       expect(notificationScope(c.id), 'reading');
     }
-    expect(File('tooling/ios/AppDelegate.swift').readAsStringSync(), contains('"open_reading"'));
     PrayerNotificationEvents.takePendingAction();
     PrayerNotificationEvents.handleNativeEvent({'payload': 'open_reading', 'eventId': 'reading-test'});
     expect(PrayerNotificationEvents.takePendingAction(), PrayerNotificationAction.openReading);

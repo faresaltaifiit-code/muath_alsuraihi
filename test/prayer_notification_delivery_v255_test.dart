@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muath_alsuraihi/core/services/prayer_notifications_service.dart';
 
@@ -37,7 +39,11 @@ void main() {
       'open_kahf': PrayerNotificationAction.openKahf,
       'open_azkar_sleep': PrayerNotificationAction.openSleepAzkar,
       'open_siraj|3': PrayerNotificationAction.askOfSiraj,
+      'open_siraj|3|again': PrayerNotificationAction.askOfSiraj,
       'open_siraj|': null,
+      'open_rahm': PrayerNotificationAction.openKinTree,
+      'open_qandil': PrayerNotificationAction.openDeparted,
+      'open_mishkat': PrayerNotificationAction.openMishkat,
       'open_azkar_morning|2027-01-01': PrayerNotificationAction.openMorningAzkar,
       'open_azkar_evening|2027-01-01': PrayerNotificationAction.openEveningAzkar,
     }.entries) {
@@ -46,6 +52,14 @@ void main() {
       });
       expect(PrayerNotificationEvents.takePendingAction(), entry.value);
     }
+  });
+  test('the iPhone hands over every tap, and chooses none of them itself', () {
+    final app = File('tooling/ios/AppDelegate.swift').readAsStringSync();
+    final tap = app.substring(app.indexOf('didReceive response: UNNotificationResponse'));
+    final body = tap.substring(0, tap.indexOf('super.userNotificationCenter('));
+    expect(body, contains('openPage(payload: payload'));
+    // A list of names here once left out the reminders that came after it.
+    expect(body, isNot(contains('"open_')));
   });
   test('legacy persisted strings and malformed events are ignored', () {
     for (final raw in [null, 'open_kahf', {'payload': 'open_kahf'},
